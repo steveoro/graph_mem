@@ -1,11 +1,10 @@
 # Plan: Dream State R2, a lifecycle for relations
 
-> Status: draft, 2026-11-27, written on `main` at 1.96.1 (`12f2e7b8`). It answers the questions the
-> Dream State plan left for R2 ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R2").
-> Two PRs, released together as **1.97.0**; the vector search plan's steps 2-4 stay 1.98.0. Steve answers
-> the questions at the end; the kickoff waits for the answers and, if he agrees (Question 5), for the count
-> in "Measure before the kickoff".
-> File:line references are to `12f2e7b8`; the kickoff rechecks them.
+> Status: draft, 2026-11-27, written on `main` at 1.96.1 (`12f2e7b8`); revised on 2026-12-01 with Steve's
+> answers (see "Answers"). It answers the questions the Dream State plan left for R2
+> ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R2"). Three PRs, released together as
+> **1.97.0**; the vector search plan's steps 2-4 stay 1.98.0. R2-1's kickoff waits for the count in "Measure
+> before the kickoff" (answer 5). File:line references are to `12f2e7b8`; the kickoff rechecks them.
 
 ## Context
 
@@ -29,15 +28,16 @@ docs follow each release (Decision 5); deleting stays available by hand only.
 
 ## Measurements (production, 2026-11-27, counts only)
 
-Taken by the lead on production, which still runs **1.95.0** (the container wasn't rebuilt), so R1b's
-swaps and R1c's rows haven't run there yet.
+Taken by the lead on production on 2026-11-27, when it still ran **1.95.0** (the container hadn't been
+rebuilt), so R1b's swaps and R1c's rows hadn't run there. It has run 1.96.1 since 2026-11-27; see "Measure
+before the kickoff".
 
 | What | Count |
 |---|---|
 | Relations / distinct types | 844 / 106 |
 | Relations outside the vocabulary | 183 (94 types), all awaiting the operator; 0 accepted |
 | Relation deletes since 2026-09-01 | **20** |
-| ... by reason | 8 R1a retype moves, 7 duplicate cleanups, 2 legacy-type replacements, 1 smoke cleanup, 1 reparent (these add up to 19 of the 20) |
+| ... top five reasons | 8 R1a retype moves, 7 duplicate cleanups, 2 legacy-type replacements, 1 smoke cleanup, 1 reparent (19 of the 20) |
 | ... by actor | operator 13, agents (MCP) 3, no actor 4 |
 | ... because the relation stopped being true | **0** |
 | Tool calls in 90 days | `search` 415, `get_context` 164, `get_entities` 124, `traverse_graph` 4, `find_shortest_path` 1; `graph_write` 278, `graph_edit` 23, `graph_delete` 8 |
@@ -45,12 +45,13 @@ swaps and R1c's rows haven't run there yet.
 
 What they say:
 
-- **A delete fixes a wrong edge; nothing ends a true one.** Every classified delete corrected a type, a
-  duplicate or a parent, or removed test data. No edge was removed because it stopped being true: outdated edges simply stay.
-  So `delete_relation` keeps its meaning (a wrong edge), and ending needs its own operation.
+- **A delete fixes a wrong edge; nothing ends a true one.** The top five reasons corrected a type, a
+  duplicate or a parent, or removed test data. No edge was removed because it stopped being true: outdated
+  edges simply stay. So `delete_relation` keeps its meaning (a wrong edge), and ending needs its own operation.
 - **Agents read relations through `get_entities` and `search`, rarely by traversal.** Every one of the 124
-  `get_entities` calls returns a relation projection (`entities_fetch_service.rb:43`); `traverse_graph` and `find_shortest_path` ran 5 times in 90 days.
-  Hiding ended edges matters most in `get_entities`, `search`'s ranking and the MCP Apps view.
+  `get_entities` calls returns a relation projection (`entities_fetch_service.rb:43`); `traverse_graph` and
+  `find_shortest_path` ran 5 times in 90 days. Hiding ended edges matters most in `get_entities`, `search`'s
+  ranking and the MCP Apps view.
 - **Agents rarely delete** (`graph_delete` 8 calls, 3 relation deletes). An ending operation will be
   used rarely too, so its MCP cost must stay small: no new tool.
 - **R2's main input isn't measured yet.** R1c's rows exist only from 1.96.0 on. See "Measure before the
@@ -65,20 +66,29 @@ What they say:
 | `status` | `varchar(16) NOT NULL DEFAULT 'active'` | `active` or `ended`, like observations' `status` (`db/structure.sql:265`) |
 | `ended_at` | `datetime(6) NULL` | when graph_mem learned it ended (system time), like `obsoleted_at` (`:266`) |
 | `ended_reason` | `varchar(255) NULL` | like `obsolescence_reason` (`:267`) |
+| `valid_from` | `datetime(6) NULL` | when the relation started to hold in the world, like observations' `valid_from` (`:262`) |
+| `valid_until` | `datetime(6) NULL` | when it stopped holding in the world, like observations' `valid_until` (`:263`) |
 
-- **Every existing row becomes `active`** through the default. The table is small (844 rows).
-- **`valid_from` / `valid_until`: not in R2** (Question 8). Nothing reads a validity window on relations:
-  temporal recall reads observations only (`docs/mcp_tools.md`, "Temporal recall"). `ended_at` and
-  `ended_reason` say "used until". A column with no reader is cost without use.
+- **Every existing row becomes `active`**, with no dates. The table is small (844 rows).
+- **Two clocks, as for observations (answer 8).** `ended_at` is system time: when graph_mem learned that the
+  relation ended. `valid_from` and `valid_until` are world time: when it held. They are independent and
+  optional (NULL means unknown). `SynthApp depends_on SynthLib` can be ended on 2026-12-01 with
+  `valid_until` 2026-03-31, because the removal happened in March. An active relation can carry a
+  `valid_until` too (a planned end).
+- **Validation mirrors observations:** `valid_until` on or after `valid_from` (`memory_observation.rb:202-206`).
+- **No reader of the dates yet.** Temporal recall (`occurred_after`, `occurred_before`, `as_of`) reads
+  observations only (`docs/mcp_tools.md`, "Temporal recall") and ignores the relation columns, and so do
+  traversal and search. A reader is a later step ("What stays out"), so the dates get no index
+  (observations have two, `db/structure.sql:280-281`, for their temporal channel).
 - **The unique key stays** `index_memory_relations_uniqueness (from_entity_id, to_entity_id,
   relation_type)` (`db/structure.sql:327`). It covers ended rows, so a triple has one row, active or
-  ended. Re-adding an ended edge reactivates that row (Question 2; item 5). History lives in the audit rows.
+  ended. Re-adding an ended edge reactivates that row (answer 2; item 5). History lives in the audit rows.
 - **No new index.** Ended rows are expected to be a few percent of 844. The readers that will hide them
   already narrow by `from_entity_id`, `to_entity_id` or `relation_type` (`db/structure.sql:327-330`), and
   the status filter runs on those rows (a `traverse_graph` with no filter lists every edge, a full scan
-  today). The kickoff checks the plans with `EXPLAIN` on a synthetic graph of 10,000
-  relations, 5% ended. A reader that falls back to a full scan gets `(from_entity_id, status)` or
-  `(to_entity_id, status)`, and the PR says which.
+  today). The kickoff checks the plans with `EXPLAIN` on a synthetic graph of 10,000 relations, 5% ended. A
+  reader that falls back to a full scan gets `(from_entity_id, status)` or `(to_entity_id, status)`, and the
+  PR says which.
 - **No DB CHECK constraint**, as for observations: the model validates, and the SQL import's guards check
   raw rows (item 8).
 - **`db/structure.sql` keeps its `vector(768)` lines.** The migration doesn't touch them, but a dump from
@@ -93,29 +103,35 @@ What they say:
 
 - **`MemoryRelation`** (`app/models/memory_relation.rb`) gains `ACTIVE_STATUS`, `ENDED_STATUS`,
   `STATUSES`, scopes `active` and `ended`, and validations: `status` in `STATUSES`; `ended_at` present
-  exactly when ended; `ended_reason` at most 255 characters; **an ended relation is never `part_of`**
-  (item 3). No `default_scope`: a default scope would hide an ended twin from the unique-key checks, the
-  merges and the deletes, which then fail on the key or leave rows behind.
-- **JSON:** `serializable_hash` leaves the three columns out of an active row, so `as_json` (the REST API,
-  the MCP resources) follows the rule the MCP payloads follow (item 6): an active relation's JSON is as
-  before, an ended one carries `status`, `ended_at` and `ended_reason`.
+  exactly when ended; `ended_reason` at most 255 characters; `valid_until` on or after `valid_from`; **an
+  ended relation is never `part_of`** (item 3). No `default_scope`: a default scope would hide an ended
+  twin from the unique-key checks, the merges and the deletes, which then fail on the key or leave rows
+  behind.
+- **JSON:** `serializable_hash` leaves `status`, `ended_at` and `ended_reason` out of an active row, and
+  `valid_from` / `valid_until` out when they are NULL. So `as_json` (the REST API, the MCP resources)
+  follows the rule the MCP payloads follow (item 6): a relation with no end and no dates reads as before.
 - **The trust-score hook** runs on create and destroy only (`memory_relation.rb:11`). Since ended edges
   stop counting in the structural boost (item 4), it also runs on an update that changes `status`.
-- **`RelationLifecycle`** (`app/services/relation_lifecycle.rb`), the one writer of the three columns:
-  - `end!(relation, reason:)`: sets `ended`, `ended_at` now, the reason. Refuses a `part_of`, a blank
-    reason and an ended relation (it answers "already ended" with nothing written).
-  - `reactivate!(relation)`: sets `active` and clears both columns. Returns the end it undid
-    (`ended_at`, `ended_reason`), for the caller's answer.
+- **`RelationLifecycle`** (`app/services/relation_lifecycle.rb`), the one writer of `status`, `ended_at`
+  and `ended_reason`:
+  - `end!(relation, reason:, valid_until: nil)`: sets `ended`, `ended_at` now and the reason, and
+    `valid_until` when given (else it stays as stored). Refuses a `part_of`, a blank reason, a
+    `valid_until` before `valid_from`, and an ended relation (it answers "already ended" with nothing
+    written).
+  - `reactivate!(relation, valid_from: nil, valid_until: nil)`: sets `active`, clears `ended_at` and
+    `ended_reason`, and clears `valid_until` unless the write gives one; `valid_from` takes the write's value
+    when given, else it is kept. One row can't hold two periods: the audit row keeps the earlier one.
+    Returns the end it undid (`ended_at`, `ended_reason`, `valid_until`), for the caller's answer.
   - Both are ordinary audited updates (`Auditable`, `app/models/concerns/auditable.rb:20-27`), so the
     audit row holds the old and the new values, and both bump `updated_at` (the SQL exchange's newer-wins
     reads it, item 8). Neither takes the membership lock: no `part_of` is involved.
   - Callers: `graph_delete` `end_relation`, `graph_write` and the other explicit writers (item 5), the
-    REST API, the entity panel, and the `relation_review` apply (item 7).
+    REST API, the entity panel, and the `relation_review` apply and its policy (item 7).
 
 ## 3. Membership: a `part_of` is never ended
 
-**Recommendation (Question 1):** a relation whose stored type reads as `part_of`, or whose canonical type
-is `part_of`, can't be ended. `RelationLifecycle.end!` refuses it, the model validation refuses any write
+**Steve's answer 1:** a relation whose stored type reads as `part_of`, or whose canonical type is
+`part_of`, can't be ended. `RelationLifecycle.end!` refuses it, the model validation refuses any write
 that would leave one (a retype of an ended row into `part_of` through REST `PATCH`, the data-exchange
 retype or a review apply), and the SQL import's guards refuse a staged one.
 
@@ -134,10 +150,11 @@ Why:
   depends_on SynthLib`, ended, and SynthLib turns global. One decision, one change set, one undo.
 - A component that leaves a project is a move or a delete, which the graph already does under the lock.
 
-Without it (Question 1, option 3): an ended `part_of` stops counting, `project_id` follows on the end (a
-membership move under the lock, `ProjectMembership.reassign!`, refused on a `Collision`), undo restores it
-through `ChangeSetUndo::AuditInverse#sync_memberships` (`audit_inverse.rb:166-173`) once `note_touched`
-(`:157-164`) reads the status, and every reader above gets `.active`.
+The option not chosen (an ended `part_of` allowed) would have needed this: an ended `part_of` stops
+counting, `project_id` follows on the end (a membership move under the lock, `ProjectMembership.reassign!`,
+refused on a `Collision`), undo restores it through `ChangeSetUndo::AuditInverse#sync_memberships`
+(`audit_inverse.rb:166-173`) once `note_touched` (`:157-164`) reads the status, and every reader above gets
+`.active`.
 
 ## 4. Every reader of relations
 
@@ -157,11 +174,11 @@ Legend: **Hidden** (active only by default; "on request" names the parameter), *
 | `traverse_graph`, relation query | `RelationQueryService#relation_scope` (`relation_query_service.rb:32-40`), tool `:87-109` | Hidden; on request with `include_ended` |
 | `find_shortest_path` | `GraphTraversalService#shortest_path` (`:94-133`), tool `find_shortest_path_tool.rb:38-44` | Always hidden: a path through history isn't a connection |
 | `get_entities`, relation projection | `EntitiesFetchService#relation_payloads` (`entities_fetch_service.rb:106-116`), tool `get_entities_tool.rb:46-57` | Hidden; on request with `include_ended` |
-| `search`, subgraph mode | `SubgraphSearchService#relations_for` (`subgraph_search_service.rb:280-285`) | Always hidden (Question 4, option 2 would add `include_ended`) |
+| `search`, subgraph mode | `SubgraphSearchService#relations_for` (`subgraph_search_service.rb:280-285`) | Always hidden (answer 4: no `include_ended` here) |
 | `summarize`, `max_depth` | `SummarizerService#expand_entities` (`summarizer_service.rb:151-170`) through `GraphTraversalService` | Always hidden (the service's default) |
 | `get_context` | `GraphMemContext#scoped_entity_scope` (`graph_mem_context.rb:103-113`) reads `project_id` | Unaffected (membership doesn't change, item 3) |
 | `get_graph_stats` | totals `get_graph_stats_tool.rb:49-54`, `orphan_count` `:61-68`, degrees `:91-96` | All; `totals` gains `ended_relations`. `relations` keeps counting every row, as `observations` counts obsolete ones |
-| Relation payload | `GraphTraversalSerializer.relation_json` (`graph_traversal_serializer.rb:98-110`) | An ended relation adds `status`, `ended_at`, `ended_reason`; an active one is unchanged |
+| Relation payload | `GraphTraversalSerializer.relation_json` (`graph_traversal_serializer.rb:98-110`) | An ended relation adds `status`, `ended_at`, `ended_reason`; `valid_from` / `valid_until` appear when set; a relation with neither is unchanged |
 | Resources | `memory_graph_resource.rb:24-28`, `:94`; `memory_entity_resource.rb:265-266`; `memory_relation_resource.rb:24` | Hidden; no new template parameter. Their payloads are `as_json` (`memory_relation_resource.rb:100`, `memory_graph_resource.rb:53`, `:69`), unchanged for active rows (item 2) |
 | MCP Apps view | `adapter.js:30-37` (`relationSummary`); its own calls `loader.js:20`, `:39`, `interaction.js:78`, `:107`, `:124` | Draws what a tool result holds. Its own calls never pass `include_ended`. `relationSummary` keeps `status`, and an ended edge is drawn dashed |
 | Maintenance review tools | item 7 | |
@@ -170,9 +187,9 @@ Legend: **Hidden** (active only by default; "on request" names the parameter), *
 
 | Reader | Where | Ended edges |
 |---|---|---|
-| `GET /memory_relations` | `memory_relations_controller.rb:9-19` | All (an ended row carries the three columns, item 2); a `status` filter (`active`, `ended`) |
-| `GET /memory_relations/:id`, `PATCH` | `:62-94` | All; a `PATCH` of `status` goes through `RelationLifecycle` |
-| `POST /memory_relations`, `POST /bulk` | `memory_relations_controller.rb:28`, `bulk_controller.rb:67-68` | Explicit writers: reactivate (item 5) |
+| `GET /memory_relations` | `memory_relations_controller.rb:9-19` | All (an ended row carries the three columns, a dated one its dates, item 2); a `status` filter (`active`, `ended`) |
+| `GET /memory_relations/:id`, `PATCH` | `:62-94` | All; a `PATCH` of `status` goes through `RelationLifecycle`; `valid_from` / `valid_until` are editable (`update_relation_params`, `:130`) |
+| `POST /memory_relations`, `POST /bulk` | `memory_relations_controller.rb:28`, `bulk_controller.rb:67-68` | Explicit writers: reactivate (item 5); take `valid_from` / `valid_until` (`relation_params`, `:119-127`) |
 | `GET /memory_entities/:id` | `memory_entities_controller.rb:63-84`, `:216` | All; its hand-built `relations_from` / `relations_to` hashes gain the three keys on an ended row |
 | Search subgraph, `subgraph_by_ids` | `search_controller.rb:67`, `:91` | Hidden; `include_ended` on `subgraph_by_ids`, as `get_entities` |
 | Traverse, shortest path | `graph_traversal_controller.rb:11-47` | As the MCP tools (`include_ended` on traverse) |
@@ -186,8 +203,8 @@ Swagger (`swagger/v1/swagger.yaml`) is regenerated with the new parameters and f
 | Reader | Where | Ended edges |
 |---|---|---|
 | Explore canvas | the graph data above | Hidden; a **Show ended relations** toggle draws them dashed |
-| Entity panel | `EntityPanel#relations`, `#relation_counts` (`entity_panel.rb:83-96`), `app/views/entities/_relations.html.haml` | All: ended ones under their own heading with date and reason; **End…** on an active row, **Reactivate** on an ended one (operator only) |
-| Explore's add relation | `explore_edits/relations.rb:18` | Explicit writer: reactivates |
+| Entity panel | `EntityPanel#relations`, `#relation_counts` (`entity_panel.rb:83-96`), `app/views/entities/_relations.html.haml` | All: ended ones under their own heading with date and reason; a row's dates when it has them; **End…** (reason, optional valid until) on an active row, **Reactivate** on an ended one (operator only) |
+| Explore's add relation | `explore_edits/relations.rb:18` | Explicit writer: reactivates; the dialog takes optional valid from / until |
 | Type suggestions | `explore_controller.rb:18`, `explore/relations_controller.rb:37` | All |
 | Explore's move card | `explore_move_card.rb:24` | `part_of` only |
 | Search page counts | `GraphSearch::Page#relation_counts` (`graph_search/page.rb:187-190`) | Hidden |
@@ -245,6 +262,7 @@ scan's model or an import file can repeat an old statement (item 5).
 | Stale scan, "addressed" | `stale_memory_scanner.rb:89-94`, `:246` | Hidden: an ended `solves` no longer says the issue is addressed |
 | Contradiction neighbours | `contradiction_detector.rb:233-237` | Hidden |
 | Progress totals | `compaction_runner.rb:132`, `relation_type_sweep_job.rb:34` | All |
+| Review policies | `ReviewPolicies::AutoApplyRelationReview` (new, item 7) | Reads its rows' relations by id |
 | Unmapped types page | `unmapped_relation_types.rb:68`, `:83-86` | All |
 
 ### Membership, merge, delete and undo
@@ -283,92 +301,164 @@ scan's model or an import file can repeat an old statement (item 5).
   "(ended …)"), `memory_data.rake:310` (All; never reactivates), `:552` (All).
 - **Scan profiling:** `lib/graph_mem/scan_profile/metrics.rb:33`, `graph_snapshot.rb:23`. All.
 
-## 5. Writers: ending and reactivating
+## 5. Writers: ending, reactivating and dates
 
 - **Ending:** only `RelationLifecycle.end!`, from `graph_delete` `end_relation` (item 6), REST `PATCH`, the
-  entity panel's **End…**, and the `relation_review` apply (item 7). Nothing ends an edge unattended.
-- **Re-adding an ended edge (Question 2): an explicit writer reactivates it.** `graph_write`
+  entity panel's **End…**, the `relation_review` apply, and the one policy that may apply it (item 7). No
+  scan, import or dream-state phase ends an edge.
+- **Re-adding an ended edge (answer 2): an explicit writer reactivates it.** `graph_write`
   `create_relation` (`graph_write_service.rb:335` today refuses any existing triple), its duplicate
   check (`graph_write_service/duplicates.rb:148-152`, which must not call an ended twin a duplicate), REST
   `POST /memory_relations` and `/bulk`, Explore's add relation and `tools:create_relation` (through
-  `GraphWriteService.execute_one`). The row comes back `active`; the audit row keeps the end; the answer
-  says so (item 6). Why: one row per edge, so nothing else changes in the unique-key readers, and an agent
-  that learns the project uses SynthLib again needs no other operation.
+  `GraphWriteService.execute_one`). The row comes back `active` (dates as in item 2); the audit row keeps
+  the end; the answer says so (item 6). Why: one row per edge, so nothing else changes in the unique-key
+  readers, and an agent that learns the project uses SynthLib again needs no other operation.
 - **Unattended writers never reactivate** (scans, the JSON import engine, Graphify, dream state's `add` and
   swap, discovery, the sweep). They see the ended row and skip, as for an active one. The SQL import is the
-  exception by design: it carries the source's status under newer-wins (item 8).
+  exception by design: it carries the source's status and dates under newer-wins (item 8).
+- **Dates (answer 8):**
+  - `graph_write` `create_relation` takes `valid_from` and `valid_until`, handled as `create_observation`
+    handles them (`graph_write_service.rb:306-307`); a `valid_until` before `valid_from` fails the batch as a
+    validation error, nothing written;
+  - `graph_delete` `end_relation` takes an optional `valid_until` (item 6);
+  - REST `POST` and `PATCH /memory_relations` and `POST /bulk` take both (`relation_params`,
+    `memory_relations_controller.rb:119-127`; `update_relation_params`, `:130`);
+  - Explore's add-relation dialog takes both; the entity panel shows them on each row and its **End…**
+    dialog takes `valid_until`;
+  - the `relation_review` apply sets `valid_until` from the removal fact's `valid_from` when the fact has
+    one (item 7);
+  - unattended writers write none (scans, imports, dream state), except the SQL import (item 8).
+- **Where the dates can't be edited:**
+  - no MCP operation edits an existing relation: `graph_edit` has no relation operation
+    (`graph_edit_service.rb:4`), and adding one isn't R2's. An agent sets the dates on create, or
+    `valid_until` on `end_relation`;
+  - the entity panel has no relation edit form (its rows offer Remove only,
+    `app/views/entities/_relations.html.haml:19-23`). R2 doesn't add one: an existing relation's dates
+    change through REST `PATCH`, or through **End…** for `valid_until`;
+  - Explore's canvas doesn't show them (the panel does).
 - **`delete_relation` stays a hard delete**, for a wrong edge. Its description says to end a relation that
   was true and no longer is.
 
 ## 6. The MCP surface
 
-- **Ending, over MCP (Question 3): a `graph_delete` operation `end_relation`** (`relation_id`, `reason`,
-  both required). `graph_delete` already holds the soft lifecycle operation for facts:
+- **Ending, over MCP (answer 3): a `graph_delete` operation `end_relation`** (`relation_id` and `reason`,
+  required; `valid_until`, optional). `graph_delete` already holds the soft lifecycle operation for facts:
   `delete_observation` marks an observation obsolete (`graph_delete_tool.rb:21`), and `graph_edit`'s
-  description sends obsoleting there ("Do not use to obsolete, delete, or merge data", `graph_edit_tool.rb:26`).
+  description sends obsoleting there ("Do not use to obsolete, delete, or merge data",
+  `graph_edit_tool.rb:26`).
   `GraphDeleteService::TYPES` (`graph_delete_service.rb:4`) gains it; the batch's `summary` gains
   `relations_ended`. A `part_of` is refused as a validation error with a `next_move` (re-parent with
   `delete_relation` and `create_relation part_of`, as `skills/graph-mem-mcp-toolset/SKILL.md:89` already
   says, or apply the library's review row). An ended relation answers "already ended" with nothing written.
-- **Showing ended edges (Question 4): `include_ended` (boolean, default false) on `traverse_graph` and
+- **Showing ended edges (answer 4): `include_ended` (boolean, default false) on `traverse_graph` and
   `get_entities`.** The name follows `include_obsolete` (`get_entities_tool.rb:31`). With it, ended edges
-  are returned and walked; without it, they are left out and the rest of the response is as before. `search`,
-  `find_shortest_path`, `summarize` and the resources take no parameter.
-- **Payload keys:** an ended relation carries `status: "ended"`, `ended_at` and `ended_reason`; an active one
-  carries none of them, so a response with no ended relation doesn't change by a byte. `GraphTraversalSerializer.relation_json`
-  is the one place (`graph_traversal_serializer.rb:98-110`).
-- **Reactivation's answer:** `graph_write`'s relation result adds `reactivated: { ended_at, ended_reason }`
-  (the end it undid) and its `summary` adds `relations_reactivated`, so an agent repeating a stale fact sees
-  what it reversed.
+  are returned and walked; without it, they are left out and the rest of the response is as before.
+  `search`, `find_shortest_path`, `summarize` and the resources take no parameter.
+- **Dates on create (answer 8):** `graph_write` `create_relation` accepts `valid_from` and `valid_until`. The
+  operation schema already lists both, described for facts (`graph_write_tool.rb:63-64`): the descriptions
+  say "a fact or a relation", and the legacy `relations` array's item schema (`:92-99`) gains them.
+  Temporal recall's parameters (`occurred_after`, `occurred_before`, `as_of`) keep reading observations only;
+  `docs/mcp_tools.md` says so.
+- **Payload keys:** an ended relation carries `status: "ended"`, `ended_at` and `ended_reason`; a relation
+  with dates carries `valid_from` / `valid_until` (each only when set). A relation with no end and no dates
+  carries none of them, so a response with only such relations doesn't change by a byte.
+  `GraphTraversalSerializer.relation_json` is the one place (`graph_traversal_serializer.rb:98-110`).
+- **Reactivation's answer:** `graph_write`'s relation result adds `reactivated: { ended_at, ended_reason,
+  valid_until }` (the end it undid) and its `summary` adds `relations_reactivated`, so an agent repeating a
+  stale fact sees what it reversed.
 - **`relation_review` over MCP:** `apply_maintenance_review` applies it (item 7); its `dry_run` preview
   says what ends. The R1c validation error and its `next_move` (`relation_review.rb:19-21`,
   `apply_maintenance_review_tool.rb:82`) go.
-- **Schemas and snapshots:** two input schemas gain `include_ended`; `graph_delete`'s description and its
-  `operations` description name `end_relation`; the `relation` output definition
-  (`lib/graph_mem/mcp_output_schemas.rb:35-44`, `additionalProperties: true`) documents the three optional
+- **Schemas and snapshots:** three input schemas change (`traverse_graph` and `get_entities` gain
+  `include_ended`; `graph_write`'s date descriptions and `relations` items); `graph_delete`'s description
+  and its `operations` description name `end_relation`; the `relation` output definition
+  (`lib/graph_mem/mcp_output_schemas.rb:35-44`, `additionalProperties: true`) documents the five optional
   keys. The `tools/list` snapshots of all three profiles (`spec/fixtures/mcp/snapshots/*.json`,
   `spec/mcp/tools_list_snapshot_spec.rb`) are re-recorded, and the PR says so. Resource templates don't change.
 - **Tool counts stay 12 / 9 / 22.** No new tool; the default `/mcp` budget stays 12. The added text is two
-  optional parameters and one operation name.
+  optional parameters, one operation name and two date descriptions.
 - **Agent text:** `skills/graph-mem-mcp-toolset/references/tools.md` gets one line ("a relation that stopped
   being true: `graph_delete` `end_relation` with a reason; `delete_relation` only for a wrong edge"), within
   `agent_text_sync_spec`'s limits. The `persist` prompt and the server instructions don't change.
 
 ### MCP-visible changes, for Steve's approval
 
-All in one place; each needs Steve's explicit yes (R1b's were approved in #204's review, the same way):
+**Steve approves this list at the kickoff, in R2-2's PR review (answer 9)**, as he approved R1b's payload in
+#204's review. The list is complete: it holds every change an MCP client can see. R2-2 carries all of them
+but the policy, which lands in R2-3 and whose only MCP-visible effect is entry 8; R2-1 has none.
 
 1. `traverse_graph` and `get_entities` hide ended relations by default (an output change for any graph
    that has one).
-2. `include_ended` on `traverse_graph` and `get_entities` (Question 4).
-3. Three keys on an ended relation's payload: `status`, `ended_at`, `ended_reason`.
+2. `include_ended` on `traverse_graph` and `get_entities` (answer 4).
+3. Payload keys: `status`, `ended_at`, `ended_reason` on an ended relation; `valid_from`, `valid_until` on a
+   relation that has them.
 4. `find_shortest_path`, `search` (subgraph relations and ranking), `summarize` and the three resources hide
-   ended relations, with no parameter.
-5. `graph_delete` `end_relation`, its `relations_ended` count, and the description change (Question 3).
-6. `graph_write` reactivates an ended twin instead of answering `possible_duplicate`; its result's
-   `reactivated` and `relations_reactivated` (Question 2).
-7. `apply_maintenance_review` applies `relation_review` rows; the R1c refusal goes (item 7).
-8. `get_graph_stats`' `totals.ended_relations`.
-9. The `tools/list` snapshots, re-recorded for 2, 5 and the documented output keys.
-10. The skill reference line (agent text, not served over MCP while Skills over MCP is off).
+   ended relations, with no parameter; the resources' relation JSON follows the key rule of 3.
+5. `graph_delete` `end_relation` (`relation_id`, `reason`, optional `valid_until`), its `relations_ended`
+   count, and the description change (answer 3).
+6. `graph_write` `create_relation` accepts `valid_from` and `valid_until` (answer 8); the schema's date
+   descriptions and the `relations` items change.
+7. `graph_write` reactivates an ended twin instead of answering `possible_duplicate`; its result's
+   `reactivated` and `relations_reactivated` (answer 2).
+8. `apply_maintenance_review` applies `relation_review` rows (one by one; the R1c refusal goes), and with the
+   `auto_apply_relation_review` policy turned on, `list_maintenance_review` shows such rows approved by the
+   policy (answer 6).
+9. `get_graph_stats`' `totals.ended_relations`.
+10. The MCP Apps view draws an ended relation dashed (view content; its own tool calls don't change).
+11. The `tools/list` snapshots, re-recorded for 2, 5, 6 and the documented output keys.
+12. The skill reference line (agent text, not served over MCP while Skills over MCP is off).
 
-## 7. The `relation_review` apply
+## 7. The `relation_review` apply and its policy
 
 - **`depends_on` edge** (a Project root's, `removal_evidence.rb:51`): `RelationLifecycle.end!` with the reason
-  `removal fact #<id> on '<entity>': <excerpt>`, cut to 255 characters. No membership lock.
+  `removal fact #<id> on '<entity>': <excerpt>`, cut to 255 characters, and `valid_until` set to the fact's
+  `valid_from` when the fact has one (its `created_at` says when it was learned, not when it happened). No
+  membership lock.
 - **`part_of` edge** (a dependency-like library not swapped yet, `removal_evidence.rb:52-55`): swap and end in
   one savepoint under the membership lock, reusing R1b's swap (`CompactionReviewApplier::RelationRetypeDependency`):
   the `part_of` goes, `SynthApp depends_on SynthLib` is created ended, SynthLib and its own `part_of`
-  children turn global. The swap's refusals hold (a global namesake queues its merges, a taken child name
-  is named), with nothing written.
+  children turn global (answer 1). The swap's refusals hold (a global namesake queues its merges, a taken
+  child name is named), with nothing written.
 - **Re-checks on apply:** the fact is still active and the edge still active and of its type. A row whose
   edge was ended already succeeds with nothing written; a gone edge is an error asking to dismiss it, like a
   stale `relation_retype` row.
-- **Applied one by one, never unattended (Question 6):** `relation_review` leaves
+- **By hand one by one, or by one policy (answer 6).** `relation_review` leaves
   `ReviewRowClassifier::INFORMATIONAL_KINDS` (`review_row_classifier.rb:28`) for `DESTRUCTIVE_KINDS`
-  (`:22-23`: "applied one by one only: never bulk-, group- or policy-applied"). No policy. Why: the rows are
-  noisy by design (a fact that names SynthLib as the replacement is queued too, `docs/dream_state.md`,
-  phase 2), and none has run in production. A policy can follow a measured approval rate (Decision 4).
+  (`:22-23`), so bulk and group apply never touch it. The AutoApply hard rule (`auto_apply.rb:7-8`,
+  `:20-23`) is lifted for it in one policy only, as `relation_retype`'s is in `AutoApplyRelationRetype`
+  (`auto_apply_relation_retype.rb:46-49`); the classifier's comment (`review_row_classifier.rb:18-21`) names
+  both.
+- **`ReviewPolicies::AutoApplyRelationReview`**, modelled on `AutoApplyRelationRetype` (#204):
+  - *Setting:* `enable_auto_apply_relation_review`, default **false**: a field next to
+    `enable_auto_apply_relation_retype` (`app_settings.rb:142-144`), its `REVIEW_POLICY_TOGGLES` entry
+    (`:166-177`), help text in `config/locales/system_settings.en.yml` (as the retype policy's, `:39` and
+    `:248`), and a place in `ReviewPolicyRunner::POLICIES` after `AutoApplyRelationRetype`
+    (`review_policy_runner.rb:12-17`).
+  - *Rows:* active `relation_review` rows whose payload `relation_type` is `depends_on` (read with
+    `JSON_VALUE`, as the retype policy reads `operation`, `auto_apply_relation_retype.rb:52-54`). A row on a
+    `part_of` is refused row by row and stays for the operator: its swap moves the library's scope.
+  - *Bounds:* at most 100 rows per run (`PER_RUN`, as `auto_apply_relation_retype.rb:24`). A busy membership
+    lock ends the step for the run and counts as busy (`auto_apply.rb:29-33`); a busy row lock counts as
+    busy (`:46-49`). Each batch is one undoable change set, actor `policy:auto_apply_relation_review`
+    (`review_policy_runner.rb:6-7`): **Undo** on the run makes its relations active again.
+  - *Its safety rule: the fact must name the entity as what was removed, not as its replacement.* A row is
+    left for the operator when the fact names the entity (its name or an alias, `EntityTerms`, as
+    `RemovalEvidence.names?` reads them, `removal_evidence.rb:90-97`) right after "with" or "by" in a
+    "replaced … with" / "replaced … by" match, after "to" in "switched to", "migrated to", "moved to" or
+    "upgraded to", or after "in favour of" / "in favor of". Why: R1c matches the phrase anywhere in the fact
+    (`removal_evidence.rb:72`), so "SynthApp replaced OldLib with SynthLib" queues a row on `SynthApp
+    depends_on SynthLib`. Ending it would end the dependency that just started, and `docs/dream_state.md`
+    (phase 2) already tells the operator to dismiss such rows. R1c could accept that noise because a person
+    read every row; a policy can't.
+  - *And a newer use fact wins:* a row is also left when the project has an active fact newer than the
+    removal fact that names the entity with a use phrase (`DependencyEvidence::USE_PATTERN`,
+    `dependency_evidence.rb:16`) and no removal phrase: "SynthApp went back to SynthLib 3 and uses it for
+    parsing" means the removal isn't the last word. A capped read (`DependencyEvidence::SCAN_LIMIT`
+    candidates) counts as such a fact, as the retype policy's capped ownership read does
+    (`auto_apply_relation_retype.rb:32-42`).
+  - Both rules are deterministic, need no LLM, and fail closed: any doubt leaves the row. The help text lists
+    the words, like the retype policy's.
+  - "Measure before the kickoff" counts how many rows each rule would leave, before anyone turns it on.
 - **Other rows on the same edge** (up to three per relation and run) are dismissed by the Dangling policy
   once the edge is ended. The removal pass queues no new row on it (item 4).
 - **Review card:** `_relation_review.html.haml` gets **End the relation…** (preview, then confirm) next to
@@ -385,41 +475,50 @@ The migration touches `memory_relations`, so `spec/services/sql_export/template_
 format version supports it: **graph_mem-sql v2**.
 
 - **`lib/graph_mem/sql_exchange/v2/`**, a copy of `v1/` with these changes:
-  - `01_preamble`: `gm_stage_relations` gains `status`, `ended_at`, `ended_reason`, each `DEFAULT NULL`;
+  - `01_preamble`: `gm_stage_relations` gains `status`, `ended_at`, `ended_reason`, `valid_from` and
+    `valid_until`;
   - `02_guards`: value guards (status `active` or `ended`; `ended_at` present exactly when ended, and no more
-    than a day ahead, like the timestamp guard; no ended row whose type reads as `part_of`);
+    than a day ahead, like the timestamp guard; a `valid_until` before `valid_from`, as for observations,
+    `v1/02_guards.sql:60`; no ended row whose type reads as `part_of`);
   - `05_relations`: the changed-fields JSON and the newer-wins update (`v1/05_relations.sql:38-50`) cover the
-    three columns; the insert (`:52-54`) carries them; a NULL staged status means "not carried": insert
-    `active`, never update a local status;
+    five columns, and the insert (`:52-54`) carries them;
   - `06_checks`: no ended `part_of` after the merge (backstop);
   - `07_record`: the audit rows carry the new fields as any changed field.
 - **`SqlExport::Template`:** `MAX_SCHEMA` (`template.rb:21`) becomes `{ 1 => "20261124120000", 2 => <the R2
   migration> }`. `COLUMNS` (`:28-36`) is one constant today and becomes per version, since the validator
   checks a v1 file's column lists against v1's.
-- **Ended relations travel like any other** (`scope.rb:139`). The merge rules stay: match on `(from, to,
-  type)`; **newer `updated_at` wins** on `weight, confidence, properties, status, ended_at, ended_reason`; a
-  tie is kept local; **nothing is deleted**. So a newer end on the source ends the target's edge, a newer
-  reactivation reactivates it, and an older one is `kept_local`.
-- **v1 scripts on a 1.97 target (Question 7).** Today a v1 script is refused by its own guard once the
-  target's schema is past v1's `max_schema` (`v1/02_guards.sql:22-23`). Recommendation: the app reads a v1
-  file through v2. `SqlImport::Validator` still checks it as v1 (`validator.rb:83`, `:100-108`); the executor
-  then runs v2's fixed sections with the file's data statements, whose column lists are a subset of v2's. v1
-  carries no status, so new edges are active and a local ended edge stays ended. A hand run of a v1 file on
-  1.97 is still refused by its own guard, which `data_exchange.md` says. A v2 script on a 1.96 target is
-  refused by the validator ("v2 is not known"): upgrade the target first.
+- **Ended and dated relations travel like any other** (`scope.rb:139`). The merge rules stay: match on
+  `(from, to, type)`; **newer `updated_at` wins** on `weight, confidence, properties, status, ended_at,
+  ended_reason, valid_from, valid_until`; a tie is kept local; **nothing is deleted**. So a newer end on the
+  source ends the target's edge, a newer reactivation reactivates it, and an older one is `kept_local`.
+- **v1 scripts on a 1.97 target: refused, as today (answer 7).** Nothing changes in the import path:
+  - the 1.97 app keeps `v1/`, so the validator still reads a v1 file (`validator.rb:83`) and the executor
+    runs it with v1's template (`executor.rb:62`);
+  - v1's own guard then refuses it before anything is written: "graph_mem-sql v1 supports schemas up to
+    20261124120000, this database is at schema <R2's migration>; upgrade graph_mem on the source machine and
+    export again" (`v1/02_guards.sql:22-23`);
+  - the Imports page shows it at upload, since the preview's dry run reaches the guard, as "The import was
+    refused and nothing was written: …" (`config/locales/projects.en.yml:114`); `graph_mem:import_sql`
+    prints "import refused, nothing was written: …" (`lib/tasks/graph_mem.rake:71`);
+  - a spec pins that message on the new schema. Keeping `v1/` is what gives it: without the directory the
+    validator would answer "graph_mem-sql v1 is not known to this graph_mem (it reads v2)" (`validator.rb:83`), which
+    doesn't say to upgrade the source;
+  - a v2 script on a 1.96 target is refused by the validator the same way: upgrade the target first.
+    `data_exchange.md` says both.
 - **Found on the way:** `{{max_schema}}` is rendered into `02_guards.sql` (`:22-23`), and the validator
   compares the fixed part byte for byte (`validator.rb:100-106`). Moving a version's `max_schema`, which
   `data_exchange.md` prescribes for any non-graph migration, therefore makes every script exported before
   the move fail validation. R2 never moves v1's (frozen at `20261124120000`), but the next non-graph
   migration would hit v2. Not R2's to fix; a later patch can render the guard from the script's own header,
   or freeze `max_schema` per file. Steve decides when.
-- **Docs:** `docs/data_exchange.md` (format v2, the staging columns, the merge rule, v1 reading).
+- **Docs:** `docs/data_exchange.md` (format v2, the staging columns, the merge rule, the v1 refusal).
 
 ## 9. Undo and audit
 
 - Ending and reactivating are audited updates (item 2) inside a change set: `graph.delete` for
   `end_relation` (`graph_delete_service.rb:71`), `graph.write` for a reactivation
-  (`graph_write_service.rb:80`), the review apply's, and the entity panel's.
+  (`graph_write_service.rb:80`), the review apply's, the policy run's (one per batch, item 7), and the
+  entity panel's.
 - The generic audit undo inverts an update (`change_set_undo/audit_inverse.rb:4-6`), so **Undo** on System ›
   Activity reactivates an ended edge, or ends a reactivated one again. Its later-change check (`:36-55`)
   refuses an undo when the edge changed since, as for any row.
@@ -465,167 +564,115 @@ format version supports it: **graph_mem-sql v2**.
    - *The fix:* `graph_view.js:66` passes `nodeDimensionsIncludeLabels: true` to the connected part's
      layout, in the view only (Explore's options stay as they are). The spec then runs the example a few
      times in a loop at the kickoff to confirm.
-4. **The "Outdated by a fact" group card shows `#—`.**
+4. **The "Outdated by a fact" group card shows `#—`.** Seen by the lead in a synthetic render: a
+   `CompactionReviewService.seed_report` of a `fact_supersede` row whose two facts are both held by the
+   Project entity.
    - *What the header does:* `group.anchor_name || "##{group.anchor_id || '—'}"`
      (`app/views/review/_group_card.html.haml:10`, also `app/views/home/_digest.html.haml:22`). `#—` means the
      group's `MAX(anchor_entity_id)` is NULL (`review_digest.rb:83-93`). A gone entity would show `#<id>`.
-   - *Where the anchor comes from:* for `fact_supersede`, the classifier takes the payload's `entity_id`
-     (`review_row_classifier/anchors.rb:27`). `FactSupersede::Proposals.item` always writes it
-     (`fact_supersede/proposals.rb:75`); both producers (`FactSupersedeJob` and the contradiction fallback,
-     `contradiction_fallback.rb:80`) seed through `CompactionReviewService.seed_report`, which classifies
-     every row (`compaction_review_service.rb:167-184`). No path was found that seeds one without the anchor.
-     A row created directly, as some specs do (`spec/system/navigation_spec.rb:86-88`), has none.
-     `ReviewRowClassifier.backfill!` re-classifies only rows with no `group_key` (`backfill.rb:51`), so such
-     a row is never repaired.
-   - *Cause not confirmed.* The kickoff asks where it was seen, and on that database runs a counts-only
-     query: active `fact_supersede` rows with a NULL `anchor_entity_id`, and how many of them have a payload
-     `entity_id`.
-   - *The fix either way:* the header falls back to the payload's names when the anchor is NULL
+   - *The suspect: the anchor of a row on a Project root.* For `fact_supersede` the classifier takes the
+     payload's `entity_id` (`review_row_classifier/anchors.rb:27`), the outdated fact's entity, here the
+     Project root. Reading the code, nothing on that path drops a Project: `Proposals.item` writes the id
+     (`fact_supersede/proposals.rb:75`), `seed_report` classifies every row
+     (`compaction_review_service.rb:167-184`), `#classify` keeps `anchor_id` whatever the entity's type
+     (`review_row_classifier.rb:96-108`; the type only adds `ROOT_IMPACT_BUMP`, `:173-175`), and the digest
+     looks names up by id (`review_digest.rb:91`). So the cause isn't found by reading alone.
+   - *The cleanup starts from the render:* a spec seeds exactly that row through `seed_report` (a source fact
+     and an older fact, both on the Project root) and checks the stored `anchor_entity_id` and the card's
+     header. If the anchor is NULL, the spec shows where it goes, and the fix goes there. If it isn't, the
+     render's own item lacked `entity_id` (a row created without `seed_report` does too, as
+     `spec/system/navigation_spec.rb:86-88` creates them), and the fallback below covers it.
+   - *The fallback either way:* the header falls back to the payload's names when the anchor is NULL
      (`fact_entity_name` for a `fact_supersede` group, else `entity_name` or `from_name`), through one helper
-     the card and Home's digest share; and the backfill also re-classifies active rows whose anchor is NULL
-     while their payload names one. A spec seeds such a row and checks the header.
+     the card and Home's digest share; and `ReviewRowClassifier.backfill!`, which today re-classifies only rows
+     with no `group_key` (`backfill.rb:51`), also re-classifies active rows whose anchor is NULL while their
+     payload names one.
 
 ## Order, size and version
 
 | PR | What | Version |
 |---|---|---|
-| **R2-1** | The migration and `db/structure.sql`; the model's status, scopes and validations; graph_mem-sql v2 (template, writer, validator, the v1 reading, the specs with ended rows written directly); `docs/data_exchange.md`; the four cleanups of item 10. No MCP-visible change: nothing can end a relation yet | none, CHANGELOG under `[Unreleased]` |
-| **R2-2** | `RelationLifecycle`; every reader of item 4; the writers of item 5; the MCP surface (item 6) and its snapshots; REST and Swagger; Explore's toggle, the entity panel, the MCP Apps dashed edge; the `relation_review` apply and card; the sweep's and the repairer's rules; the docs; the 1.97.0 release | 1.97.0 |
+| **R2-1** | The migration and `db/structure.sql`; the model's status, dates, scopes and validations; graph_mem-sql v2 (template, writer, validator, the specs with ended and dated rows written directly, the v1 refusal pinned); `docs/data_exchange.md`; the four cleanups of item 10. No MCP-visible change: nothing can end a relation yet | none, CHANGELOG under `[Unreleased]` |
+| **R2-2** | `RelationLifecycle`; every reader of item 4; the writers and dates of item 5; the MCP surface (item 6) and its snapshots; the `relation_review` apply over MCP (service, preview, Dangling); the MCP Apps dashed edge; REST and Swagger; the sweep's and the repairer's rules; `docs/mcp_tools.md`, `docs/dream_state.md`, `docs/architecture.md`. Every MCP-visible change, for Steve's approval in its review (answer 9) | none, CHANGELOG under `[Unreleased]` |
+| **R2-3** | The operator UI (Explore's toggle and its add-relation dates, the entity panel's ended rows, dates, **End…** and **Reactivate**, the Review card's **End the relation…** with captions); `AutoApplyRelationReview` and its setting; `docs/guides/ui-guide.md` and the policy's docs; the CHANGELOG and the 1.97.0 release | 1.97.0 |
 
 - **Why this split:** the migration and v2 must land together (the template spec fails otherwise), and with no
-  writer of `ended`, R2-1's readers are correct as they are. R2-2 then turns the lifecycle on in one piece.
-- **Size:** R2-1 is about 1,500 lines, 650 of them the mechanical copy of `v1/` into `v2/`. R2-2 is about
-  2,700 with specs. If R2-2 passes the ~3,000-line stop, its UI (Explore's toggle, the entity panel, the
-  Review card) moves to an R2-3 before the release. Push-and-continue checkpoints as usual.
-- **Version:** 1.97.0 (both PRs released together). The kickoff confirms it against `lib/graph_mem/version.rb`,
-  then `bin/rails graph_mem:sync_skill_version`.
-- **Docs in R2-2:** `docs/dream_state.md` (the `relation_review` apply; "a removal fact never ends a
-  relation" becomes "never ends one unattended"; the sweep's `skipped_ended`), `docs/mcp_tools.md` (the
-  parameter, the keys, `end_relation`, reactivation, `relation_review`), `docs/architecture.md` (a "Relation
-  lifecycle" section), `docs/guides/ui-guide.md` (the panel, the toggle, the card), the CHANGELOG.
+  writer of `ended`, R2-1's readers are correct as they are. R2-2 turns the lifecycle on for agents and
+  carries the whole MCP surface, so Steve approves it in one review. R2-3 is the operator's side and the
+  policy, which needs the apply from R2-2.
+- **Sizes (with specs):**
+  - **R2-1: about 1,400 lines**, about 650 of them the mechanical copy of `v1/` into `v2/` (down from 1,500:
+    no v1-through-v2 path; the dates add about 100);
+  - **R2-2: about 2,500**;
+  - **R2-3: about 1,300**, of which the policy, its setting and help text about 450.
+  - Without the split, R2-2 would have reached about 3,400 (the draft's 2,700, plus the dates about 300 and
+    the policy about 450), past the ~3,000-line stop.
+- **Version:** 1.97.0, with R2-3. The kickoff confirms it against `lib/graph_mem/version.rb`, then
+  `bin/rails graph_mem:sync_skill_version`. Push-and-continue checkpoints as usual.
+- **Docs:** `docs/data_exchange.md` (R2-1); `docs/mcp_tools.md` (the parameter, the keys, `end_relation`, the
+  dates, reactivation, `relation_review`), `docs/dream_state.md` (the apply; "a removal fact never ends a
+  relation" becomes "never unattended, unless the policy is on"; the sweep's `skipped_ended`) and
+  `docs/architecture.md` (a "Relation lifecycle" section) in R2-2; `docs/guides/ui-guide.md`, the policy in
+  `docs/dream_state.md` and Settings' help text, and the CHANGELOG in R2-3.
 
 ## Measure before the kickoff
 
-R1c's `relation_review` rows are R2's main input, and none has been queued in production (still 1.95.0).
+R1c's `relation_review` rows are R2's main input (answer 5: measure first).
 
-- **When:** after 1.96.1 is deployed and dream state has run 7 to 14 nights.
-- **What (counts only, read-only):** `relation_review` rows by status (pending, dismissed, snoozed) and by
-  `relation_type` (`depends_on`, `part_of`); the distinct relations they name; and, for R1b's "Done when",
-  the applied `swap` rows, dependency-like entities still `part_of` a Project root (21 today) and orphans
-  (26 today).
+- **When:** production has run 1.96.1 since 2026-11-27, with about one working day of use so far. This plan's
+  PR goes out now, and Graphy's review round on it spans several days. The lead takes the reading at the end
+  of that round, before R2-1's kickoff.
+- **What (counts only, read-only):**
+  - `relation_review` rows by status (pending, dismissed, snoozed) and by `relation_type` (`depends_on`,
+    `part_of`), and the distinct relations they name;
+  - how many of those rows each safety rule of the policy (item 7) would leave for the operator: the
+    replacement wording, and a newer use fact (a read-only count with the rules' patterns);
+  - for R1b's "Done when": the applied `swap` rows, dependency-like entities still `part_of` a Project root
+    (21 on 2026-11-27) and orphans (26).
 - **What the kickoff does with it:**
-  - **0 to 2 pending rows:** R2's value is the hiding and the agents' `end_relation`; the review apply stays
-    as planned but small, and no policy is discussed.
+  - **0 to 2 pending rows:** too few to judge the phrase rule. R2 goes ahead as planned; the policy ships off,
+    as answered, and the count is taken again before anyone turns it on.
   - **Most resolved rows dismissed:** the phrase rule is too loose. R2-2 first tightens `RemovalEvidence`
-    (for example, skip a fact where the entity follows "with" or "by" in a "replaced" phrase), then gives the
-    rows their apply.
-  - **20 or more pending, mostly right:** the apply matters as planned; Question 6 can be asked again with an
-    approval rate.
+    (the same replacement wording the policy skips can stop the row from being queued at all), then gives
+    the rows their apply.
+  - **Most rows the policy would leave are right to leave:** its rules stand. If it would leave rows the
+    operator applied, the kickoff loosens them, or says why not.
   - **`part_of` rows:** their number says how much the swap-and-end path is used. If R1b's swaps were all
     applied first, it may be none.
 
-## Questions for Steve
+## Answers (Steve, 2026-11-27 and 2026-12-01)
 
-Eight questions, most important first, in two groups of four. Each recommendation comes first.
+The draft asked eight questions, each with a recommendation. Steve took five recommendations and chose
+otherwise on three (6, 7 and 8, marked below), and said when he approves the MCP-visible changes (9).
 
-### Group 1
-
-**1. Can a `part_of` be ended?** (header: part_of end)
-R2 lets a relation be ended (kept as history, hidden by default). `part_of` decides an entity's project. May a
-`part_of` be ended? A removal-fact review row can sit on a library's `part_of` (SynthLib part_of SynthApp)
-before its swap.
-- **Never; swap, then end (Recommended).** Membership, single parent, orphans and ProjectSubtree stay as they
-  are. Applying the row turns SynthLib part_of SynthApp into SynthApp depends_on SynthLib, ended; SynthLib
-  turns global, and undo restores it.
-- **Never; refuse the row.** Same invariant, less code. The row on SynthLib part_of SynthApp answers "apply
-  its swap first"; after the swap, the next night's run queues a new row on the depends_on, which then ends it.
-- **Allowed; membership follows.** An ended part_of stops counting: SynthWidget part_of SynthApp ended →
-  SynthWidget goes global under the lock, undo brings it back. About 15 part_of readers and the SQL checks
-  learn the status.
-
-**2. Re-adding an ended edge.** (header: Re-add)
-The unique key (from, to, type) also covers ended relations, so each edge has one row. What happens when an
-agent or the operator writes an edge that exists as ended?
-- **Reactivate it (Recommended).** One row, history in its audit row; scans, imports and dream state never
-  reactivate. SynthApp depends_on SynthLib was ended; graph_write of the same edge → it comes back active,
-  the old end echoed in the result.
-- **Refuse as a duplicate.** graph_write answers possible_duplicate with the ended edge as candidate; only
-  the operator's Reactivate brings it back. An agent re-adding SynthApp depends_on SynthLib is refused.
-- **Add a second row.** The unique key gains the status, so each period is its own row: SynthApp depends_on
-  SynthLib has one ended and one new active row, and every (from, to, type) reader changes.
-
-**3. How agents end a relation.** (header: End op)
-How do agents end a relation over MCP? Today graph_delete has delete_relation (a hard delete) and
-delete_observation, which already marks a fact obsolete; graph_edit's description says not to use it to
-obsolete.
-- **graph_delete end_relation (Recommended).** Next to delete_relation, reason required like every
-  graph_delete op; no new tool. end_relation 41, reason "replaced by SynthParser" → SynthApp depends_on
-  SynthLib ended, undoable; delete_relation stays for a wrong edge.
-- **graph_edit end_relation.** The same operation on graph_edit; its "do not obsolete" line is rewritten.
-  graph_edit end_relation 41 → the same result.
-- **No MCP ending.** Only the operator (entity panel) and applied review rows end edges. An agent told
-  SynthApp dropped SynthLib can only delete the edge or leave it.
-
-**4. Which tools show ended edges.** (header: Show ended)
-Ended relations are hidden from every default read (traversal, paths, search, relation projections). Which
-MCP tools get an include_ended parameter to show them, marked with status, ended_at and ended_reason?
-- **traverse_graph and get_entities (Recommended).** The two the Dream State plan named; search's schema (415
-  calls in 90 days) stays as is. get_entities SynthLib, include_ended: true → "SynthApp depends_on SynthLib,
-  ended 2026-11-27: replaced by SynthParser".
-- **Those two plus search.** search's subgraph mode shows them too, between the page's hits. search "SynthLib"
-  with relations and include_ended → the ended edge in relations.
-- **None.** Hidden over MCP; only the operator UI and the audit log show them. An agent can't learn that
-  SynthApp used SynthLib until 2026-11.
-
-### Group 2
-
-**5. When R2 starts.** (header: Kickoff)
-R1c's relation_review rows are R2's main input, but production still runs 1.95.0, so none has been queued.
-When does R2 start?
-- **Measure first (Recommended).** Deploy 1.96.1, let 1-2 weeks of nightly runs pass, count the rows (counts
-  only), then kick off. 0 rows → the apply stays small; mostly dismissed → R2-2 tightens the phrase rule first.
-- **R2-1 now, count later.** R2-1 (schema, SQL v2, cleanups) needs no count; the count comes before R2-2's
-  review apply. R2-1 starts this week; R2-2 waits for the deploy and the count.
-- **Start now.** Both PRs without the count; R1c's rows get their apply blind. Fastest; the first production
-  numbers arrive after 1.97.0.
-
-**6. A policy for removal rows.** (header: Auto-end)
-R1c's relation_review rows (a project fact says a library was removed, replaced or dropped) get an apply in R2:
-end the relation, the fact as the reason. May a review policy apply them unattended?
-- **No policy (Recommended).** The rows are noisy by design (a fact naming SynthLib as the replacement is
-  queued too) and none has run in production. A row is ended only when the operator or an agent applies it,
-  one by one.
-- **A policy, off by default.** Like auto_apply_relation_retype, turned on in Settings. Once on, the fact
-  "SynthApp migrated away from SynthLib" ends SynthApp depends_on SynthLib overnight; Undo the run reverses it.
-
-**7. Reading v1 scripts.** (header: v1 scripts)
-R2's migration makes the SQL export write graph_mem-sql v2 (relations carry their status). A 1.97 target is
-past v1's max_schema, so today a v1 script from a 1.96 machine would be refused. Should the 1.97 app read v1
-scripts?
-- **Read v1 through v2 (Recommended).** The app validates the file as v1 and merges it with v2's template;
-  v1 carries no status, so new edges are active and an ended one stays ended. A 1.96 machine's SynthApp
-  script imports on 1.97.
-- **Refuse v1, as today.** No code: the script's own guard says "upgrade graph_mem on the source machine and
-  export again". The 1.96 machine is upgraded first, then exports v2.
-
-**8. Validity dates on relations.** (header: Validity)
-Observations have valid_from / valid_until (when a fact held in the world) besides obsoleted_at. Should
-relations get them in R2, next to status, ended_at (when graph_mem learned it ended) and ended_reason?
-- **Not now (Recommended).** Nothing reads a validity window on relations yet; ended_at and ended_reason say
-  "used until". SynthApp depends_on SynthLib: ended 2026-11-27, "replaced by SynthParser in March".
-- **valid_until only.** end_relation takes an optional valid_until: when it stopped in the world. SynthApp
-  depends_on SynthLib: ended 2026-11-27, valid until 2026-03-31.
-- **Both, like observations.** graph_write, end_relation and the SQL template carry both; temporal recall still
-  ignores them until a reader exists. SynthApp depends_on SynthLib valid 2025-01 to 2026-03.
+1. **A `part_of` is never ended.** A `relation_review` row on a library's `part_of` swaps it, then ends it
+   (as recommended; item 3, item 7).
+2. **Re-adding an ended edge reactivates it** (as recommended; item 5).
+3. **Ending over MCP is `graph_delete` `end_relation`** (as recommended; item 6).
+4. **`include_ended` on `traverse_graph` and `get_entities`** only (as recommended; item 6).
+5. **Measure first** (as recommended), timed by this plan's review round (see "Measure before the kickoff").
+6. **A policy, off by default** (*differs*: the draft recommended no policy). `AutoApplyRelationReview`,
+   `depends_on` rows only, with its own safety rule (item 7).
+7. **v1 scripts are refused on 1.97, as today** (*differs*: the draft recommended reading v1 through v2).
+   v1's own guard tells the operator to upgrade the source machine and export again (item 8).
+8. **Both `valid_from` and `valid_until`, like observations** (*differs*: the draft recommended not now).
+   Items 1, 2, 5, 6 and 8; temporal recall doesn't read them yet ("What stays out").
+9. **Steve approves the MCP-visible changes at the kickoff, in R2-2's PR review** (item 6 keeps the list
+   complete).
 
 ## What stays out
 
-- **Nothing ends a relation unattended.** No policy (Question 6), and no scan, import or dream-state phase
-  ends one. Scans could end a `depends_on` whose library left the manifest, or a code-map edge the map no
-  longer has (today a `delete_relation` row, `skeleton_writer.rb:209-221`): later, behind a measurement.
+- **No unattended end beyond the policy.** `AutoApplyRelationReview` is off by default (answer 6); no scan,
+  import or dream-state phase ends a relation. Scans could end a `depends_on` whose library left the
+  manifest, or a code-map edge the map no longer has (today a `delete_relation` row,
+  `skeleton_writer.rb:209-221`): later, behind a measurement.
 - **No automatic delete**, and `delete_relation` keeps its meaning.
-- **No history of periods:** one row per edge; the audit log holds the earlier ends.
+- **No history of periods:** one row per edge; the audit log holds the earlier ends and dates.
 - **No change to membership, `ProjectSubtree`, the orphan rule or the backfill** (item 3).
-- **No temporal recall over relations** (Question 8), and `as_of` still reads observations only.
-- **No MCP undo**, as today.
+- **No reader of the relation dates.** Temporal recall (`occurred_after`, `occurred_before`, `as_of`),
+  traversal and search ignore `valid_from` and `valid_until`; a later release can add the reader, behind a
+  measurement. Nothing acts on an active relation whose `valid_until` has passed (observations have
+  `auto_apply_expired_validity`; relations get no counterpart in R2).
+- **No MCP edit of an existing relation**, its dates included (item 5), and **no MCP undo**, as today.
+- **v1 scripts aren't read on 1.97** (answer 7); a 1.96 machine upgrades before it exports.
 - Nothing here weakens the `/mcp` lockdown, the anonymizer or the cloud gate.
