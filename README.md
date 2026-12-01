@@ -469,7 +469,7 @@ the bearer token if one is configured). Move the pin deliberately, not with `@la
 Node `^22.23.4 || ^24.22.1 || >=26.12.1` (`engines`); an older Node prints an `EBADENGINE` warning from npm.
 graph_mem's bearer token is static, not OAuth. Without it, the Inspector tries OAuth client registration and fails with
 a 404, so pass it as a header. From the CLI:
-`npx @modelcontextprotocol/inspector@2.17.0 --cli http://localhost:3030/mcp --method tools/list --header "Authorization: Bearer $GRAPH_MEM_TOKEN"`.
+`npx @modelcontextprotocol/inspector@2.17.0 --cli http://localhost:3030/mcp --method tools/list --header "Authorization: Bearer $GRAPH_MEM_MCP_TOKEN"`.
 
 ### LAN Access (Multiple Machines)
 
