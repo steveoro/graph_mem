@@ -57,12 +57,14 @@ RSpec.describe RelationLifecycle do
     end
 
     it "stops counting the edge in the structural boost of the two ends' observations" do
-      fact = MemoryObservation.create!(memory_entity: lib, content: "SynthLib parses the synthetic manifests.")
-      before = fact.reload.trust_score
+      to_fact = MemoryObservation.create!(memory_entity: lib, content: "SynthLib parses the synthetic manifests.")
+      from_fact = MemoryObservation.create!(memory_entity: app_root, content: "SynthApp reads its manifests at boot.")
+      before = [ to_fact, from_fact ].map { |fact| fact.reload.trust_score }
 
       described_class.end!(old_edge, reason: "SynthLib was removed")
 
-      expect(fact.reload.trust_score).to be < before
+      expect(to_fact.reload.trust_score).to be < before.first
+      expect(from_fact.reload.trust_score).to be < before.last
     end
   end
 

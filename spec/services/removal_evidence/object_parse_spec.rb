@@ -57,6 +57,19 @@ RSpec.describe RemovalEvidence::ObjectParse do
     expect(parse("replaced SynthLib with OldLib and SynthParser").replacement).to eq(old_lib)
   end
 
+  it "reads a short or filler word of the clause only as the first word of a name, never as part of an alias" do
+    30.times { |i| MemoryEntity.create!(name: "SynthAliased#{i}", entity_type: "Gem", aliases: "alpha-#{i}") }
+    go_kit = MemoryEntity.create!(name: "Go kit", entity_type: "Gem")
+    loaded = 0
+    count = ->(*, payload) { loaded += payload[:record_count] if payload[:class_name] == "MemoryEntity" }
+
+    result = ActiveSupport::Notifications.subscribed(count, "instantiation.active_record") { parse("replaced SynthLib with a SynthParser") }
+
+    expect(result.replacement).to eq(parser)
+    expect(loaded).to eq(1)
+    expect(parse("replaced SynthLib with go kit").replacement).to eq(go_kit)
+  end
+
   it "reads the entity's aliases as its terms" do
     lib.update!(aliases: "synth-lib")
 

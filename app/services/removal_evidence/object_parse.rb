@@ -33,6 +33,10 @@ module RemovalEvidence
     CLAUSE_BREAK = /[.;:!?,](?=\s|\z)/
     # The most clause words read to find the replacement's candidates.
     REPLACEMENT_WORDS = 12
+    # Clause words that can't name an entity alone (EntityTerms ignores terms under its MIN_LENGTH, and these
+    # name no entity), so they only find a name that starts with them as a whole word ("Go kit"), never an
+    # alias holding them: "a" would otherwise match nearly every aliased entity.
+    WEAK_WORDS = (OBJECT_FILLERS + OBJECT_HEADS + CLAUSE_ENDS + %w[new in of favour favor]).to_set.freeze
 
     Result = Data.define(:object, :replacement)
 
@@ -88,11 +92,20 @@ module RemovalEvidence
       words = clause.scan(/[\w.-]+/).first(REPLACEMENT_WORDS).map { |word| word.downcase.delete_suffix(".") }.uniq
       return nil if words.empty?
 
-      like = words.map { |word| MemoryEntity.sanitize_sql_like(word) }
-      names = like.map { |word| MemoryEntity.sanitize_sql_array([ "name LIKE ?", "#{word}%" ]) }
-      aliases = like.map { |word| MemoryEntity.sanitize_sql_array([ "aliases LIKE ?", "%#{word}%" ]) }
-      candidates = MemoryEntity.where(project_id: [ project.id, nil ]).where.not(id: entity.id).where((names + aliases).join(" OR "))
+      conditions = words.map { |word| candidate_condition(word) }.join(" OR ")
+      candidates = MemoryEntity.where(project_id: [ project.id, nil ]).where.not(id: entity.id).where(conditions)
       candidates.filter_map { |candidate| first_mention(clause, candidate) }.min_by { |index, length, _| [ index, -length ] }&.last
+    end
+
+    # The entities a clause word may lead to: a name starting with it, or an alias holding it; a weak word
+    # (WEAK_WORDS, or shorter than EntityTerms::MIN_LENGTH) only a name whose first word it is.
+    def candidate_condition(word)
+      like = MemoryEntity.sanitize_sql_like(word)
+      if word.length < EntityTerms::MIN_LENGTH || WEAK_WORDS.include?(word)
+        return MemoryEntity.sanitize_sql_array([ "(name LIKE ?)", "#{like} %" ])
+      end
+
+      MemoryEntity.sanitize_sql_array([ "(name LIKE ? OR aliases LIKE ?)", "#{like}%", "%#{like}%" ])
     end
 
     # @return [Array(Integer, Integer, MemoryEntity), nil] where the candidate is first named, and the term's length
