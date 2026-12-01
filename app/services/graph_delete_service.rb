@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 class GraphDeleteService
-  TYPES = %w[delete_entity delete_observation delete_relation merge_entities].freeze
+  TYPES = %w[delete_entity delete_observation delete_relation end_relation merge_entities].freeze
+  PART_OF_END_NEXT_MOVE = "A part_of is never ended: to move the entity, `graph_delete` delete_relation its part_of, then " \
+                          "`graph_write` create_relation part_of to the new parent; for a library a project no longer uses, " \
+                          "apply its relation_review row (maintenance profile).".freeze
 
   # Atomically applies a batch of delete, obsolete, and merge operations.
   #
@@ -46,11 +49,12 @@ class GraphDeleteService
   end
 
   # Maps a membership lock wait to a retryable OperationFailed — transient,
-  # never "escalate to a human".
+  # never "escalate to a human" (retriable since R2-2, as its next_move says).
   def self.lock_timeout_error(exception)
     McpGraphMemErrors::OperationFailed.new(
       exception.message,
       category: "concurrency",
+      retriable: true,
       next_move: "Another import, backfill or merge is running; retry shortly."
     )
   end
@@ -60,6 +64,7 @@ class GraphDeleteService
   def initialize(operations:, allow_empty_project_delete: false)
     @operations = GraphMutationBatch.normalize_operations(operations)
     @allow_empty_project_delete = allow_empty_project_delete
+    @relations_ended = 0
   end
 
   # Executes normalized operations in request order inside one transaction.
@@ -110,6 +115,7 @@ class GraphDeleteService
         observations_deleted: deleted[MemoryObservation],
         observations_obsoleted: summary["delete_observation"],
         relations_deleted: deleted[MemoryRelation],
+        relations_ended: @relations_ended,
         entities_merged: summary["merge_entities"]
       }
     }
@@ -145,6 +151,7 @@ class GraphDeleteService
     when "delete_entity" then delete_entity(attributes)
     when "delete_observation" then delete_observation(attributes)
     when "delete_relation" then delete_relation(attributes)
+    when "end_relation" then end_relation(attributes)
     when "merge_entities" then merge_entities(attributes)
     end
   end
@@ -276,6 +283,36 @@ class GraphDeleteService
     )
   end
 
+  # Ends a relation that was true and no longer is (relation lifecycle plan, item 6): the row stays as
+  # history, hidden from default reads. delete_relation stays the operation for a wrong edge.
+  def end_relation(attributes)
+    relation_id = attributes[:relation_id]
+    relation = MemoryRelation.find(relation_id)
+    ended = RelationLifecycle.end!(relation, reason: attributes[:reason], valid_until: time_argument(attributes[:valid_until], :valid_until))
+    @relations_ended += 1 if ended
+    message = ended ? "Relation with ID=#{relation_id} ended." : "Relation with ID=#{relation_id} is already ended; nothing was written."
+    GraphTraversalSerializer.relation_json(relation).merge(message: message)
+  rescue RelationLifecycle::Refused => e
+    raise GraphMem::InvalidArgumentsError, e.message unless MemoryRelation.part_of_type?(relation.relation_type)
+
+    raise McpGraphMemErrors::OperationFailed.new(e.message, category: "validation", next_move: PART_OF_END_NEXT_MOVE)
+  rescue ActiveRecord::RecordNotFound
+    raise McpGraphMemErrors::ResourceNotFound.new(
+      "Relation with ID=#{relation_id} not found.",
+      next_move: "Call `traverse_graph` to inspect relation ids, then retry `graph_delete`."
+    )
+  end
+
+  # @return [Time, nil] an ISO 8601 argument as a time
+  # @raise [GraphMem::InvalidArgumentsError] when it isn't one
+  def time_argument(value, name)
+    return nil if value.blank?
+
+    Time.iso8601(value.to_s)
+  rescue ArgumentError
+    raise GraphMem::InvalidArgumentsError, "#{name} must be an ISO 8601 date-time."
+  end
+
   def merge_entities(attributes)
     source_id = attributes[:source_entity_id]
     target_id = attributes[:target_entity_id]
@@ -335,6 +372,7 @@ class GraphDeleteService
   def validate_conflicts!
     duplicate_conflict!(:observation_id, "delete_observation")
     duplicate_conflict!(:relation_id, "delete_relation")
+    duplicate_conflict!(:relation_id, "end_relation")
 
     entity_ids = @operations.flat_map do |operation|
       case operation[:type]

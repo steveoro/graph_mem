@@ -60,8 +60,8 @@ class GraphWriteTool < ApplicationTool
       relation_type: { type: "string", examples: GraphVocabulary::RELATION_TYPES },
       source: { type: "string", description: "Who/what this came from, e.g. \"claude-code/opus: release task\"." },
       confidence: { type: "number", minimum: 0, maximum: 1 },
-      valid_from: { type: "string", format: "date-time" },
-      valid_until: { type: "string", format: "date-time", description: "Set for time-bound facts; must be ≥ valid_from." },
+      valid_from: { type: "string", format: "date-time", description: "When a fact or a relation started to hold." },
+      valid_until: { type: "string", format: "date-time", description: "Set for a time-bound fact or relation; must be ≥ valid_from." },
       tags: { type: "array", items: { type: "string" } },
       perspective: { type: "string", enum: MemoryObservation::PERSPECTIVES },
       weight: { type: "number", minimum: 0, description: "create_relation only." },
@@ -95,7 +95,7 @@ class GraphWriteTool < ApplicationTool
         from_entity_id: operation_properties[:from_entity_id],
         to_entity_id: operation_properties[:to_entity_id],
         relation_type: operation_properties[:relation_type]
-      },
+      }.merge(operation_properties.slice(:valid_from, :valid_until)),
       additionalProperties: true
     }
     schema
