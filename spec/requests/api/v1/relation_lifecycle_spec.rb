@@ -155,10 +155,12 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
       expect(body["entities"].map { |entity| entity["entity_id"] }).to include(library.id)
     end
 
-    it "GET /api/v1/maintenance/stats counts the ended relations" do
+    it "GET /api/v1/maintenance/stats and System › Background jobs count the ended relations" do
       get "/api/v1/maintenance/stats"
-
       expect(body["totals"]).to include("relations" => 2, "ended_relations" => 1)
+
+      get system_jobs_path
+      expect(Nokogiri::HTML(response.body).at_css("[data-testid='background-jobs-totals']").text).to include("2 relations (1 ended)")
     end
 
     it "GET /api/v1/graph_data draws ended relations only with include_ended, marked ended" do
