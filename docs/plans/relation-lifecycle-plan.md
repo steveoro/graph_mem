@@ -105,12 +105,12 @@ What they say:
   raw rows (item 8).
 - **The same migration adds write provenance (answer 12):** `tool_name` (`varchar(64) NULL`) and
   `request_id` (`varchar(255) NULL`) on `change_sets` (`db/structure.sql:65-87`) and `audit_logs`
-  (`:45-60`), with no index. `request_id` is 255 because `ActionDispatch::RequestId` keeps a client's
+  (`:45-60`), with no index (System › Activity and the audit log page filter by change set and entity, which
+  are indexed). `request_id` is 255 because `ActionDispatch::RequestId` keeps a client's
   `X-Request-Id` as sent (only characters outside `[\w\-@]` stripped) up to 255 characters; a shorter
   column would fail `AuditLog.create!` under strict mode and lose the audit row, and with it the change
   set's undo, from a client header (Graphy #211 round 2). `Current` also truncates both values to their
-  columns, and a spec writes through a 300-character `X-Request-Id` (System › Activity and the audit log page filter by change set and entity, which
-  are indexed). R2-1 only adds them; R2-2 writes them (item 9). They are not graph tables, so the SQL
+  columns, and a spec writes through a 300-character `X-Request-Id`. R2-1 only adds them; R2-2 writes them (item 9). They are not graph tables, so the SQL
   exchange carries nothing new for them; `07_record.sql` names its columns, so its audit rows leave them
   NULL.
 - **`db/structure.sql` keeps its `vector(768)` lines.** The migration doesn't touch them, but a dump from
@@ -480,7 +480,10 @@ but the policy, which lands in R2-3 and whose only MCP-visible effect is entry 9
     "old", "older", "legacy", "unused", "deprecated", "former", "previous", "outdated"), or sits inside the
     "…" of "replaced … with" / "replaced … by", alone or with fillers. The term must also close the object
     (Graphy #211 round 2): it isn't followed by `'s`, and the next word, if any, ends the clause
-    (punctuation, "and", "from", "in", "with", "by", "for", "to", the end of the text) or is a head noun
+    (punctuation, "and", "with", "by", "for", "to", the end of the text; "from" and "in" only before a
+    manifest or the project itself, as in "from the Gemfile", "in package.json", "from SynthApp", since
+    "removed SynthLib from the test helpers" or "dropped SynthLib in the CLI" is a scoped removal the
+    project may not share, Graphy #211 round 3) or is a head noun
     from a short list (`OBJECT_HEADS`: "gem", "library", "package", "dependency", "module", "crate",
     "plugin", "framework", "tool", "sdk"). So "removed SynthLib", "dropped the SynthLib gem", "migrated away
     from the old SynthLib" and "replaced SynthLib with SynthParser" name SynthLib as the object;
@@ -574,7 +577,9 @@ but the policy, which lands in R2-3 and whose only MCP-visible effect is entry 9
   - *Specs for the object parse:* every example sentence above, each as accepted or left: the objects
     ("removed SynthLib", "dropped the SynthLib gem", "migrated away from the old SynthLib", "replaced SynthLib
     with SynthParser"), the possessive and compound cases ("removed SynthLib's wrapper", "dropped the SynthLib
-    adapter"), the four replacement wordings and the passive, plus the replacement it names.
+    adapter"), the scoped removals ("removed SynthLib from the test helpers", "dropped SynthLib in the CLI",
+    left) against "removed SynthLib from the Gemfile" (an object), the four replacement wordings and the
+    passive, plus the replacement it names.
   - The help text lists the four rules and the words, like the retype policy's.
   - "Measure before the kickoff" counts how many rows each rule would leave, before anyone turns it on.
 - **Other rows on the same edge** (up to three per relation and run) are dismissed by the Dangling policy
@@ -686,7 +691,8 @@ format version supports it: **graph_mem-sql v2**.
     `tool_name` stays NULL there.
   - *Jobs, dream state and the SQL import* write neither (NULL): their actor already says who.
   - *Shown in R2-3* as two columns on System › Activity (`config/routes.rb:187`) and the audit log page, with
-    the request id as a filter link that lists the other rows of the same call.
+    the request id, with a link that filters by the change set the call's rows share (`change_set_id` is
+    indexed; `request_id` isn't, so nothing looks it up).
 
 ## 10. PR 1's cleanups (Steve, 2026-11-27)
 
