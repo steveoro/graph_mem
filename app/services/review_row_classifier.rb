@@ -19,12 +19,14 @@ class ReviewRowClassifier
   # relation_retype (R1a): its apply creates a part_of, a membership move, so no bulk or group
   # apply touches it, and only ReviewPolicies::AutoApplyRelationRetype applies one: a "swap" row
   # (R1b) with no ownership signal, never a "retype" or "add".
+  # relation_review (R2-2): its apply ends a relation (a library's part_of: swaps it first).
   DESTRUCTIVE_KINDS = %w[entity_merge delete_entity delete_relation delete_observation reparent_entity
-                         move_observation relation_retype].freeze
+                         move_observation relation_retype relation_review].freeze
   # The only kinds bulk apply, group apply and auto-apply policies may touch.
   SAFE_BULK_KINDS = %w[relationship_proposal stale_memory].freeze
-  # Never applied (R1c): the Review page offers Dismiss and Snooze only, and apply answers a
-  # validation error (CompactionReviewApplier::RelationReview) without writing anything.
+  # The Review page offers Dismiss and Snooze only for these (R1c). relation_review is applied over
+  # MCP since R2-2 (CompactionReviewApplier::RelationReview); its card's End the relation… comes
+  # with R2-3, which drops this list.
   INFORMATIONAL_KINDS = %w[relation_review].freeze
   # Apply needs a per-row choice (which observation to keep; supersede or retire); dismiss and
   # snooze work as usual. Only ReviewPolicies::AutoApplyFactSupersede may apply fact_supersede, and
@@ -184,6 +186,6 @@ class ReviewRowClassifier
   end
 
   def degree(entity_id)
-    @degrees[entity_id] ||= MemoryRelation.where(from_entity_id: entity_id).or(MemoryRelation.where(to_entity_id: entity_id)).count
+    @degrees[entity_id] ||= MemoryRelation.active.where(from_entity_id: entity_id).or(MemoryRelation.active.where(to_entity_id: entity_id)).count
   end
 end

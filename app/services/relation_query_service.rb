@@ -1,14 +1,21 @@
 # frozen_string_literal: true
 
+# traverse_graph's direct edge query: the relations matching the endpoint and type filters, by id.
+# Active ones only, unless include_ended (R2-2).
+#
+#   RelationQueryService.call(from_entity_id: 12, relation_type: "depends_on", include_ended: true)
+#   # => [{ relation_id: 41, ..., status: "ended", ended_at: "...", ended_reason: "..." }, ...]
 class RelationQueryService
+  # @return [Array<Hash>] GraphTraversalSerializer.relation_json of each match
   def self.call(**args)
     new(**args).call
   end
 
-  def initialize(from_entity_id: nil, to_entity_id: nil, relation_type: nil, relation_types: nil)
+  def initialize(from_entity_id: nil, to_entity_id: nil, relation_type: nil, relation_types: nil, include_ended: false)
     @from_entity_id = from_entity_id
     @to_entity_id = to_entity_id
     @relation_types = Array(relation_types.presence || relation_type).compact_blank
+    @include_ended = include_ended
   end
 
   def call
@@ -30,7 +37,7 @@ class RelationQueryService
   end
 
   def relation_scope
-    scope = MemoryRelation.all
+    scope = @include_ended ? MemoryRelation.all : MemoryRelation.active
     scope = scope.where(from_entity_id: @from_entity_id) if @from_entity_id.present?
     scope = scope.where(to_entity_id: @to_entity_id) if @to_entity_id.present?
     if @relation_types.any?

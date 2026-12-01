@@ -32,13 +32,21 @@ module GraphMem
       },
       additionalProperties: true
     }.freeze
+    # The lifecycle keys (R2-2) are optional: status, ended_at and ended_reason only on an ended
+    # relation, superseded_by_id when its replacement is known, valid_from / valid_until when set.
     RELATION = {
       type: "object",
       properties: {
         relation_id: { type: "integer" },
         from_entity_id: { type: "integer" },
         to_entity_id: { type: "integer" },
-        relation_type: { type: "string" }
+        relation_type: { type: "string" },
+        status: { const: "ended" },
+        ended_at: { type: "string" },
+        ended_reason: { type: "string" },
+        superseded_by_id: { type: "integer" },
+        valid_from: { type: "string" },
+        valid_until: { type: "string" }
       },
       additionalProperties: true
     }.freeze
@@ -90,7 +98,10 @@ module GraphMem
       },
       "get_entities" => {
         properties: {
-          entities: { type: "array", items: { "$ref": "#/$defs/entity" } },
+          # An entity past EntitiesFetchService::RELATION_LIMIT also carries the two cap keys (R2-2).
+          entities: { type: "array", items: { "$ref": "#/$defs/entity", properties: {
+            relations_truncated: { type: "boolean" }, relations_total: { type: "integer" }
+          } } },
           relations: { type: "array", items: { "$ref": "#/$defs/relation" } },
           missing_entity_ids: { type: "array", items: { type: "integer" } },
           relation_scope: { enum: %w[all internal] }

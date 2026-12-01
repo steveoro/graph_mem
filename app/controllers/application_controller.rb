@@ -33,6 +33,8 @@ class ApplicationController < ActionController::Base
   private
 
   def set_current_actor
+    # Write provenance (internal only): the rows of this request share its id.
+    Current.request_id = request.request_id
     Current.actor = if request.headers["X-MCP-Client"].present?
       "api:#{request.headers['X-MCP-Client']}"
     elsif operator_signed_in?

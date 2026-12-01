@@ -65,13 +65,15 @@ class ChangeSet < ApplicationRecord
   # @param actor [String, nil] defaults to Current.actor
   # @param actor_claim [String, nil] defaults to Current.actor_claim (display only, see ActorClaim)
   # @param undo_of [ChangeSet, nil] the set this one undoes (kinds undo/redo)
+  # The set also keeps Current.tool_name and Current.request_id (write provenance, internal only).
   # @yieldparam context [ChangeSet::Context]
   # @return [Object] the block's value
   def self.record(kind:, summary: nil, subject: nil, actor: Current.actor, actor_claim: Current.actor_claim, undo_of: nil)
     return yield(Current.change_set) if Current.change_set
     raise ArgumentError, "unknown change set kind: #{kind}" unless valid_kind?(kind)
 
-    context = Context.new(kind: kind, summary: summary, subject: subject, actor: actor, actor_claim: actor_claim, undo_of: undo_of)
+    context = Context.new(kind: kind, summary: summary, subject: subject, actor: actor, actor_claim: actor_claim, undo_of: undo_of,
+                          provenance: { tool_name: Current.tool_name, request_id: Current.request_id })
     Current.set(change_set: context) { yield context }
   end
 

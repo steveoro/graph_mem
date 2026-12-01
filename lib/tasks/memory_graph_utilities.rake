@@ -52,13 +52,13 @@ namespace :tools do
 
     puts "--- OUTGOING RELATIONS (#{outgoing_relations.size}) ---"
     outgoing_relations.each do |rel|
-      puts "* [ID: #{rel.id}] #{entity.name} --[#{rel.relation_type}]--> #{rel.to_entity.name} (ID: #{rel.to_entity.id})"
+      puts "* [ID: #{rel.id}] #{entity.name} --[#{rel.relation_type}]--> #{rel.to_entity.name} (ID: #{rel.to_entity.id})#{rel.ended_label}"
     end
     puts ""
 
     puts "--- INCOMING RELATIONS (#{incoming_relations.size}) ---"
     incoming_relations.each do |rel|
-      puts "* [ID: #{rel.id}] #{rel.from_entity.name} (ID: #{rel.from_entity.id}) --[#{rel.relation_type}]--> #{entity.name}"
+      puts "* [ID: #{rel.id}] #{rel.from_entity.name} (ID: #{rel.from_entity.id}) --[#{rel.relation_type}]--> #{entity.name}#{rel.ended_label}"
     end
   end
   #-- -------------------------------------------------------------------------
@@ -216,7 +216,7 @@ namespace :tools do
     puts "=" * 80
 
     relations.each do |rel|
-      puts "ID: #{rel.id.to_s.rjust(5)} | #{rel.from_entity.name.ljust(30)} --[#{rel.relation_type}]--> #{rel.to_entity.name.ljust(30)}"
+      puts "ID: #{rel.id.to_s.rjust(5)} | #{rel.from_entity.name.ljust(30)} --[#{rel.relation_type}]--> #{rel.to_entity.name.ljust(30)}#{rel.ended_label}"
     end
 
     puts "=" * 80

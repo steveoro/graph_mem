@@ -145,10 +145,11 @@ class GraphWriteService
       MemoryEntity.find_by(name: attributes[:name], project_id: entity_scope(attributes))
     end
 
+    # An active twin only: an ended one is reactivated by the write, not a duplicate (R2-2).
     def existing_relation(attributes)
       from_id = resolve_entity_id(attributes[:from_entity_id] || attributes[:from_entity])
       to_id = resolve_entity_id(attributes[:to_entity_id] || attributes[:to_entity])
-      MemoryRelation.find_by(from_entity_id: from_id, to_entity_id: to_id,
+      MemoryRelation.active.find_by(from_entity_id: from_id, to_entity_id: to_id,
                              relation_type: MemoryRelation.canonical_relation_type(attributes[:relation_type]))
     end
 

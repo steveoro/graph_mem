@@ -141,7 +141,8 @@ class GraphWriteService
         operations: results.size + @skipped.size,
         entities_created: counts[:entities],
         observations_created: counts[:observations],
-        relations_created: counts[:relations]
+        relations_created: counts[:relations],
+        relations_reactivated: counts[:reactivated]
       }
     }
     return result unless skip_mode?
@@ -176,7 +177,7 @@ class GraphWriteService
       when "create_entity"
         { entities: 1, observations: Array(operation.dig(:attributes, :observations)).size }
       when "create_observation" then { observations: 1 }
-      when "create_relation" then { relations: 1 }
+      when "create_relation" then payload.key?(:reactivated) ? { reactivated: 1 } : { relations: 1 }
       end
     [ payload, counts ]
   end
@@ -332,7 +333,10 @@ class GraphWriteService
     end
 
     canonical_type = MemoryRelation.canonical_relation_type(attributes[:relation_type])
-    if MemoryRelation.exists?(from_entity_id: from_id, to_entity_id: to_id, relation_type: canonical_type)
+    existing = MemoryRelation.find_by(from_entity_id: from_id, to_entity_id: to_id, relation_type: canonical_type)
+    return reactivate_relation(existing, attributes) if existing&.ended?
+
+    if existing
       raise McpGraphMemErrors::OperationFailed.new(
         "A relation of type '#{canonical_type}' already exists from from_entity_id=#{from_id} to to_entity_id=#{to_id}.",
         category: "validation",
@@ -346,7 +350,9 @@ class GraphWriteService
       relation_type: canonical_type,
       weight: attributes[:weight],
       confidence: attributes[:confidence],
-      properties: attributes[:properties] || {}
+      properties: attributes[:properties] || {},
+      valid_from: attributes[:valid_from],
+      valid_until: attributes[:valid_until]
     )
     # project_id mirrors the part_of chain: every write that creates a
     # hierarchy edge must resync the child's scope, or the tree and the
@@ -358,6 +364,17 @@ class GraphWriteService
     type_hint = relation_type_hint(attributes[:relation_type], canonical_type)
     payload[:type_hint] = type_hint if type_hint
     payload
+  end
+
+  # Re-adding an ended edge reactivates its row (relation lifecycle plan, answer 2): one row per edge,
+  # the dates as the write gives them, and the answer says which end it undid. An ended row is never
+  # part_of, so no membership changes.
+  def reactivate_relation(relation, attributes)
+    undone = RelationLifecycle.reactivate!(relation, valid_from: attributes[:valid_from].presence,
+                                                     valid_until: attributes[:valid_until].presence)
+    GraphTraversalSerializer.relation_json(relation).merge(
+      reactivated: { ended_at: undone[:ended_at]&.iso8601, ended_reason: undone[:ended_reason], valid_until: undone[:valid_until]&.iso8601 }
+    )
   end
 
   def resolve_entity_id(value)

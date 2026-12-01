@@ -231,8 +231,9 @@ class ContradictionDetector
     private
 
     def related_entity_ids(entity_id)
-      from = MemoryRelation.where(from_entity_id: entity_id).pluck(:to_entity_id)
-      to = MemoryRelation.where(to_entity_id: entity_id).pluck(:from_entity_id)
+      # Active edges only: an ended relation is history (relation lifecycle plan, item 4).
+      from = MemoryRelation.active.where(from_entity_id: entity_id).pluck(:to_entity_id)
+      to = MemoryRelation.active.where(to_entity_id: entity_id).pluck(:from_entity_id)
       (from + to).uniq
     end
 

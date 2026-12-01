@@ -82,8 +82,9 @@ module SearchRelevanceBooster
   def self.apply_structural_boost(scores, entity_ids)
     return if entity_ids.empty?
 
-    from_counts = MemoryRelation.where(from_entity_id: entity_ids).group(:from_entity_id).count
-    to_counts = MemoryRelation.where(to_entity_id: entity_ids).group(:to_entity_id).count
+    # Active edges only: an ended relation is history (relation lifecycle plan, item 4).
+    from_counts = MemoryRelation.active.where(from_entity_id: entity_ids).group(:from_entity_id).count
+    to_counts = MemoryRelation.active.where(to_entity_id: entity_ids).group(:to_entity_id).count
 
     scores.each_key do |id|
       count = (from_counts[id] || 0) + (to_counts[id] || 0)

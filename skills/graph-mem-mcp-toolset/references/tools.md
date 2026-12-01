@@ -55,6 +55,8 @@ A `Project` root can be deleted only on the maintenance profile (`/mcp/maintenan
 (`code: "project_delete_needs_maintenance"` / `"project_has_members"` otherwise). Deleting it clears
 every client context that pointed at it.
 
+A relation that stopped being true: `graph_delete` `end_relation` with a reason (kept as history, shown with `include_ended`); `delete_relation` only for a wrong edge.
+
 ## Query and Type Guidance
 
 Use the `recall` prompt for query strategy. Canonical type examples are

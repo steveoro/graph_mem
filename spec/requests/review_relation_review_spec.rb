@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Dream State R1c: the Review card of an informational relation_review row: Dismiss and Snooze only.
+# Dream State R1c: the Review card of a relation_review row: Dismiss and Snooze only until R2-3 adds End the relation….
 RSpec.describe "Review & Fix › relation_review", type: :request do
   let!(:project) { fs_project!("SynthApp") }
   let!(:library) { MemoryEntity.create!(name: "SynthLib", entity_type: "Gem") }
@@ -32,12 +32,13 @@ RSpec.describe "Review & Fix › relation_review", type: :request do
     expect(card.at_css("[data-testid='review-effects']")).to be_nil
   end
 
-  it "answers the validation error to a posted apply, and keeps the row" do
+  # R2-2 applies the row (it ends the relation); the card's own End the relation… button comes with R2-3.
+  it "ends the relation on a posted apply" do
     post review_row_apply_path(row.row_uuid), headers: turbo
 
-    expect(response).to have_http_status(:unprocessable_content)
-    expect(response.body).to include("ending a relation arrives with the relation lifecycle; remove the relation by hand if it is wrong")
-    expect(row.reload.status).to eq("active")
+    expect(response).to have_http_status(:ok)
+    expect(row.reload.status).to eq("approved")
+    expect(uses.reload).to be_ended
   end
 
   it "dismisses it" do

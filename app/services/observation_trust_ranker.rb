@@ -61,8 +61,9 @@ class ObservationTrustRanker
       entity_id = observation.memory_entity_id
       return 0.0 if entity_id.blank?
 
-      count = MemoryRelation.where(from_entity_id: entity_id).count +
-              MemoryRelation.where(to_entity_id: entity_id).count
+      # Active edges only: an ended relation is history (relation lifecycle plan, item 4).
+      count = MemoryRelation.active.where(from_entity_id: entity_id).count +
+              MemoryRelation.active.where(to_entity_id: entity_id).count
 
       [ Math.log2(1 + count) * STRUCTURAL_BOOST_FACTOR, 0.2 ].min
     end

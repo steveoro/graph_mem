@@ -16,7 +16,7 @@ class GetEntitiesTool < ApplicationTool
   title "Get Entities"
 
   description "Load one or more known entities with observations and a relation projection. Pass required `entity_ids` " \
-    "(array of IDs or resolvable names); optional `relations` (all or internal), `include_obsolete`, `include_ranked`, " \
+    "(array of IDs or resolvable names); optional `relations` (all or internal), `include_ended`, `include_obsolete`, `include_ranked`, " \
     "`query`, `observation_limit`, `perspective`, `occurred_after`/`occurred_before`/`as_of` (ISO 8601) to restrict observations " \
     "to a temporal window, and `max_tokens` to pack the response under an estimated token budget. One unique ID " \
     "defaults relations to all incident edges; multiple IDs default " \
@@ -28,6 +28,7 @@ class GetEntitiesTool < ApplicationTool
   arguments do
     required(:entity_ids).array(:integer).description("Entity IDs to load; name strings are resolved before validation.")
     optional(:relations).filled(:string).description("Relation projection: all or internal. Defaults by entity count.")
+    optional(:include_ended).filled(:bool).description("Also return ended relations. Default false.")
     optional(:include_obsolete).filled(:bool).description("Include obsolete and superseded observations.")
     optional(:include_ranked).filled(:bool).description("Sort observations by trust score.")
     optional(:query).filled(:string, max_size?: MAX_QUERY_LENGTH).description("Rank observations by relevance to this query.")
@@ -39,13 +40,14 @@ class GetEntitiesTool < ApplicationTool
     optional(:max_tokens).filled(:integer).description("Estimated token budget (chars/4) for packing the response.")
   end
 
-  def call(entity_ids:, relations: nil, include_obsolete: false, include_ranked: false,
+  def call(entity_ids:, relations: nil, include_ended: false, include_obsolete: false, include_ranked: false,
            query: nil, observation_limit: nil, occurred_after: nil, occurred_before: nil,
            as_of: nil, perspective: nil, max_tokens: nil)
     max_tokens = TokenBudget.validate_max_tokens!(max_tokens, error_class: GraphMem::InvalidArgumentsError)
     EntitiesFetchService.call(
       entity_ids: entity_ids,
       relations: relations,
+      include_ended: include_ended == true,
       include_obsolete: include_obsolete,
       include_ranked: include_ranked,
       query: query,

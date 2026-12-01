@@ -1021,3 +1021,50 @@ the SDK adopted. No version of its own (CHANGELOG under `[Unreleased]`).
   one existing package `peer`. `bin/inspector` is pinned at `@modelcontextprotocol/inspector@2.17.0` and wasn't run.
 - **Not run:** `claude_client_check.rb` (it needs the `claude` CLI and a budget; the plan asks only for `compare.rb`
   and `clients.sh`).
+
+## As built (R2-2)
+
+Built on 2026-12-01 on `claude/r2-2-relation-lifecycle`, off `main` at `f0550934`, as the R2-2 row says: items 2, 4
+(but REST and the operator UI), 5, 6, 7 (the apply over MCP) and 9 (the writers). The code, the specs, `CHANGELOG.md`
+(`[Unreleased]`) and `docs/mcp_tools.md`, `docs/dream_state.md` and `docs/architecture.md` are the source of truth.
+Nothing moved to R2-3: the diff stayed under the stop, so the cap and provenance's writers are here.
+
+- **§6's list:** entries 1 to 8 and 10 to 14 are built; entry 9's apply is (`apply_maintenance_review`, one row at a
+  time), its policy is R2-3's. The snapshots were re-recorded once, only the changed `tools/list` entries, in place.
+- **Output schemas:** the `relation` definition lists the six keys as optional properties (`status` as `const:
+  "ended"`, the dates and the reason as strings, `superseded_by_id` an integer). Every tool with an output schema
+  carries the definitions in its `$defs`, so 33 tool entries change, about 700 of the snapshots' lines. The cap keys are
+  on `get_entities`' entity items only (a `properties` next to the `$ref`), not on the shared `entity` definition.
+  **Kept typed (Steve, 2026-12-01)**, over a one-line description: `tools/list` grows about 3.3 KB on `/mcp` (+7%).
+- **Summary counts:** `relations_ended` (`graph_delete`) and `relations_reactivated` (`graph_write`) are always present,
+  0 when nothing ended or came back, like their sibling counts. *A choice:* every summary of the two tools gains a key.
+  **Kept always present (Steve, 2026-12-01)**, over adding each key only when above 0.
+- **`end_relation`'s answers:** a `part_of` is an `OperationFailed` (`validation`, with the `next_move`); a blank reason
+  or a `valid_until` that isn't ISO 8601 (`Time.iso8601`) or is before `valid_from` is an invalid-arguments error; a gone
+  relation is not-found. None is retriable; the busy lock is. `RelationLifecycle.end!` squishes the reason and cuts it
+  to 255.
+- **Reactivation** keeps the row's `weight`, `confidence` and `properties` (the write's are ignored) and adds no
+  `type_hint`; the dates follow item 2.
+- **The `relation_review` apply:** `valid_until` is left out when the fact's `valid_from` is before the relation's own
+  (the lifecycle would refuse it). A swap-and-end that meets an ended twin keeps its end (no date, no link) and says
+  so. The swap's writes moved into `RelationRetypeDependency.swap_edges!`, which takes a block run in the same
+  savepoint; `swap!` is unchanged for R1b's rows but for the ended-twin sentence.
+- **The object parse** (`RemovalEvidence::ObjectParse`): the manifest list ("from the Gemfile", "in package.json") is
+  `MANIFESTS`, chosen here; "in favour of" / "in favor of" also closes the object. The replacement is the earliest entity
+  term in the clause after the marker (cut at punctuation, its first 12 words), of the project or global, never the
+  removed entity; candidates are looked up by those words (name prefix, alias substring). In R2-2 only the apply reads it
+  (for the replacement); the policy reads `object` in R2-3.
+- **The Review page is unchanged until R2-3.** `CompactionReviewService.apply` dropped its informational branch and
+  `relation_review` joined `DESTRUCTIVE_KINDS`, but `INFORMATIONAL_KINDS` stays for the Review page and
+  `ReviewGroupActions`' exclusion reason: the card still shows Dismiss and Snooze with its "Informational" note, and a
+  posted apply now ends the relation. R2-3 drops the list with the card's **End the relation…**.
+- **Readers:** as item 4 says, plus `MemoryRelation#ended_label` for the rake tasks' "(ended …)". The code-map, Graphify
+  and scan-validation gone edges get `.active` with no spec of their own; the other hidden readers are specced.
+- **EXPLAIN** on a synthetic graph (2,000 entities, 6,000 relations after unique-key collisions, 5% ended): every
+  active-only reader keeps the index it used without the status filter (`from_entity_id`, `to_entity_id`,
+  `relation_type`, the index merge of `get_entities`' "all"), so no new index.
+- **Write provenance:** `bin/rails middleware` lists `GraphMem::OfficialMcp::RequestContext` after
+  `ActionDispatch::RequestId`. `ChangeSet::Context` takes `provenance:`; `RequestContext::Context` gains `request_id`
+  (default nil).
+- **Checks:** the full suite (5,437 examples, 0 failures, 1 pending: the vector recall bar's own), rubocop and brakeman
+  clean; tool counts 12 / 9 / 22.

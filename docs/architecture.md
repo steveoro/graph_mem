@@ -336,6 +336,7 @@ A **change set** (`change_sets`, `ChangeSet`) groups the writes of one user-visi
   - **`actor`**, what the server knows: `mcp:<tool>` for MCP calls (set by `ApplicationTool#call_with_schema_validation!` around the tool's own `#call`), `operator:<user>@<ip>` / `guest:…` for the web UI, and `api:<X-MCP-Client>` (else `<ip|local>:<controller>`) for REST, all from `ApplicationController#set_current_actor`. Policies, compaction and jobs set their own (`policy:<name>`, `compaction:<run_id>`).
   - **`actor_claim`**, MCP only: what the client and its model say about themselves. That is the `X-MCP-Client` (unless "default"), the MCP session's `initialize` `clientInfo` (`<name>/<version>`, from the gem's `MCP::ServerContext#client_info`) and, on rows of records with a `source`, the `<client>/<model>` part of a `"<client>/<model>: <task>"` source. `ActorClaim` parses and sanitizes it (one line, no control characters, 255 at most). It is self-reported: shown as "claimed: …", never used to authorize, credit (`resolver_for` reads `actor`), filter or decide a policy.
   - **`reason`**, the first present of: a delete's `Current.deletion_reason`; an update's new `obsolescence_reason` (supersede, retire, soft delete); the `<task>` part of the record's source, on a create, an update that set the source, or an MCP call (an operator's edit or a job's update of an agent-written record isn't that agent's task); else none. Entities and relations have no source. Claims and derived reasons have control and format characters (bidi, zero-width) removed.
+  - **`tool_name` and `request_id`** (write provenance, R2-2; internal only, never MCP output): the MCP tool of the call (set next to the actor by `ApplicationTool`, NULL for REST, the web UI and jobs) and the request id: an HTTP request's `ActionDispatch::RequestId` (the client's `X-Request-Id`, or a generated UUID; `OfficialMcp::RequestContext` carries it to the tool), a fresh UUID per stdio `tools/call`, NULL for jobs, dream state and the SQL import. `Current` cuts both to their columns (64 and 255). R2-3 shows them on System › Activity.
   - **Trust order:** the channel and tool (a server fact), then `X-MCP-Client` (client configuration), then `clientInfo` (client software), then the `source` prefix (model-written).
   - **Backfill:** `rake audit:backfill_actors` (dry run unless `APPLY=1`) gives the `graph.*` sets that MCP wrote before 1.65.0, and their rows, `mcp:graph_*`, plus a `backfilled · <who>` claim and a reason from the stored source. Other nil-actor sets are left: MCP and jobs can't be told apart.
 
@@ -378,6 +379,30 @@ A **change set** (`change_sets`, `ChangeSet`) groups the writes of one user-visi
 - **Explore merges and the preview digest.** `EntityMergePreview.new(source_id, target_id).call` reads, without writing, what `merge_into_once` / `merge_locked!` would do: the observations that move (any status), the relations re-pointed and dropped (target duplicates and A↔B edges), the aliases gained (`NodeOperationsStrategy#merged_aliases`, shared with the merge), the `part_of` children re-parented, what happens to the source's own parent edge (`parent_edge`: `:taken` by a target that has no parent, or `:dropped` because the target keeps its own) and the entities that change project (the target and its subtree too, when it takes the source's parent), plus a SHA-256 `digest` of those id lists and the target's aliases. `EntityMergeService.call(source_id:, target_id:, digest:, actor:)` merges with `change_set_kind: "explore.merge"` and a `before_merge:` callable that `merge_into_once` runs on the locked rows, after its checks and before anything is written: when the preview recomputed there has another digest, the merge returns `status: :conflict` ("The graph changed since the preview, review it again.") and writes nothing. `before_merge:` defaults to `nil`, so every other merge path is unchanged.
 - **The 10-minute toast.** Explore's undo toasts carry `until` (10 minutes); `toast_controller.js` then swaps **Undo** for "Undo it later from Home › Recent activity". The undo itself is still bounded by the strategy's window above.
 - **Retention.** `ChangeSetPruneJob` (daily, 5:30 AM GMT) clears snapshots older than 30 days and deletes sets older than 90 days that no audit row references.
+
+## Relation lifecycle (R2-2)
+
+A relation can end (`docs/plans/relation-lifecycle-plan.md`). `memory_relations.status` is `active` or
+`ended`, with `ended_at` (system time), `ended_reason`, `valid_from` / `valid_until` (world time, on any
+relation) and `superseded_by_id` (the active relation of the same `from` and type that replaced an ended
+one). One row per (from, to, type), active or ended; no default scope.
+
+- **One writer:** `RelationLifecycle.end!` / `.reactivate!`, ordinary audited updates (the generic audit
+  undo inverts them). Callers: `graph_delete` `end_relation`, `graph_write` `create_relation` (re-adding an
+  ended edge reactivates it), and the `relation_review` apply. Unattended writers (scans, imports, dream
+  state's `add` and swap, discovery, the sweep) never end or reactivate an edge: they see the row and skip.
+- **A `part_of` is never ended** (the model refuses it), so membership, `ProjectSubtree` and every
+  `part_of` reader stay as they were.
+- **Readers:** what answers "what is connected now" reads `MemoryRelation.active`: traversal (`include_ended`
+  shows them), shortest path, `get_entities` (`include_ended`), search's subgraph and structural boosts,
+  the trust score's boost (recomputed on a status change), the review priority's degree, the contradiction
+  pool, the stale scan's "addressed", the removal pass, the code-map, Graphify and scan-validation gone
+  edges, and the MCP resources. What answers "does this row exist" (unique-key and duplicate checks, merges,
+  deletes, integrity, exports, the orphan rule, fact relatedness) reads every row. REST, Explore and the
+  operator UI follow in R2-3.
+- **MCP payload:** `GraphTraversalSerializer.relation_json` adds `status`, `ended_at`, `ended_reason` (and
+  `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
+  relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
 ## Review queue: classification, limits and policies (UI-5a)
 

@@ -157,6 +157,7 @@ module GraphifyRescan
     subtree = stored_ids.to_set
 
     MemoryRelation
+      .active # an ended edge is history: no delete_relation row for it
       .where(from_entity_id: stored_ids)
       .where("JSON_UNQUOTE(JSON_EXTRACT(properties, '$.source')) = ?", source)
       .includes(:from_entity, :to_entity)

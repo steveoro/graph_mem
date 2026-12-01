@@ -26,10 +26,11 @@ class GraphTraversalService
   # @param direction [String, Symbol] `both`, `outgoing`, or `incoming`
   # @param relation_types [Array<String>, nil] optional canonicalized edge types
   # @param max_entities [Integer] result cap, clamped to MAX_ENTITIES
+  # @param include_ended [Boolean] also return and walk ended relations (default: active only, R2-2)
   # @return [TraversalResult, nil] traversal metadata and ordered IDs, or nil
   #   when the start entity does not exist
   def expand(start_entity_id:, max_depth: DEFAULT_MAX_DEPTH, direction: DEFAULT_DIRECTION,
-             relation_types: nil, max_entities: DEFAULT_MAX_ENTITIES)
+             relation_types: nil, max_entities: DEFAULT_MAX_ENTITIES, include_ended: false)
     start_id = start_entity_id.to_i
     depth_limit = normalize_depth(max_depth)
     dir = normalize_direction(direction)
@@ -50,7 +51,7 @@ class GraphTraversalService
 
       next_frontier = []
 
-      frontier_edges(frontier, dir, canonical_types).each do |relation, neighbor_id, _source_id|
+      frontier_edges(frontier, dir, canonical_types, include_ended).each do |relation, neighbor_id, _source_id|
         if visited.include?(neighbor_id)
           relation_ids << relation.id
           next
@@ -82,7 +83,8 @@ class GraphTraversalService
     )
   end
 
-  # Finds the shortest unweighted path between two entities within a hop limit.
+  # Finds the shortest unweighted path between two entities within a hop limit, over active
+  # relations only: a path through history isn't a connection (R2-2).
   #
   # @param from_entity_id [Integer, #to_i] source entity
   # @param to_entity_id [Integer, #to_i] destination entity
@@ -115,7 +117,7 @@ class GraphTraversalService
 
       next_frontier = []
 
-      frontier_edges(frontier, dir, canonical_types).each do |relation, neighbor_id, source_id|
+      frontier_edges(frontier, dir, canonical_types, false).each do |relation, neighbor_id, source_id|
         next if visited.include?(neighbor_id)
 
         visited << neighbor_id
@@ -134,17 +136,18 @@ class GraphTraversalService
 
   private
 
-  def frontier_edges(frontier, dir, canonical_types)
+  def frontier_edges(frontier, dir, canonical_types, include_ended)
     edges = []
+    scope = relations_scope(canonical_types, include_ended)
 
     if dir != "incoming"
-      relations_scope(canonical_types).where(from_entity_id: frontier).order(:id).each do |relation|
+      scope.where(from_entity_id: frontier).order(:id).each do |relation|
         edges << [ relation, relation.to_entity_id, relation.from_entity_id ]
       end
     end
 
     if dir != "outgoing"
-      relations_scope(canonical_types).where(to_entity_id: frontier).order(:id).each do |relation|
+      scope.where(to_entity_id: frontier).order(:id).each do |relation|
         edges << [ relation, relation.from_entity_id, relation.to_entity_id ]
       end
     end
@@ -152,8 +155,8 @@ class GraphTraversalService
     edges.sort_by { |relation, _neighbor_id, _source_id| relation.id }
   end
 
-  def relations_scope(canonical_types)
-    scope = MemoryRelation.all
+  def relations_scope(canonical_types, include_ended)
+    scope = include_ended ? MemoryRelation.all : MemoryRelation.active
     scope = scope.where(relation_type: canonical_types) if canonical_types.present?
     scope
   end

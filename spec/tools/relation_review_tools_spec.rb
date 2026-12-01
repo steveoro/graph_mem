@@ -2,8 +2,9 @@
 
 require "rails_helper"
 
-# Dream State R1c: the MCP review tools list a relation_review row like any other kind, and
-# apply_maintenance_review answers a validation error for it; no tool name, parameter or schema changes.
+# Dream State R1c's relation_review row through the MCP review tools. Since R2-2 (relation lifecycle
+# plan, item 7) apply_maintenance_review applies it: the relation ends, the fact as its reason; no
+# tool name, parameter or schema changes.
 RSpec.describe "relation_review through the MCP review tools", type: :model do
   let!(:app) { fs_project!("SynthApp") }
   let!(:library) { MemoryEntity.create!(name: "SynthLib", entity_type: "Gem") }
@@ -21,22 +22,29 @@ RSpec.describe "relation_review through the MCP review tools", type: :model do
     expect(item[:payload]["evidence"]).to include("observation_id" => fact.id, "entity_name" => "SynthApp", "excerpt" => fact.content)
   end
 
-  it "previews with dry_run as not applicable" do
+  it "previews with dry_run what ends, writing nothing" do
     preview = ApplyMaintenanceReviewTool.new.call(item_id: row.row_uuid, dry_run: true)
 
     expect(preview).to include(dry_run: true, kind: "relation_review")
-    expect(preview[:preview]).to include(ok: false, warnings: [ CompactionReviewApplier::RelationReview::MESSAGE ])
+    expect(preview[:preview]).to include(ok: true, warnings: [], effects: [ start_with("Ends 'SynthApp' depends_on 'SynthLib' (##{uses.id})") ])
+    expect(uses.reload).to be_active
   end
 
-  it "answers a validation error on apply, with the informational next move, and writes nothing" do
-    error = nil
-    expect { ApplyMaintenanceReviewTool.new.call(item_id: row.row_uuid) }.to raise_error(McpGraphMemErrors::InvalidArguments) { |raised| error = raised }
+  it "ends the relation on apply" do
+    result = ApplyMaintenanceReviewTool.new.call(item_id: row.row_uuid)
 
-    envelope = ToolError.envelope(error, tool_name: "apply_maintenance_review")
-    expect(envelope).to include("category" => "validation", "retriable" => false,
-                                "message" => "ending a relation arrives with the relation lifecycle; remove the relation by hand if it is wrong",
-                                "next_move" => CompactionReviewApplier::RelationReview::NEXT_MOVE)
-    expect(row.reload.status).to eq("active")
-    expect(MemoryRelation.exists?(uses.id)).to be(true)
+    expect(result).to include(success: true, message: "Ended 'SynthApp' depends_on 'SynthLib' (##{uses.id})")
+    expect(uses.reload).to have_attributes(status: "ended", ended_reason: "removal fact ##{fact.id} on 'SynthApp': #{fact.content}")
+    expect(row.reload.status).to eq("approved")
+  end
+
+  it "answers a gone relation with a validation error that isn't retriable" do
+    uses.destroy!
+
+    expect { ApplyMaintenanceReviewTool.new.call(item_id: row.row_uuid) }.to raise_error(GraphMem::InvalidArgumentsError) { |error|
+      envelope = ToolError.envelope(error, tool_name: "apply_maintenance_review")
+      expect(envelope).to include("category" => "validation", "retriable" => false)
+      expect(envelope["message"]).to include("Cannot end relation ##{uses.id}: it no longer exists; dismiss this row")
+    }
   end
 end

@@ -280,7 +280,8 @@ class SubgraphSearchService
   def relations_for(entity_ids)
     return [] if entity_ids.empty?
 
-    MemoryRelation.where(from_entity_id: entity_ids, to_entity_id: entity_ids)
+    # Active edges only: search shows what is connected now (relation lifecycle plan, answer 4).
+    MemoryRelation.active.where(from_entity_id: entity_ids, to_entity_id: entity_ids)
                   .map { |relation| GraphTraversalSerializer.relation_json(relation) }
   end
 

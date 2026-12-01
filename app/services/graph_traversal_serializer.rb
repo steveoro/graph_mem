@@ -91,12 +91,15 @@ module GraphTraversalSerializer
     MemoryObservationSerializer.call(observation)
   end
 
-  # Serializes one directed graph relation.
+  # Serializes one directed graph relation, the one shape of every MCP relation payload. An ended
+  # relation adds `status`, `ended_at`, `ended_reason` and, when its replacement is known,
+  # `superseded_by_id`; `valid_from` / `valid_until` appear when set. A relation with no end and no
+  # dates carries none of them, so its payload reads as before the lifecycle (R2-2).
   #
   # @param relation [MemoryRelation]
-  # @return [Hash] endpoint IDs, type, metadata, and timestamps
+  # @return [Hash] endpoint IDs, type, metadata, timestamps and the lifecycle keys above
   def relation_json(relation)
-    {
+    payload = {
       relation_id: relation.id,
       from_entity_id: relation.from_entity_id,
       to_entity_id: relation.to_entity_id,
@@ -107,5 +110,12 @@ module GraphTraversalSerializer
       created_at: relation.created_at.iso8601,
       updated_at: relation.updated_at.iso8601
     }
+    if relation.ended?
+      payload.merge!(status: relation.status, ended_at: relation.ended_at&.iso8601, ended_reason: relation.ended_reason)
+      payload[:superseded_by_id] = relation.superseded_by_id if relation.superseded_by_id
+    end
+    payload[:valid_from] = relation.valid_from.iso8601 if relation.valid_from
+    payload[:valid_until] = relation.valid_until.iso8601 if relation.valid_until
+    payload
   end
 end

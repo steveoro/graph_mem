@@ -123,6 +123,9 @@ class ApplicationTool
     # #call doesn't call super, so this is the one place to set it).
     Current.actor = "mcp:#{tool_name}"
     Current.actor_claim = ActorClaim.transport(client_id: current_client_id, client_info: current_client_info)
+    # Write provenance (internal only): which tool wrote, and the request's id, so one call's rows share it.
+    Current.tool_name = tool_name
+    Current.request_id = current_request_id
     raw_result = call(**normalized)
     result, success_metadata = ToolSuccessResponse.call(
       tool_name: tool_name,
@@ -148,6 +151,8 @@ class ApplicationTool
     )
     Current.actor = nil
     Current.actor_claim = nil
+    Current.tool_name = nil
+    Current.request_id = nil
   end
 
   def logger
@@ -193,6 +198,14 @@ class ApplicationTool
   # @return [Symbol] one of GraphMem::McpProfile::NAMES
   def current_mcp_profile
     Thread.current[:graph_mem_mcp_profile] || GraphMem::McpProfile.from_env
+  end
+
+  # The HTTP request's id (ActionDispatch::RequestId), set by the MCP request context for the call;
+  # over stdio, or a direct call, a fresh UUID, so the call's rows still share one.
+  #
+  # @return [String]
+  def current_request_id
+    Thread.current[:graph_mem_mcp_request_id].presence || SecureRandom.uuid
   end
 
   # Mcp-Session-Id of the current Streamable HTTP request, or nil over stdio.

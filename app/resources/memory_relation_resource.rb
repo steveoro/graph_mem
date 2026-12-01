@@ -21,7 +21,7 @@ class MemoryRelationResource < ApplicationResource
     per_page = [ per_page, 100 ].min # Cap at 100 items per page for performance
 
     # Start with base query
-    query = MemoryRelation
+    query = MemoryRelation.active # an ended relation is history: hidden, with no parameter (R2-2)
     query = apply_filters(query)
     query = apply_sorting(query)
 

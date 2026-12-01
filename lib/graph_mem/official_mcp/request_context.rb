@@ -3,7 +3,7 @@
 module GraphMem
   module OfficialMcp
     # Rack middleware (after the access check): carries what a tool needs from the HTTP request
-    # (X-MCP-Client, the profile, the Mcp-Session-Id) to the gem's handlers.
+    # (X-MCP-Client, the profile, the Mcp-Session-Id, the request id) to the gem's handlers.
     #
     # The gem forwards only env["mcp.auth_info"] to handlers (as server_context[:auth_info], also on
     # the SSE body's thread), and its transport reads issuer/subject/client_id from it to bind
@@ -15,7 +15,13 @@ module GraphMem
 
       # The per-request values; client_info is the MCP session's initialize clientInfo, added by
       # ToolWrapper from the gem's server_context (nil over stdio, or when a client sends none).
-      Context = Data.define(:client_id, :profile, :session_id, :client_info) do
+      # request_id is ActionDispatch::RequestId's (the client's X-Request-Id, or a generated UUID),
+      # for write provenance; nil over stdio, where ApplicationTool takes one per call.
+      Context = Data.define(:client_id, :profile, :session_id, :client_info, :request_id) do
+        def initialize(request_id: nil, **fields)
+          super
+        end
+
         # Headers in the shape ApplicationTool#current_client_id reads.
         #
         # @return [Hash{String => String}]
@@ -23,12 +29,12 @@ module GraphMem
           client_id.present? ? { ApplicationTool::MCP_CLIENT_HEADER => client_id } : {}
         end
 
-        # Runs the block with the thread-locals ApplicationTool reads for the profile, the session
-        # and the client info.
+        # Runs the block with the thread-locals ApplicationTool reads for the profile, the session,
+        # the client info and the request id.
         def around_call
-          keys = %i[graph_mem_mcp_profile graph_mem_mcp_session_id graph_mem_mcp_client_info]
+          keys = %i[graph_mem_mcp_profile graph_mem_mcp_session_id graph_mem_mcp_client_info graph_mem_mcp_request_id]
           saved = keys.map { |key| Thread.current[key] }
-          keys.zip([ profile, session_id, client_info ]).each { |key, value| Thread.current[key] = value }
+          keys.zip([ profile, session_id, client_info, request_id ]).each { |key, value| Thread.current[key] = value }
           yield
         ensure
           keys.zip(saved).each { |key, value| Thread.current[key] = value }
@@ -51,7 +57,7 @@ module GraphMem
         profile = Router.profile_for(env["PATH_INFO"])
         if profile
           context = Context.new(client_id: env["HTTP_X_MCP_CLIENT"].presence, profile: profile, session_id: env["HTTP_MCP_SESSION_ID"].presence,
-                                client_info: nil)
+                                client_info: nil, request_id: env["action_dispatch.request_id"].presence)
           env[ENV_KEY] = MCP::Server::OAuth::AccessToken.new(token: "graph_mem", claims: { CLAIM => context })
         end
         @app.call(env)

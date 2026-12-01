@@ -262,8 +262,8 @@ class MemoryEntityResource < ApplicationResource
       # Include relations if requested
       if include_relations
         Rails.logger.debug "Including relations for entity #{entity.id}"
-        outgoing = MemoryRelation.where(from_entity_id: entity.id)
-        incoming = MemoryRelation.where(to_entity_id: entity.id)
+        outgoing = MemoryRelation.active.where(from_entity_id: entity.id)
+        incoming = MemoryRelation.active.where(to_entity_id: entity.id)
 
         entity_data["relations"] = {
           outgoing: outgoing.as_json,
