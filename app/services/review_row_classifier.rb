@@ -19,7 +19,9 @@ class ReviewRowClassifier
   # relation_retype (R1a): its apply creates a part_of, a membership move, so no bulk or group
   # apply touches it, and only ReviewPolicies::AutoApplyRelationRetype applies one: a "swap" row
   # (R1b) with no ownership signal, never a "retype" or "add".
-  # relation_review (R2-2): its apply ends a relation (a library's part_of: swaps it first).
+  # relation_review (R2-2): its apply ends a relation (a library's part_of: swaps it first), and only
+  # ReviewPolicies::AutoApplyRelationReview applies one (R2-3): a depends_on row whose fact names the
+  # entity as what was removed, never a part_of.
   DESTRUCTIVE_KINDS = %w[entity_merge delete_entity delete_relation delete_observation reparent_entity
                          move_observation relation_retype relation_review].freeze
   # The only kinds bulk apply, group apply and auto-apply policies may touch.
