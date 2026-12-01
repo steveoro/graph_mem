@@ -204,7 +204,7 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
 - graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2,
   1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
   not found". Both keep serving. — *tools/call with an invalid UTF-8 tool name, then a ping*
-- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0 and 1.11.0,
+- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0, 1.11.0 and 1.12.0,
   #672); Node decodes the byte as U+FFFD and answers -32601 Method not found. Both keep serving. — *a
   method name that is not valid UTF-8, then a ping*
 - graph_mem refuses a non-object _meta with -32602 and the id (Ruby SDK 1.9.0, #651); Memory's
@@ -241,7 +241,7 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
 - graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2,
   1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
   not found". — *tools/call with an invalid UTF-8 tool name*
-- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0 and 1.11.0,
+- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0, 1.11.0 and 1.12.0,
   #672); Node decodes the byte as U+FFFD and answers -32601 Method not found. — *a method name that is
   not valid UTF-8*
 - graph_mem refuses a non-object _meta with -32602 and the id, HTTP 200 (Ruby SDK 1.9.0, #651);
