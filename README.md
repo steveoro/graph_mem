@@ -465,7 +465,8 @@ fields (add `"type": "stdio"` if you prefer to be explicit).
 `bin/inspector` opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (a browser UI to list
 and call tools, prompts and resources) through `npx`, pinned to `@modelcontextprotocol/inspector@2.17.0`, the release
 with the fix for the SSRF advisory GHSA-v2gx-m79c-pvxj. Point it at `http://localhost:3030/mcp` (Streamable HTTP, with
-the bearer token if one is configured). Move the pin deliberately, not with `@latest`.
+the bearer token if one is configured). Move the pin deliberately, not with `@latest`. Inspector 2.17.0 declares
+Node `^22.23.4 || ^24.22.1 || >=26.12.1` (`engines`); an older Node prints an `EBADENGINE` warning from npm.
 
 ### LAN Access (Multiple Machines)
 
