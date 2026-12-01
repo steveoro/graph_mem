@@ -136,6 +136,8 @@ class ChangeSetUndo
     # the way the unique key does, so a variant restored next to its canonical twin doesn't collide
     # (the next RelationTypeSweep merges it), and a restored row counts as a part_of edge (cycle
     # check, membership sync) only when it reads as part_of in SQL (MemoryRelation.reads_as_part_of?).
+    # A destroyed row's replacement link comes back as it was, or NULL when that relation is gone
+    # (MemoryRelation#restoring_link).
     def restore_relations(step)
       step["repointed"].each do |entry|
         MemoryRelation.find(entry["id"]).update!(from_entity_id: entry["from_before"], to_entity_id: entry["to_before"])
@@ -149,7 +151,7 @@ class ChangeSetUndo
            RelationSemantics.would_create_cycle?(attrs["from_entity_id"], attrs["to_entity_id"])
           raise Conflict, [ "Can't undo: restoring the part_of edges would create a cycle" ]
         end
-        MemoryRelation.create!(attrs.slice(*MemoryRelation.column_names)) { |relation| relation.keep_stored_type = true }
+        MemoryRelation.create!(attrs.slice(*MemoryRelation.column_names)) { |relation| relation.keep_stored_type = relation.restoring_link = true }
       end
     end
 

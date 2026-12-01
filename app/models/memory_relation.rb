@@ -42,6 +42,7 @@ class MemoryRelation < ApplicationRecord
   # columns (an entity merge re-pointing an endpoint, its undo) keeps the stored spelling, so it
   # never turns a variant into `part_of` behind the single-parent/cycle checks and the membership sync.
   before_validation :canonicalize_relation_type, if: -> { new_record? || will_save_change_to_relation_type? }
+  before_validation :clear_gone_link, if: :restoring_link
 
   # When true, a save keeps `relation_type` exactly as assigned (no canonicalization): an undo
   # re-inserting a deleted relation or writing back an updated type (ChangeSetUndo::AuditInverse,
@@ -49,6 +50,13 @@ class MemoryRelation < ApplicationRecord
   # canonicalizes it.
   # @return [Boolean, nil]
   attr_accessor :keep_stored_type
+
+  # When true, a save writes the replacement link back as an undo stored it (ChangeSetUndo::AuditInverse,
+  # ChangeSetUndo::Merge): the link's target checks are skipped, since the replacement may have ended
+  # since, and a link to a relation deleted since comes back NULL, as ON DELETE SET NULL would have left
+  # it. "Only on an ended relation" still holds.
+  # @return [Boolean, nil]
+  attr_accessor :restoring_link
 
   validates :relation_type, presence: true
   validates :weight, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
@@ -199,12 +207,13 @@ class MemoryRelation < ApplicationRecord
   # when it is written, another relation of the same from_entity_id and relation_type that is
   # active. The target checks run only when the link changes, so a later save of the ended relation
   # still passes once its replacement ended too (a chain A -> B, B ended since), and an entity merge
-  # that re-points the two relations one at a time doesn't trip on the first of the two saves.
+  # that re-points the two relations one at a time doesn't trip on the first of the two saves. An undo
+  # restoring the link (#restoring_link) writes it back as it was, so the target checks don't run.
   def superseded_by_is_a_replacement
     return if superseded_by_id.blank?
 
     errors.add(:superseded_by, "is only valid for an ended relation") unless ended?
-    return unless ended? && superseded_by_id_changed?
+    return unless ended? && superseded_by_id_changed? && !restoring_link
 
     target = superseded_by
     if target.nil? || target.equal?(self) || (persisted? && target.id == id)
@@ -214,6 +223,10 @@ class MemoryRelation < ApplicationRecord
     elsif !target.active?
       errors.add(:superseded_by, "must be active when the link is written")
     end
+  end
+
+  def clear_gone_link
+    self.superseded_by_id = nil if superseded_by_id.present? && !MemoryRelation.exists?(id: superseded_by_id)
   end
 
   def canonicalize_relation_type

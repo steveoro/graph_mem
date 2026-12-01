@@ -942,11 +942,15 @@ specs, `CHANGELOG.md` (`[Unreleased]`) and `docs/data_exchange.md` are the sourc
   same `from` and type, active) all run only when the link changes, not only "active": an entity merge re-points a
   relation and its replacement one `update!` at a time (`NodeOperationsStrategy#reassign_outgoing_relations!`), so a
   same-`from` check on every save would refuse the first of the two. "Set only on an ended relation" runs on every
-  save. The trust-score hook on a `status` update (item 2) comes with its reader in R2-2, as do `RelationLifecycle`
+  save. An undo writes a link back as it was (`MemoryRelation#restoring_link`, set by `ChangeSetUndo::AuditInverse` and
+  `ChangeSetUndo::Merge` next to `keep_stored_type`): the target checks are skipped, so a replacement that ended since
+  doesn't block a restore, and a link to a relation deleted since comes back NULL (Graphy, #212). The trust-score hook on a `status` update (item 2) comes with its reader in R2-2, as do `RelationLifecycle`
   and `Current`'s truncation of the provenance values.
 - **graph_mem-sql v2** (item 8), as written, plus: a row whose only difference is the link is updated when the
   incoming row is newer (else kept local), and a staged link to a relation skipped here (not found) is dropped like
-  one not in the file. The import doesn't check that the replacement is active (the model checks that only when a
+  one not in the file. An ended relation whose type only maps to `part_of` (`child_of`) is refused by
+  `SqlImport::Executor` after the guards, with the guards' message, since SQL can't follow the canonical mapping
+  (Graphy, #212). The import doesn't check that the replacement is active (the model checks that only when a
   link is written, and a chain stays valid). `07_record`'s create audit rows carry the six columns.
   `SqlExport::Template::COLUMNS_BY_VERSION` holds the column lists per version; `COLUMNS` stays the current version's
   (`ExportJob` counts its tables as progress steps).

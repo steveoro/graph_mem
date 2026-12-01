@@ -105,6 +105,16 @@ RSpec.describe "graph_mem-sql v2: the relation lifecycle" do
                                                "changed" => { "superseded_by_id" => { "from" => nil, "to" => replacement.id } }))
   end
 
+  it "refuses an ended relation whose type maps to part_of (child_of), as the model does, writing nothing" do
+    expect(MemoryRelation.part_of_type?("child_of")).to be(true)
+    text = resign(script.sub(ended_line) { |line| line.sub("'depends_on'", "'child_of'") })
+    before = graph_snapshot
+
+    expect { sql_import(text) }.to raise_error(SqlImport::Executor::Refused,
+                                               /memory_relations\.status is ended on a "child_of" relation: a part_of is never ended \(staged relation \d+ from "SynthApp" to "SynthLib"\)/)
+    expect(graph_snapshot).to eq(before)
+  end
+
   it "drops a link the model would refuse, keeping the row ended, and lists it" do
     own = ended_line[/\A\((\d+),/, 1]
     part_of = script[/^\((\d+), \d+, 1, 'part_of'/, 1]
