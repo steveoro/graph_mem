@@ -467,6 +467,9 @@ and call tools, prompts and resources) through `npx`, pinned to `@modelcontextpr
 with the fix for the SSRF advisory GHSA-v2gx-m79c-pvxj. Point it at `http://localhost:3030/mcp` (Streamable HTTP, with
 the bearer token if one is configured). Move the pin deliberately, not with `@latest`. Inspector 2.17.0 declares
 Node `^22.23.4 || ^24.22.1 || >=26.12.1` (`engines`); an older Node prints an `EBADENGINE` warning from npm.
+graph_mem's bearer token is static, not OAuth. Without it, the Inspector tries OAuth client registration and fails with
+a 404, so pass it as a header. From the CLI:
+`npx @modelcontextprotocol/inspector@2.17.0 --cli http://localhost:3030/mcp --method tools/list --header "Authorization: Bearer $GRAPH_MEM_TOKEN"`.
 
 ### LAN Access (Multiple Machines)
 
