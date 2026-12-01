@@ -91,6 +91,7 @@ class StaleMemoryScanner
                               "INNER JOIN memory_relations addressing " \
                               "ON addressing.to_entity_id = memory_entities.id " \
                               "AND addressing.relation_type IN ('solves','replaces','resolves','fixes') " \
+                              "AND addressing.status = 'active' " \
                               "AND addressing.created_at > memory_observations.created_at"
                             )
                             .select("memory_observations.*, " \
@@ -243,7 +244,7 @@ class StaleMemoryScanner
       scope.where("valid_until IS NOT NULL AND valid_until < ?", Time.current).pluck(:id)
     when "addressed_by_newer_edge"
       scope.select do |obs|
-        MemoryRelation.where(to_entity_id: entity_id, relation_type: ADDRESSING_RELATIONS)
+        MemoryRelation.active.where(to_entity_id: entity_id, relation_type: ADDRESSING_RELATIONS)
                       .where("created_at > ?", obs.created_at).exists?
       end.map(&:id)
     when "unrooted_after_rescan"

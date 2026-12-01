@@ -4,7 +4,8 @@
 # depends_on, or still holds by a direct part_of, was removed, replaced or dropped. Deterministic,
 # bounded, no LLM.
 #
-# - The edges: a Project root's outgoing `depends_on`, and a `part_of` into a Project root from an
+# - The edges: a Project root's active outgoing `depends_on` (an ended one is history, R2-2), and a
+#   `part_of` into a Project root from an
 #   entity of a dependency-like type (DependencyLikeTypes: a library not swapped yet). An ordinary
 #   member's part_of is not read: its own facts say "removed" or "dropped" about other things (a
 #   change note), and R1's aim is an outdated library. A blank setting reads no part_of edge.
@@ -48,7 +49,7 @@ module RemovalEvidence
   # @return [Array<MemoryRelation>] with both ends loaded
   def edges(after_id:, limit:, types: DependencyLikeTypes.current)
     roots = MemoryEntity.where(entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE, project_id: nil).select(:id)
-    scope = MemoryRelation.where(relation_type: DEPENDS_ON, from_entity_id: roots)
+    scope = MemoryRelation.active.where(relation_type: DEPENDS_ON, from_entity_id: roots)
     if types.stored_types.any?
       libraries = MemoryEntity.where(entity_type: types.stored_types).select(:id)
       scope = scope.or(MemoryRelation.where(relation_type: PART_OF, to_entity_id: roots, from_entity_id: libraries))

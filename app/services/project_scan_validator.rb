@@ -363,7 +363,8 @@ class ProjectScanValidator
   def validate_entity_relations(entity)
     return if global_dependency?(entity) # R1b: a shared node's edges aren't this project's to judge (Scope)
 
-    entity.relations_from.find_each do |relation|
+    # Active edges only: an ended relation is history, so it gets no delete_relation row.
+    entity.relations_from.active.find_each do |relation|
       next if from_current_scan?(relation.properties.to_h["source"])
       next if relation.properties.to_h["scan_id"] == @scan_id
       next if relation.properties.to_h["source"] == RailsCodeMap::SOURCE

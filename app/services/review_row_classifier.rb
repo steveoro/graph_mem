@@ -184,6 +184,6 @@ class ReviewRowClassifier
   end
 
   def degree(entity_id)
-    @degrees[entity_id] ||= MemoryRelation.where(from_entity_id: entity_id).or(MemoryRelation.where(to_entity_id: entity_id)).count
+    @degrees[entity_id] ||= MemoryRelation.active.where(from_entity_id: entity_id).or(MemoryRelation.active.where(to_entity_id: entity_id)).count
   end
 end

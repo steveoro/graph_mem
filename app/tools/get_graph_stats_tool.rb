@@ -50,6 +50,7 @@ class GetGraphStatsTool < ApplicationTool
       entities: MemoryEntity.count,
       observations: MemoryObservation.count,
       relations: MemoryRelation.count,
+      ended_relations: MemoryRelation.ended.count,
       audit_logs: AuditLog.count
     }
   end

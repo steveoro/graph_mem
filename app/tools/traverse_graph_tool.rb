@@ -19,8 +19,9 @@ class TraverseGraphTool < ApplicationTool
   description "Traverse from one entity or query relations directly through one object-shaped response. Pass optional " \
     "`start_entity_id` for bounded BFS; `from_entity_id`, `to_entity_id`, and singular `relation_type` for edge filters; " \
     "`max_depth` (integer, default 2, max 5), `direction` (both|outgoing|incoming, default both), " \
-    "`relation_types` (array of strings), `max_entities` (integer, default 100, max 1000), and `include` " \
-    "(entities, relations, traversal). With no start entity, relation filters query edges directly; no filters list all edges. " \
+    "`relation_types` (array of strings), `max_entities` (integer, default 100, max 1000), `include` " \
+    "(entities, relations, traversal), and `include_ended` (default false: ended relations are history, hidden and not walked). " \
+    "With no start entity, relation filters query edges directly; no filters list all edges. " \
     "Do not use for keyword search; use `search` instead. " \
     "Do not use for the shortest path between two ids; use `find_shortest_path` instead. " \
     "Do not use for an explicit id set with no expansion; use `get_entities` instead."
@@ -35,10 +36,11 @@ class TraverseGraphTool < ApplicationTool
     optional(:relation_types).array(:string).description("Optional: restrict traversal to these relation types (canonicalized).")
     optional(:max_entities).filled(:integer).description("Maximum number of entities to return. Default #{GraphTraversalService::DEFAULT_MAX_ENTITIES}, max #{GraphTraversalService::MAX_ENTITIES}.")
     optional(:include).array(:string).description("Response projections: entities, relations, traversal.")
+    optional(:include_ended).filled(:bool).description("Also return and walk ended relations. Default false.")
   end
 
   def call(start_entity_id: nil, from_entity_id: nil, to_entity_id: nil, relation_type: nil,
-           max_depth: nil, direction: nil, relation_types: nil, max_entities: nil, include: nil)
+           max_depth: nil, direction: nil, relation_types: nil, max_entities: nil, include: nil, include_ended: false)
     logger.info "Performing TraverseGraphTool from #{start_entity_id} (depth=#{max_depth}, direction=#{direction})"
     begin
       if direct_relation_query?(start_entity_id, from_entity_id, to_entity_id)
@@ -48,7 +50,8 @@ class TraverseGraphTool < ApplicationTool
           to_entity_id: to_entity_id,
           relation_type: relation_type,
           relation_types: relation_types,
-          include: include
+          include: include,
+          include_ended: include_ended
         )
       end
 
@@ -57,7 +60,8 @@ class TraverseGraphTool < ApplicationTool
         max_depth: max_depth || GraphTraversalService::DEFAULT_MAX_DEPTH,
         direction: direction || GraphTraversalService::DEFAULT_DIRECTION,
         relation_types: relation_types.presence || Array(relation_type).presence,
-        max_entities: max_entities || GraphTraversalService::DEFAULT_MAX_ENTITIES
+        max_entities: max_entities || GraphTraversalService::DEFAULT_MAX_ENTITIES,
+        include_ended: include_ended == true
       )
 
       if result.nil?
@@ -84,13 +88,14 @@ class TraverseGraphTool < ApplicationTool
     start_entity_id.blank? || from_entity_id.present? || to_entity_id.present?
   end
 
-  def relation_query_result(start_entity_id:, from_entity_id:, to_entity_id:, relation_type:, relation_types:, include:)
+  def relation_query_result(start_entity_id:, from_entity_id:, to_entity_id:, relation_type:, relation_types:, include:, include_ended:)
     effective_from_id = from_entity_id.presence || (start_entity_id if to_entity_id.present?)
     relations = RelationQueryService.call(
       from_entity_id: effective_from_id,
       to_entity_id: to_entity_id,
       relation_type: relation_type,
-      relation_types: relation_types
+      relation_types: relation_types,
+      include_ended: include_ended == true
     )
     projections = normalized_projections(include, default: [ "relations" ])
     if "traversal".in?(projections)

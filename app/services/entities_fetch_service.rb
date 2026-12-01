@@ -2,17 +2,25 @@
 
 class EntitiesFetchService
   RELATION_MODES = %w[all internal].freeze
+  # The most relations returned per requested entity (relation lifecycle plan, answer 14): an entity
+  # past it carries `relations_truncated` and `relations_total`; traverse_graph lists edges uncapped.
+  RELATION_LIMIT = 100
+  TRUNCATED_NEXT_MOVE = "An entity with relations_truncated has more than #{RELATION_LIMIT} relations: list them with " \
+                        "`traverse_graph` from_entity_id or to_entity_id and relation_types, which has no cap.".freeze
 
   def self.call(**args)
     new(**args).call
   end
 
-  def initialize(entity_ids:, relations: nil, include_obsolete: false, include_ranked: false,
+  # @param include_ended [Boolean] also return ended relations (default: active only, R2-2)
+  def initialize(entity_ids:, relations: nil, include_ended: false, include_obsolete: false, include_ranked: false,
                  query: nil, observation_limit: nil, strict_single: true,
                  always_rank_observations: false, temporal_window: nil, max_tokens: nil,
                  perspective: nil, context_active: false)
     @entity_ids = Array(entity_ids).map(&:to_i).uniq
     @relations_mode = relations.presence || default_relations_mode
+    @include_ended = include_ended
+    @relation_totals = {}
     @include_obsolete = include_obsolete
     @include_ranked = include_ranked
     @query = query
@@ -39,8 +47,8 @@ class EntitiesFetchService
       raise ActiveRecord::RecordNotFound, "Entity with ID=#{@entity_ids.first} not found."
     end
 
-    entities = @entity_ids.filter_map { |id| entities_by_id[id] }.map { |entity| entity_payload(entity) }
     relations = relation_payloads
+    entities = @entity_ids.filter_map { |id| entities_by_id[id] }.map { |entity| entity_payload(entity) }
 
     result = {
       entities: entities,
@@ -49,6 +57,7 @@ class EntitiesFetchService
       relation_scope: @relations_mode
     }
     result[:temporal] = @extraction.diagnostic if @temporal_window
+    result[:next_move] = TRUNCATED_NEXT_MOVE if @relation_totals.any?
     apply_token_budget!(result)
     result
   end
@@ -81,16 +90,19 @@ class EntitiesFetchService
     pool = pool.select { |observation| observation.perspective == @perspective } if @perspective.present?
     observations = ranked_observations(pool)
 
-    {
+    payload = {
       entity_id: entity.id,
       name: entity.name,
       entity_type: entity.entity_type,
       description: entity.description,
       created_at: entity.created_at.iso8601,
       updated_at: entity.updated_at.iso8601,
-      observations_truncated: @observation_limit.present? && observations.size < pool.size,
-      observations: observations.map { |observation| MemoryObservationSerializer.call(observation) }
+      observations_truncated: @observation_limit.present? && observations.size < pool.size
     }
+    # Only past the cap, so an entity under it reads as before.
+    payload.merge!(relations_truncated: true, relations_total: @relation_totals[entity.id]) if @relation_totals.key?(entity.id)
+    payload[:observations] = observations.map { |observation| MemoryObservationSerializer.call(observation) }
+    payload
   end
 
   def ranked_observations(observations)
@@ -103,16 +115,34 @@ class EntitiesFetchService
     end
   end
 
+  # The projection's relations, at most RELATION_LIMIT per requested entity: active ones first, then
+  # by id, so the cap counts what the call returns. An edge is kept when it is within the cap of
+  # either requested end; an entity past it is recorded in @relation_totals.
   def relation_payloads
+    base = @include_ended ? MemoryRelation.all : MemoryRelation.active
     scope =
       if @relations_mode == "internal"
-        MemoryRelation.where(from_entity_id: @entity_ids, to_entity_id: @entity_ids)
+        base.where(from_entity_id: @entity_ids, to_entity_id: @entity_ids)
       else
-        MemoryRelation.where(from_entity_id: @entity_ids)
-                      .or(MemoryRelation.where(to_entity_id: @entity_ids))
+        base.where(from_entity_id: @entity_ids).or(base.where(to_entity_id: @entity_ids))
       end
 
-    scope.distinct.order(:id).map { |relation| GraphTraversalSerializer.relation_json(relation) }
+    relations = scope.distinct.order(:id).to_a
+    capped(relations).map { |relation| GraphTraversalSerializer.relation_json(relation) }
+  end
+
+  def capped(relations)
+    requested = @entity_ids.to_set
+    incident = Hash.new { |hash, id| hash[id] = [] }
+    relations.sort_by { |relation| [ relation.active? ? 0 : 1, relation.id ] }.each do |relation|
+      [ relation.from_entity_id, relation.to_entity_id ].uniq.each { |id| incident[id] << relation if requested.include?(id) }
+    end
+    kept = Set.new
+    incident.each do |id, list|
+      @relation_totals[id] = list.size if list.size > RELATION_LIMIT
+      list.first(RELATION_LIMIT).each { |relation| kept << relation.id }
+    end
+    relations.select { |relation| kept.include?(relation.id) }
   end
 
   # Packs entities (then relations for whatever budget remains) under the

@@ -204,12 +204,13 @@ class ProjectScanner
       end
     end
 
-    # Own relations from the map's entities that the map no longer has: queued, never deleted here.
+    # Own active relations from the map's entities that the map no longer has: queued, never deleted
+    # here. An ended one is history already: no row.
     def retire_gone_edges
       wanted = @map.edges.to_set do |edge|
         [ @entities[edge.from]&.id, @entities[edge.to]&.id, MemoryRelation.canonical_relation_type(edge.relation) ]
       end
-      MemoryRelation.where(from_entity_id: @entities.values.map(&:id))
+      MemoryRelation.active.where(from_entity_id: @entities.values.map(&:id))
                     .where("JSON_UNQUOTE(JSON_EXTRACT(properties, '$.source')) = ?", SOURCE)
                     .where.not(relation_type: PART_OF).find_each do |relation|
         next if wanted.include?([ relation.from_entity_id, relation.to_entity_id, relation.relation_type ])
