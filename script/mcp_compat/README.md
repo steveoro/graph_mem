@@ -16,11 +16,11 @@ change it (no case carries one since 1.55.0).
 | `spec/requests/mcp_protocol_compat_spec.rb` | Runs in the normal suite and asserts graph_mem's expectations: HTTP through the Rails app, stdio through `bin/mcp_stdio_runner.rb` subprocesses. Needs no Node. |
 | `compare.rb` | Replays the cases against running servers, checks each target's expectations, and compares graph_mem with the reference by shape and code: "same", "documented divergence", "graph_mem only" or "unexpected" (exit 1); a "same" row that still carries a `divergence` note is labelled stale. Plain Ruby. |
 | `handshake_cases.rb` | Loads and checks the cases; shared by the spec and `compare.rb`. |
-| `rsdk_server.rb <stdio\|http PORT>` | A one-tool server on the official Ruby SDK (`mcp` 1.11.0), for `compare.rb`'s informational `ruby_sdk` column. |
-| `rsdk_client.rb <stdio\|http> <auto\|legacy> <url \| -- cmd…>` | Connects the Ruby SDK client (`RSDK_VERSION`, default 1.11.0), lists tools and counts their titles (1.9.0 and later keep the field). |
+| `rsdk_server.rb <stdio\|http PORT>` | A one-tool server on the official Ruby SDK (`mcp` 1.12.0), for `compare.rb`'s informational `ruby_sdk` column. |
+| `rsdk_client.rb <stdio\|http> <auto\|legacy> <url \| -- cmd…>` | Connects the Ruby SDK client (`RSDK_VERSION`, default 1.12.0), lists tools and counts their titles (1.9.0 and later keep the field). |
 | `tsclient/tsclient.mjs <stdio\|http> <auto\|legacy> <url \| -- cmd…>` | Connects the TS client (`@modelcontextprotocol/client` 2.4.0) and lists tools. |
 | `refservers/` | `package.json` + `package-lock.json` for the reference servers (Memory 2.2.2, Everything 2.4.0, SDK 2.4.0). |
-| `clients.sh <url>` | The client matrix: TS 2.4.0 and Ruby SDK 1.10.0 and 1.11.0, × auto and legacy, × stdio and HTTP (12 rows). |
+| `clients.sh <url>` | The client matrix: TS 2.4.0 and Ruby SDK 1.11.0 and 1.12.0, × auto and legacy, × stdio and HTTP (12 rows). |
 | `claude_client_check.rb` | Claude Code as the client: the automated `docs/plans/done/claude-mcp-client-check.md` (below). |
 
 ## Setup (once)
@@ -30,7 +30,7 @@ The SDK clients and servers run outside graph_mem's bundle:
 ```bash
 source "$HOME/.rvm/scripts/rvm"
 rvm gemset create mcp_compat && rvm use ruby-3.4.13@mcp_compat
-gem install mcp -v 1.10.0 && gem install mcp -v 1.11.0 && gem install faraday rack rackup webrick
+gem install mcp -v 1.11.0 && gem install mcp -v 1.12.0 && gem install faraday rack rackup webrick
 (cd script/mcp_compat/tsclient && npm ci)   # Node >= 20
 ```
 
@@ -78,16 +78,15 @@ all interfaces, and 2.0.0 also had open CORS (GHSA-mvf5-2qqv-rg3c).
 ## Expected results
 
 At 1.96.1 plus the `mcp` 1.12.0 bump (2026-12-01, `mcp` 1.12.0; reference servers Memory 2.2.2, Everything 2.4.0,
-SDK 2.4.0 (the MCP servers release v2.6.0), on Node 24.11.1 and Ruby 3.4.13). The harness's own Ruby SDK clients
-and its `rsdk_server.rb` stay on 1.10.0 and 1.11.0 (the `mcp_compat` gemset has no 1.12.0), so this run checks
-graph_mem on 1.12.0 against them:
+SDK 2.4.0 (the MCP servers release v2.6.0), on Node 24.11.1 and Ruby 3.4.13), with the harness's Ruby SDK clients
+and `rsdk_server.rb` on 1.11.0 and 1.12.0:
 
 - `compare.rb`: 0 failed expectations, 0 unexpected differences (22 stdio and 35 HTTP cases; the
   "resources/read without params" and "an integer id beyond 128 bits" cases, new in 1.93.4, are
   documented divergences on both transports, and "initialize declares the MCP Apps extension" is
-  graph_mem only). The `ruby_sdk` column (`mcp` 1.11.0, informational) still answers every case exactly like
-  graph_mem, now on 1.12.0.
-- `clients.sh`: 12 of 12 OK (TS 2.4.0, Ruby SDK 1.10.0 and 1.11.0), each listing 12 tools on `/mcp`; every
+  graph_mem only). The `ruby_sdk` column (`mcp` 1.12.0, informational) answers every case exactly like
+  graph_mem, which runs on the same gem.
+- `clients.sh`: 12 of 12 OK (TS 2.4.0, Ruby SDK 1.11.0 and 1.12.0), each listing 12 tools on `/mcp`; every
   Ruby SDK row reports a title on all 12 (`titled=12`). Every `auto` row negotiates 2026-07-28, every
   `legacy` row 2025-11-25. The TS stdio `auto` row takes about 1.1 s longer than `legacy` (the
   `server/discover` probe runs in a sibling process); the Ruby SDK's `auto` costs nothing extra.
