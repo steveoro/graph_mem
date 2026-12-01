@@ -858,6 +858,9 @@ Its five findings and its `retriable` point are fixed in place: items 4, 5, 6 an
 15. **Search ranking goes to the vector plan, not R2** (Graphy's proposal, #211; accepted 2026-12-01):
     per-channel RRF weights as Settings and FULLTEXT channels, a 1.98.0 step in
     [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md) (Step 6).
+16. **An index-only migration on a graph table adds no graph_mem-sql version** (as recommended; 2026-12-01).
+    Step 6c's FULLTEXT index on observations moves v2's `max_schema` (free since answer 10), with no v3, so a
+    v2 export made on 1.97 imports on 1.98. R2-1 writes the rule into `docs/data_exchange.md`.
 
 ## What stays out
 

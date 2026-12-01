@@ -465,8 +465,9 @@ with `LIKE` (`entity_search_strategy.rb:94-100`, `subgraph_search_service.rb:161
 - **6c. A FULLTEXT channel for observations** (PR I). A FULLTEXT index on `memory_observations.content`, so
   a migration: `db/structure.sql` must keep its `vector(768)` lines (AGENTS.md's gotcha). It touches a graph
   table but no column a graph_mem-sql script carries, so the SQL exchange's current format version only
-  moves its `max_schema` (free since the R2 plan's answer 10 takes `max_schema` out of the byte-compared
-  text); `docs/data_exchange.md`'s rule says so then. An observation-text channel joins the
+  moves its `max_schema`, with no v3 (Steve, 2026-12-01, D2; free since the R2 plan's answer 10 takes
+  `max_schema` out of the byte-compared text). `docs/data_exchange.md`'s rule says so then: an index-only
+  migration on a graph table doesn't add a format version. An observation-text channel joins the
   observation-vector channel, with its weight. About 600 to 900 lines with specs.
 - **The gate, from Step 5:** each of H and I ships with a before/after on a fixed synthetic query set, and
   the PR posts the numbers. Result order changes, which Steve accepted in principle on 2026-12-01; the
@@ -590,3 +591,6 @@ Steve's decision on a proposal from Graphy's first review of the Dream State R2 
   Settings, a FULLTEXT channel for entity and subgraph search on the existing index, and a FULLTEXT index on
   observations (a migration). It revises Decision 7 for that channel; Step 5's other findings stand. Each PR
   ships the before/after its part needs (Step 6, "The gate").
+- **D2. An index-only migration needs no new graph_mem-sql version** (Steve, 2026-12-01). 6c's FULLTEXT index
+  on `memory_observations` changes no column a script carries, so v2 moves its `max_schema` instead of a v3.
+  A v2 export made on 1.97 still imports on 1.98.
