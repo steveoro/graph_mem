@@ -4,7 +4,7 @@
       {
         "name": "traverse_graph",
         "title": "Traverse Graph",
-        "description": "Traverse from one entity or query relations directly through one object-shaped response. Pass optional `start_entity_id` for bounded BFS; `from_entity_id`, `to_entity_id`, and singular `relation_type` for edge filters; `max_depth` (integer, default 2, max 5), `direction` (both|outgoing|incoming, default both), `relation_types` (array of strings), `max_entities` (integer, default 100, max 1000), and `include` (entities, relations, traversal). With no start entity, relation filters query edges directly; no filters list all edges. Do not use for keyword search; use `search` instead. Do not use for the shortest path between two ids; use `find_shortest_path` instead. Do not use for an explicit id set with no expansion; use `get_entities` instead.",
+        "description": "Traverse from one entity or query relations directly through one object-shaped response. Pass optional `start_entity_id` for bounded BFS; `from_entity_id`, `to_entity_id`, and singular `relation_type` for edge filters; `max_depth` (integer, default 2, max 5), `direction` (both|outgoing|incoming, default both), `relation_types` (array of strings), `max_entities` (integer, default 100, max 1000), `include` (entities, relations, traversal), and `include_ended` (default false: ended relations are history, hidden and not walked). With no start entity, relation filters query edges directly; no filters list all edges. Do not use for keyword search; use `search` instead. Do not use for the shortest path between two ids; use `find_shortest_path` instead. Do not use for an explicit id set with no expansion; use `get_entities` instead.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -67,6 +67,13 @@
                 "type": "string"
               },
               "description": "Response projections: entities, relations, traversal."
+            },
+            "include_ended": {
+              "type": "boolean",
+              "not": {
+                "type": "null"
+              },
+              "description": "Also return and walk ended relations. Default false."
             }
           },
           "required": []
@@ -177,6 +184,24 @@
                   "type": "integer"
                 },
                 "relation_type": {
+                  "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
                   "type": "string"
                 }
               },
@@ -435,6 +460,24 @@
                 },
                 "relation_type": {
                   "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
+                  "type": "string"
                 }
               },
               "additionalProperties": true
@@ -574,6 +617,24 @@
                   "type": "integer"
                 },
                 "relation_type": {
+                  "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
                   "type": "string"
                 }
               },
@@ -861,6 +922,24 @@
                 },
                 "relation_type": {
                   "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
+                  "type": "string"
                 }
               },
               "additionalProperties": true
@@ -1065,6 +1144,24 @@
                 },
                 "relation_type": {
                   "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
+                  "type": "string"
                 }
               },
               "additionalProperties": true
@@ -1093,7 +1190,7 @@
       {
         "name": "get_entities",
         "title": "Get Entities",
-        "description": "Load one or more known entities with observations and a relation projection. Pass required `entity_ids` (array of IDs or resolvable names); optional `relations` (all or internal), `include_obsolete`, `include_ranked`, `query`, `observation_limit`, `perspective`, `occurred_after`/`occurred_before`/`as_of` (ISO 8601) to restrict observations to a temporal window, and `max_tokens` to pack the response under an estimated token budget. One unique ID defaults relations to all incident edges; multiple IDs default to internal edges only. Returns entities in input order plus missing_entity_ids. Do not use for keyword discovery or catalog paging; use `search` instead. Do not use for multi-hop neighbor expansion; use `traverse_graph` instead. Do not use for synthesized prose; use `summarize` instead.",
+        "description": "Load one or more known entities with observations and a relation projection. Pass required `entity_ids` (array of IDs or resolvable names); optional `relations` (all or internal), `include_ended`, `include_obsolete`, `include_ranked`, `query`, `observation_limit`, `perspective`, `occurred_after`/`occurred_before`/`as_of` (ISO 8601) to restrict observations to a temporal window, and `max_tokens` to pack the response under an estimated token budget. One unique ID defaults relations to all incident edges; multiple IDs default to internal edges only. Returns entities in input order plus missing_entity_ids. Do not use for keyword discovery or catalog paging; use `search` instead. Do not use for multi-hop neighbor expansion; use `traverse_graph` instead. Do not use for synthesized prose; use `summarize` instead.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1109,6 +1206,13 @@
               "type": "string",
               "minLength": 1,
               "description": "Relation projection: all or internal. Defaults by entity count."
+            },
+            "include_ended": {
+              "type": "boolean",
+              "not": {
+                "type": "null"
+              },
+              "description": "Also return ended relations. Default false."
             },
             "include_obsolete": {
               "type": "boolean",
@@ -1194,7 +1298,15 @@
             "entities": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/entity"
+                "$ref": "#/$defs/entity",
+                "properties": {
+                  "relations_truncated": {
+                    "type": "boolean"
+                  },
+                  "relations_total": {
+                    "type": "integer"
+                  }
+                }
               }
             },
             "relations": {
@@ -1293,6 +1405,24 @@
                   "type": "integer"
                 },
                 "relation_type": {
+                  "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
                   "type": "string"
                 }
               },
@@ -1425,6 +1555,24 @@
                 },
                 "relation_type": {
                   "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
+                  "type": "string"
                 }
               },
               "additionalProperties": true
@@ -1554,6 +1702,24 @@
                   "type": "integer"
                 },
                 "relation_type": {
+                  "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
                   "type": "string"
                 }
               },
@@ -1769,6 +1935,24 @@
                   "type": "integer"
                 },
                 "relation_type": {
+                  "type": "string"
+                },
+                "status": {
+                  "const": "ended"
+                },
+                "ended_at": {
+                  "type": "string"
+                },
+                "ended_reason": {
+                  "type": "string"
+                },
+                "superseded_by_id": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "string"
+                },
+                "valid_until": {
                   "type": "string"
                 }
               },
