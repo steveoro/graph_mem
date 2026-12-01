@@ -17,6 +17,7 @@ class AuditLog < ApplicationRecord
   scope :with_auditable_type, ->(type) { type.present? ? where(auditable_type: type) : all }
   scope :with_actor, ->(actor) { actor.present? ? where(actor: actor) : all }
   scope :with_auditable_id, ->(id) { id.present? ? where(auditable_id: id) : all }
+  scope :with_change_set_id, ->(id) { id.present? ? where(change_set_id: id) : all }
 
   MAX_AGE_DAYS = 90
   DEFAULT_SINCE_DAYS = 7
@@ -33,6 +34,7 @@ class AuditLog < ApplicationRecord
     relation = relation.with_auditable_type(filters[:auditable_type])
     relation = relation.with_actor(filters[:actor])
     relation = relation.with_auditable_id(filters[:auditable_id])
+    relation = relation.with_change_set_id(filters[:change_set_id])
     relation.recent
   end
 
@@ -48,6 +50,7 @@ class AuditLog < ApplicationRecord
       auditable_type: raw[:auditable_type].presence,
       actor: raw[:actor].presence,
       auditable_id: raw[:auditable_id].presence,
+      change_set_id: raw[:change_set_id].presence,
       since_days: since_days.presence
     }
   end

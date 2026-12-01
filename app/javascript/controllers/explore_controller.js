@@ -9,6 +9,10 @@ import { ContextMenuManager } from "graph/context_menu"
 import { DragDropManager } from "graph/drag_drop_manager"
 import { submitTurboForm } from "lib/turbo_form"
 
+// An ended relation (R2-3) is history: drawn dashed and faded when "Show ended relations" asks for it.
+// Explore's own style; cytoscape_config.js is shared with the MCP Apps view, which has its own.
+const ENDED_EDGE_STYLE = { selector: "edge[status = 'ended']", style: { "line-style": "dashed", "opacity": 0.6 } }
+
 const LAYOUTS = {
   cose: LAYOUT_OPTIONS,
   breadthfirst: { name: "breadthfirst", directed: true, padding: 30, spacingFactor: 1.2, animate: false },
@@ -30,7 +34,7 @@ Turbo.StreamActions.graph_changed = function () {
 }
 
 // Explore's canvas (UI-4b): owns the Cytoscape instance (`this.cy`, public: the system specs drive
-// it), the toolbar's scope, layout, depth and filters, and the entity panel frame. The current
+// it), the toolbar's scope, layout, depth, filters and "Show ended relations", and the entity panel frame. The current
 // scope is written to the URL with history.replaceState, so a reload lands on the same view.
 //
 // Events: dispatches `entity:selected` ({ id }) when a node is selected; `graph:changed` (from
@@ -38,10 +42,10 @@ Turbo.StreamActions.graph_changed = function () {
 //
 // Connects to data-controller="explore"
 export default class extends Controller {
-  static targets = ["canvas", "panel", "status", "scope", "layout", "depth", "typeFilter", "relationFilter"]
+  static targets = ["canvas", "panel", "status", "scope", "layout", "depth", "typeFilter", "relationFilter", "showEnded"]
   static values = {
     readOnly: Boolean, scope: { type: String, default: "root" }, entityId: Number, projectId: Number,
-    ids: String, depth: { type: Number, default: 1 }, panelUrl: String,
+    ids: String, depth: { type: Number, default: 1 }, includeEnded: Boolean, panelUrl: String,
     // Operator only (absent for the guest): URL templates for the dialogs and Remove relation.
     newRelationUrl: String, newMoveUrl: String, newMergeUrl: String, relationUrl: String
   }
@@ -98,6 +102,12 @@ export default class extends Controller {
   changeDepth() {
     this.depthValue = Number(this.depthTarget.value) === 2 ? 2 : 1
     if (this.scopeValue === "entity") this.load()
+  }
+
+  // Show ended relations: refetch the scope with or without them.
+  toggleEnded() {
+    this.includeEndedValue = this.showEndedTarget.checked
+    this.load()
   }
 
   // Hides nodes of other types and edges of other relation types, locally (no request).
@@ -180,7 +190,7 @@ export default class extends Controller {
     try {
       const data = await this.api.fetchGraphData({
         scope: this.scopeValue, entityId: this.entityIdValue || null, projectId: this.projectIdValue || null,
-        ids: this.idsValue || null, depth: this.depthValue
+        ids: this.idsValue || null, depth: this.depthValue, includeEnded: this.includeEndedValue
       })
       return ticket === this.requestSeq ? data : null
     } catch (error) {
@@ -195,7 +205,7 @@ export default class extends Controller {
     this.tooltip.hide()
     this.contextMenu.hide()
     this.cy?.destroy()
-    this.cy = cytoscape({ container: this.canvasTarget, elements: data.elements, style: GRAPH_STYLES, layout: { name: "preset" } })
+    this.cy = cytoscape({ container: this.canvasTarget, elements: data.elements, style: [...GRAPH_STYLES, ENDED_EDGE_STYLE], layout: { name: "preset" } })
     this.#bindEvents()
     this.dragDrop?.initialize(this.cy, this.canvasTarget)
     this.#runLayout(this.cy.elements())
@@ -286,6 +296,7 @@ export default class extends Controller {
       this.scopeTarget.value = value
     }
     if (this.hasDepthTarget) this.depthTarget.value = String(this.depthValue)
+    if (this.hasShowEndedTarget) this.showEndedTarget.checked = this.includeEndedValue
   }
 
   #writeUrl() {
@@ -297,6 +308,7 @@ export default class extends Controller {
       if (this.depthValue === 2) params.set("depth", "2")
     }
     if (this.scopeValue === "search" && this.idsValue) params.set("ids", this.idsValue)
+    if (this.includeEndedValue) params.set("ended", "1")
     const query = params.toString()
     window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : ""))
   }

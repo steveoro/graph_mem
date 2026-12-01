@@ -132,4 +132,6 @@ en:
         when: "When"
         change: "Change"
         actor: "Who"
+        tool: "Tool"
+        request: "Request"
         undo: "Undo"

@@ -25,6 +25,14 @@
     color: var(--color-ui-text-muted);
   }
 
+  /* R2-3: Show ended relations, a checkbox beside its label. */
+  .explore-toolbar__toggle {
+    display: flex;
+    gap: 0.375rem;
+    align-items: center;
+    font-size: 0.875rem;
+  }
+
   .explore-toolbar__actions {
     display: flex;
     gap: 0.5rem;
@@ -104,6 +112,13 @@
     font-weight: 600;
   }
 
+  /* R2-3: the add-relation dialog's optional days, side by side. */
+  .explore-dialog__dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.5rem;
+  }
+
   .explore-dialog__actions {
     display: flex;
     flex-wrap: wrap;
@@ -174,5 +189,10 @@
   .entity-panel__inline-action {
     padding: 0.125rem 0.5rem;
     font-size: 0.75rem;
+  }
+
+  /* R2-3: End… opens under its row, the full width of the panel. */
+  .entity-panel__end[open] {
+    flex-basis: 100%;
   }
 }

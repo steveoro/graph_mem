@@ -7,7 +7,7 @@
 .explore-page{ data: { controller: "explore", testid: "explore-page",
   explore_read_only_value: (!can_write?).to_s, explore_scope_value: @explore[:scope],
   explore_entity_id_value: @explore[:entity_id], explore_project_id_value: @explore[:project_id],
-  explore_ids_value: @explore[:ids], explore_depth_value: @explore[:depth],
+  explore_ids_value: @explore[:ids], explore_depth_value: @explore[:depth], explore_include_ended_value: @explore[:include_ended].to_s,
   explore_panel_url_value: entity_panel_path(id: "ENTITY_ID"),
   explore_new_relation_url_value: (new_explore_relation_path(from_id: "FROM", to_id: "TO") if can_write?),
   explore_new_move_url_value: (new_explore_move_path(node_id: "NODE", parent_id: "PARENT") if can_write?),
@@ -48,6 +48,11 @@
         %option{ value: "" }= t("explore.toolbar.all_relations")
         - @relation_type_options.each do |type|
           %option{ value: type }= type
+    -# R2-3: ended relations are left out of the graph unless asked for; then drawn dashed.
+    %label.explore-toolbar__toggle{ title: t("explore.toolbar.show_ended_hint") }
+      %input#explore-show-ended{ type: "checkbox", checked: @explore[:include_ended],
+        data: { explore_target: "showEnded", action: "change->explore#toggleEnded", testid: "explore-show-ended" } }
+      = t("explore.toolbar.show_ended")
     .explore-toolbar__actions
       %button.ui-btn{ type: "button", data: { action: "explore#fit", testid: "explore-fit" } }= t("explore.toolbar.fit")
       = link_to t("explore.toolbar.search"), search_path, class: "ui-btn", data: { testid: "explore-search-link" }

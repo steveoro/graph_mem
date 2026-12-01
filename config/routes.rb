@@ -108,7 +108,10 @@ Rails.application.routes.draw do
       post :retire, on: :member
       post :fact, on: :member
     end
-    resources :relations, only: [ :new, :create, :destroy ]
+    resources :relations, only: [ :new, :create, :destroy ] do
+      post :end_relation, on: :member
+      post :reactivate, on: :member
+    end
     resources :moves, only: [ :new, :create ]
     resources :merges, only: [ :new, :create ]
   end

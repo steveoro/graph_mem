@@ -14,6 +14,8 @@
             %th= t("system.activity.columns.when")
             %th= t("system.activity.columns.change")
             %th= t("system.activity.columns.actor")
+            %th= t("system.activity.columns.tool")
+            %th= t("system.activity.columns.request")
             %th= t("system.activity.columns.undo")
         %tbody
           - @change_sets.each do |set|
@@ -27,6 +29,8 @@
                 = change_set_actor_label(set, t("system.activity.unknown_actor"))
                 - if set.actor_claim.present?
                   %div.system-hint{ data: { testid: "activity-claim" } }= actor_claim_label(set.actor_claim)
+              %td.system-mono{ data: { testid: "activity-tool" } }= set.tool_name.presence || "—"
+              %td{ data: { testid: "activity-request" } }= provenance_request_link(set.request_id, set.id)
               %td
                 - if set.undoable?
                   = button_to t("ui.changes.undo"), undo_change_path(set.uuid), method: :post, class: "ui-btn",
