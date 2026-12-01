@@ -76,7 +76,7 @@ The header is a cooperative scope key, **not** a credential: an agent can claim 
 
 * **Ruby**: 3.4.13+
 * **Rails**: 8.1.4+
-* **MCP Implementation**: the official MCP Ruby SDK ([`mcp`](https://github.com/modelcontextprotocol/ruby-sdk) gem, pinned to 1.11.0) over Streamable HTTP and stdio (MCP 2024-11-05 … 2026-07-28). Moving another Rails app off fast-mcp: [`docs/guides/migrating-fast-mcp-to-mcp-gem.md`](docs/guides/migrating-fast-mcp-to-mcp-gem.md)
+* **MCP Implementation**: the official MCP Ruby SDK ([`mcp`](https://github.com/modelcontextprotocol/ruby-sdk) gem, pinned to 1.12.0) over Streamable HTTP and stdio (MCP 2024-11-05 … 2026-07-28). Moving another Rails app off fast-mcp: [`docs/guides/migrating-fast-mcp-to-mcp-gem.md`](docs/guides/migrating-fast-mcp-to-mcp-gem.md)
 * **Database**: MariaDB 11.8+ (VECTOR support required)
 * **Embeddings**: Ollama with nomic-embed-text (768 dimensions)
 
@@ -460,6 +460,12 @@ When a token is configured, add `"Authorization": "Bearer <GRAPH_MEM_MCP_TOKEN>"
 **stdio.** The stdio options (C and D above) work as well, using the same `command` / `args` / `env`
 fields (add `"type": "stdio"` if you prefer to be explicit).
 
+### MCP Inspector
+
+`bin/inspector` opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (a browser UI to list
+and call tools, prompts and resources) through `npx`, pinned to `@modelcontextprotocol/inspector@2.17.0`, the release
+with the fix for the SSRF advisory GHSA-v2gx-m79c-pvxj. Point it at `http://localhost:3030/mcp` (Streamable HTTP, with
+the bearer token if one is configured). Move the pin deliberately, not with `@latest`.
 
 ### LAN Access (Multiple Machines)
 
