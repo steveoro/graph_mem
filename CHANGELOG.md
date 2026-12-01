@@ -22,10 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **v1 scripts are refused from here on**, before anything is written, by v1's own guard: upgrade graph_mem on the source machine and export again. The app keeps `v1/` so the message says so.
 - **A review group with no anchor entity is named from its rows** on Review & Fix and in Home's digest (the fact's entity for "Outdated by a fact", else the entity the payload names), instead of `#—`; `bin/rails review:backfill` and the nightly policy run give an active row its anchor when its payload names the entity.
 - **The MCP Apps graph view starts its force layout from a grid**, so two connected nodes no longer settle side by side with overlapping labels (view content only; its tool calls don't change).
+- **The official MCP Ruby SDK moves to 1.12.0, and the compat harness to the MCP reference servers release v2.6.0** (Memory 2.2.2, Everything 2.4.0; TS SDK still 2.4.0). No change to any MCP tool, prompt, resource, parameter or schema (tool counts stay 12 / 9 / 22, `tools/list`, `prompts/list`, `resources/list` and the handshake answer as before). The only answers that change are to malformed requests: `tools/call` or `prompts/get` with missing or non-object `params`, or non-object `arguments`, is refused as invalid params (-32602) before anything runs; it was an internal error (-32603), or for `tools/call` arguments an `isError` result (mcp 1.12.0). Sessions are no longer reaped while a request of theirs is running (the gem's idle timeout, 30 minutes, counted from the start of the request). `bin/inspector` runs MCP Inspector 2.17.0 (it was unpinned; 2.17.0 fixes GHSA-v2gx-m79c-pvxj).
 - Docs: [docs/data_exchange.md](docs/data_exchange.md) (format v2, the staging columns, the lifecycle's merge rule and its dropped links, the ceiling, the v1 refusal, and that an index-only migration on a graph table adds no format version), [docs/troubleshooting.md](docs/troubleshooting.md) (the v1 refusal, the new guards), the relation lifecycle plan (production measured on 2026-12-01, and its "As built (R2-1)" note), the Dream State plan (R1b's production "Done when" is met), and the first-run setup plan moved to `docs/plans/done/`.
 
 ### Fixed
 - Two locally flaky system specs. `sign_in_through_form` (specs) clears the browser's cookies and visits the login page until it stays there, then waits for the form: a Home frame request still in flight when the previous example left Home set the session cookie again after the teardown cleared it, so the login page redirected to Home ("Unable to find field username"). And the MCP Apps graph view's layout fix above ("root entities with one relation between two of them").
+
+### Dependencies
+- `mcp` 1.11.0 → 1.12.0 (exact pin). A generic `bundle update` first: puma 8.1.4, rubocop 1.93.0, rubyzip 3.7.1, tilt 2.10.0 and six more, no code change.
+- Compat harness (`script/mcp_compat/refservers/`): `@modelcontextprotocol/server-memory` 2.2.1 → 2.2.2 (a security fix) and `server-everything` 2.3.1 → 2.4.0; the SDK `server` and `core` overrides stay at 2.4.0.
 
 ## [1.96.1] - 2026-11-27
 
