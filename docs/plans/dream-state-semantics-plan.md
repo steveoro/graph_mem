@@ -452,6 +452,12 @@ sessions.
     dependency-like entities, 21 of them `part_of` a Project root; 26 orphans. Production has run 1.96.1
     since; the re-measure is taken with R2's count (see
     [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md), "Measure before the kickoff").
+  - **Met on production (2026-12-01, counts only, on 1.96.1)**, re-measured with R2's count (see
+    [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md), "Measure before the kickoff"): with
+    `auto_apply_relation_retype` turned on, 21 swaps were applied (skipped 0, refused 0) in one change set of
+    the policy, so they are countable by actor; libraries `part_of` a Project root went from 21 to **0**, and
+    all 22 dependency-like entities are global; Project `depends_on` edges went from 3 to 24; orphans stayed
+    at **26**; membership drift is 0.
 
 ## R1c. Removal-style evidence (with or right after R1b)
 
