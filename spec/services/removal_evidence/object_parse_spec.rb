@@ -14,7 +14,7 @@ RSpec.describe RemovalEvidence::ObjectParse do
 
   {
     "SynthApp removed SynthLib." => nil,
-    "Steve dropped the SynthLib gem last week." => nil,
+    "The team dropped the SynthLib gem last week." => nil,
     "SynthApp migrated away from the old SynthLib" => nil,
     "SynthApp replaced SynthLib with SynthParser." => "SynthParser",
     "We replaced the legacy SynthLib library by the SynthParser gem" => "SynthParser",
