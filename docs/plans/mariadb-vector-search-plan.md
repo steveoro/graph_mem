@@ -490,7 +490,7 @@ releases placed:
 | 1.93.4 | mcp 1.11.0 bump |
 | **1.93.5** | **This plan: step 0 (zero-vector bug fix) + step 1 (benchmark and specs)**, PRs A and B |
 | 1.94.0 | SQL exchange (five PRs incl. the JSON retirement, `docs/plans/done/sql-exchange-plan.md`, shipped) |
-| 1.95.0 | First-run setup (#206, #207, `docs/plans/first-run-setup-plan.md`, shipped) |
+| 1.95.0 | First-run setup (#206, #207, `docs/plans/done/first-run-setup-plan.md`, shipped) |
 | 1.96.0 | Dream State R1b and R1c (R1b-1 #204 and R1b-2, shipped) |
 | 1.97.0 | Dream State R2 |
 | **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I |

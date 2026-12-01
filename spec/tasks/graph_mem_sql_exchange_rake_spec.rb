@@ -30,7 +30,7 @@ RSpec.describe "graph_mem:export_sql and graph_mem:import_sql", type: :task do
 
   it "exports to OUT, previews with DRY_RUN=1 without writing, then imports" do
     run_task("graph_mem:export_sql", { "OUT" => path }, "SynthPrj")
-    expect(File.read(path)).to start_with("-- graph_mem-sql v1\n")
+    expect(File.read(path)).to start_with("-- graph_mem-sql v#{SqlExport::Template::CURRENT_VERSION}\n")
     sql_delete_tree!(project)
 
     expect { run_task("graph_mem:import_sql", { "FILE" => path, "DRY_RUN" => "1" }) }.not_to change(MemoryEntity, :count)

@@ -158,6 +158,16 @@ module ReviewHelper
     "group-#{Digest::SHA256.hexdigest(key.to_s).first(12)}"
   end
 
+  # A group's header, on Review & Fix and in Home's digest: its anchor entity's name; for a group with no
+  # anchor (a row classified without one), the entity its payload names; `#<id>` for a gone anchor, and
+  # `#—` only when nothing names one.
+  #
+  # @param group [ReviewDigest::Group]
+  # @return [String]
+  def review_group_title(group)
+    group.anchor_name || (group.payload_name if group.anchor_id.nil?) || "##{group.anchor_id || '—'}"
+  end
+
   # @param row [MaintenanceReportRow]
   # @return [String] a one-line description of the suggestion
   def review_row_title(row)

@@ -192,17 +192,18 @@ This is the headless JSON import (`graphify:import`, `rails_ast:import`), the on
 
 - "the file is N bytes, over the 50 MB limit" or "the script is over the 50 MB limit": split the export (export fewer roots) or use `NESTED=0`.
 - "not a graph_mem-sql script (no '-- graph_mem-sql v<N>' first line)": a different file, or one that an editor, mail client or download changed at the top.
-- "graph_mem-sql v2 is not known to this graph_mem (it reads v1)": the source machine runs a newer graph_mem than this one. Upgrade the target machine, or export again from an older one.
+- "graph_mem-sql v2 is not known to this graph_mem (it reads v1)": the source machine runs a newer graph_mem (1.97.0 or later) than this one. Upgrade the target machine.
 - "the body does not match its sha256 (the file was changed or cut)": the file was edited, truncated or re-encoded in transit. Copy it again (binary mode) and compare sizes.
 - "the script has CR characters (its line endings were changed to CRLF)" or "is not valid UTF-8": a transfer or editor changed it. Export again.
-- "the fixed part of the script differs from graph_mem-sql v1 here (edited, or its sql_mode line changed)": the file was edited by hand, or it was exported by a graph_mem whose template for that version differs. Exports are not meant to be edited; export again.
+- "the fixed part of the script differs from graph_mem-sql v2 here (edited, or its sql_mode line changed)": the file was edited by hand, or it was exported by a graph_mem whose template for that version differs. Exports are not meant to be edited; export again. (A v2 script's `max_schema` ceiling isn't compared: the import checks this app's own, [format and schema versions](data_exchange.md#format-and-schema-versions).)
 - "line N of the data part: expected …, found …" (a comment, an unknown table, a column list, a non-literal value): the data part holds something the exporter never writes. Export again.
 - "the header …" lines: a damaged header.
 
 **Reading a guard's message** (the file is well formed, the data or this database says no; each names the field and the row where it can):
 
 - "this database is at schema X, older than the schema of the script (Y); upgrade graph_mem here first": run the newer graph_mem's migrations on the target machine (a plain upgrade), then import.
-- "graph_mem-sql v1 supports schemas up to X, this database is at schema Y; upgrade graph_mem on the source machine and export again": the target machine is newer than the format's `max_schema`. See [format and schema versions](data_exchange.md#format-and-schema-versions).
+- "graph_mem-sql v1 supports schemas up to X, this database is at schema Y; upgrade graph_mem on the source machine and export again": the target machine is newer than the format's `max_schema`. A v1 script (from graph_mem 1.94.0 to 1.96.x) always says this on 1.97.0 or later: upgrade the source machine and export a v2 script. See [format and schema versions](data_exchange.md#format-and-schema-versions).
+- `memory_relations.status …`, `memory_relations.ended_at …` or `status is ended on a "part_of" relation: a part_of is never ended` (v2): the source holds a relation lifecycle this app's model would refuse. Fix it on the source machine and export again.
 - `"<name>" is a Project on one side and not on the other; rename one of them first`: an entity of that name exists here as a non-Project (or the other way round). Rename one side.
 - `memory_entities.name is blank (staged entity N)`, `memory_observations.tags is not an array of strings (staged observation N on "<entity>")`, `confidence 1.5 is not between 0 and 1` and the like: the source graph holds a value this app's models would refuse. Fix it on the source machine and export again.
 - ".updated_at … is more than a day ahead of the clock here": the source machine's clock was ahead (or a row was written with a future date). Fix the row or the clock; the script would otherwise win every newer-wins comparison until that date.

@@ -2,7 +2,8 @@
 
 module SqlImport
   # Runs a validated graph_mem-sql script (SqlImport::Validator::Script) on this app's connection: this
-  # app's template statements (SqlExport::Template) around the file's staging INSERTs, inside one
+  # app's template statements (SqlExport::Template) around the file's staging INSERTs, so the guards'
+  # max_schema ceiling is this app's MAX_SCHEMA of the script's version, not the exporting app's; inside one
   # ActiveRecord transaction (a savepoint when one is open) taken inside
   # ProjectMembership.with_membership_lock, after asking a running compaction to pause. The template's
   # START TRANSACTION, COMMIT and GET_LOCK are a hand run's; here the lock is the app's own and the
@@ -37,6 +38,11 @@ module SqlImport
     SESSION_READ = "SELECT @@SESSION.sql_mode, @@SESSION.time_zone, @@SESSION.character_set_client, " \
                    "@@SESSION.character_set_connection, @@SESSION.collation_connection, @@SESSION.character_set_results"
     VARIABLES_RESET = "SET @gm_lock = NULL, @gm_operation_id = NULL, @gm_op = NULL"
+    ENDED_TYPES = "SELECT relation_type FROM gm_stage_relations WHERE BINARY status = 'ended' GROUP BY BINARY relation_type"
+    ENDED_ROW = "SELECT r.sk, COALESCE(fe.name, fr.name), COALESCE(te.name, tr.name) FROM gm_stage_relations r " \
+                "LEFT JOIN gm_stage_entities fe ON fe.sk = r.from_sk LEFT JOIN gm_stage_refs fr ON fr.sk = r.from_sk " \
+                "LEFT JOIN gm_stage_entities te ON te.sk = r.to_sk LEFT JOIN gm_stage_refs tr ON tr.sk = r.to_sk " \
+                "WHERE BINARY r.status = 'ended' AND BINARY r.relation_type = BINARY %<type>s ORDER BY r.sk LIMIT 1"
 
     # @!attribute operation_id [String] the operation_progresses row of the run (rolled back on a dry run)
     # @!attribute summary [Array<Hash>] "table", "action", "rows" per table and action
@@ -98,6 +104,7 @@ module SqlImport
       execute_all(@template.statements(:before_data))
       @script.data_statements.each { |statement| @connection.execute(statement) }
       execute_all(@template.statements(:guards))
+      refuse_ended_part_of!
       canonicalize_relation_types!
       summary, affected = execute_all(@template.statements(:merge)).last(2)
       affected = affected.to_a.map { |row| row.merge("changed" => row["changed"] && JSON.parse(row["changed"])) }
@@ -111,6 +118,21 @@ module SqlImport
 
         statement.start_with?("SELECT ") ? results << @connection.select_all(statement) : @connection.execute(statement)
       end
+    end
+
+    # The guards' "a part_of is never ended" as the model reads it (MemoryRelation.part_of_type?): SQL
+    # can't follow the canonical mapping, so a staged ended relation whose type only maps to part_of
+    # ("child_of") is refused here, before the merge, with the guards' message. v2 on (v1 stages no status).
+    # @raise [Refused]
+    def refuse_ended_part_of!
+      return unless @template.columns("gm_stage_relations").include?("status")
+
+      type = @connection.select_values(ENDED_TYPES).find { |stored| MemoryRelation.part_of_type?(stored) }
+      return unless type
+
+      sk, from_name, to_name = @connection.select_rows(format(ENDED_ROW, type: @connection.quote(type))).first
+      raise Refused, "graph_mem-sql: memory_relations.status is ended on a \"#{type}\" relation: a part_of is never ended " \
+                     "(staged relation #{sk} from \"#{from_name}\" to \"#{to_name}\")"
     end
 
     # The staged relation types as this machine canonicalizes them (its relation_type_mappings rows

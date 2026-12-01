@@ -22,12 +22,26 @@ module CspConsoleHelpers
     end
   end
 
-  # Signs in through the login form.
+  LOGIN_FORM = "[data-testid='operator-login-form']"
+
+  # Signs in through the login form, whatever the previous example left in the browser. The login page
+  # redirects a signed-in browser away from the form, and a browser can still be signed in although
+  # the previous example's teardown cleared its cookies: every Home frame request refreshes the session
+  # (SessionAuthentication#refresh_session!), so one still in flight when that example left Home sets
+  # the session cookie again after the clear. So the cookies are cleared (Network.clearBrowserCookies:
+  # WebDriver's delete_all_cookies only reaches the current page's, and the browser is on about:blank)
+  # until the login page stays put, and the form is awaited, for a slow first render.
   # @param username [String]
   # @param password [String]
   def sign_in_through_form(username: OperatorAuthHelpers::TEST_OPERATOR_USERNAME,
                            password: OperatorAuthHelpers::TEST_OPERATOR_PASSWORD)
-    visit operator_login_path
+    3.times do |attempt|
+      sleep 0.5 if attempt.positive? # let the late responses land first
+      page.driver.browser.execute_cdp("Network.clearBrowserCookies")
+      visit operator_login_path
+      break if page.current_path == operator_login_path
+    end
+    expect(page).to have_css(LOGIN_FORM, wait: 10), "expected the login form, found #{page.current_path}"
     fill_in "username", with: username
     fill_in "password", with: password
     click_button "Sign in"

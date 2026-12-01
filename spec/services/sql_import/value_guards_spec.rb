@@ -162,6 +162,42 @@ RSpec.describe "graph_mem-sql: staged values the models would refuse" do
         refused(edited(edge_line, properties, "'x'"), /memory_relations\.properties is not JSON/)
       end
     end
+
+    # v2: status, ended_at, ended_reason, valid_from, valid_until, superseded_by_sk follow the properties.
+    describe "MemoryRelation lifecycle (graph_mem-sql v2)" do
+      let(:lifecycle) { "#{properties}, 'active', NULL, NULL, NULL, NULL, NULL," }
+      let(:ended_at) { "'2026-11-30 12:00:00.000000'" }
+
+      it "imports an ended, dated edge the model accepts" do
+        sql_import(edited(edge_line, lifecycle, "#{properties}, 'ended', #{ended_at}, 'synthetic end', '2026-01-01 00:00:00.000000', " \
+                                                "'2026-01-01 00:00:00.000000', NULL,"))
+
+        expect(MemoryRelation.find_by!(relation_type: "depends_on")).to have_attributes(status: "ended", ended_reason: "synthetic end").and(be_valid)
+      end
+
+      it "refuses a status that is not one of STATUSES (compared exactly), and ended_at not exactly when ended" do
+        refused(edited(edge_line, lifecycle, "#{properties}, 'Ended', #{ended_at}, NULL, NULL, NULL, NULL,"),
+                /memory_relations\.status "Ended" is not active or ended \(staged relation \d+ from "SynthWidget" to "SynthGear"\)/)
+        refused(edited(edge_line, lifecycle, "#{properties}, 'ended', NULL, 'gone', NULL, NULL, NULL,"),
+                /memory_relations\.ended_at is missing on an ended relation/)
+        refused(edited(edge_line, lifecycle, "#{properties}, 'active', #{ended_at}, NULL, NULL, NULL, NULL,"),
+                /memory_relations\.ended_at 2026-11-30 12:00:00\.000000 is set on an active relation/)
+      end
+
+      it "refuses an ended_at more than a day ahead of the clock here, and a valid_until before valid_from" do
+        refused(edited(edge_line, lifecycle, "#{properties}, 'ended', '2099-01-01 00:00:00.000000', NULL, NULL, NULL, NULL,"),
+                /memory_relations\.ended_at 2099-01-01 00:00:00\.000000 is more than a day ahead of the clock here/)
+        refused(edited(edge_line, lifecycle, "#{properties}, 'active', NULL, NULL, '2026-06-01 00:00:00.000000', '2025-06-01 00:00:00.000000', NULL,"),
+                /memory_relations\.valid_until 2025-06-01 00:00:00\.000000 is before valid_from 2026-06-01 00:00:00\.000000/)
+      end
+
+      it "refuses an ended part_of: a part_of is never ended" do
+        part_of = line(/^\(\d+, \d+, 1, 'part_of'.*$/)
+
+        refused(edited(part_of, "'{}', 'active', NULL,", "'{}', 'ended', #{ended_at},"),
+                /memory_relations\.status is ended on a "part_of" relation: a part_of is never ended/)
+      end
+    end
   end
 
   describe "timestamps more than a day ahead of the UTC clock here (they would win every newer-wins compare)" do

@@ -1,5 +1,7 @@
 # Plan: a fresh clone boots without a shared master key or a hand-made database.yml
 
+**✅ DONE:** shipped as 1.95.0 (#207, for issue #206)
+
 > Status: **ready, priority.** Steve said go on 2026-11-27: this PR ships before the other open PRs,
 > which are updated on top of it afterwards. Written against `main` at `e178003` (1.94.0 plus the #206
 > docs commit), for issue #206. One PR, branch `claude/first-run-setup`. The version is whatever is

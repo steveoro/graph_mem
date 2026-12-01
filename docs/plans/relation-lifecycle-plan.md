@@ -7,6 +7,7 @@
 > (R2-1, the mcp 1.12.0 bump, R2-2, R2-3), released together as **1.97.0**; the vector search plan's steps
 > 2-4 and the ranking step Steve moved there (answer 15) are 1.98.0. R2-1's kickoff waits for the count in
 > "Measure before the kickoff" (answer 5). File:line references are to `12f2e7b8`; the kickoff rechecks them.
+> **R2-1** was built on 2026-12-01 after the count (see "Measured (2026-12-01)" and "As built (R2-1)" at the end).
 
 ## Context
 
@@ -847,6 +848,19 @@ R1c's `relation_review` rows are R2's main input (answer 5: measure first).
   - **`part_of` rows:** their number says how much the swap-and-end path is used. If R1b's swaps were all
     applied first, it may be none.
 
+**Measured (2026-12-01)**, by the lead on production, read-only, counts only. Production runs 1.96.1, with 2
+completed dream-state runs since 2026-11-27.
+
+- `relation_review` rows: **3**, all active, all on one library's `part_of`, from 3 facts. A rough proxy of
+  the allow rule (item 7) found 0 rows where the library is the removal's object and 1 where it is the
+  replacement.
+- Steve then turned on `auto_apply_relation_retype`: **21 swaps applied** (skipped 0, refused 0), in one
+  change set.
+- After the swaps: libraries `part_of` a Project root 21 → **0**; all 22 dependency-like entities are global;
+  Project `depends_on` edges 3 → **24**; orphans **26** (unchanged); membership drift **0**.
+- The 3 rows sat on the swapped `part_of` edges, so the Dangling policy is expected to dismiss them
+  ("relation gone") and the removal pass to queue them again on the `depends_on` edges (not yet observed).
+
 ## Answers (Steve, 2026-11-27 and 2026-12-01)
 
 The draft asked eight questions, each with a recommendation. Steve took five recommendations and chose
@@ -911,3 +925,56 @@ Its five findings and its `retriable` point are fixed in place: items 4, 5, 6 an
 - **Write provenance stays internal:** no MCP output, no SQL exchange column (answer 12).
 - **v1 scripts aren't read on 1.97** (answer 7); a 1.96 machine upgrades before it exports.
 - Nothing here weakens the `/mcp` lockdown, the anonymizer or the cloud gate.
+
+## As built (R2-1)
+
+What R2-1's PR holds, and where it differs from the text above (2026-12-01, on `main` at `8b18c33a`). The code, the
+specs, `CHANGELOG.md` (`[Unreleased]`) and `docs/data_exchange.md` are the source of truth.
+
+- **Migration** `20261201120000_add_lifecycle_to_memory_relations.rb`, as item 1 and answer 12 say. `db/structure.sql`
+  gains only the new columns, the `superseded_by_id` key and FK, and the `schema_migrations` row; the two `vector(768)`
+  columns, the two `VECTOR KEY`s, the triggers and the `@OLD_NOTE_VERBOSITY` pragma are as they were. The local dump
+  wrapped the two trigger bodies differently, which `StructureDumpGuard` read as an unindexed dump; those two lines
+  were put back by hand.
+- **The model** (item 2): the statuses, the `active` and `ended` scopes, `active?` / `ended?`, the two links, the
+  validations and the JSON rule (`serializable_hash`), and `MemoryRelation.part_of_type?` (the type reads as `part_of`
+  in SQL, or its canonical type is `part_of`). *Differs:* the replacement link's target checks (another relation, the
+  same `from` and type, active) all run only when the link changes, not only "active": an entity merge re-points a
+  relation and its replacement one `update!` at a time (`NodeOperationsStrategy#reassign_outgoing_relations!`), so a
+  same-`from` check on every save would refuse the first of the two. "Set only on an ended relation" runs on every
+  save. An undo writes a link back as it was (`MemoryRelation#restoring_link`, set by `ChangeSetUndo::AuditInverse` and
+  `ChangeSetUndo::Merge` next to `keep_stored_type`): the target checks are skipped, so a replacement that ended since
+  doesn't block a restore, and a link to a relation deleted since comes back NULL (Graphy, #212). The trust-score hook on a `status` update (item 2) comes with its reader in R2-2, as do `RelationLifecycle`
+  and `Current`'s truncation of the provenance values.
+- **graph_mem-sql v2** (item 8), as written, plus: a row whose only difference is the link is updated when the
+  incoming row is newer (else kept local), and a staged link to a relation skipped here (not found) is dropped like
+  one not in the file. An ended relation whose type only maps to `part_of` (`child_of`) is refused by
+  `SqlImport::Executor` after the guards, with the guards' message, since SQL can't follow the canonical mapping
+  (Graphy, #212). The import doesn't check that the replacement is active (the model checks that only when a
+  link is written, and a chain stays valid). `07_record`'s create audit rows carry the six columns.
+  `SqlExport::Template::COLUMNS_BY_VERSION` holds the column lists per version; `COLUMNS` stays the current version's
+  (`ExportJob` counts its tables as progress steps).
+- **`max_schema`: the validator masks it** (`Template#after_data?`, from `CEILING_MASKED_FROM` = 2): the fixed part is
+  compared byte for byte but for the ceiling, which may be any 14-digit schema version, the same in both places.
+  *Why this one:* `SqlImport::Executor` already ran this app's own template statements, rendered with this app's
+  `MAX_SCHEMA`, so the guard's ceiling at import time already was the importing app's; only the validator's byte
+  comparison held the exporting app's. Masking it is the whole fix, with nothing changed in what runs, in the writer or
+  in a hand run (which runs the file's text, with the exporting app's ceiling, as before). Taking the placeholder out
+  of the fixed text would have needed a session variable set by the executor and, for a hand run, the ceiling carried
+  in the data part. v1 keeps its byte-for-byte rule.
+- **Item 10's cleanups:**
+  - *The first-run setup plan* is in `done/`; the vector search plan's reference was at `:493`, not `:451`.
+  - *`navigation_spec.rb:54`:* reproduced, with a probe outside the suite. Every Home frame request refreshes the session
+    (`SessionAuthentication#refresh_session!`), so its response sets the session cookie; when an example leaves Home
+    while its frames load, a response that lands after the teardown's cookie clear signs the browser in again (7 of 8
+    times leaving at once, 0 of 8 once the frames loaded), and the next sign-in finds Home instead of the form.
+    *Differs:* `page.driver.browser.manage.delete_all_cookies` doesn't help, since WebDriver deletes only the current
+    page's cookies and the browser is on `about:blank`; `sign_in_through_form` clears them with CDP
+    `Network.clearBrowserCookies`, visits the login page until it stays there (up to three times), then awaits the form.
+  - *`mcp_apps_graph_view_spec.rb:222`:* the cause is cose settling the two coinciding nodes side by side, about 132 px
+    apart while each is 154 px wide, but *`nodeDimensionsIncludeLabels: true` doesn't fix it*: with `width: label` the
+    node already spans its label (500 layouts each: 3 overlaps without it, 5 with it, 0 when a grid places the nodes
+    first). `runLayout` places the connected part with the view's `GRID_LAYOUT` before the force layout; the view only.
+  - *The `#—` header:* not reproduced through `seed_report`: a row whose two facts the Project root holds is anchored to
+    the Project, and the card names it. So the render's item had no `entity_id`. The fallback and the backfill are as
+    item 10 says (`ReviewHelper#review_group_title`, `ReviewDigest::Group#payload_name`, the backfill's `anchored` step).

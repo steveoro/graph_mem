@@ -2,30 +2,36 @@
 
 module SqlExport
   # The fixed part of a graph_mem-sql script, one directory per format version under
-  # lib/graph_mem/sql_exchange/ (v1: the plan's sections 1-8 as numbered files). A script is the header,
-  # then #before_data (session, lock, transaction, staging tables), the staging INSERTs (the only part
-  # that varies), then #after_data (guards, merge, checks, record, report, COMMIT). Both sides use it:
-  # SqlExport::Writer writes it, SqlImport::Validator requires it byte for byte, and SqlImport::Executor
-  # runs this app's copy of its statements.
+  # lib/graph_mem/sql_exchange/ (v1: the plan's sections 1-8 as numbered files; v2, 1.97.0: v1 plus
+  # the relation lifecycle). A script is the header, then #before_data (session, lock, transaction,
+  # staging tables), the staging INSERTs (the only part that varies), then #after_data (guards, merge,
+  # checks, record, report, COMMIT). Both sides use it: SqlExport::Writer writes the current version,
+  # SqlImport::Validator requires the fixed part (#after_data?), and SqlImport::Executor runs this app's
+  # copy of its statements, so the ceiling an import checks is always this app's MAX_SCHEMA.
   #
-  #   template = SqlExport::Template.new(1)
+  #   template = SqlExport::Template.new(2)
   #   template.before_data              # => "-- Everything in this file but the staging INSERTs ...\nSET NAMES utf8mb4;\n..."
   #   template.columns("gm_stage_refs") # => %w[sk project_name name entity_type]
   #   template.statements(:merge).first # => "INSERT INTO gm_map_entities (sk, is_ref, scope_id) SELECT ..."
   class Template
     ROOT = Rails.root.join("lib/graph_mem/sql_exchange")
     # The format each version writes, and the newest schema (schema_migrations version) it supports.
-    # A migration that touches memory_entities, memory_observations or memory_relations adds a new
-    # version directory; any other migration moves the newest version's max_schema (a spec fails until
-    # one of the two is done).
-    MAX_SCHEMA = { 1 => "20261124120000" }.freeze
+    # A migration that touches memory_entities, memory_observations or memory_relations (an index-only
+    # one aside) adds a new version directory; any other migration moves the newest version's
+    # max_schema (a spec fails until one of the two is done). v1 stays frozen: a 1.97 target is past
+    # its ceiling, so its own guard refuses a v1 script with "upgrade graph_mem on the source machine".
+    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261201120000" }.freeze
     CURRENT_VERSION = MAX_SCHEMA.keys.max
+    # From this version on the validator doesn't compare the ceiling a script carries (#after_data?): the
+    # import runs this app's template, so moving max_schema doesn't invalidate the scripts made before.
+    CEILING_MASKED_FROM = 2
+    CEILING_MARK = "\0max_schema\0"
+    SCHEMA_VERSION = "(\\d{14})" # a schema_migrations version, captured: the later ceilings repeat it
+    private_constant :CEILING_MARK, :SCHEMA_VERSION
     # Never NO_BACKSLASH_ESCAPES: the writer quotes with connection.quote (backslash escapes), and the
     # validator reads quoted strings by the same rule.
     SQL_MODE = "STRICT_TRANS_TABLES,STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION"
-    # The staging tables the data part may insert into, in the order the writer writes them, with the
-    # exact column list of their INSERTs.
-    COLUMNS = {
+    V1_COLUMNS = {
       "gm_stage_meta" => %w[k v],
       "gm_stage_entities" => %w[sk root_sk name entity_type aliases description created_at updated_at],
       "gm_stage_aliases" => %w[sk pos alias],
@@ -34,6 +40,15 @@ module SqlExport
                                     obsolescence_reason perspective superseded_by_sk outdated_by_sk created_at updated_at],
       "gm_stage_relations" => %w[sk from_sk to_sk relation_type weight confidence properties created_at updated_at]
     }.freeze
+    # Per format version, the staging tables the data part may insert into, in the order the writer
+    # writes them, with the exact column list of their INSERTs.
+    COLUMNS_BY_VERSION = {
+      1 => V1_COLUMNS,
+      2 => V1_COLUMNS.merge("gm_stage_relations" => %w[sk from_sk to_sk relation_type weight confidence properties status ended_at
+                                                       ended_reason valid_from valid_until superseded_by_sk created_at updated_at]).freeze
+    }.freeze
+    # The current version's tables (what the writer writes: one export progress step each).
+    COLUMNS = COLUMNS_BY_VERSION.fetch(CURRENT_VERSION)
     BEFORE_DATA = %w[01_preamble].freeze
     GUARDS = %w[02_guards].freeze
     MERGE = %w[03_entities 04_observations 05_relations 06_checks 07_record 08_report].freeze
@@ -79,8 +94,21 @@ module SqlExport
     def after_data = @after_data ||= render(GUARDS + MERGE)
 
     # @param table [String] a staging table
-    # @return [Array<String>, nil] its INSERT column list, nil for any other table
-    def columns(table) = COLUMNS[table]
+    # @return [Array<String>, nil] its INSERT column list in this version, nil for any other table
+    def columns(table) = COLUMNS_BY_VERSION.fetch(version)[table]
+
+    # Whether `text` is this version's fixed text after the staging INSERTs. Up to v1, byte for byte. From
+    # CEILING_MASKED_FROM on, byte for byte but for the max_schema ceiling, which may be any schema version
+    # (the same one in each place): the script's own ceiling is the exporting app's, and the import never
+    # runs it (SqlImport::Executor runs this app's #statements, rendered with this app's MAX_SCHEMA).
+    #
+    # @param text [String] the end of a script's body, #after_data's length
+    # @return [Boolean]
+    def after_data?(text)
+      return text == after_data if version < CEILING_MASKED_FROM
+
+      after_data_pattern.match?(text.b)
+    end
 
     # @param part [Symbol] :before_data, :guards or :merge
     # @return [Array<String>] the part's statements, without delimiters (GraphMem::SqlStatements)
@@ -98,9 +126,20 @@ module SqlExport
 
     private
 
-    def render(names)
-      values = { "format" => version.to_s, "max_schema" => max_schema, "sql_mode" => SQL_MODE, "lock_prefix" => ProjectMembership::LOCK_NAME_PREFIX }
+    def render(names, ceiling: max_schema)
+      values = { "format" => version.to_s, "max_schema" => ceiling, "sql_mode" => SQL_MODE, "lock_prefix" => ProjectMembership::LOCK_NAME_PREFIX }
       names.map { |name| ROOT.join("v#{version}", "#{name}.sql").read }.join.gsub(/\{\{(\w+)\}\}/) { values.fetch(Regexp.last_match(1)) }
+    end
+
+    # #after_data as a pattern (binary): the text escaped, the first ceiling any 14-digit schema version,
+    # each later one the same.
+    def after_data_pattern
+      @after_data_pattern ||= begin
+        first, *rest = render(GUARDS + MERGE, ceiling: CEILING_MARK).b.split(CEILING_MARK.b, -1).map { |part| Regexp.escape(part) }
+        raise ArgumentError, "graph_mem-sql v#{version} has no {{max_schema}} to mask" if rest.empty?
+
+        Regexp.new("\\A#{first}#{SCHEMA_VERSION}#{rest.join('\\1')}\\z".b)
+      end
     end
   end
 end
