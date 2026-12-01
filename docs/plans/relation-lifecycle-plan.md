@@ -77,8 +77,11 @@ What they say:
 - **`superseded_by_id` (answer 11)** links an ended relation to the one that took its place:
   `SynthApp depends_on SynthLib` (ended) points at `SynthApp depends_on SynthParser`. Its validation: set
   only on an ended relation; the target is another relation (never itself) with the same `from_entity_id`
-  and `relation_type`, and active when the link is written. A deleted target sets it NULL (the FK). Only
-  the `relation_review` apply sets it (item 7); nothing creates the replacement edge.
+  and `relation_type`, and active when the link is written. "Active" is checked only when the link changes
+  (`superseded_by_id_changed?`, Graphy #211 round 2): once the replacement ends too, a later save of the
+  ended relation (a REST `PATCH` of `valid_until`, an undo's re-save) still passes, and a chain
+  (A → B, B ended since) stays valid. A deleted target sets it NULL (the FK). Only the `relation_review`
+  apply sets it (item 7); nothing creates the replacement edge.
 - **Two clocks, as for observations (answer 8).** `ended_at` is system time: when graph_mem learned that the
   relation ended. `valid_from` and `valid_until` are world time: when it held. They are independent and
   optional (NULL means unknown). `SynthApp depends_on SynthLib` can be ended on 2026-12-01 with
@@ -101,8 +104,12 @@ What they say:
 - **No DB CHECK constraint**, as for observations: the model validates, and the SQL import's guards check
   raw rows (item 8).
 - **The same migration adds write provenance (answer 12):** `tool_name` (`varchar(64) NULL`) and
-  `request_id` (`varchar(64) NULL`) on `change_sets` (`db/structure.sql:65-87`) and `audit_logs`
-  (`:45-60`), with no index (System › Activity and the audit log page filter by change set and entity, which
+  `request_id` (`varchar(255) NULL`) on `change_sets` (`db/structure.sql:65-87`) and `audit_logs`
+  (`:45-60`), with no index. `request_id` is 255 because `ActionDispatch::RequestId` keeps a client's
+  `X-Request-Id` as sent (only characters outside `[\w\-@]` stripped) up to 255 characters; a shorter
+  column would fail `AuditLog.create!` under strict mode and lose the audit row, and with it the change
+  set's undo, from a client header (Graphy #211 round 2). `Current` also truncates both values to their
+  columns, and a spec writes through a 300-character `X-Request-Id` (System › Activity and the audit log page filter by change set and entity, which
   are indexed). R2-1 only adds them; R2-2 writes them (item 9). They are not graph tables, so the SQL
   exchange carries nothing new for them; `07_record.sql` names its columns, so its audit rows leave them
   NULL.
@@ -471,11 +478,15 @@ but the policy, which lands in R2-3 and whose only MCP-visible effect is entry 9
     entry of `RemovalEvidence::PHRASES` but the two "replaced …" ones) with nothing between them but up to
     three words (`GAP`, `:26`) from a filler list (`OBJECT_FILLERS`: "the", "a", "an", "our", "its", "their",
     "old", "older", "legacy", "unused", "deprecated", "former", "previous", "outdated"), or sits inside the
-    "…" of "replaced … with" / "replaced … by", alone or with fillers. So "removed SynthLib", "dropped the
-    SynthLib gem", "migrated away from the old SynthLib" and "replaced SynthLib with SynthParser" name
-    SynthLib as the object; "migrated away from OldLib to SynthLib", "switched away from OldLib to SynthLib",
-    "dropped OldLib for SynthLib", "removed OldLib; SynthLib handles parsing now" and the passive "SynthLib
-    was removed" don't. The filler list matters: `GAP` alone would accept "migrated away from OldLib to
+    "…" of "replaced … with" / "replaced … by", alone or with fillers. The term must also close the object
+    (Graphy #211 round 2): it isn't followed by `'s`, and the next word, if any, ends the clause
+    (punctuation, "and", "from", "in", "with", "by", "for", "to", the end of the text) or is a head noun
+    from a short list (`OBJECT_HEADS`: "gem", "library", "package", "dependency", "module", "crate",
+    "plugin", "framework", "tool", "sdk"). So "removed SynthLib", "dropped the SynthLib gem", "migrated away
+    from the old SynthLib" and "replaced SynthLib with SynthParser" name SynthLib as the object;
+    "removed SynthLib's wrapper" and "dropped the SynthLib adapter" (only a part of it went), "migrated away
+    from OldLib to SynthLib", "switched away from OldLib to SynthLib", "dropped OldLib for SynthLib",
+    "removed OldLib; SynthLib handles parsing now" and the passive "SynthLib was removed" don't. The filler list matters: `GAP` alone would accept "migrated away from OldLib to
     SynthLib" (two words between the phrase and the term);
   - *which entity replaced it?* The first term, in the same clause, after "with" or "by" closing a
     "replaced …" match, or after "to", "for" or "in favour of" / "in favor of" following the object: an
@@ -535,8 +546,10 @@ but the policy, which lands in R2-3 and whose only MCP-visible effect is entry 9
   2. *The block list stays as an extra check:* the row is left when the fact also names the entity right
      after "with" or "by" closing a "replaced …" match, after "to" in "switched to", "migrated to", "moved
      to" or "upgraded to", or after "in favour of" / "in favor of". It catches a fact that names the entity
-     twice: "removed SynthLib's wrapper and switched to SynthLib 3" passes the allow rule ("SynthLib's" is
-     the object) but not this one.
+     twice: "removed the SynthLib gem and switched to SynthLib 3" passes the allow rule ("SynthLib gem" is
+     the object) but not this one, since it also names SynthLib after "switched to". A possessive or
+     compound object ("removed SynthLib's wrapper", "dropped the SynthLib adapter") is already left by
+     rule 1.
   3. *A newer use fact wins:* the row is left when the project has an active fact newer than the removal
      fact that names the entity with a use phrase (`DependencyEvidence::USE_PATTERN`,
      `dependency_evidence.rb:16`) and no removal phrase: "SynthApp went back to SynthLib 3 and uses it for
@@ -558,6 +571,10 @@ but the policy, which lands in R2-3 and whose only MCP-visible effect is entry 9
      - *Spec:* the policy ends an edge, the run is undone, the next removal pass and policy run leave the
        re-queued row pending; the same after a `graph_write` re-add of an edge the operator ended by hand;
        and an edge never reactivated is still ended.
+  - *Specs for the object parse:* every example sentence above, each as accepted or left: the objects
+    ("removed SynthLib", "dropped the SynthLib gem", "migrated away from the old SynthLib", "replaced SynthLib
+    with SynthParser"), the possessive and compound cases ("removed SynthLib's wrapper", "dropped the SynthLib
+    adapter"), the four replacement wordings and the passive, plus the replacement it names.
   - The help text lists the four rules and the words, like the retype policy's.
   - "Measure before the kickoff" counts how many rows each rule would leave, before anyone turns it on.
 - **Other rows on the same edge** (up to three per relation and run) are dismissed by the Dangling policy
@@ -620,11 +637,15 @@ format version supports it: **graph_mem-sql v2**.
   non-graph migration, therefore makes every script exported before the move fail validation. R2 never moves
   v1's (frozen at `20261124120000`), but the next non-graph migration would hit v2, so v2 ships without the
   flaw:
-  - the guard reads the target's ceiling from a value the script carries outside the compared text (its
-    header or `gm_stage_meta`), or the validator masks that one value before comparing; R2-1's kickoff picks
-    the smaller change and records why;
-  - a spec exports a v2 script, moves `MAX_SCHEMA` (stubbed) as a later non-graph migration would, and the
-    script still validates and imports; a v2 script whose fixed text was edited is still refused;
+  - **the ceiling comes from the importing app** (Graphy #211 round 2): the executor sets the guard's
+    `max_schema` from the local template's `MAX_SCHEMA[2]` at import time, so a v2 script made on 1.97 is
+    checked against 1.98's ceiling on a 1.98 target. Any value the script carries from export is ignored for
+    the ceiling (at most kept for the record). Whether the placeholder leaves the fixed text or the
+    validator masks it, R2-1's kickoff picks the smaller change and records why; either way the compared
+    text no longer holds the exporting app's ceiling;
+  - a spec exports a v2 script, moves `MAX_SCHEMA` (stubbed) and the schema as a later non-graph migration
+    would, and imports the script made before the move: it validates and imports, which answer 16's promise
+    needs; a v2 script whose fixed text was edited is still refused;
   - v1 keeps its byte-for-byte rule as it is (frozen, and refused on 1.97 anyway, answer 7).
   About 150 lines with specs, in R2-1.
 - **Docs:** `docs/data_exchange.md` (format v2, the staging columns, the merge rule, the relation link, the v1
