@@ -40,6 +40,8 @@ module Auditable
       action: action,
       actor: Current.actor,
       actor_claim: audit_actor_claim,
+      tool_name: Current.tool_name,
+      request_id: Current.request_id,
       changed_fields: changed_fields,
       reason: audit_reason(action, changed_fields),
       change_set_id: change_set_id

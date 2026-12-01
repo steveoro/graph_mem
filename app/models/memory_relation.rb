@@ -5,8 +5,8 @@
 # graph_mem learned it ended, and why); `valid_from` / `valid_until` say when it held in the world
 # (NULL: unknown; independent of `ended_at`); `superseded_by_id` names the active relation of the same
 # `from_entity_id` and `relation_type` that replaced an ended one. An ended row is history: it keeps
-# its (from, to, type) key, so a triple has one row, active or ended. Nothing ends a relation yet;
-# `RelationLifecycle` (R2-2) will be the one writer of `status`. There is no default scope (it would
+# its (from, to, type) key, so a triple has one row, active or ended. `RelationLifecycle` (R2-2) is
+# the one writer of `status`: it ends a relation and reactivates it. There is no default scope (it would
 # hide an ended twin from the unique-key checks, the merges and the deletes): readers that want what
 # is connected now use `.active`.
 #
@@ -37,6 +37,8 @@ class MemoryRelation < ApplicationRecord
   serialize :properties, coder: JSON
 
   after_commit :recompute_observation_trust_scores, on: [ :create, :destroy ]
+  # An end or a reactivation changes what the structural boost counts (active edges only, R2-2).
+  after_update_commit :recompute_trust_after_status_change
 
   # Only when the type is being set: a create, or an update that changes it. An update of other
   # columns (an entity merge re-pointing an endpoint, its undo) keeps the stored spelling, so it
@@ -254,6 +256,10 @@ class MemoryRelation < ApplicationRecord
     )
   rescue RelationSemantics::ValidationError => e
     errors.add(:base, e.message)
+  end
+
+  def recompute_trust_after_status_change
+    recompute_observation_trust_scores if saved_change_to_status?
   end
 
   def recompute_observation_trust_scores

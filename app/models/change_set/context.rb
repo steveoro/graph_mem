@@ -25,11 +25,13 @@ class ChangeSet
     # @param summary [String, nil]
     # @param subject [ActiveRecord::Base, nil]
     # @param undo_of [ChangeSet, nil]
-    def initialize(kind:, actor:, actor_claim: nil, summary: nil, subject: nil, undo_of: nil)
+    # @param provenance [Hash] `tool_name:` and `request_id:` (write provenance), stored on the row
+    def initialize(kind:, actor:, actor_claim: nil, summary: nil, subject: nil, undo_of: nil, provenance: {})
       @uuid = SecureRandom.uuid
       @kind = kind
       @actor = actor
       @actor_claim = actor_claim
+      @provenance = provenance.slice(:tool_name, :request_id)
       @undo_of_id = undo_of&.id
       @subject_type = subject&.class&.name
       @subject_id = subject&.id
@@ -54,7 +56,8 @@ class ChangeSet
 
       track_rollback!
       @persisted_at = Time.current
-      @id = ChangeSet.create!(row_attributes.merge(uuid: @uuid, kind: @kind, actor: @actor, actor_claim: @actor_claim, undo_of_id: @undo_of_id)).id
+      @id = ChangeSet.create!(row_attributes.merge(uuid: @uuid, kind: @kind, actor: @actor, actor_claim: @actor_claim, undo_of_id: @undo_of_id,
+                                                   **@provenance)).id
     end
 
     # Called by Auditable before each audit row: picks the subject and moves the strategy.
