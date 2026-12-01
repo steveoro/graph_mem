@@ -29,10 +29,10 @@ Moving another Rails app from fast-mcp to the `mcp` gem:
 
 `script/mcp_compat/clients.sh` at 1.96.1 plus the `mcp` 1.12.0 bump (2026-12-01, server on `mcp` 1.12.0,
 Node 24.11.1, Ruby 3.4.13, Skills over MCP off): 12 of 12 OK, and `/mcp` lists 12 tools on every row. Every `auto` row negotiates
-2026-07-28, every `legacy` row 2025-11-25. The Ruby SDK 1.10.0 and 1.11.0 clients keep the tool `title`
-and see one on all 12 tools. The matrix has no Ruby SDK 1.12.0 client row: the harness's `mcp_compat` gemset
-holds 1.10.0 and 1.11.0, and the bump installs nothing outside graph_mem's bundle. The server side of every row
-is graph_mem on 1.12.0.
+2026-07-28, every `legacy` row 2025-11-25. The Ruby SDK 1.11.0 and 1.12.0 clients keep the tool `title`
+and see one on all 12 tools. The server side of every row is graph_mem on 1.12.0. The 1.10.0 client left the
+matrix with this run (it keeps the two latest clients); in the run just before it, it passed all four of its rows
+against graph_mem on 1.12.0.
 
 | Client | Mode | Transport | OK | Protocol | Timing note |
 | --- | --- | --- | --- | --- | --- |
@@ -40,14 +40,14 @@ is graph_mem on 1.12.0.
 | TS client 2.4.0 | auto | HTTP | OK | 2026-07-28 | |
 | TS client 2.4.0 | legacy | stdio | OK | 2025-11-25 | |
 | TS client 2.4.0 | legacy | HTTP | OK | 2025-11-25 | |
-| Ruby SDK 1.10.0 | auto | stdio | OK | 2026-07-28 | `auto` costs nothing extra; titles on 12 of 12 tools |
-| Ruby SDK 1.10.0 | auto | HTTP | OK | 2026-07-28 | titles on 12 of 12 tools |
-| Ruby SDK 1.10.0 | legacy | stdio | OK | 2025-11-25 | titles on 12 of 12 tools |
-| Ruby SDK 1.10.0 | legacy | HTTP | OK | 2025-11-25 | titles on 12 of 12 tools |
 | Ruby SDK 1.11.0 | auto | stdio | OK | 2026-07-28 | `auto` costs nothing extra; titles on 12 of 12 tools |
 | Ruby SDK 1.11.0 | auto | HTTP | OK | 2026-07-28 | titles on 12 of 12 tools |
 | Ruby SDK 1.11.0 | legacy | stdio | OK | 2025-11-25 | titles on 12 of 12 tools |
 | Ruby SDK 1.11.0 | legacy | HTTP | OK | 2025-11-25 | titles on 12 of 12 tools |
+| Ruby SDK 1.12.0 | auto | stdio | OK | 2026-07-28 | `auto` costs nothing extra; titles on 12 of 12 tools |
+| Ruby SDK 1.12.0 | auto | HTTP | OK | 2026-07-28 | titles on 12 of 12 tools |
+| Ruby SDK 1.12.0 | legacy | stdio | OK | 2025-11-25 | titles on 12 of 12 tools |
+| Ruby SDK 1.12.0 | legacy | HTTP | OK | 2025-11-25 | titles on 12 of 12 tools |
 
 ## Claude Code
 
@@ -71,12 +71,12 @@ MCP.
 35 HTTP) as at 1.93.4, with the same verdict on every one: the 1.12.0 bump and the new reference servers
 change no outline, and no case or divergence note was added or edited beyond the reference version
 labels (the cases are all well-formed or already-malformed inputs whose answers 1.12.0 leaves alone; the
-new malformed-input checks of 1.12.0 are pinned in `spec/requests/mcp_official_spec.rb`, see below). Outlines show
+new malformed-input checks of 1.12.0 are listed under "What mcp 1.12.0 changed" below). Outlines show
 `[status, id, result or error code]` (HTTP) or the replies as `[id, result or error code]` (stdio);
 the cases are in `spec/fixtures/mcp/handshakes/`. The reference is Memory on stdio and Everything on
 HTTP. `compare.rb`'s informational Ruby SDK target (`rsdk_server.rb`, a one-tool server on `mcp`
-1.11.0, which the harness's gemset still holds) answers every case exactly as graph_mem does on 1.12.0, so it has
-no column of its own.
+1.12.0, the same gem graph_mem runs on) answers every case exactly as graph_mem does, so it has no column of its
+own.
 
 ### stdio
 
@@ -196,25 +196,25 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
 - graph_mem (the official SDK) answers malformed lines with JSON-RPC errors and serves a
   one-element batch; the TS SDK drops them silently. Both keep serving. — *malformed lines: parse
   error, batch, missing jsonrpc, primitive*
-- Neither runs it: graph_mem answers -32600 (like the Ruby SDK 1.9.0, 1.10.0 and 1.11.0); the TS SDK
+- Neither runs it: graph_mem answers -32600 (like the Ruby SDK 1.9.0, 1.10.0, 1.11.0 and 1.12.0); the TS SDK
   drops the line silently. — *tools/call with "id": null is refused, not run*
-- graph_mem refuses invalid UTF-8 with -32700 (like the Ruby SDK 1.9.0, 1.10.0 and 1.11.0); Node
+- graph_mem refuses invalid UTF-8 with -32700 (like the Ruby SDK 1.9.0, 1.10.0, 1.11.0 and 1.12.0); Node
   decodes the byte as U+FFFD and answers the ping. Both keep serving. — *an invalid UTF-8 object key,
   then a ping*
 - graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2,
-  1.9.0, 1.10.0 and 1.11.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
+  1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
   not found". Both keep serving. — *tools/call with an invalid UTF-8 tool name, then a ping*
-- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0 and 1.11.0,
+- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0, 1.11.0 and 1.12.0,
   #672); Node decodes the byte as U+FFFD and answers -32601 Method not found. Both keep serving. — *a
   method name that is not valid UTF-8, then a ping*
 - graph_mem refuses a non-object _meta with -32602 and the id (Ruby SDK 1.9.0, #651); Memory's
   transport fails to parse the message (a ZodError on stderr) and sends no reply. Both keep
   serving. — *tools/list with a non-object _meta, then a ping*
 - graph_mem checks the params before any resource is looked up and answers -32602 "Missing or
-  invalid uri" with the id (Ruby SDK 1.11.0, #687); Memory's schema check fails (a ZodError) and it
+  invalid uri" with the id (Ruby SDK 1.11.0 and 1.12.0, #687); Memory's schema check fails (a ZodError) and it
   answers -32603 with the id. — *resources/read without params*
 - Neither answers the id 2**128: graph_mem refuses it as an invalid request, -32600 without the id
-  (Ruby SDK 1.11.0, #688); Memory's transport refuses ids beyond 2^53 (a ZodError on stderr) and
+  (Ruby SDK 1.11.0 and 1.12.0, #688); Memory's transport refuses ids beyond 2^53 (a ZodError on stderr) and
   sends no reply. Both keep serving. — *an integer id beyond 128 bits, then a ping*
 - Server-specific: Memory implements resource subscriptions and list-changed notifications;
   graph_mem doesn't. — *initialize capabilities: no subscribe or listChanged; instructions present*
@@ -236,22 +236,22 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
   2026-07-28*
 - Neither runs it; graph_mem (the official SDK) answers -32600 with HTTP 200, the TS SDK -32700
   with 400. — *tools/call with "id": null is refused, not run*
-- graph_mem refuses invalid UTF-8 with -32700 (like the Ruby SDK 1.9.0, 1.10.0 and 1.11.0); Node
+- graph_mem refuses invalid UTF-8 with -32700 (like the Ruby SDK 1.9.0, 1.10.0, 1.11.0 and 1.12.0); Node
   decodes the byte as U+FFFD and answers the ping. — *an invalid UTF-8 object key*
 - graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2,
-  1.9.0, 1.10.0 and 1.11.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
+  1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
   not found". — *tools/call with an invalid UTF-8 tool name*
-- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0 and 1.11.0,
+- graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0, 1.11.0 and 1.12.0,
   #672); Node decodes the byte as U+FFFD and answers -32601 Method not found. — *a method name that is
   not valid UTF-8*
 - graph_mem refuses a non-object _meta with -32602 and the id, HTTP 200 (Ruby SDK 1.9.0, #651);
   Everything's transport can't parse the message and answers HTTP 400 -32700 "Parse error: Invalid
   JSON-RPC message" with id null. — *tools/list with a non-object _meta*
 - graph_mem checks the params before any resource is looked up and answers -32602 "Missing or
-  invalid uri" with the id (Ruby SDK 1.11.0, #687); Everything's schema check fails (a ZodError) and
+  invalid uri" with the id (Ruby SDK 1.11.0 and 1.12.0, #687); Everything's schema check fails (a ZodError) and
   it answers -32603 with the id. — *resources/read without params*
 - Both refuse the id 2**128 with 400 and no id; graph_mem answers -32600 "id must be an integer of at
-  most 128 bits" (Ruby SDK 1.11.0, #688), Everything's transport -32700 "Parse error: Invalid
+  most 128 bits" (Ruby SDK 1.11.0 and 1.12.0, #688), Everything's transport -32700 "Parse error: Invalid
   JSON-RPC message" (it refuses ids beyond 2^53). — *an integer id beyond 128 bits*
 - graph_mem refuses batches (removed in 2025-06-18, and an array body was a high bug before
   1.54.0); the TS SDK still accepts them on the 2025 transport. — *a JSON array (batch) body*

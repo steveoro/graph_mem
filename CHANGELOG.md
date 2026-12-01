@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Dependencies
 - `mcp` 1.11.0 → 1.12.0 (exact pin). A generic `bundle update` first: puma 8.1.4, rubocop 1.93.0, rubyzip 3.7.1, tilt 2.10.0 and six more, no code change.
 - Compat harness (`script/mcp_compat/refservers/`): `@modelcontextprotocol/server-memory` 2.2.1 → 2.2.2 (a security fix) and `server-everything` 2.3.1 → 2.4.0; the SDK `server` and `core` overrides stay at 2.4.0.
+- Compat harness: the Ruby SDK client and the `rsdk_server.rb` stand-in default to `mcp` 1.12.0, and `clients.sh` runs the Ruby SDK 1.11.0 and 1.12.0 clients (12 rows; 1.10.0 leaves the matrix). `compare.rb` and `clients.sh` pass as before.
 
 ## [1.96.1] - 2026-11-27
 
