@@ -3,7 +3,7 @@
 module Api
   module V1
     class GraphTraversalController < BaseController
-      # GET /api/v1/graph/traverse
+      # GET /api/v1/graph/traverse (include_ended: also return and walk ended relations, as traverse_graph)
       def traverse
         start_entity_id = params[:start_entity_id].to_i
         return render_error("start_entity_id is required") unless start_entity_id.positive?
@@ -13,7 +13,8 @@ module Api
           max_depth: params[:max_depth] || GraphTraversalService::DEFAULT_MAX_DEPTH,
           direction: params[:direction] || GraphTraversalService::DEFAULT_DIRECTION,
           relation_types: relation_types_param,
-          max_entities: params[:max_entities] || GraphTraversalService::DEFAULT_MAX_ENTITIES
+          max_entities: params[:max_entities] || GraphTraversalService::DEFAULT_MAX_ENTITIES,
+          include_ended: ActiveModel::Type::Boolean.new.cast(params[:include_ended]) == true
         )
 
         if result.nil?

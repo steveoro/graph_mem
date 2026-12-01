@@ -636,6 +636,7 @@ paths:
     get:
       operationId: listMemoryRelations
       summary: List/filter relations
+      description: Every relation, active or ended (1.97.0); an ended one carries status, ended_at and ended_reason.
       tags: [Memory Relations]
       parameters:
       - name: from_entity_id
@@ -653,6 +654,13 @@ paths:
         required: false
         schema:
           type: string
+      - name: status
+        in: query
+        required: false
+        description: Only active or only ended relations (default both)
+        schema:
+          type: string
+          enum: [active, ended]
       responses:
         '200':
           description: Filtered list of relations
@@ -662,9 +670,17 @@ paths:
                 type: array
                 items:
                   "$ref": "#/components/schemas/memory_relation"
+        '422':
+          description: Unknown status
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error_response"
     post:
       operationId: createMemoryRelation
       summary: Create relation
+      description: An existing (from, to, type) answers 200 with that relation; an ended one is reactivated
+        first (active, no end, the dates as given here), since a triple has one row.
       tags: [Memory Relations]
       requestBody:
         content:
@@ -696,8 +712,24 @@ paths:
                     properties:
                       type: object
                       additionalProperties: true
+                    valid_from:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: When the relation started to hold in the world
+                    valid_until:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: When it stopped holding in the world (on or after valid_from)
                   required: [from_entity_id, to_entity_id, relation_type]
       responses:
+        '200':
+          description: The relation exists already (reactivated when it was ended)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/memory_relation"
         '201':
           description: Created
           content:
@@ -738,6 +770,8 @@ paths:
     patch:
       operationId: patchMemoryRelation
       summary: Update relation (partial)
+      description: A change of status goes through the relation lifecycle (1.97.0), with the other fields in the
+        same save; valid_from and valid_until are editable on any relation.
       tags: [Memory Relations]
       requestBody:
         content:
@@ -764,6 +798,25 @@ paths:
                     properties:
                       type: object
                       additionalProperties: true
+                    valid_from:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: When the relation started to hold in the world
+                    valid_until:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: When it stopped holding in the world (on or after valid_from)
+                    status:
+                      type: string
+                      enum: [active, ended]
+                      description: '"ended" ends the relation (needs ended_reason; never a part_of), "active"
+                        reactivates it (clears the end and valid_until unless given); not with relation_type'
+                    ended_reason:
+                      type: string
+                      maxLength: 255
+                      description: Why it ended; only with status "ended"
       responses:
         '200':
           description: Updated
@@ -812,6 +865,16 @@ paths:
                     properties:
                       type: object
                       additionalProperties: true
+                    valid_from:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: When the relation started to hold in the world
+                    valid_until:
+                      type: string
+                      format: date-time
+                      nullable: true
+                      description: When it stopped holding in the world (on or after valid_from)
                   required: [relation_type]
       responses:
         '200':
@@ -1020,6 +1083,10 @@ paths:
                   items:
                     type: integer
                   minItems: 1
+                include_ended:
+                  type: boolean
+                  default: false
+                  description: Also return ended relations (hidden by default, as get_entities)
               required: [entity_ids]
       responses:
         '200':
@@ -1050,7 +1117,8 @@ paths:
       operationId: bulkCreate
       summary: Bulk create entities, observations, and relations (atomic)
       tags: [Bulk Operations]
-      description: Maximum 50 total operations per call. Rolls back entirely on any error.
+      description: Maximum 50 total operations per call. Rolls back entirely on any error. A relation whose
+        (from, to, type) exists ended is reactivated instead, and listed with reactivated true.
       requestBody:
         required: true
         content:
@@ -1132,6 +1200,14 @@ paths:
                       properties:
                         type: object
                         additionalProperties: true
+                      valid_from:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      valid_until:
+                        type: string
+                        format: date-time
+                        nullable: true
                     required: [from_entity_id, to_entity_id, relation_type]
       responses:
         '201':
@@ -1245,6 +1321,9 @@ paths:
                         type: integer
                       relations:
                         type: integer
+                        description: Every relation, ended ones included
+                      ended_relations:
+                        type: integer
                       audit_logs:
                         type: integer
                   entity_type_distribution:
@@ -1351,6 +1430,14 @@ paths:
         description: Show only root-level (Project) entities
         schema:
           type: boolean
+      - name: include_ended
+        in: query
+        required: false
+        description: Also draw, and walk for entity_id, ended relations; an ended edge's data carries status
+          "ended", ended_at and ended_reason (Explore's Show ended relations)
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: Graph elements (nodes + edges)
@@ -1430,6 +1517,13 @@ paths:
           type: integer
           default: 100
           maximum: 1000
+      - name: include_ended
+        in: query
+        required: false
+        description: Also return and walk ended relations (hidden and not walked by default, as traverse_graph)
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: Reachable entities and connecting relations
@@ -1612,6 +1706,8 @@ components:
             type: array
             items:
               type: object
+              allOf:
+              - "$ref": "#/components/schemas/relation_lifecycle"
               properties:
                 relation_id:
                   type: integer
@@ -1636,6 +1732,8 @@ components:
             type: array
             items:
               type: object
+              allOf:
+              - "$ref": "#/components/schemas/relation_lifecycle"
               properties:
                 relation_id:
                   type: integer
@@ -1716,8 +1814,38 @@ components:
           readOnly: true
       required: [id, content, memory_entity_id, status]
 
+    relation_lifecycle:
+      type: object
+      description: The relation lifecycle's keys (1.97.0). An ended relation carries status, ended_at and
+        ended_reason, plus superseded_by_id when its replacement is known; valid_from and valid_until appear
+        when set. A relation with no end and no dates carries none of them.
+      properties:
+        status:
+          type: string
+          enum: [ended]
+        ended_at:
+          type: string
+          format: date-time
+          description: When graph_mem learned it ended
+        ended_reason:
+          type: string
+          maxLength: 255
+        superseded_by_id:
+          type: integer
+          description: The active relation of the same from and type that replaced it
+        valid_from:
+          type: string
+          format: date-time
+          description: When it started to hold in the world
+        valid_until:
+          type: string
+          format: date-time
+          description: When it stopped holding in the world
+
     memory_relation:
       type: object
+      allOf:
+      - "$ref": "#/components/schemas/relation_lifecycle"
       properties:
         id:
           type: integer
@@ -1754,6 +1882,8 @@ components:
 
     traversal_relation:
       type: object
+      allOf:
+      - "$ref": "#/components/schemas/relation_lifecycle"
       properties:
         relation_id:
           type: integer

@@ -68,7 +68,8 @@ module Api
               relation_type: r.relation_type,
               weight: r.weight,
               confidence: r.confidence,
-              properties: r.properties
+              properties: r.properties,
+              **GraphTraversalSerializer.lifecycle_fields(r)
             }
           },
           relations_to: @memory_entity.relations_to.map { |r|
@@ -79,7 +80,8 @@ module Api
               relation_type: r.relation_type,
               weight: r.weight,
               confidence: r.confidence,
-              properties: r.properties
+              properties: r.properties,
+              **GraphTraversalSerializer.lifecycle_fields(r)
             }
           }
         }

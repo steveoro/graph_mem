@@ -8,6 +8,9 @@ module Api
     # Reads are bounded too: no branch plucks more than MAX_NODES + 1 ids per query. When the cap
     # applies the body also carries "truncated": true and "total": N; a neighbourhood stops reading
     # at the cap, so its total is a lower bound and the body adds "total_is_minimum": true.
+    # Ended relations (R2-3) are history: left out, and not walked, unless `include_ended` is set
+    # (Explore's "Show ended relations"); an ended edge's data then carries status "ended",
+    # ended_at and ended_reason.
     class GraphDataController < BaseController
       # "Show as graph" (UI-3) sends one page of search results; UI-4b's Explore reuses it.
       MAX_IDS = EntityIdList::MAX
@@ -18,7 +21,7 @@ module Api
       PROJECT_ERROR = "project_id must be a project root's id."
       NODE_COLUMNS = %i[id name entity_type aliases memory_observations_count].freeze
 
-      # GET /api/v1/graph_data(?ids=1,2,3 | ?project_id= | ?scoped_entity_id= | ?entity_id=[&depth=1|2] | ?root_only=true)
+      # GET /api/v1/graph_data(?ids=1,2,3 | ?project_id= | ?scoped_entity_id= | ?entity_id=[&depth=1|2] | ?root_only=true)[&include_ended=1]
       def index
         return render_error(DEPTH_ERROR) if params.key?(:depth) && depth.nil?
 
@@ -106,7 +109,7 @@ module Api
       end
 
       def neighbour_ids(frontier, from_column, to_column)
-        MemoryRelation.where(from_column => frontier).distinct.order(to_column).limit(MAX_NODES + 1).pluck(to_column)
+        relation_scope.where(from_column => frontier).distinct.order(to_column).limit(MAX_NODES + 1).pluck(to_column)
       end
 
       # Keeps `keep` (the focus) and the lowest ids up to MAX_NODES.
@@ -119,6 +122,11 @@ module Api
         render_graph_data(load_nodes(capped), options, **extra)
       end
 
+      # @return [ActiveRecord::Relation] every relation with include_ended, else the active ones
+      def relation_scope
+        ActiveModel::Type::Boolean.new.cast(params[:include_ended]) ? MemoryRelation.all : MemoryRelation.active
+      end
+
       def load_nodes(ids)
         MemoryEntity.where(id: ids).select(*NODE_COLUMNS).order(:id).to_a
       end
@@ -127,7 +135,7 @@ module Api
         ids = entities.map(&:id)
         counts = MemoryObservation.active.where(memory_entity_id: ids).group(:memory_entity_id).count
         names = entities.to_h { |entity| [ entity.id, entity.name ] }
-        relations = MemoryRelation.where(from_entity_id: ids, to_entity_id: ids).order(:id)
+        relations = relation_scope.where(from_entity_id: ids, to_entity_id: ids).order(:id)
 
         nodes = entities.map { |entity| node_element(entity, counts.fetch(entity.id, 0), options) }
         edges = relations.map { |relation| edge_element(relation, names) }
@@ -150,6 +158,7 @@ module Api
       end
 
       def edge_element(relation, names)
+        ended = relation.ended? ? { status: relation.status, ended_at: relation.ended_at&.iso8601, ended_reason: relation.ended_reason } : {}
         {
           group: "edges",
           data: {
@@ -162,7 +171,8 @@ module Api
             confidence: relation.confidence,
             properties: relation.properties,
             from_entity_name: names[relation.from_entity_id],
-            to_entity_name: names[relation.to_entity_id]
+            to_entity_name: names[relation.to_entity_id],
+            **ended
           }
         }
       end

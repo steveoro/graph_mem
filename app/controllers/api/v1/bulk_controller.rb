@@ -92,20 +92,35 @@ module Api
       private
 
       # Creates one relation through the validating create path (single parent, no cycle) and, for a
-      # part_of, syncs the child's project like graph_write does.
-      # @param rel [Hash] from_entity_id, to_entity_id, relation_type, weight, confidence, properties
-      # @return [Hash] the created relation, as the response lists it
+      # part_of, syncs the child's project like graph_write does. An ended triple is reactivated
+      # instead (relation lifecycle, answer 2), with the dates given, and listed with `reactivated: true`.
+      # @param rel [Hash] from_entity_id, to_entity_id, relation_type, weight, confidence, properties,
+      #   valid_from, valid_until
+      # @return [Hash] the created relation, as the response lists it (its dates when set)
       # @raise [ActiveRecord::RecordInvalid, ProjectMembership::Collision]
       def create_relation!(rel)
+        relation_type = MemoryRelation.canonical_relation_type(rel[:relation_type])
+        ended = MemoryRelation.ended.find_by(from_entity_id: rel[:from_entity_id], to_entity_id: rel[:to_entity_id], relation_type: relation_type)
+        if ended
+          RelationLifecycle.reactivate!(ended, valid_from: rel[:valid_from].presence, valid_until: rel[:valid_until].presence)
+          return relation_entry(ended).merge(reactivated: true)
+        end
+
         record = MemoryRelation.create!(
           from_entity_id: rel[:from_entity_id],
           to_entity_id: rel[:to_entity_id],
-          relation_type: MemoryRelation.canonical_relation_type(rel[:relation_type]),
+          relation_type: relation_type,
           weight: rel[:weight],
           confidence: rel[:confidence],
-          properties: rel[:properties] || {}
+          properties: rel[:properties] || {},
+          valid_from: rel[:valid_from],
+          valid_until: rel[:valid_until]
         )
         ProjectMembership.sync!(MemoryEntity.find(record.from_entity_id)) if record.relation_type == "part_of"
+        relation_entry(record)
+      end
+
+      def relation_entry(record)
         {
           relation_id: record.id,
           from_entity_id: record.from_entity_id,
@@ -113,7 +128,8 @@ module Api
           relation_type: record.relation_type,
           weight: record.weight,
           confidence: record.confidence,
-          properties: record.properties
+          properties: record.properties,
+          **GraphTraversalSerializer.lifecycle_fields(record)
         }
       end
     end
