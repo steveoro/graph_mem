@@ -49,6 +49,15 @@ against graph_mem on 1.12.0.
 | Ruby SDK 1.12.0 | legacy | stdio | OK | 2025-11-25 | titles on 12 of 12 tools |
 | Ruby SDK 1.12.0 | legacy | HTTP | OK | 2025-11-25 | titles on 12 of 12 tools |
 
+**MCP Inspector 2.17.0** (`bin/inspector`'s pin), checked by hand on 2026-12-01 in CLI mode on Node 24.23.0, against a
+1.96.1 server (still on `mcp` 1.11.0; the `tools/list` snapshots are byte-identical on 1.12.0):
+- `--method tools/list` on `/mcp` lists the 12 tools.
+- The bearer token goes in as `--header "Authorization: Bearer …"`. Without it, `/mcp` answers 401
+  (`WWW-Authenticate: Bearer realm="graph_mem"`, with no OAuth metadata). The Inspector then tries OAuth Dynamic
+  Client Registration, which fails with a 404, since graph_mem's token is static and there is no OAuth server.
+- The CLI also reports "Schema portability: 0 errors, 25 warnings across 12 tools"; `--strict` prints the details.
+- Inspector 2.17.0 declares Node `^22.23.4 || ^24.22.1 || >=26.12.1`.
+
 ## Claude Code
 
 `script/mcp_compat/claude_client_check.rb` (the automated
