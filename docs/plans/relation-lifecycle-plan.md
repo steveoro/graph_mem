@@ -978,3 +978,46 @@ specs, `CHANGELOG.md` (`[Unreleased]`) and `docs/data_exchange.md` are the sourc
   - *The `#—` header:* not reproduced through `seed_report`: a row whose two facts the Project root holds is anchored to
     the Project, and the card names it. So the render's item had no `entity_id`. The fallback and the backfill are as
     item 10 says (`ReviewHelper#review_group_title`, `ReviewDigest::Group#payload_name`, the backfill's `anchored` step).
+
+## As built (mcp 1.12.0)
+
+Built on 2026-12-01 on `claude/mcp-1.12.0`, as item 11 says: the gem pin, the compat pins, the docs, and no feature of
+the SDK adopted. No version of its own (CHANGELOG under `[Unreleased]`).
+
+- **What the SDK diff showed (1.11.0 to 1.12.0, `lib/` only; `mcp.gemspec`'s dependencies are unchanged):** six files
+  differ, `client/http.rb`, `content.rb`, `server.rb`, `server_session.rb`,
+  `server/transports/streamable_http_transport.rb` and `version.rb`.
+  - *Not touching graph_mem:* the Ruby client's `Mcp-Name` for a `resources/read`; `MCP::Content::ResourceLink` (a new
+    class, unused); `tools_list_handler` and the `tool_call_check` hook (opt-in; graph_mem sets no handler and no tool
+    declares `x-mcp-header`); `stream_request_notifications:` (opt-in, off); MRTR sealed-state targets and the legacy
+    input-required shim's `auth_info` (graph_mem sends no `InputRequiredResult`).
+  - *Touching graph_mem, with no code change:*
+    - `tools/call` and `prompts/get` with missing or non-object `params`, and non-object `arguments`, are -32602
+      "Invalid params" before anything runs (were -32603, or an `isError` result for `tools/call` arguments). Pinned in
+      `spec/requests/mcp_official_spec.rb` on `/mcp` and `/mcp/readonly` (their own commit). `logging/setLevel` gets the
+      same check, but graph_mem declares no logging: still -32601. This is the one answer that changes, to malformed
+      input only, like #687 and #688 in 1.11.0;
+    - a session is not idle while a request of it runs, and an ending session (a `DELETE`, expiry, `close`) cancels its
+      in-flight requests; no graph_mem tool reads the cancellation, so a running tool finishes and its answer is
+      dropped;
+    - a registered resource or template without `uri` / `uriTemplate` and `name` raises at registration: every
+      graph_mem resource has both (the three servers build in the suite);
+    - the modern `Mcp-Name` check compares a `resources/read` with `params.uri` only.
+  - *`tools/list`, `prompts/list`, `resources/list` and the `initialize` handshake:* no difference, in a probe of both
+    gems on a synthetic server, in the unchanged snapshots and in `compare.rb`.
+- **Checks:**
+  - the full suite: 5365 examples, 0 failures, 1 pending (the vector recall bar's own pending example), before the
+    new specs; `spec/requests/mcp_official_spec.rb` 62 examples, 0 failures after them;
+  - `git diff origin/main -- spec/fixtures/mcp/snapshots/` is empty, and the tool counts are 12 / 9 / 22;
+  - `compare.rb` against Memory 2.2.2 (stdio), Everything 2.4.0 (HTTP) and the Ruby SDK 1.11.0 stand-in, on a test
+    server on a spare loopback port: 0 failed expectations, 0 unexpected differences over the same 57 cases (22 stdio,
+    35 HTTP), every verdict as at 1.93.4;
+  - `clients.sh`: 12 of 12 OK (TS 2.4.0, Ruby SDK 1.10.0 and 1.11.0, `auto` 2026-07-28 and `legacy` 2025-11-25, 12
+    tools on `/mcp`). There is no Ruby SDK 1.12.0 client row: the harness's gemset holds 1.10.0 and 1.11.0, and the PR
+    installs nothing;
+  - rubocop clean; brakeman: no warnings.
+- **The compat pins:** `server-memory` 2.2.2 and `server-everything` 2.4.0 (servers v2.6.0) take the 2.4.0 `server` and
+  `core` overrides as they are, so the overrides didn't move; the regenerated lock changes those two packages and marks
+  one existing package `peer`. `bin/inspector` is pinned at `@modelcontextprotocol/inspector@2.17.0` and wasn't run.
+- **Not run:** `claude_client_check.rb` (it needs the `claude` CLI and a budget; the plan asks only for `compare.rb`
+  and `clients.sh`).

@@ -2,7 +2,7 @@
 
 ## Summary
 
-Since 1.55.0 graph_mem is served by the official MCP Ruby SDK (`mcp` gem, pinned to 1.11.0) over
+Since 1.55.0 graph_mem is served by the official MCP Ruby SDK (`mcp` gem, pinned to 1.12.0) over
 Streamable HTTP and stdio. It speaks MCP 2024-11-05 through 2025-11-25 through the `initialize`
 handshake, and 2026-07-28 natively: `server/discover` and the stateless per-request lifecycle. A
 supported `initialize` version is echoed; anything else (2026-07-28, a future date, garbage) gets
@@ -27,10 +27,12 @@ Moving another Rails app from fast-mcp to the `mcp` gem:
 
 ## Client matrix
 
-`script/mcp_compat/clients.sh` at 1.93.4 (2026-11-24, `mcp` 1.11.0, Node 24.11.1, Ruby 3.4.13, Skills
-over MCP off): 12 of 12 OK, and `/mcp` lists 12 tools on every row. Every `auto` row negotiates
+`script/mcp_compat/clients.sh` at 1.96.1 plus the `mcp` 1.12.0 bump (2026-12-01, server on `mcp` 1.12.0,
+Node 24.11.1, Ruby 3.4.13, Skills over MCP off): 12 of 12 OK, and `/mcp` lists 12 tools on every row. Every `auto` row negotiates
 2026-07-28, every `legacy` row 2025-11-25. The Ruby SDK 1.10.0 and 1.11.0 clients keep the tool `title`
-and see one on all 12 tools.
+and see one on all 12 tools. The matrix has no Ruby SDK 1.12.0 client row: the harness's `mcp_compat` gemset
+holds 1.10.0 and 1.11.0, and the bump installs nothing outside graph_mem's bundle. The server side of every row
+is graph_mem on 1.12.0.
 
 | Client | Mode | Transport | OK | Protocol | Timing note |
 | --- | --- | --- | --- | --- | --- |
@@ -63,22 +65,24 @@ MCP.
 
 ## Handshake comparison
 
-`script/mcp_compat/compare.rb`, 2026-11-24: graph_mem 1.93.4 (`mcp` 1.11.0), reference servers Memory
-2.2.1 and Everything 2.3.1 with SDK 2.4.0 (the MCP servers release v2.5.0), on Node 24.11.1 and Ruby
-3.4.13, Skills over MCP off. 0 failed expectations, 0 unexpected differences over 57 cases (22 stdio,
-35 HTTP); every case recorded at 1.91.0 answers the same on both sides, and 1.93.4 adds two documented
-divergences on each transport: "resources/read without params" (#687) and "an integer id beyond 128
-bits" (#688). Outlines show
+`script/mcp_compat/compare.rb`, 2026-12-01: graph_mem 1.96.1 on `mcp` 1.12.0, reference servers Memory
+2.2.2 and Everything 2.4.0 with SDK 2.4.0 (the MCP servers release v2.6.0), on Node 24.11.1 and Ruby
+3.4.13, Skills over MCP off. 0 failed expectations, 0 unexpected differences over the same 57 cases (22 stdio,
+35 HTTP) as at 1.93.4, with the same verdict on every one: the 1.12.0 bump and the new reference servers
+change no outline, and no case or divergence note was added or edited beyond the reference version
+labels (the cases are all well-formed or already-malformed inputs whose answers 1.12.0 leaves alone; the
+new malformed-input checks of 1.12.0 are pinned in `spec/requests/mcp_official_spec.rb`, see below). Outlines show
 `[status, id, result or error code]` (HTTP) or the replies as `[id, result or error code]` (stdio);
 the cases are in `spec/fixtures/mcp/handshakes/`. The reference is Memory on stdio and Everything on
 HTTP. `compare.rb`'s informational Ruby SDK target (`rsdk_server.rb`, a one-tool server on `mcp`
-1.11.0) answers every case exactly as graph_mem does, so it has no column of its own.
+1.11.0, which the harness's gemset still holds) answers every case exactly as graph_mem does on 1.12.0, so it has
+no column of its own.
 
 ### stdio
 
 22 cases: 8 same, 11 documented divergences, 3 graph_mem only.
 
-| Case | graph_mem | Memory 2.2.1 | Verdict |
+| Case | graph_mem | Memory 2.2.2 | Verdict |
 | --- | --- | --- | --- |
 | initialize 2025-03-26 is echoed | `[[1, "result"]]` | `[[1, "result"]]` | same |
 | initialize 2025-11-25 is echoed, with serverInfo | `[[1, "result"]]` | `[[1, "result"]]` | same |
@@ -107,7 +111,7 @@ HTTP. `compare.rb`'s informational Ruby SDK target (`rsdk_server.rb`, a one-tool
 
 35 cases: 14 same, 18 documented divergences, 3 graph_mem only.
 
-| Case | graph_mem | Everything 2.3.1 | Verdict |
+| Case | graph_mem | Everything 2.4.0 | Verdict |
 | --- | --- | --- | --- |
 | server/discover with a 2026-07-28 envelope and headers, no session | `[200, 11, "result"]` | `[200, 11, "result"]` | same |
 | 2026-07-28 header without the envelope | `[400, 12, -32602]` | `[400, 12, -32602]` | same |
@@ -150,6 +154,29 @@ Browser origins: graph_mem accepts same-origin requests and the exact origins in
 preflight 200 (rack-cors) and leaves out the CORS headers for an unlisted origin, where Everything
 answers 403; the browser blocks the request either way. Everything listens only on 127.0.0.1 by
 default (2.0.x did not); the harness runs every server on loopback.
+
+## What mcp 1.12.0 changed
+
+The `mcp` 1.12.0 diff (from 1.11.0) touches the server, the Streamable HTTP transport, the server session, the
+client and `MCP::Content`; `tools/list`, `prompts/list`, `resources/list` and the `initialize` handshake answer
+byte for byte as on 1.11.0 (the snapshots in `spec/fixtures/mcp/snapshots/` are unchanged, and the tool counts
+stay 12 / 9 / 22). What changes for graph_mem, all of it on malformed input or inside the gem:
+
+- `tools/call` and `prompts/get` with missing or non-object `params`, or non-object `arguments`, are refused
+  with -32602 "Invalid params" and the request id before the tool or prompt runs. On 1.11.0: -32603 for the
+  params, an `isError` tool result for `tools/call` arguments, -32603 for `prompts/get` arguments. Pinned in
+  `spec/requests/mcp_official_spec.rb`. `logging/setLevel` gets the same check, but graph_mem declares no
+  logging, so it still answers -32601.
+- A session is no longer reaped as idle while one of its requests is running (the idle time counts from the end
+  of the last request). graph_mem keeps the gem's default idle timeout and its cap of 256 sessions.
+- A session that ends (a `DELETE`, expiry, `close`) cancels its in-flight requests and suppresses their
+  responses. graph_mem's tools don't read the cancellation, so a running tool finishes, and its answer is
+  dropped.
+- The gem checks that a registered resource has a `uri` and a `name` (a template a `uriTemplate` and a `name`),
+  and raises at registration otherwise. Every graph_mem resource has both.
+- `Mcp-Name` of a modern `resources/read` is compared with `params.uri` only (before: `name`, else `uri`); a
+  client mirroring the URI is unaffected.
+- Opt-in, not adopted: `tools_list_handler`, `stream_request_notifications:`, `MCP::Content::ResourceLink`.
 
 ## Known divergences
 
@@ -237,9 +264,9 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
   id. Clients start a new session on 404 either way. — *an unknown session*
 - Both refuse it with 400 and no id; graph_mem (the official SDK) uses -32600, the TS SDK -32000
   "Server not initialized". — *a request other than initialize, with no session*
-- Same status; graph_mem (the official SDK) uses -32600 without the id, Everything 2.3.1 -32000
+- Same status; graph_mem (the official SDK) uses -32600 without the id, Everything 2.4.0 -32000
   "Invalid Origin". — *an initialize from a foreign Origin*
-- Everything 2.3.1 accepts any localhost origin; graph_mem accepts only same-origin and
+- Everything 2.4.0 accepts any localhost origin; graph_mem accepts only same-origin and
   GRAPH_MEM_MCP_ALLOWED_ORIGINS (exact scheme://host:port). — *an initialize from another localhost
   port*
 - Server-specific: Everything implements subscriptions, list-changed notifications and logging;

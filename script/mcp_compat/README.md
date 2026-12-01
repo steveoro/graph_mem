@@ -7,7 +7,7 @@ is synthetic and read-only. Run it against a local dev or test instance, never p
 
 The cases live in `spec/fixtures/mcp/handshakes/` (`stdio.json`, `http.json`). Each case gives the
 messages and headers and the expected answer per target: `graph_mem`, and `reference` (the
-reference servers: Memory 2.2.1 over stdio, Everything 2.3.1 over HTTP). A `divergence` explains every place
+reference servers: Memory 2.2.2 over stdio, Everything 2.4.0 over HTTP). A `divergence` explains every place
 where graph_mem answers differently, and an optional `changes_in` names the plan step that will
 change it (no case carries one since 1.55.0).
 
@@ -19,7 +19,7 @@ change it (no case carries one since 1.55.0).
 | `rsdk_server.rb <stdio\|http PORT>` | A one-tool server on the official Ruby SDK (`mcp` 1.11.0), for `compare.rb`'s informational `ruby_sdk` column. |
 | `rsdk_client.rb <stdio\|http> <auto\|legacy> <url \| -- cmd…>` | Connects the Ruby SDK client (`RSDK_VERSION`, default 1.11.0), lists tools and counts their titles (1.9.0 and later keep the field). |
 | `tsclient/tsclient.mjs <stdio\|http> <auto\|legacy> <url \| -- cmd…>` | Connects the TS client (`@modelcontextprotocol/client` 2.4.0) and lists tools. |
-| `refservers/` | `package.json` + `package-lock.json` for the reference servers (Memory 2.2.1, Everything 2.3.1, SDK 2.4.0). |
+| `refservers/` | `package.json` + `package-lock.json` for the reference servers (Memory 2.2.2, Everything 2.4.0, SDK 2.4.0). |
 | `clients.sh <url>` | The client matrix: TS 2.4.0 and Ruby SDK 1.10.0 and 1.11.0, × auto and legacy, × stdio and HTTP (12 rows). |
 | `claude_client_check.rb` | Claude Code as the client: the automated `docs/plans/done/claude-mcp-client-check.md` (below). |
 
@@ -35,7 +35,7 @@ gem install mcp -v 1.10.0 && gem install mcp -v 1.11.0 && gem install faraday ra
 ```
 
 Reference servers (Node >= 24, the `engines` of both servers). `refservers/`
-pins Memory 2.2.1 and Everything 2.3.1 (the MCP servers release v2.5.0), with the SDK's `server` and
+pins Memory 2.2.2 and Everything 2.4.0 (the MCP servers release v2.6.0), with the SDK's `server` and
 `core` packages pinned to 2.4.0 through `overrides` (`node` 2.1.2 and `server-legacy` 2.4.0 run against
 them), and its committed `package-lock.json` pins every other transitive dependency:
 
@@ -77,14 +77,16 @@ all interfaces, and 2.0.0 also had open CORS (GHSA-mvf5-2qqv-rg3c).
 
 ## Expected results
 
-At 1.93.4 (2026-11-24, `mcp` 1.11.0; reference servers Memory 2.2.1, Everything 2.3.1, SDK 2.4.0 (the MCP
-servers release v2.5.0), on Node 24.11.1 and Ruby 3.4.13):
+At 1.96.1 plus the `mcp` 1.12.0 bump (2026-12-01, `mcp` 1.12.0; reference servers Memory 2.2.2, Everything 2.4.0,
+SDK 2.4.0 (the MCP servers release v2.6.0), on Node 24.11.1 and Ruby 3.4.13). The harness's own Ruby SDK clients
+and its `rsdk_server.rb` stay on 1.10.0 and 1.11.0 (the `mcp_compat` gemset has no 1.12.0), so this run checks
+graph_mem on 1.12.0 against them:
 
 - `compare.rb`: 0 failed expectations, 0 unexpected differences (22 stdio and 35 HTTP cases; the
   "resources/read without params" and "an integer id beyond 128 bits" cases, new in 1.93.4, are
   documented divergences on both transports, and "initialize declares the MCP Apps extension" is
-  graph_mem only). The `ruby_sdk` column (`mcp` 1.11.0, informational) answers every case exactly like
-  graph_mem, which runs on the same gem.
+  graph_mem only). The `ruby_sdk` column (`mcp` 1.11.0, informational) still answers every case exactly like
+  graph_mem, now on 1.12.0.
 - `clients.sh`: 12 of 12 OK (TS 2.4.0, Ruby SDK 1.10.0 and 1.11.0), each listing 12 tools on `/mcp`; every
   Ruby SDK row reports a title on all 12 (`titled=12`). Every `auto` row negotiates 2026-07-28, every
   `legacy` row 2025-11-25. The TS stdio `auto` row takes about 1.1 s longer than `legacy` (the
