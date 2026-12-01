@@ -52,8 +52,6 @@ class CompactionReviewService
     def apply(item_id, action_params = {}, report_type: "compaction_review", resolution: :obsolete)
       row = find_item(item_id, report_type: report_type)
       return { success: false, error: "Suggestion not found" } unless row
-      # An informational row (R1c's relation_review) is never applied: no lock, no write, no change set.
-      return CompactionReviewApplier.apply(row, action_params) if ReviewRowClassifier::INFORMATIONAL_KINDS.include?(row.kind)
 
       record_review("apply", row) { apply_row(row, action_params, resolution: resolution) }
     end

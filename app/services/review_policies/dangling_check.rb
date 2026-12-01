@@ -89,6 +89,7 @@ module ReviewPolicies
     def relation_retype_retype_reason(_payload, field)
       relation = MemoryRelation.find_by(id: field.call("relation_id"))
       return "relation ##{field.call('relation_id')} gone" unless relation
+      return "relation ##{relation.id} ended" if relation.ended?
 
       new_type = field.call("new_type").to_s
       return "relation already #{new_type}" if RelationTypeSweep.stored_as?(relation.id, new_type)
@@ -101,13 +102,25 @@ module ReviewPolicies
         MemoryRelation.fold_relation_type(target) == MemoryRelation.fold_relation_type(new_type)
     end
 
-    # R1c: the relation is gone, or its removal fact is gone or no longer active.
+    # R1c: the relation is gone or ended (R2-2), or its removal fact is gone or no longer active. A
+    # part_of row whose R1b swap was applied meanwhile stays live while the Project's depends_on is
+    # active: its apply ends that one.
     def relation_review_reason(payload, field)
       relation_id = field.call("relation_id")
-      return "relation ##{relation_id} gone" unless MemoryRelation.exists?(id: relation_id)
+      relation = MemoryRelation.find_by(id: relation_id)
+      return "relation ##{relation_id} ended" if relation&.ended?
+      return "relation ##{relation_id} gone" unless relation || swapped_depends_on_active?(field)
 
       evidence = payload["evidence"].is_a?(Hash) ? payload["evidence"] : {}
       inactive_observation([ evidence["observation_id"] || 0 ], any: true)
+    end
+
+    def swapped_depends_on_active?(field)
+      from = field.call("from_entity_id")
+      to = field.call("to_entity_id")
+      MemoryRelation.reads_as_part_of?(field.call("relation_type").to_s) &&
+        CompactionReviewApplier::RelationRetypeDependency.swapped?({ from_entity_id: from, to_entity_id: to }) &&
+        MemoryRelation.active.exists?(from_entity_id: to, to_entity_id: from, relation_type: RemovalEvidence::DEPENDS_ON)
     end
 
     def relation_integrity_reason(_payload, field)

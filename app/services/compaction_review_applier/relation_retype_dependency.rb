@@ -20,7 +20,9 @@ class CompactionReviewApplier
   #
   # A row whose edge is gone, already swapped or already added answers like R1a's stale rows: done
   # → success with nothing written; gone → an error asking to dismiss it. Undo is the generic audit
-  # undo (the depends_on removed, the part_of re-inserted, membership synced back).
+  # undo (the depends_on removed, the part_of re-inserted, membership synced back). An ended
+  # `Project depends_on library` the swap meets is kept ended (the end was a decision, R2-2), and the
+  # preview and the answer say so.
   #
   #   RelationRetypeDependency.apply({ operation: "swap", relation_id: 41, … })
   #   # => { success: true, message: "Relation #41 'SynthLib' part_of 'SynthApp' swapped for 'SynthApp' depends_on 'SynthLib' (#57); …" }
@@ -122,12 +124,20 @@ class CompactionReviewApplier
       refusal = swap_refusal(library)
       return refusal if refusal
 
-      existing = MemoryRelation.exists?(from_entity_id: project.id, to_entity_id: library.id, relation_type: NEW_TYPE)
+      existing = MemoryRelation.find_by(from_entity_id: project.id, to_entity_id: library.id, relation_type: NEW_TYPE)
+      kept = existing&.ended? ? ended_twin_note(existing, project, library) : "Keeps the existing '#{project.name}' depends_on '#{library.name}'"
       { relation: relation, library: library, project: project, effects: [
         "Deletes '#{library.name}' part_of '#{project.name}' (##{relation.id})",
-        existing ? "Keeps the existing '#{project.name}' depends_on '#{library.name}'" : "Creates '#{project.name}' depends_on '#{library.name}'",
+        existing ? kept : "Creates '#{project.name}' depends_on '#{library.name}'",
         scope_effect(library, library.project_id)
       ] }
+    end
+
+    # @return [String] e.g. "Keeps the existing 'SynthApp' depends_on 'SynthLib', ended on 2026-11-30; it stays
+    #   ended, so SynthApp has no active edge to SynthLib"
+    def ended_twin_note(edge, project, library)
+      "Keeps the existing '#{project.name}' depends_on '#{library.name}', ended on #{edge.ended_at&.to_date}; it stays ended, " \
+        "so #{project.name} has no active edge to #{library.name}"
     end
 
     def swap_stale(relation, effective)
@@ -179,6 +189,19 @@ class CompactionReviewApplier
     end
 
     def swap!(relation, library, project)
+      ended_before = MemoryRelation.ended.exists?(from_entity_id: project.id, to_entity_id: library.id, relation_type: NEW_TYPE)
+      created = swap_edges!(relation, library, project)
+      effect = scope_effect(library, project.id)
+      kept = ended_before ? ". #{ended_twin_note(created, project, library)}" : ""
+      { success: true, message: "Relation ##{relation.id} '#{library.name}' part_of '#{project.name}' swapped for " \
+                                "'#{project.name}' depends_on '#{library.name}' (##{created.id}); #{effect}#{kept}" }
+    end
+
+    # The swap's writes in one savepoint under the membership lock: the part_of goes, `Project
+    # depends_on library` is created (or kept as it is), membership syncs. The block, when given,
+    # runs inside the same savepoint with that depends_on (relation_review's swap-and-end, R2-2).
+    # @return [MemoryRelation] the depends_on
+    def swap_edges!(relation, library, project)
       created = nil
       ProjectMembership.with_membership_lock do
         ActiveRecord::Base.transaction(requires_new: true) do
@@ -186,11 +209,10 @@ class CompactionReviewApplier
           created = MemoryRelation.find_by(from_entity_id: project.id, to_entity_id: library.id, relation_type: NEW_TYPE) ||
                     MemoryRelation.create!(from_entity_id: project.id, to_entity_id: library.id, relation_type: NEW_TYPE)
           ProjectMembership.sync!(library)
+          yield created if block_given?
         end
       end
-      effect = scope_effect(library, project.id)
-      { success: true, message: "Relation ##{relation.id} '#{library.name}' part_of '#{project.name}' swapped for " \
-                                "'#{project.name}' depends_on '#{library.name}' (##{created.id}); #{effect}" }
+      created
     end
 
     # Seeds the entity_merge suggestion unless it is pending or was dismissed (seed_report checks

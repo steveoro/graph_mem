@@ -73,14 +73,17 @@ module ReviewPolicies
     end
 
     # Read on the live edge's endpoints; a gone edge or endpoint is left to the apply, which
-    # answers it as a stale row.
+    # answers it as a stale row. A swap that would meet an ended `Project depends_on library` is
+    # left too (R2-2): the library would leave the project with no active edge to it.
     def left_for_operator?(row)
       relation = MemoryRelation.find_by(id: row.effective_payload["relation_id"].to_i)
       library = relation&.from_entity
       project = relation&.to_entity
       return false unless library && project
 
-      !dependency_types.entity?(library) || self.class.ownership_signal?(library, project)
+      !dependency_types.entity?(library) || self.class.ownership_signal?(library, project) ||
+        MemoryRelation.ended.exists?(from_entity_id: project.id, to_entity_id: library.id,
+                                     relation_type: CompactionReviewApplier::RelationRetypeDependency::NEW_TYPE)
     end
 
     def dependency_types

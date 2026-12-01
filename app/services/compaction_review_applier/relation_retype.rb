@@ -114,6 +114,7 @@ class CompactionReviewApplier
     def stale_reason(relation, effective)
       relation_id = effective[:relation_id]
       return { success: false, error: "Cannot retype relation ##{relation_id}: it no longer exists; dismiss this row" } unless relation
+      return { success: false, error: "Cannot retype relation ##{relation_id}: the relation is ended; dismiss this row" } if relation.ended?
 
       new_type = effective[:new_type].to_s
       if RelationTypeSweep.stored_as?(relation.id, new_type)
