@@ -1,10 +1,38 @@
 # frozen_string_literal: true
 
+# A typed edge between two entities. Since R2-1 (relation lifecycle plan, items 1-2) it has a lifecycle,
+# as observations do: `status` is `active` or `ended` (`ended_at` and `ended_reason` say when
+# graph_mem learned it ended, and why); `valid_from` / `valid_until` say when it held in the world
+# (NULL: unknown; independent of `ended_at`); `superseded_by_id` names the active relation of the same
+# `from_entity_id` and `relation_type` that replaced an ended one. An ended row is history: it keeps
+# its (from, to, type) key, so a triple has one row, active or ended. Nothing ends a relation yet;
+# `RelationLifecycle` (R2-2) will be the one writer of `status`. There is no default scope (it would
+# hide an ended twin from the unique-key checks, the merges and the deletes): readers that want what
+# is connected now use `.active`.
+#
+#   MemoryRelation.active.where(from_entity_id: app.id)   # what SynthApp is connected to now
+#   relation.ended?                                        # => false
+#   relation.as_json.key?("status")                        # => false for an active, undated relation
 class MemoryRelation < ApplicationRecord
   include Auditable
 
+  ACTIVE_STATUS = "active"
+  ENDED_STATUS = "ended"
+  STATUSES = [ ACTIVE_STATUS, ENDED_STATUS ].freeze
+  # Left out of the JSON of a relation that isn't ended (#serializable_hash).
+  END_ATTRIBUTES = %w[status ended_at ended_reason].freeze
+  # Left out of the JSON while NULL (#serializable_hash).
+  OPTIONAL_ATTRIBUTES = %w[valid_from valid_until superseded_by_id].freeze
+
   belongs_to :from_entity, class_name: "MemoryEntity", foreign_key: "from_entity_id"
   belongs_to :to_entity, class_name: "MemoryEntity", foreign_key: "to_entity_id"
+  # Deleting the replacement clears the link in the database (ON DELETE SET NULL), so no
+  # `dependent:` here: a destroy doesn't pay an extra UPDATE per relation.
+  belongs_to :superseded_by, class_name: "MemoryRelation", optional: true, inverse_of: :superseded_relations
+  has_many :superseded_relations, class_name: "MemoryRelation", foreign_key: :superseded_by_id, inverse_of: :superseded_by
+
+  scope :active, -> { where(status: ACTIVE_STATUS) }
+  scope :ended, -> { where(status: ENDED_STATUS) }
 
   serialize :properties, coder: JSON
 
@@ -25,8 +53,13 @@ class MemoryRelation < ApplicationRecord
   validates :relation_type, presence: true
   validates :weight, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validates :confidence, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }, allow_nil: true
+  validates :status, inclusion: { in: STATUSES }
+  validates :ended_reason, length: { maximum: 255 }, allow_nil: true
   validate :properties_are_an_object
   validate :relation_semantics_are_valid, on: :create
+  validate :end_matches_status
+  validate :validity_range_is_ordered
+  validate :superseded_by_is_a_replacement
 
   # Folds a relation type to the spelling stored for it: trimmed, lower-cased, and every run of
   # whitespace, hyphens and underscores that holds at least one whitespace or hyphen turned into
@@ -55,6 +88,18 @@ class MemoryRelation < ApplicationRecord
 
     sql = sanitize_sql_array([ "SELECT CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci = 'part_of'", type ])
     connection.select_value(sql).to_i == 1
+  end
+
+  # Whether a stored type is ownership for the lifecycle's rule "a part_of is never ended" (relation
+  # lifecycle plan, item 3): it reads as `part_of` in SQL, or its canonical type, followed until
+  # stable, is `part_of` ("child_of").
+  #
+  # @param stored_type [String, nil]
+  # @return [Boolean]
+  def self.part_of_type?(stored_type)
+    return false if stored_type.blank?
+
+    reads_as_part_of?(stored_type) || RelationTypeSweep.part_of?(RelationTypeSweep.target_type(stored_type))
   end
 
   # The canonical type a raw type maps to, or nil when nothing maps. The folded spelling is looked
@@ -108,7 +153,68 @@ class MemoryRelation < ApplicationRecord
     ObservationTrustRecompute.call(entity_ids: entity_ids)
   end
 
+  # @return [Boolean]
+  def active?
+    status == ACTIVE_STATUS
+  end
+
+  # @return [Boolean]
+  def ended?
+    status == ENDED_STATUS
+  end
+
+  # The JSON of the REST API and the MCP resources (`as_json`): `status`, `ended_at` and
+  # `ended_reason` only on an ended relation, `valid_from`, `valid_until` and `superseded_by_id` only
+  # when set. So an active relation with no dates reads byte for byte as before the lifecycle columns.
+  #
+  # @param options [Hash, nil] as ActiveModel::Serialization#serializable_hash
+  # @return [Hash{String => Object}]
+  def serializable_hash(options = nil)
+    super.tap do |hash|
+      hash.except!(*END_ATTRIBUTES) unless hash["status"] == ENDED_STATUS
+      OPTIONAL_ATTRIBUTES.each { |key| hash.delete(key) if hash.key?(key) && hash[key].nil? }
+    end
+  end
+
   private
+
+  # `ended_at` exactly when ended, as an observation's `obsoleted_at`; an ended relation is never
+  # part_of (item 3), so membership never has to read the status.
+  def end_matches_status
+    if ended?
+      errors.add(:ended_at, "must be present for an ended relation") if ended_at.blank?
+      errors.add(:relation_type, "part_of can't be ended") if self.class.part_of_type?(relation_type)
+    elsif ended_at.present?
+      errors.add(:ended_at, "must be blank for an active relation")
+    end
+  end
+
+  def validity_range_is_ordered
+    return if valid_from.blank? || valid_until.blank? || valid_until >= valid_from
+
+    errors.add(:valid_until, "must be on or after valid_from")
+  end
+
+  # The link names the relation that took an ended one's place: set only on an ended relation, and,
+  # when it is written, another relation of the same from_entity_id and relation_type that is
+  # active. The target checks run only when the link changes, so a later save of the ended relation
+  # still passes once its replacement ended too (a chain A -> B, B ended since), and an entity merge
+  # that re-points the two relations one at a time doesn't trip on the first of the two saves.
+  def superseded_by_is_a_replacement
+    return if superseded_by_id.blank?
+
+    errors.add(:superseded_by, "is only valid for an ended relation") unless ended?
+    return unless ended? && superseded_by_id_changed?
+
+    target = superseded_by
+    if target.nil? || target.equal?(self) || (persisted? && target.id == id)
+      errors.add(:superseded_by, "must be another relation")
+    elsif target.from_entity_id != from_entity_id || target.relation_type != relation_type
+      errors.add(:superseded_by, "must have the same from entity and relation type")
+    elsif !target.active?
+      errors.add(:superseded_by, "must be active when the link is written")
+    end
+  end
 
   def canonicalize_relation_type
     return if relation_type.blank? || keep_stored_type

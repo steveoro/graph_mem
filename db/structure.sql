@@ -53,6 +53,8 @@ CREATE TABLE `audit_logs` (
   `reason` varchar(255) DEFAULT NULL,
   `change_set_id` bigint(20) DEFAULT NULL,
   `actor_claim` varchar(255) DEFAULT NULL,
+  `tool_name` varchar(64) DEFAULT NULL,
+  `request_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `index_audit_logs_on_auditable_type_and_auditable_id` (`auditable_type`,`auditable_id`),
   KEY `index_audit_logs_on_created_at` (`created_at`),
@@ -81,6 +83,8 @@ CREATE TABLE `change_sets` (
   `created_at` datetime(6) NOT NULL,
   `updated_at` datetime(6) NOT NULL,
   `actor_claim` varchar(255) DEFAULT NULL,
+  `tool_name` varchar(64) DEFAULT NULL,
+  `request_id` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `index_change_sets_on_uuid` (`uuid`),
   KEY `index_change_sets_on_undo_of_id` (`undo_of_id`),
@@ -323,11 +327,19 @@ CREATE TABLE `memory_relations` (
   `weight` float DEFAULT NULL,
   `confidence` float DEFAULT NULL,
   `properties` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '{}' CHECK (json_valid(`properties`)),
+  `status` varchar(16) NOT NULL DEFAULT 'active',
+  `ended_at` datetime(6) DEFAULT NULL,
+  `ended_reason` varchar(255) DEFAULT NULL,
+  `valid_from` datetime(6) DEFAULT NULL,
+  `valid_until` datetime(6) DEFAULT NULL,
+  `superseded_by_id` bigint(20) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `index_memory_relations_uniqueness` (`from_entity_id`,`to_entity_id`,`relation_type`),
   KEY `index_memory_relations_on_from_entity_id` (`from_entity_id`),
   KEY `index_memory_relations_on_relation_type` (`relation_type`),
   KEY `index_memory_relations_on_to_entity_id` (`to_entity_id`),
+  KEY `index_memory_relations_on_superseded_by_id` (`superseded_by_id`),
+  CONSTRAINT `fk_rails_4cb32e543a` FOREIGN KEY (`superseded_by_id`) REFERENCES `memory_relations` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rails_4ecabb48c2` FOREIGN KEY (`from_entity_id`) REFERENCES `memory_entities` (`id`),
   CONSTRAINT `fk_rails_6777b355f4` FOREIGN KEY (`to_entity_id`) REFERENCES `memory_entities` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -428,6 +440,7 @@ CREATE TABLE `tool_invocations` (
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
 INSERT INTO `schema_migrations` (version) VALUES
+('20261201120000'),
 ('20261124120000'),
 ('20261112120000'),
 ('20261110120000'),
