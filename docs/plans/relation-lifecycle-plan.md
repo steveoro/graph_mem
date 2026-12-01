@@ -1035,8 +1035,10 @@ Nothing moved to R2-3: the diff stayed under the stop, so the cap and provenance
   "ended"`, the dates and the reason as strings, `superseded_by_id` an integer). Every tool with an output schema
   carries the definitions in its `$defs`, so 33 tool entries change, about 700 of the snapshots' lines. The cap keys are
   on `get_entities`' entity items only (a `properties` next to the `$ref`), not on the shared `entity` definition.
+  **Kept typed (Steve, 2026-12-01)**, over a one-line description: `tools/list` grows about 3.3 KB on `/mcp` (+7%).
 - **Summary counts:** `relations_ended` (`graph_delete`) and `relations_reactivated` (`graph_write`) are always present,
   0 when nothing ended or came back, like their sibling counts. *A choice:* every summary of the two tools gains a key.
+  **Kept always present (Steve, 2026-12-01)**, over adding each key only when above 0.
 - **`end_relation`'s answers:** a `part_of` is an `OperationFailed` (`validation`, with the `next_move`); a blank reason
   or a `valid_until` that isn't ISO 8601 (`Time.iso8601`) or is before `valid_from` is an invalid-arguments error; a gone
   relation is not-found. None is retriable; the busy lock is. `RelationLifecycle.end!` squishes the reason and cuts it
