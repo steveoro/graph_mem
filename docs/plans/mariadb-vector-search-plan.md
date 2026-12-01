@@ -15,6 +15,10 @@
 > **Release renumbered (2026-11-27):** 1.95.0 went to the first-run setup (#206, #207), so Dream State
 > R1b and R1c became 1.96.0 and R2 1.97.0, and this plan's steps 2-4 are now **1.98.0**.
 >
+> **Step 6 added (Steve, 2026-12-01):** search ranking (per-channel RRF weights as Settings, FULLTEXT
+> channels) moves here from Dream State R2, on Graphy's proposal in the R2 plan's review (#211). It joins
+> 1.98.0 as PRs G, H and I; see "Step 6" and "Decisions (Dec 1, 2026)".
+>
 > Motivation: an outside pitch to move graph_mem onto a separate graph/vector database. A code-side
 > look showed that graph_mem already stores its vectors in MariaDB 11.8 with HNSW indexes. The
 > cheaper win is to make the queries able to use those indexes, and to fix how unembedded rows are
@@ -409,7 +413,9 @@ default, range, effect) with the same plain wording, and says which switch affec
 
 ## Step 5 (deferred). FULLTEXT as an extra text signal alongside `LIKE`
 
-**Deferred by Decision 7: not scheduled, no PR.** It's kept here for a later decision.
+**Deferred by Decision 7: not scheduled, no PR.** It's kept here for a later decision. **Taken up by Step 6
+(Steve, 2026-12-01):** its entity channel is Step 6's 6b, and the observations' index it left out is 6c.
+The findings below still hold.
 
 Checked on MariaDB 11.8.6 with `utf8mb4_general_ci` and InnoDB defaults:
 
@@ -433,6 +439,42 @@ approval** (not in this plan).
 The quality gain isn't proven. If it's ever picked up, it ships only with a before/after on a fixed
 synthetic query set, and it changes result order, so it needs Steve's approval then.
 
+## Step 6. Ranking: per-channel RRF weights and FULLTEXT channels (1.98.0)
+
+**Steve's decision of 2026-12-01, on Graphy's proposal in the Dream State R2 plan's review (#211):** search
+ranking is this plan's, not R2's. Sized here; no code now. Each part gets its own kickoff.
+
+**Today.** `HybridSearchStrategy#build_score_maps` (`app/strategies/hybrid_search_strategy.rb:132-182`) fuses
+four channels with RRF (`RRF_K = 60`, `:8`). Only the text channel is weighted, by its own score
+(`(1.0 + normalized)`, `:146`); the entity-vector (`:153`), observation-vector (`:166`) and temporal (`:179`)
+channels each add a plain `1 / (RRF_K + rank + 1)`. Entity search and `search`'s subgraph mode match text
+with `LIKE` (`entity_search_strategy.rb:94-100`, `subgraph_search_service.rb:161-165`), although
+`index_memory_entities_fulltext (name, aliases)` exists (`db/structure.sql:230`).
+
+- **6a. Per-channel RRF weights as Settings** (PR G). One float setting per channel (`search_weight_text`,
+  `search_weight_entity_vector`, `search_weight_observation_vector`, `search_weight_temporal`, and the
+  FULLTEXT channels' once they exist), default 1.0, range 0 to 3, each with an info tooltip (Decision N3's
+  component). The text channel keeps its own score term, multiplied by its weight. With every weight at
+  1.0 the order is today's, and a spec pins that. Applied in `HybridSearchStrategy` only: subgraph mode
+  ranks with `SearchRelevanceBooster`, not RRF. No migration. About 400 to 600 lines with specs.
+- **6b. A FULLTEXT channel for entities** (PR H). The boolean-mode prefix match Step 5 describes
+  (`MATCH(name, aliases) AGAINST('tok*' IN BOOLEAN MODE)`, tokens of 3 or more characters) on the existing
+  index: a fifth RRF channel in summary mode, with its weight from 6a, and an extra candidate source in
+  subgraph mode. Fused with `LIKE`, never replacing it (Step 5's findings: `graph_mem` is one token,
+  CamelCase isn't split). No migration. About 600 to 900 lines with specs.
+- **6c. A FULLTEXT channel for observations** (PR I). A FULLTEXT index on `memory_observations.content`, so
+  a migration: `db/structure.sql` must keep its `vector(768)` lines (AGENTS.md's gotcha). It touches a graph
+  table but no column a graph_mem-sql script carries, so the SQL exchange's current format version only
+  moves its `max_schema`, with no v3 (Steve, 2026-12-01, D2; free since the R2 plan's answer 10 takes
+  `max_schema` out of the byte-compared text). `docs/data_exchange.md`'s rule says so then: an index-only
+  migration on a graph table doesn't add a format version. An observation-text channel joins the
+  observation-vector channel, with its weight. About 600 to 900 lines with specs.
+- **The gate, from Step 5:** each of H and I ships with a before/after on a fixed synthetic query set, and
+  the PR posts the numbers. Result order changes, which Steve accepted in principle on 2026-12-01; the
+  weights' defaults keep today's order until he changes them.
+- **Not MCP-visible as parameters:** settings, not tool arguments. The result order of `search` changes
+  only when FULLTEXT channels or non-default weights are on; G's defaults change nothing.
+
 ## Releases (Decision 5)
 
 The train as it reads on `main` (`docs/plans/dream-state-semantics-plan.md`, "Order and size";
@@ -451,7 +493,7 @@ releases placed:
 | 1.95.0 | First-run setup (#206, #207, `docs/plans/first-run-setup-plan.md`, shipped) |
 | 1.96.0 | Dream State R1b and R1c (R1b-1 #204 and R1b-2, shipped) |
 | 1.97.0 | Dream State R2 |
-| **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D |
+| **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I |
 | unnumbered | Dream State R3, R4 (after 1.98.0) |
 
 - **1.93.5 right after the mcp 1.93.4 bump.** It's a bug fix with no migration and no new surface.
@@ -461,7 +503,7 @@ releases placed:
   1.93.5 and B becomes the first PR of the 1.97.0 train (no version of its own).
 - **Steps 2-4 as one minor, 1.98.0, after R2 and before R3.** R3's "embedding-near entities of
   different types" rule can then use step 3's helper.
-- Step 5 is deferred and has no version.
+- Step 5 is deferred and has no version; Step 6 takes up its channel in 1.98.0 (Steve, 2026-12-01).
 
 ## PR breakdown
 
@@ -469,15 +511,19 @@ releases placed:
 |---|---|---|---|---|
 | A | Step 0: specs, then guard fixes (summarizer, ranker, the other guards). **1.93.5** | S, ~250-450 lines | none | decided: bug fix (Decision 2) |
 | B | Step 1: bench rake task (search latency, recall, write cost), EXPLAIN-shape, recall and filter-hazard specs. **1.93.5** (release in this PR) | S/M, ~500-800 lines | A | none (specs and opt-in tooling) |
-| C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.97.0** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
-| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.97.0** (release in this PR) | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
+| C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.98.0** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
+| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** | S/M, ~300-600 lines | A | none (performance only) |
-| F | Step 5: **deferred** (Decision 7), not scheduled | — | — | would need approval if picked up |
+| F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
+| G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | C (tooltip component) | decided (Decisions Dec 1) |
+| H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
+| I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
 
 Each PR stays under the ~3,000-line stop. Order: **A → B** (1.93.5, after mcp 1.93.4), then after R2
-**C → E → D** (1.98.0; E can come before C, and D goes last because it reuses C's inner-ANN query
-shape and the Settings tooltip component). F is deferred. **No new gems. No migrations** in A-E. Removing the index machinery
+**C → E → D → G → H → I** (1.98.0; E can come before C, D reuses C's inner-ANN query shape and the Settings
+tooltip component, G reuses the component too, and I carries the release). F is deferred, and G-I take up
+its channel. **No new gems. No migrations** in A-H; I adds the observations' FULLTEXT index. Removing the index machinery
 (Decision 1, if the benchmark says so) would be a separate PR with a migration and needs Steve's
 approval.
 
@@ -536,3 +582,15 @@ Steve's answers to the two questions raised for the 1.98.0 kickoff (both now res
   component are in "Settings page fields and tooltips".
 
 No MCP params or outputs change: all three are app settings.
+
+## Decisions (Dec 1, 2026)
+
+Steve's decision on a proposal from Graphy's first review of the Dream State R2 plan (#211, round 1):
+
+- **D1. Search ranking belongs to this plan, as Step 6 in 1.98.0** (PRs G, H, I): per-channel RRF weights as
+  Settings, a FULLTEXT channel for entity and subgraph search on the existing index, and a FULLTEXT index on
+  observations (a migration). It revises Decision 7 for that channel; Step 5's other findings stand. Each PR
+  ships the before/after its part needs (Step 6, "The gate").
+- **D2. An index-only migration needs no new graph_mem-sql version** (Steve, 2026-12-01). 6c's FULLTEXT index
+  on `memory_observations` changes no column a script carries, so v2 moves its `max_schema` instead of a v3.
+  A v2 export made on 1.97 still imports on 1.98.
