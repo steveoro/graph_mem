@@ -505,12 +505,19 @@ format version supports it: **graph_mem-sql v2**.
     doesn't say to upgrade the source;
   - a v2 script on a 1.96 target is refused by the validator the same way: upgrade the target first.
     `data_exchange.md` says both.
-- **Found on the way:** `{{max_schema}}` is rendered into `02_guards.sql` (`:22-23`), and the validator
-  compares the fixed part byte for byte (`validator.rb:100-106`). Moving a version's `max_schema`, which
-  `data_exchange.md` prescribes for any non-graph migration, therefore makes every script exported before
-  the move fail validation. R2 never moves v1's (frozen at `20261124120000`), but the next non-graph
-  migration would hit v2. Not R2's to fix; a later patch can render the guard from the script's own header,
-  or freeze `max_schema` per file. Steve decides when.
+- **`max_schema` leaves the byte-compared text (in R2-1, Steve, 2026-12-01).** Today `{{max_schema}}` is
+  rendered into `02_guards.sql` (`:22-23`), and the validator compares the fixed part byte for byte
+  (`validator.rb:100-106`). Moving a version's `max_schema`, which `data_exchange.md` prescribes for any
+  non-graph migration, therefore makes every script exported before the move fail validation. R2 never moves
+  v1's (frozen at `20261124120000`), but the next non-graph migration would hit v2, so v2 ships without the
+  flaw:
+  - the guard reads the target's ceiling from a value the script carries outside the compared text (its
+    header or `gm_stage_meta`), or the validator masks that one value before comparing; R2-1's kickoff picks
+    the smaller change and records why;
+  - a spec exports a v2 script, moves `MAX_SCHEMA` (stubbed) as a later non-graph migration would, and the
+    script still validates and imports; a v2 script whose fixed text was edited is still refused;
+  - v1 keeps its byte-for-byte rule as it is (frozen, and refused on 1.97 anyway, answer 7).
+  About 150 lines with specs, in R2-1.
 - **Docs:** `docs/data_exchange.md` (format v2, the staging columns, the merge rule, the v1 refusal).
 
 ## 9. Undo and audit
@@ -592,7 +599,7 @@ format version supports it: **graph_mem-sql v2**.
 
 | PR | What | Version |
 |---|---|---|
-| **R2-1** | The migration and `db/structure.sql`; the model's status, dates, scopes and validations; graph_mem-sql v2 (template, writer, validator, the specs with ended and dated rows written directly, the v1 refusal pinned); `docs/data_exchange.md`; the four cleanups of item 10. No MCP-visible change: nothing can end a relation yet | none, CHANGELOG under `[Unreleased]` |
+| **R2-1** | The migration and `db/structure.sql`; the model's status, dates, scopes and validations; graph_mem-sql v2 (template, writer, validator, the specs with ended and dated rows written directly, the v1 refusal pinned, and `max_schema` out of the byte-compared text, answer 10); `docs/data_exchange.md`; the four cleanups of item 10. No MCP-visible change: nothing can end a relation yet | none, CHANGELOG under `[Unreleased]` |
 | **R2-2** | `RelationLifecycle`; every reader of item 4; the writers and dates of item 5; the MCP surface (item 6) and its snapshots; the `relation_review` apply over MCP (service, preview, Dangling); the MCP Apps dashed edge; REST and Swagger; the sweep's and the repairer's rules; `docs/mcp_tools.md`, `docs/dream_state.md`, `docs/architecture.md`. Every MCP-visible change, for Steve's approval in its review (answer 9) | none, CHANGELOG under `[Unreleased]` |
 | **R2-3** | The operator UI (Explore's toggle and its add-relation dates, the entity panel's ended rows, dates, **End…** and **Reactivate**, the Review card's **End the relation…** with captions); `AutoApplyRelationReview` and its setting; `docs/guides/ui-guide.md` and the policy's docs; the CHANGELOG and the 1.97.0 release | 1.97.0 |
 
@@ -601,8 +608,8 @@ format version supports it: **graph_mem-sql v2**.
   carries the whole MCP surface, so Steve approves it in one review. R2-3 is the operator's side and the
   policy, which needs the apply from R2-2.
 - **Sizes (with specs):**
-  - **R2-1: about 1,400 lines**, about 650 of them the mechanical copy of `v1/` into `v2/` (down from 1,500:
-    no v1-through-v2 path; the dates add about 100);
+  - **R2-1: about 1,550 lines**, about 650 of them the mechanical copy of `v1/` into `v2/` (1,500 in the draft:
+    no v1-through-v2 path; the dates add about 100; the `max_schema` fix about 150, answer 10);
   - **R2-2: about 2,500**;
   - **R2-3: about 1,300**, of which the policy, its setting and help text about 450.
   - Without the split, R2-2 would have reached about 3,400 (the draft's 2,700, plus the dates about 300 and
@@ -643,7 +650,8 @@ R1c's `relation_review` rows are R2's main input (answer 5: measure first).
 ## Answers (Steve, 2026-11-27 and 2026-12-01)
 
 The draft asked eight questions, each with a recommendation. Steve took five recommendations and chose
-otherwise on three (6, 7 and 8, marked below), and said when he approves the MCP-visible changes (9).
+otherwise on three (6, 7 and 8, marked below), and said when he approves the MCP-visible changes (9). A
+ninth question came up while reworking the plan (10), where he also chose otherwise.
 
 1. **A `part_of` is never ended.** A `relation_review` row on a library's `part_of` swaps it, then ends it
    (as recommended; item 3, item 7).
@@ -659,6 +667,8 @@ otherwise on three (6, 7 and 8, marked below), and said when he approves the MCP
    Items 1, 2, 5, 6 and 8; temporal recall doesn't read them yet ("What stays out").
 9. **Steve approves the MCP-visible changes at the kickoff, in R2-2's PR review** (item 6 keeps the list
    complete).
+10. **The `max_schema` flaw is fixed in R2-1, with v2** (*differs*: the draft recommended fixing it before the
+    next migration instead). v2 never ships with it; R2-1 grows by about 150 lines (item 8).
 
 ## What stays out
 
