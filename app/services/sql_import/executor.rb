@@ -2,7 +2,8 @@
 
 module SqlImport
   # Runs a validated graph_mem-sql script (SqlImport::Validator::Script) on this app's connection: this
-  # app's template statements (SqlExport::Template) around the file's staging INSERTs, inside one
+  # app's template statements (SqlExport::Template) around the file's staging INSERTs, so the guards'
+  # max_schema ceiling is this app's MAX_SCHEMA of the script's version, not the exporting app's; inside one
   # ActiveRecord transaction (a savepoint when one is open) taken inside
   # ProjectMembership.with_membership_lock, after asking a running compaction to pause. The template's
   # START TRANSACTION, COMMIT and GET_LOCK are a hand run's; here the lock is the app's own and the

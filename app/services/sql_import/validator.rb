@@ -7,16 +7,17 @@ module SqlImport
   # Checks a graph_mem-sql script before anything of it runs, so an uploaded file can't run SQL of its
   # own: the size cap (before reading), the marker and a format version this app has, the header lines,
   # the body's SHA-256, the fixed part byte for byte against this app's SqlExport::Template of that
-  # version (its pinned sql_mode line included), and a strict scan of the part between: only
+  # version (its pinned sql_mode line included; from v2 on, any schema version where its max_schema
+  # ceiling goes, since the import checks this app's own), and a strict scan of the part between: only
   # `INSERT INTO gm_stage_<table> (<the template's columns>) VALUES` statements in the writer's exact
   # layout, made of NULL, numbers and quoted strings. Quoted strings are read with the backslash rules
   # connection.quote writes (\0 \n \r \\ \' \" \Z); any other backslash, a raw quote, a raw line
   # break, an executable comment (/*! /*M!) or a comment of any kind outside a string is refused.
   #
   #   script = SqlImport::Validator.validate_file("tmp/exports/synth_prj.sql")
-  #   script.version         # => 1
+  #   script.version         # => 2
   #   script.header["roots"] # => "SynthPrj (Project)"
-  #   script.data_statements # => ["INSERT INTO gm_stage_meta (k, v) VALUES\n('format', '1'),...", ...]
+  #   script.data_statements # => ["INSERT INTO gm_stage_meta (k, v) VALUES\n('format', '2'),...", ...]
   class Validator
     # Refused before reading (a constant, not a setting).
     MAX_BYTES = 50 * 1024 * 1024
@@ -97,15 +98,17 @@ module SqlImport
       [ version, header, scanner.rest ]
     end
 
-    # The fixed part must be this app's template byte for byte; what is between is scanned.
+    # The fixed part must be this app's template byte for byte (from v2 on, but for the max_schema
+    # ceiling: SqlExport::Template#after_data?); what is between is scanned.
     def data_statements(body, template)
       before = template.before_data
-      after = template.after_data
-      unless body.bytesize >= before.bytesize + after.bytesize && body.start_with?(before) && body.end_with?(after)
+      size = template.after_data.bytesize
+      fits = body.bytesize >= before.bytesize + size
+      unless fits && body.start_with?(before) && template.after_data?(body.byteslice(body.bytesize - size, size))
         raise Invalid, "the fixed part of the script differs from graph_mem-sql v#{template.version} here (edited, or its sql_mode line changed)"
       end
 
-      scan(body.byteslice(before.bytesize, body.bytesize - before.bytesize - after.bytesize).force_encoding(Encoding::UTF_8), template)
+      scan(body.byteslice(before.bytesize, body.bytesize - before.bytesize - size).force_encoding(Encoding::UTF_8), template)
     end
 
     def scan(data, template)

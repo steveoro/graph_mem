@@ -143,7 +143,7 @@ RSpec.describe SqlImport::Executor do
     future = resign(sql_export(project).sub("('schema', '#{here}')", "('schema', '29991231000000')"))
     unchanged_graph { expect { sql_import(future) }.to raise_error(described_class::Refused, /at schema #{here}, older than .*29991231000000/) }
 
-    stub_const("SqlExport::Template::MAX_SCHEMA", { 1 => "20200101000000" })
+    stub_const("SqlExport::Template::MAX_SCHEMA", SqlExport::Template::MAX_SCHEMA.merge(SqlExport::Template::CURRENT_VERSION => "20200101000000"))
     unchanged_graph { expect { sql_import(sql_export(project)) }.to raise_error(described_class::Refused, /up to 20200101000000, this database is at schema #{here}/) }
   end
 

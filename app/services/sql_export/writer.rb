@@ -141,17 +141,28 @@ module SqlExport
       kept && kept != @scope.link(own_id) ? @observation_sk[kept] : nil
     end
 
-    # Types as Template.relation_type gives them. Two stored variants of one type on the same ends (the
-    # sweep hasn't merged them yet) would be one staging key: the row stored canonical wins, else the first.
+    # Types as Template.relation_type gives them, with the lifecycle (v2) and the replacement link as a
+    # staging key. Two stored variants of one type on the same ends (the sweep hasn't merged them yet)
+    # would be one staging key: the row stored canonical wins, else the first, and a link to the other
+    # one points at it. A link to itself, or to a relation outside the export, is NULL.
     def relation_rows
-      columns = %w[id from_entity_id to_entity_id relation_type weight confidence properties created_at updated_at]
-      rows = raw_rows(MemoryRelation, columns, @scope.relation_ids).map do |_id, from, to, type, weight, confidence, properties, created_at, updated_at|
-        [ entity_key(from), entity_key(to), Template.relation_type(type), weight, confidence, properties, time(created_at), time(updated_at), type ]
+      columns = %w[id from_entity_id to_entity_id relation_type weight confidence properties status ended_at ended_reason
+                   valid_from valid_until superseded_by_id created_at updated_at]
+      rows = raw_rows(MemoryRelation, columns, @scope.relation_ids).map do |id, from, to, type, *values, superseded_by, created_at, updated_at|
+        values = values.each_with_index.map { |value, index| [ 4, 6, 7 ].include?(index) ? time(value) : value }
+        { id: id, type: type, superseded_by: superseded_by,
+          values: [ entity_key(from), entity_key(to), Template.relation_type(type), *values ], times: [ time(created_at), time(updated_at) ] }
       end
-      key = ->(row) { [ row[0], row[1], row[2].downcase ] }
-      winners = rows.group_by(&key).transform_values { |group| group.find { |row| row[2] == row.last } || group.first }
-      @relation_count = 0
-      rows.select { |row| winners[key.call(row)].equal?(row) }.map { |row| [ @relation_count += 1, *row[0..-2] ] }
+      key = ->(row) { [ row[:values][0], row[:values][1], row[:values][2].downcase ] }
+      winners = rows.group_by(&key).transform_values { |group| group.find { |row| row[:values][2] == row[:type] } || group.first }
+      kept = rows.select { |row| winners[key.call(row)].equal?(row) }
+      @relation_count = kept.size
+      kept_keys = kept.each_with_index.to_h { |row, index| [ row[:id], index + 1 ] }
+      sk = rows.to_h { |row| [ row[:id], kept_keys.fetch(winners.fetch(key.call(row))[:id]) ] }
+      kept.map do |row|
+        link = sk[row[:superseded_by]]
+        [ sk.fetch(row[:id]), *row[:values], link == sk.fetch(row[:id]) ? nil : link, *row[:times] ]
+      end
     end
 
     def entity_key(id) = @entity_sk[id] || @ref_sk.fetch(id)

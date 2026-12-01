@@ -19,7 +19,7 @@ RSpec.describe SqlImport::Validator do
     widget.update_columns(description: nasty)
     text = sql_export(project)
     parsed = described_class.validate(text)
-    expect(parsed).to have_attributes(version: 1, header: include("roots" => "SynthPrj (Project)", "app" => GraphMem::VERSION))
+    expect(parsed).to have_attributes(version: SqlExport::Template::CURRENT_VERSION, header: include("roots" => "SynthPrj (Project)", "app" => GraphMem::VERSION))
     expect(parsed.data_statements).to all(start_with("INSERT INTO gm_stage_"))
     sql_delete_tree!(project)
 
@@ -29,7 +29,7 @@ RSpec.describe SqlImport::Validator do
   end
 
   it "refuses an unknown format, a missing or wrong digest, and a header line with a control character or an executable comment" do
-    refuses(script.sub("-- graph_mem-sql v1", "-- graph_mem-sql v9"), /v9 is not known/)
+    refuses(script.sub("-- graph_mem-sql v#{SqlExport::Template::CURRENT_VERSION}\n", "-- graph_mem-sql v9\n"), /v9 is not known/)
     refuses(script.sub(/^-- sha256: .*\n/, ""), /no sha256 line/)
     refuses(script.sub("'SynthWidget'", "'SynthWidgeT'"), /does not match its sha256/)
     refuses(resign(script.sub("-- roots: SynthPrj", "-- roots: Synth\x01Prj")), /no sha256 line/)
