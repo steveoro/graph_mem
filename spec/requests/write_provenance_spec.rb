@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, item 9, answer 12): change sets and audit rows keep the
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, item 9, answer 12): change sets and audit rows keep the
 # MCP tool and the request id of the write. Internal only: nothing a tool returns changes.
 RSpec.describe "Write provenance", type: :request do
   def mcp_headers = { "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json, text/event-stream" }

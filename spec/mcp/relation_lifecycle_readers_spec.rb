@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, items 4 and 6): what MCP reads of an ended relation.
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, items 4 and 6): what MCP reads of an ended relation.
 # Hidden by default; `include_ended` on traverse_graph and get_entities; no parameter elsewhere. The
 # payload keys appear only on an ended or dated relation; get_entities caps relations per entity.
 RSpec.describe "Ended relations over MCP" do

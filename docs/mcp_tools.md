@@ -230,7 +230,7 @@ merge with other writes, are recorded but can't be undone. Agents can't undo: th
 
 ### Relation lifecycle
 
-Since R2-2 a relation can end (`docs/plans/relation-lifecycle-plan.md`). An ended relation is history:
+Since R2-2 a relation can end (`docs/plans/done/relation-lifecycle-plan.md`). An ended relation is history:
 the row stays, with `status: "ended"`, `ended_at` (when graph_mem learned it), `ended_reason` and, when
 a review apply found what replaced it, `superseded_by_id`. `valid_from` / `valid_until` say when it held
 in the world, on any relation; temporal recall (`occurred_after`, `occurred_before`, `as_of`) still reads

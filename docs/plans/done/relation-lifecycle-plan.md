@@ -1,9 +1,13 @@
 # Plan: Dream State R2, a lifecycle for relations
 
+**✅ DONE:** shipped as **1.97.0** in four PRs after the plan (#211): R2-1 as #212, the `mcp` 1.12.0 bump as #213 (with #214 and
+#215's compat follow-ups), R2-2 as #216, and R2-3 (the operator's side, the REST API, the policy and the release). See the
+"As built" notes at the end.
+
 > Status: draft, 2026-11-27, written on `main` at 1.96.1 (`12f2e7b8`); revised on 2026-12-01 with Steve's
 > answers, then after Graphy's first review of this plan (#211): its five findings are fixed in place, and
 > the five fold-ins Steve accepted are answers 11-15 (see "Answers"). It answers the questions the Dream
-> State plan left for R2 ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R2"). Four PRs
+> State plan left for R2 ([`dream-state-semantics-plan.md`](../dream-state-semantics-plan.md), "R2"). Four PRs
 > (R2-1, the mcp 1.12.0 bump, R2-2, R2-3), released together as **1.97.0**; the vector search plan's steps
 > 2-4 and the ranking step Steve moved there (answer 15) are 1.98.0. R2-1's kickoff waits for the count in
 > "Measure before the kickoff" (answer 5). File:line references are to `12f2e7b8`; the kickoff rechecks them.
@@ -898,7 +902,7 @@ Its five findings and its `retriable` point are fixed in place: items 4, 5, 6 an
     entity, with `relations_truncated` / `relations_total` on an entity past it, in R2-2 (item 6).
 15. **Search ranking goes to the vector plan, not R2** (Graphy's proposal, #211; accepted 2026-12-01):
     per-channel RRF weights as Settings and FULLTEXT channels, a 1.98.0 step in
-    [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md) (Step 6).
+    [`mariadb-vector-search-plan.md`](../mariadb-vector-search-plan.md) (Step 6).
 16. **An index-only migration on a graph table adds no graph_mem-sql version** (as recommended; 2026-12-01).
     Step 6c's FULLTEXT index on observations moves v2's `max_schema` (free since answer 10), with no v3, so a
     v2 export made on 1.97 imports on 1.98. R2-1 writes the rule into `docs/data_exchange.md`.
@@ -1068,3 +1072,71 @@ Nothing moved to R2-3: the diff stayed under the stop, so the cap and provenance
   (default nil).
 - **Checks:** the full suite (5,437 examples, 0 failures, 1 pending: the vector recall bar's own), rubocop and brakeman
   clean; tool counts 12 / 9 / 22.
+
+## As built (R2-3)
+
+Built on 2026-12-01 on `claude/r2-3-relation-lifecycle`, off `main` at `ab0c96ce`, as the R2-3 row says: the operator UI,
+REST and Swagger, the sweep's and the repairer's rules, `AutoApplyRelationReview`, the docs and the 1.97.0 release. The code,
+the specs, `CHANGELOG.md` (`[1.97.0]`), `docs/guides/ui-guide.md`, `docs/dream_state.md`, `docs/app_settings_reference.md`
+and `docs/api/rest_api_reference.md` are the source of truth. No migration, gem or package; no MCP tool, parameter, schema or
+snapshot change (tool counts 12 / 9 / 22).
+
+- **The policy** (`ReviewPolicies::AutoApplyRelationReview`, setting `enable_auto_apply_relation_review`, an `AppSettings` row
+  like the retype policy's, default false), after `AutoApplyRelationRetype` in `ReviewPolicyRunner::POLICIES`. Its four rules
+  as item 7 and answer 6 say, with these readings the plan left open:
+  - *Rule 2's markers* are `REPLACEMENT_MARKERS`, with up to three fillers (`ObjectParse::FILLERS`) between the marker and
+    the term, so "moved to the SynthLib 3 gem" is caught.
+  - *Rule 3's "newer"* is by `valid_from` when both facts have one and they differ, else `created_at`, else id (the order
+    `AutoApplyContradiction#by_age` uses). The candidates are `DependencyEvidence.candidates` (capped at
+    `DependencyEvidence::SCAN_LIMIT`, a capped read counting as a use fact), but a fact names the entity as
+    `RemovalEvidence.names?` reads it: `DependencyEvidence.names?` reads only the keyword path once it is computed, and a
+    global library is in no project's path, so it would never find a use fact on a `depends_on` row.
+  - *Rule 4's 90 days* is an explicit window on the audit rows' `created_at` (`AuditLog::MAX_AGE_DAYS`): the audit log is
+    pruned only by hand, so "as long as the audit row is kept" could be longer. A reactivation is an `update` whose
+    `changed_fields` take `status` from `ended` to `active` (read with `JSON_VALUE`), by any actor, the sweep's merge
+    included.
+  - *The rows it leaves* are counted as skipped while the candidates are read, and not taken, so a backlog of left rows
+    never hides the rows behind it from the 100-row cap; each taken row is checked again before its apply. A row whose
+    relation is gone, ended or retyped, or whose fact is inactive, is left to the apply, which answers it as a stale row (the
+    Dangling policy, earlier in the run, dismisses most of them), as the retype policy does.
+  - *MCP-observable:* every `review_policy_run` report (returned by `get_maintenance_reports`) lists the policy, with
+    `disabled: true` while it is off, as it lists every policy; with it on, `list_maintenance_review` shows the rows it
+    approved (§6, entry 9, approved in #216).
+- **The Review card.** `INFORMATIONAL_KINDS` went; `ReviewHelper::APPLY_LABELS` names the action "End the relation", so the
+  card, the list row and the confirm card read **End the relation…** / **End the relation**. The card also says what ending
+  does and shows R1b's scope effect on a `part_of` row. "(ended)" is added on the `relation_review`, `relation_retype` and
+  `delete_relation` cards; not on R1b's swap card, whose relation is a `part_of` (never ended; its ended-twin case is in the
+  preview since R2-2).
+- **Explore.** *Differs:* the dashed style lives in `explore_controller.js` (`ENDED_EDGE_STYLE`), not in
+  `app/javascript/graph/cytoscape_config.js`: the MCP Apps view inlines that file (`McpApps::ViewBuilder`), so a change there
+  would change an MCP resource. **Show ended relations** is kept in the URL as `ended=1`. The add-relation dialog's dates are
+  days (YYYY-MM-DD, the start of the day in the app's zone). Adding an ended relation goes through `graph_write`'s
+  reactivation, in an `explore.relation_reactivate` change set.
+- **The entity panel.** The ended relations are one section for both directions, "Ended relations (N)", the latest 20 by
+  `ended_at`, each with a link to the other end, when and why it ended, its dates, **Reactivate** and **Remove**; the per-type
+  lists and their counts are active only. **End…** and **Reactivate** post to `POST /explore/relations/:id/end_relation` and
+  `/reactivate`, with the panel they sat in (`panel_id`, either end) re-rendered; a refused **End…** opens again with its
+  values and the error.
+- **Write provenance on screen.** A **Tool** and a **Request** column on System › Activity and the audit log; the request id
+  shows its first 8 characters (the whole id as the title) and links to `/system/audit_log?change_set_id=<id>&since_days=all`,
+  a new filter on `change_set_id` (indexed), kept by the filter form while set.
+- **REST.** As item 4 and item 5 say, plus: a `PATCH` that changes `status` saves the other fields with it but refuses
+  `relation_type` with it (one membership-free save: "send them in two requests"); `ended_reason` is refused unless the
+  `PATCH` ends the relation, and a `PATCH` of `status: "ended"` on an ended relation writes no end. `POST /bulk` lists a
+  reactivated relation in `created_relations` with `reactivated: true` (its summary counts are unchanged).
+  `GraphTraversalSerializer.lifecycle_fields` is `relation_json`'s lifecycle part, extracted (its keys and their order
+  unchanged), and the REST hashes use it. System › Background jobs' totals line says how many relations are ended
+  (`MaintenanceDashboardSnapshot#graph_stats` gains `ended_relations`, as `get_graph_stats` did in R2-2).
+- **Swagger** (`swagger/v1/swagger.yaml`) is edited by hand, as the file is kept: `rswag:specs:swaggerize` rebuilds it from the
+  four rswag specs only (1,911 lines to 1,309, every hand-documented path gone). A `relation_lifecycle` schema holds the six
+  optional keys, referenced (`allOf`) by `memory_relation`, `traversal_relation` and the entity's relation items.
+- **The sweep.** As item 4 says, with: an ended twin of an active variant is reactivated through
+  `RelationLifecycle.reactivate!` with the variant's dates; an ended variant's `merged_from` entry carries its `status`,
+  `ended_at`, `ended_reason` and dates (not `superseded_by_id`, a link of the old type), and its properties go into that entry
+  even when the twin has none (they describe a past edge). `skipped_ended` is a sweep count, not a dream-state run stat, so
+  `dream_state_status` doesn't change. `merge_into_twin!` serves `RelationRetype`'s "keep" too, which follows the same rule.
+- **The repairer:** a reverse pair keeps its active edge over an ended one, else the older (the order `[ended, id]`). The
+  same-direction duplicates (impossible under the unique key) and the merge collisions (`part_of` only) are unchanged.
+- **Left as it was, for Steve:** `CompactionReviewService::EDIT_REFUSALS["relation_review"]` still says "dismiss or snooze
+  them"; it is `update_maintenance_review`'s error text over MCP, and R2-3 makes no MCP-visible change. The migration's
+  header comment still names the plan's old path.

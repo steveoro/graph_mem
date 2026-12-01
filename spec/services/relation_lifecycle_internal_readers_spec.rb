@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, item 4): the readers that answer "what is connected now"
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, item 4): the readers that answer "what is connected now"
 # read active edges only. An ended edge no longer boosts ranking, widens the contradiction pool, says
 # an issue is addressed, or queues a removal row.
 RSpec.describe "Ended relations in the internal readers" do

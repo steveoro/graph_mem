@@ -4,7 +4,7 @@
 > answers and two review rounds (see "Answers" at the end). **R1a shipped as 1.93.0** (see its
 > "As built" note). **R1b and R1c shipped together as 1.96.0** (R1b-1, #204, and R1b-2; see the
 > "Kickoff" and "As built (1.96.0)" notes under R1b and the "As built" note under R1c). **R2 has its plan**,
-> [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md) (draft, 2026-11-27, revised with Steve's answers on
+> [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md) (draft, 2026-11-27, revised with Steve's answers on
 > 2026-12-01); R3 onward is not started. Each PR below gets its own kickoff.
 >
 > **Versions (2026-11-27):** 1.95.0 went to the first-run setup (#206, #207, its own plan), released
@@ -125,7 +125,7 @@ The versions, as expected today (each kickoff confirms its own against `version.
 | SQL exchange | (its own plan, five PRs incl. the JSON export's retirement: `done/sql-exchange-plan.md`) | after mcp 1.11.0 (shipped) | 1.94.0 |
 | **R1b** | Retype library `part_of` edges, the orphan rule, the scans, the SQL export's scope, dream-state actor on its edges (two PRs, R1b-1 and R1b-2; see its "Kickoff" note) | after the SQL exchange train (shipped) | 1.96.0 |
 | **R1c** | Removal-style evidence rows | with R1b, in R1b-2 (shipped) | 1.96.0 |
-| **R2** | Relation lifecycle (`relation-lifecycle-plan.md`, three PRs) | after R1 | 1.97.0 |
+| **R2** | Relation lifecycle (`done/relation-lifecycle-plan.md`, three PRs) | after R1 | 1.97.0 |
 
 Each PR has its own kickoff, the usual ~3,000-line stop and push-and-continue checkpoints. R1a is
 about the size of 1.92.0; R1b is smaller in code but touches membership-adjacent paths.
@@ -160,7 +160,7 @@ Dependencies between the plans:
   parents" in the tree walk; the dream-state tree walk follows `part_of` only (R1a corrected that
   sentence).
 - R2 changes `memory_relations`, so it bumps the SQL exchange script format version (graph_mem-sql v2; see
-  `relation-lifecycle-plan.md`, item 8).
+  `done/relation-lifecycle-plan.md`, item 8).
 
 ## R1a. Relation vocabulary (no migration; one stored-value change, approved)
 
@@ -451,9 +451,9 @@ sessions.
   - **Baseline** (production, 2026-11-27, counts only, taken on 1.95.0 before that day's rebuild): 22
     dependency-like entities, 21 of them `part_of` a Project root; 26 orphans. Production has run 1.96.1
     since; the re-measure is taken with R2's count (see
-    [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md), "Measure before the kickoff").
+    [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md), "Measure before the kickoff").
   - **Met on production (2026-12-01, counts only, on 1.96.1)**, re-measured with R2's count (see
-    [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md), "Measure before the kickoff"): with
+    [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md), "Measure before the kickoff"): with
     `auto_apply_relation_retype` turned on, 21 swaps were applied (skipped 0, refused 0) in one change set of
     the policy, so they are countable by actor; libraries `part_of` a Project root went from 21 to **0**, and
     all 22 dependency-like entities are global; Project `depends_on` edges went from 3 to 24; orphans stayed
@@ -516,7 +516,7 @@ entities are named in such a fact today, so this is small.
 
 ## R2. A lifecycle for relations (migration; MCP output change, needs Steve's approval)
 
-**Planned in [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md)** (draft, 2026-11-27, on 1.96.1;
+**Planned in [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md)** (draft, 2026-11-27, on 1.96.1;
 revised on 2026-12-01 with Steve's answers): the schema with validity dates, every reader of relations, the
 MCP surface with its changes listed for Steve's approval in R2-2's review, the `relation_review` apply and a
 policy for it (off by default), graph_mem-sql v2, undo, and three PRs for 1.97.0.

@@ -382,7 +382,7 @@ A **change set** (`change_sets`, `ChangeSet`) groups the writes of one user-visi
 
 ## Relation lifecycle (R2-2)
 
-A relation can end (`docs/plans/relation-lifecycle-plan.md`). `memory_relations.status` is `active` or
+A relation can end (`docs/plans/done/relation-lifecycle-plan.md`). `memory_relations.status` is `active` or
 `ended`, with `ended_at` (system time), `ended_reason`, `valid_from` / `valid_until` (world time, on any
 relation) and `superseded_by_id` (the active relation of the same `from` and type that replaced an ended
 one). One row per (from, to, type), active or ended; no default scope.

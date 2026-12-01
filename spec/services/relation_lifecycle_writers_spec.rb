@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, items 5-6): ending over MCP (graph_delete end_relation),
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, items 5-6): ending over MCP (graph_delete end_relation),
 # reactivating by a re-add (graph_write create_relation), and the relation's dates on create.
 RSpec.describe "Ending and reactivating relations" do
   let!(:app_root) { fs_project!("SynthApp") }

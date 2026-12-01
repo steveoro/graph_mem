@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, item 7): the object parse every example sentence of the
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, item 7): the object parse every example sentence of the
 # plan names, as accepted (the entity is what was removed) or left, and the replacement it finds.
 RSpec.describe RemovalEvidence::ObjectParse do
   let!(:app) { fs_project!("SynthApp") }

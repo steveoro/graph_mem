@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, item 2): the one writer of a relation's status.
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, item 2): the one writer of a relation's status.
 RSpec.describe RelationLifecycle do
   let!(:app_root) { fs_project!("SynthApp") }
   let!(:lib) { MemoryEntity.create!(name: "SynthLib", entity_type: "Gem") }
