@@ -858,8 +858,8 @@ completed dream-state runs since 2026-11-27.
   change set.
 - After the swaps: libraries `part_of` a Project root 21 → **0**; all 22 dependency-like entities are global;
   Project `depends_on` edges 3 → **24**; orphans **26** (unchanged); membership drift **0**.
-- The 3 rows sat on the swapped `part_of` edges, so the Dangling policy dismisses them ("relation gone") and
-  the removal pass re-queues them on the `depends_on` edges.
+- The 3 rows sat on the swapped `part_of` edges, so the Dangling policy is expected to dismiss them
+  ("relation gone") and the removal pass to queue them again on the `depends_on` edges (not yet observed).
 
 ## Answers (Steve, 2026-11-27 and 2026-12-01)
 

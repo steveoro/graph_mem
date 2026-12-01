@@ -23,7 +23,6 @@ class ReviewDigest
                      "JSON_VALUE(payload, '$.fact_entity_name'), NULL), JSON_VALUE(payload, '$.entity_name'), " \
                      "JSON_VALUE(payload, '$.from_name')) END)"
 
-
   # @return [Integer] groups at or above the attention threshold (the nav badge)
   def self.attention_group_count
     new.attention_count
