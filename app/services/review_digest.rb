@@ -14,8 +14,15 @@ class ReviewDigest
   HIGH_CONFIDENCE = 0.8
   DIGEST_SIZE = 10
 
+  # `payload_name` is the entity a group's payload names (`fact_entity_name` for a fact_supersede group,
+  # else `entity_name` or `from_name`), read only from rows with no anchor: the header's fallback
+  # (ReviewHelper#review_group_title) for a row classified without one.
   Group = Struct.new(:key, :kind, :anchor_id, :anchor_name, :count, :high_confidence, :max_confidence,
-                     :oldest_at, :max_priority, :report_type, keyword_init: true)
+                     :oldest_at, :max_priority, :report_type, :payload_name, keyword_init: true)
+  PAYLOAD_NAME_SQL = "MAX(CASE WHEN anchor_entity_id IS NULL THEN COALESCE(IF(kind = 'fact_supersede', " \
+                     "JSON_VALUE(payload, '$.fact_entity_name'), NULL), JSON_VALUE(payload, '$.entity_name'), " \
+                     "JSON_VALUE(payload, '$.from_name')) END)"
+
 
   # @return [Integer] groups at or above the attention threshold (the nav badge)
   def self.attention_group_count
@@ -81,7 +88,7 @@ class ReviewDigest
 
   COLUMNS = [
     GROUP_SQL, "MIN(kind)", "MAX(anchor_entity_id)", "COUNT(*)", "SUM(confidence >= #{HIGH_CONFIDENCE})",
-    "MAX(confidence)", "MIN(created_at)", "MAX(priority)", "MIN(report_type)"
+    "MAX(confidence)", "MIN(created_at)", "MAX(priority)", "MIN(report_type)", PAYLOAD_NAME_SQL
   ].map { |sql| Arel.sql(sql) }.freeze
 
   def groups(scope, having: nil, limit:, offset: 0)
@@ -89,9 +96,10 @@ class ReviewDigest
     relation = relation.having(*having) if having
     rows = relation.pluck(*COLUMNS)
     names = MemoryEntity.where(id: rows.filter_map { |row| row[2] }).pluck(:id, :name).to_h
-    rows.map do |key, kind, anchor, count, high, max_confidence, oldest, priority, report_type|
+    rows.map do |key, kind, anchor, count, high, max_confidence, oldest, priority, report_type, payload_name|
       Group.new(key: key, kind: kind, anchor_id: anchor, anchor_name: names[anchor], count: count, high_confidence: high.to_i,
-                max_confidence: max_confidence&.to_f, oldest_at: oldest, max_priority: priority, report_type: report_type)
+                max_confidence: max_confidence&.to_f, oldest_at: oldest, max_priority: priority, report_type: report_type,
+                payload_name: payload_name.presence)
     end
   end
 end

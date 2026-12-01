@@ -4,20 +4,23 @@ class ReviewRowClassifier
   # Brings rows seeded before UI-5a up to date, in short batches (each its own transaction), so it
   # can run from the nightly policy run (bounded) or `bin/rails review:backfill` and resume anywhere:
   # 1. classify rows with no group_key;
-  # 2. rewrite pending symmetric relationship proposals (only those) to the ordered signature; where two pending
+  # 2. classify again the active rows with no anchor whose payload names an entity (`entity_id`): a row
+  #    seeded without one gets it once its kind's classifier finds it (written only then);
+  # 3. rewrite pending symmetric relationship proposals (only those) to the ordered signature; where two pending
   #    rows now collide, the older stays and the newer is dismissed as its duplicate;
-  # 3. give suppressions with an unordered symmetric signature an ordered twin, so a dismissed B→A
+  # 4. give suppressions with an unordered symmetric signature an ordered twin, so a dismissed B→A
   #    keeps blocking A→B.
   #
-  #   ReviewRowClassifier::Backfill.call(limit: 5_000) # => { classified: 120, rewritten: 3, duplicates: 1, twins: 2 }
+  #   ReviewRowClassifier::Backfill.call(limit: 5_000) # => { classified: 120, anchored: 1, rewritten: 3, duplicates: 1, twins: 2 }
   class Backfill
     SIGNATURE = /\Arelationship_proposal\|(\d+)\|(\d+)\|(.+)\z/
+    NAMES_AN_ENTITY = "COALESCE(JSON_VALUE(edited_payload, '$.entity_id'), JSON_VALUE(payload, '$.entity_id')) IS NOT NULL"
 
     # @param batch_size [Integer] rows per transaction
-    # @param limit [Integer, nil] most rows to classify in this call (nil = all)
+    # @param limit [Integer, nil] most rows to classify in this call, per step 1 and 2 (nil = all)
     # @param progress [#call, nil] called with a message after each batch
     # @return [Hash] counts per step
-    # @param symmetric [Boolean] false skips steps 2 and 3 (the policy run does once a full pass
+    # @param symmetric [Boolean] false skips steps 3 and 4 (the policy run does once a full pass
     #   found nothing left: rows seeded since UI-5a already carry ordered signatures)
     def self.call(batch_size: 1_000, limit: nil, progress: nil, symmetric: true)
       new(batch_size, limit, progress, symmetric).call
@@ -28,11 +31,12 @@ class ReviewRowClassifier
       @limit = limit
       @progress = progress
       @symmetric = symmetric
-      @counts = { classified: 0, rewritten: 0, duplicates: 0, twins: 0 }
+      @counts = { classified: 0, anchored: 0, rewritten: 0, duplicates: 0, twins: 0 }
     end
 
     def call
       classify_unclassified
+      anchor_unanchored
       if @symmetric
         rewrite_symmetric_signatures
         twin_symmetric_suppressions
@@ -55,6 +59,28 @@ class ReviewRowClassifier
         @counts[:classified] += rows.size
         @progress&.call("classified #{@counts[:classified]} rows")
       end
+    end
+
+    # Reads each candidate once (by id), so a row that still gets no anchor is not read again in this call.
+    def anchor_unanchored
+      classifier = ReviewRowClassifier.new
+      read = 0
+      MaintenanceReportRow.active.where(anchor_entity_id: nil).where.not(group_key: nil).where(NAMES_AN_ENTITY)
+                          .find_in_batches(batch_size: @batch_size) do |rows|
+        rows = rows.first(@limit - read) if @limit
+        MaintenanceReportRow.transaction do
+          rows.each do |row|
+            attributes = classifier.classify(row)
+            next if attributes[:anchor_entity_id].nil?
+
+            row.update_columns(attributes)
+            @counts[:anchored] += 1
+          end
+        end
+        read += rows.size
+        break if @limit && read >= @limit
+      end
+      @progress&.call("anchored #{@counts[:anchored]} rows")
     end
 
     def rewrite_symmetric_signatures

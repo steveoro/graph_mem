@@ -180,6 +180,19 @@ RSpec.describe ReviewRowClassifier do
       expect(rows.map { |r| r.reload.group_key }.uniq).to eq([ "orphan_parent|#{widget.id}" ])
     end
 
+    it "anchors an active row seeded with no anchor once its payload names the entity, and leaves the others" do
+      seeded = row(kind: "fact_supersede", payload: { "fact_observation_id" => 1, "entity_name" => "SynthWidget" }, signature: "fact_supersede|1|2")
+      seeded.update_columns(described_class.call(seeded)) # classified with no anchor: its payload had no entity_id
+      seeded.update_columns(payload: seeded.payload.merge("entity_id" => widget.id))
+      unnamed = row(kind: "fact_supersede", payload: { "fact_observation_id" => 3 }, signature: "fact_supersede|3|4")
+      unnamed.update_columns(described_class.call(unnamed))
+
+      expect(described_class.backfill![:anchored]).to eq(1)
+      expect(seeded.reload).to have_attributes(anchor_entity_id: widget.id, group_key: "fact_supersede|fact:1")
+      expect(unnamed.reload.anchor_entity_id).to be_nil
+      expect(described_class.backfill![:anchored]).to eq(0)
+    end
+
     it "rewrites symmetric signatures: the older row stays, the newer is dismissed as its duplicate" do
       payload = ->(from, to) { { "from_entity_id" => from, "to_entity_id" => to, "relation_type" => "relates_to" } }
       low, high = [ widget.id, beta.id ].sort
