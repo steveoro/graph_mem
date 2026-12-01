@@ -8,7 +8,8 @@ module ReviewHelper
   KIND_LABELS = { "fact_supersede" => "Outdated by a fact" }.freeze
 
   # Kinds whose Apply button reads otherwise (an i18n key).
-  APPLY_LABELS = { "lifecycle_corruption" => "ui.review.lifecycle_corruption.repair" }.freeze
+  APPLY_LABELS = { "lifecycle_corruption" => "ui.review.lifecycle_corruption.repair",
+                   "relation_review" => "ui.review.relation_review.end" }.freeze
 
   # One side of a contradiction with the tokens that differ from the other side in <mark> (1.92.0).
   # The text is escaped piece by piece (safe_join); a token past the 300-character cut isn't marked.
@@ -113,20 +114,19 @@ module ReviewHelper
   end
 
   # @param kind [String] a review row kind
-  # @return [String] the label of its Apply button ("Repair" for a lifecycle_corruption row)
+  # @return [String] the label of its Apply button ("Repair" for a lifecycle_corruption row, "End the
+  #   relation" for a relation_review row)
   def review_apply_label(kind)
     APPLY_LABELS.key?(kind.to_s) ? t(APPLY_LABELS[kind.to_s]) : "Apply"
   end
 
   # @param row [MaintenanceReportRow]
   # @param preview [Hash] CompactionReviewApplier.preview of the row
-  # @return [Boolean] the detail pane offers Apply…: not for a choice kind, nor for an informational
-  #   one (R1c's relation_review: Dismiss and Snooze only), nor for a lifecycle row Repair refuses (a
-  #   cross-entity superseded_by: Dismiss only), nor for a relation_retype row whose child already
-  #   has a parent (its card offers Move and Keep)
+  # @return [Boolean] the detail pane offers Apply…: not for a choice kind, nor for a lifecycle row
+  #   Repair refuses (a cross-entity superseded_by: Dismiss only), nor for a relation_retype row whose
+  #   child already has a parent (its card offers Move and Keep)
   def review_offers_apply?(row, preview)
     return false if ReviewRowClassifier::CHOICE_KINDS.include?(row.kind)
-    return false if ReviewRowClassifier::INFORMATIONAL_KINDS.include?(row.kind)
     # A relation_retype row whose child already has a parent offers Move / Keep on its card instead.
     return false if row.kind == "relation_retype" && CompactionReviewApplier::RelationRetype.choice_parent_id(row.effective_payload)
 
@@ -142,6 +142,14 @@ module ReviewHelper
 
     entity = other.memory_entity_id == observation.memory_entity_id ? t("#{scope}.same_entity") : t("#{scope}.other_entity", id: other.memory_entity_id)
     t("#{scope}.link", id: other.id, status: other.status, entity: entity)
+  end
+
+  # " (ended)" after a relation a review card names, when it is ended (relation lifecycle, R2-3).
+  #
+  # @param relation [MemoryRelation, nil]
+  # @return [String] "" for an active or a gone relation
+  def review_ended_suffix(relation)
+    relation&.ended? ? " #{t('ui.review.ended')}" : ""
   end
 
   # @param kind [String] a review row kind

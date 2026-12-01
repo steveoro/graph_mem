@@ -32,6 +32,8 @@ en:
       done: "Done. Pick the next suggestion."
       policies_queued: "Review policies queued; the numbers update when the run finishes."
       imported: "Imported %{count} new merge suggestion(s)."
+      # R2-3: after a relation a card names, when it is ended (ReviewHelper#review_ended_suffix).
+      ended: "(ended)"
       # 1.96.1: the caption under each Review action (ReviewHelper#review_action_caption): the
       # kind's own key, else the action's default. Each says what the action really does.
       actions:
@@ -60,6 +62,8 @@ en:
           move: "Opens a confirm card: the child leaves %{parent} for %{target} (its scope follows), and the variant edge goes; Undo reverts it."
           keep: "Opens a confirm card: the child stays part_of %{parent}, and the variant becomes relates_to; Undo reverts it."
         relation_review:
+          preview: "Opens a confirm card with what ends (and, for a library's part_of, the swap that comes first); nothing is written yet."
+          confirm: "Ends the relation as listed above: it stays as history, hidden from default reads, with the fact as its reason; Undo makes it active again."
           dismiss: "The relation still holds: nothing changes, and this fact isn't flagged against it again (Restore brings it back)."
         delete_entity:
           confirm: "Deletes the entity as listed above; this can't be undone."
@@ -108,13 +112,15 @@ en:
         move: "Move under %{target}…"
         keep: "Keep %{parent}…"
       relation_review:
-        informational_short: "Informational"
+        end: "End the relation"
         summary: "Relation #%{id}: '%{from}' %{type} '%{to}'. A fact of %{project} says '%{entity}' was removed, replaced or dropped."
         gone: "The relation is gone (Dangling dismisses this row)."
         evidence: "Evidence"
         fact: "#%{id} on %{entity}: %{excerpt}"
         fact_inactive: "Fact #%{id} is no longer active (Dangling dismisses this row)."
-        informational: "Informational: nothing is applied. Dismiss it if the relation still holds, or Snooze it. Ending a relation arrives with the relation lifecycle; remove the relation by hand if it is wrong."
+        ended: "The relation is ended since %{date} (Dangling dismisses this row)."
+        swap: "A library's part_of: ending it swaps it into the project's depends_on first. %{effect}"
+        hint: "End the relation… when it no longer holds: it stays as history, hidden from default reads, with this fact as its reason. Dismiss it if the relation still holds; remove the relation by hand only if it was never true."
       relation_retype_dependency:
         operation:
           swap: "Swap: part_of becomes the project's depends_on"

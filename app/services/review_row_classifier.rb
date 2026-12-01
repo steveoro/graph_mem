@@ -26,10 +26,6 @@ class ReviewRowClassifier
                          move_observation relation_retype relation_review].freeze
   # The only kinds bulk apply, group apply and auto-apply policies may touch.
   SAFE_BULK_KINDS = %w[relationship_proposal stale_memory].freeze
-  # The Review page offers Dismiss and Snooze only for these (R1c). relation_review is applied over
-  # MCP since R2-2 (CompactionReviewApplier::RelationReview); its card's End the relation… comes
-  # with R2-3, which drops this list.
-  INFORMATIONAL_KINDS = %w[relation_review].freeze
   # Apply needs a per-row choice (which observation to keep; supersede or retire); dismiss and
   # snooze work as usual. Only ReviewPolicies::AutoApplyFactSupersede may apply fact_supersede, and
   # only ReviewPolicies::AutoApplyContradiction a contradiction (a plain value change, 1.92.0).

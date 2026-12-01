@@ -14,8 +14,7 @@
         = review_action(row, :save) do |caption_id|
           = submit_tag "Save", class: "ui-btn", data: { review_keys_action: "edit" }, aria: { describedby: caption_id }
     - choice = ReviewRowClassifier::CHOICE_KINDS.include?(row.kind)
-    -# An informational row (R1c) has nothing to apply: its card says why.
-    - unless choice || ReviewRowClassifier::INFORMATIONAL_KINDS.include?(row.kind)
+    - unless choice
       = render "review/effects", preview: preview
     .review-detail__actions
       - if row.pending?

@@ -9,7 +9,7 @@
   - names = MemoryEntity.where(id: [ payload["from_entity_id"], payload["to_entity_id"] ].compact.map(&:to_i)).pluck(:id, :name).to_h
   %p{ data: { testid: "relation-retype-summary" } }= t("#{scope}.summary", id: payload["relation_id"], old_type: payload["old_type"],
     new_type: payload["new_type"], from: names[payload["from_entity_id"].to_i] || payload["from_name"],
-    to: names[payload["to_entity_id"].to_i] || payload["to_name"])
+    to: names[payload["to_entity_id"].to_i] || payload["to_name"]) + review_ended_suffix(relation)
   - if relation.nil?
     %p.review-warning= t("#{scope}.gone")
   - elsif relation.relation_type != payload["old_type"]
