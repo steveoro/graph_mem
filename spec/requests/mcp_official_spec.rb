@@ -446,7 +446,7 @@ RSpec.describe "MCP on the official SDK", type: :request do
     end
   end
 
-  # mcp 1.8.2 (#629), unchanged on 1.9.0, 1.10.0 and 1.11.0: a reply that can't be generated as JSON gets -32603 with the request id, not HTTP 500.
+  # mcp 1.8.2 (#629), unchanged on 1.9.0, 1.10.0, 1.11.0 and 1.12.0: a reply that can't be generated as JSON gets -32603 with the request id, not HTTP 500.
   # The gem echoes the tool name in "Tool not found", so an invalid UTF-8 byte in it is a one-request trigger.
   describe "a reply that can't be encoded as JSON" do
     # Built as bytes: to_json would refuse the raw 0xFF in the tool name.
@@ -535,6 +535,31 @@ RSpec.describe "MCP on the official SDK", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body).to include("id" => (2**128) - 1, "result" => {})
+    end
+  end
+
+  # mcp 1.12.0: tools/call and prompts/get check that their params (and their arguments) are an object before any
+  # handler runs. Before 1.12.0 a missing or array `params` was -32603 "Internal error", and `arguments` that were
+  # not an object were a tool result with isError (tools/call) or -32603 (prompts/get). logging/setLevel gets the
+  # same check in the gem, but graph_mem declares no logging, so it stays -32601 and is not pinned here.
+  describe "tools/call and prompts/get with params or arguments that are not an object" do
+    {
+      "tools/call without params" => %({"jsonrpc":"2.0","id":10,"method":"tools/call"}),
+      "tools/call with array params" => %({"jsonrpc":"2.0","id":10,"method":"tools/call","params":[]}),
+      "tools/call with array arguments" => %({"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_current_time","arguments":[1]}}),
+      "prompts/get without params" => %({"jsonrpc":"2.0","id":10,"method":"prompts/get"}),
+      "prompts/get with array arguments" => %({"jsonrpc":"2.0","id":10,"method":"prompts/get","params":{"name":"orient","arguments":[1]}})
+    }.each do |label, body|
+      %w[/mcp /mcp/readonly].each do |path|
+        it "answers -32602 with the id for #{label} on #{path}" do
+          session_id = initialize_session(path)
+
+          post path, params: body, headers: request_headers.merge("Mcp-Session-Id" => session_id)
+
+          expect(response).to have_http_status(:ok)
+          expect(response.parsed_body).to include("id" => 10, "error" => include("code" => -32_602))
+        end
+      end
     end
   end
 
