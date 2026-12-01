@@ -34,8 +34,9 @@ module RemovalEvidence
     # The most clause words read to find the replacement's candidates.
     REPLACEMENT_WORDS = 12
     # Clause words that can't name an entity alone (EntityTerms ignores terms under its MIN_LENGTH, and these
-    # name no entity), so they only find a name that starts with them as a whole word ("Go kit"), never an
-    # alias holding them: "a" would otherwise match nearly every aliased entity.
+    # name no entity), so they only find a name that starts with them, never an alias holding them: "a" would
+    # otherwise match nearly every aliased entity. The name prefix stays a plain prefix, because the scan
+    # splits a name at "+", "'" or a non-ASCII letter and leaves a short fragment ("C++ Runtime" gives "c").
     WEAK_WORDS = (OBJECT_FILLERS + OBJECT_HEADS + CLAUSE_ENDS + %w[new in of favour favor]).to_set.freeze
 
     Result = Data.define(:object, :replacement)
@@ -98,12 +99,10 @@ module RemovalEvidence
     end
 
     # The entities a clause word may lead to: a name starting with it, or an alias holding it; a weak word
-    # (WEAK_WORDS, or shorter than EntityTerms::MIN_LENGTH) only a name whose first word it is.
+    # (WEAK_WORDS, or shorter than EntityTerms::MIN_LENGTH) only a name starting with it.
     def candidate_condition(word)
       like = MemoryEntity.sanitize_sql_like(word)
-      if word.length < EntityTerms::MIN_LENGTH || WEAK_WORDS.include?(word)
-        return MemoryEntity.sanitize_sql_array([ "(name LIKE ?)", "#{like} %" ])
-      end
+      return MemoryEntity.sanitize_sql_array([ "(name LIKE ?)", "#{like}%" ]) if word.length < EntityTerms::MIN_LENGTH || WEAK_WORDS.include?(word)
 
       MemoryEntity.sanitize_sql_array([ "(name LIKE ? OR aliases LIKE ?)", "#{like}%", "%#{like}%" ])
     end

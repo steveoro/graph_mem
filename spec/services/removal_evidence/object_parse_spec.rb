@@ -57,17 +57,36 @@ RSpec.describe RemovalEvidence::ObjectParse do
     expect(parse("replaced SynthLib with OldLib and SynthParser").replacement).to eq(old_lib)
   end
 
-  it "reads a short or filler word of the clause only as the first word of a name, never as part of an alias" do
-    30.times { |i| MemoryEntity.create!(name: "SynthAliased#{i}", entity_type: "Gem", aliases: "alpha-#{i}") }
-    go_kit = MemoryEntity.create!(name: "Go kit", entity_type: "Gem")
-    loaded = 0
-    count = ->(*, payload) { loaded += payload[:record_count] if payload[:class_name] == "MemoryEntity" }
+  describe "the replacement's candidates" do
+    # [result, the MemoryEntity rows the parse loaded]
+    def loaded_by(text)
+      loaded = 0
+      count = ->(*, payload) { loaded += payload[:record_count] if payload[:class_name] == "MemoryEntity" }
+      result = ActiveSupport::Notifications.subscribed(count, "instantiation.active_record") { parse(text) }
+      [ result.replacement, loaded ]
+    end
 
-    result = ActiveSupport::Notifications.subscribed(count, "instantiation.active_record") { parse("replaced SynthLib with a SynthParser") }
+    it "reads a short or filler word only as the start of a name, never as part of an alias" do
+      30.times { |i| MemoryEntity.create!(name: "SynthAliased#{i}", entity_type: "Gem", aliases: "alpha-the-go-#{i}") }
 
-    expect(result.replacement).to eq(parser)
-    expect(loaded).to eq(1)
-    expect(parse("replaced SynthLib with go kit").replacement).to eq(go_kit)
+      expect(loaded_by("replaced SynthLib with a SynthParser")).to eq([ parser, 1 ])   # short and a filler
+      expect(loaded_by("replaced SynthLib with the SynthParser")).to eq([ parser, 1 ]) # a filler of 3 letters
+      expect(loaded_by("replaced SynthLib with go SynthParser")).to eq([ parser, 1 ])  # short, not a filler
+    end
+
+    it "escapes LIKE wildcards in a clause word" do
+      MemoryEntity.create!(name: "SynthXkit", entity_type: "Gem")
+
+      expect(loaded_by("replaced SynthLib with synth_kit")).to eq([ nil, 0 ])
+    end
+
+    it "finds a name the word scan splits into a short first fragment" do
+      [ "C++ Runtime", "O'Reilly Kit", "Zürich Lib", "Go kit" ].each do |name|
+        entity = MemoryEntity.create!(name: name, entity_type: "Gem")
+
+        expect(parse("replaced SynthLib with #{name}").replacement).to eq(entity)
+      end
+    end
   end
 
   it "reads the entity's aliases as its terms" do
