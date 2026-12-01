@@ -59,6 +59,17 @@ RSpec.describe "Ending and reactivating relations" do
       expect(edge.reload).to be_active
     end
 
+    it "ends a relation through the MCP tool path, and get_entities shows it with include_ended" do
+      result, = GraphDeleteTool.new.call_with_schema_validation!(
+        operations: [ { type: "end_relation", relation_id: edge.id, reason: "SynthLib was removed", valid_until: "2026-03-31T00:00:00Z" } ]
+      )
+      shown, = GetEntitiesTool.new.call_with_schema_validation!(entity_ids: [ app_root.id ], include_ended: true)
+
+      expect(result[:summary][:relations_ended]).to eq(1)
+      expect(shown[:relations]).to contain_exactly(include(relation_id: edge.id, status: "ended", valid_until: "2026-03-31T00:00:00Z"))
+      expect(GetEntitiesTool.new.call_with_schema_validation!(entity_ids: [ app_root.id ]).first[:relations]).to be_empty
+    end
+
     it "answers a busy membership lock as retriable" do
       allow(ProjectMembership).to receive(:with_membership_lock).and_raise(ProjectMembership::LockTimeout, "membership lock busy")
 

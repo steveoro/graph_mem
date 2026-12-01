@@ -1064,5 +1064,5 @@ Nothing moved to R2-3: the diff stayed under the stop, so the cap and provenance
 - **Write provenance:** `bin/rails middleware` lists `GraphMem::OfficialMcp::RequestContext` after
   `ActionDispatch::RequestId`. `ChangeSet::Context` takes `provenance:`; `RequestContext::Context` gains `request_id`
   (default nil).
-- **Checks:** the full suite (5,435 examples, 0 failures, 1 pending, before the last spec and the docs), rubocop and
-  brakeman clean; tool counts 12 / 9 / 22.
+- **Checks:** the full suite (5,437 examples, 0 failures, 1 pending: the vector recall bar's own), rubocop and brakeman
+  clean; tool counts 12 / 9 / 22.
