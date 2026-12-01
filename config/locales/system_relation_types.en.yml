@@ -22,6 +22,7 @@ en:
         queued: "Queued for review"
         already_queued: "Already queued"
         skipped_part_of: "Skipped (part_of)"
+        skipped_ended: "Skipped (ended)"
         error: "Errors"
       sweep:
         button: "Canonicalize relation types"

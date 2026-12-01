@@ -3,7 +3,8 @@
 # Scans and repairs relation integrity issues that can block dream-state compaction.
 #
 # - same_direction_duplicates: multiple rows for the same (from, to, type) tuple
-# - reverse_pairs: A→B and B→A with the same type (review-only when ambiguous)
+# - reverse_pairs: A→B and B→A with the same type (review-only when ambiguous); the pair keeps its
+#   active edge over an ended one (R2-3), else the older
 # - merge_collisions: child X linked to multiple parents with single-parent types
 #
 # With review_ambiguous: true (GraphIntegrityService: the dream-state pre-flight and the nightly
@@ -148,7 +149,7 @@ class RelationIntegrityRepairer
       next unless reverse
 
       seen_pairs.add(pair_key)
-      keep_rel, delete_rel = [ rel, reverse ].sort_by(&:id)
+      keep_rel, delete_rel = [ rel, reverse ].sort_by { |relation| [ relation.ended? ? 1 : 0, relation.id ] }
 
       duplicates << {
         kind: "reverse_pair",
