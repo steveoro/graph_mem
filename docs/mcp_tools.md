@@ -198,6 +198,11 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
   created relation holds, and the result returns, the canonical or folded type,
   not the spelling you sent. `"Has Many"` is stored as `has_many`; a synonym
   such as `calls_method` comes back as `calls`. No parameter or schema changes.
+- **Relation dates and reactivation (R2-2):** `create_relation` takes `valid_from` and `valid_until`
+  (ISO 8601; a `valid_until` before `valid_from` fails the batch). Re-adding an ended relation
+  reactivates its row instead of answering `possible_duplicate`: the result adds
+  `reactivated: { ended_at, ended_reason, valid_until }` (the end it undid) and the summary counts
+  `relations_reactivated`. See [Relation lifecycle](#relation-lifecycle).
 
 #### `graph_edit`
 - **Description:** Atomically update entities and observations, including observation supersession.
@@ -207,7 +212,9 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
 #### `graph_delete`
 - **Description:** Atomically delete entities/relations, obsolete observations, or merge entities. Per-operation audit reasons remain enforced.
 - **Project roots:** `delete_entity` on a `Project` is refused on `/mcp` (`code: "project_delete_needs_maintenance"`) and allowed on `/mcp/maintenance` (or stdio with `GRAPH_MEM_MCP_PROFILE=maintenance`) once no entity is scoped to it; with members it is refused everywhere (`code: "project_has_members"`, re-parent or delete them first). If an observation or relation is added to the Project while it is being deleted, the delete fails with the retriable `code: "project_changed_during_delete"` (category `concurrency`): retry once. The delete clears every `X-MCP-Client` context that pointed at the project. Merging a Project away stays refused.
-- **Operation types:** `delete_entity`, `delete_observation`, `delete_relation`, `merge_entities`.
+- **Operation types:** `delete_entity`, `delete_observation`, `delete_relation`, `end_relation`, `merge_entities`.
+- **`end_relation` (R2-2):** `relation_id` and `reason` (required), `valid_until` (optional, ISO 8601: when it stopped holding). Ends a relation that was true and no longer is; `delete_relation` stays the operation for a wrong edge. A `part_of` is refused (a validation error whose `next_move` says how to move the entity); an ended relation answers "already ended" with nothing written. The summary counts `relations_ended`. See [Relation lifecycle](#relation-lifecycle).
+- **Busy membership lock:** answered as a `concurrency` error with `retriable: true` (since R2-2): retry shortly.
 - **`delete_entity` and the hierarchy (1.93.1):** the entity's `part_of` children move one level up, under the deleted entity's own parent, with their subtrees, and stay in the same project. When it had no parent they become global. The batch is refused with nothing changed (a validation error) when a name is already taken in the scope the children move to, which can only happen at global scope. A child parked under it by a `reference_stub` edge is not moved. The result keeps its keys; where the children went is not reported. An entity delete is still not undoable.
 - **`merge_entities` and the hierarchy (1.93.1):** the target keeps its own relationships and its parent, and every `part_of` child of the source moves to the target. The source's own parent edge is dropped when the target already has a parent (or re-pointing it would make a cycle); when the target has none it takes the source's, and the target and its subtree move into that project. Undo restores both edges. A name already taken in a scope something moves to refuses the merge as a validation error, with nothing merged. The same rule applies to the dream-state auto-merge, REST `merge_into` and Explore.
 - **`summary.relations_deleted`:** rows actually removed, net of the edges the batch created. Deleting an entity that has `part_of` children removes its own edges and adds one edge per child under its parent, so the count is what the graph lost, not the number of edges the entity had.
@@ -218,6 +225,24 @@ results, summary }`. Any failed operation rolls back the full batch.
 Every batch (and every merge) is recorded as a change set, so the operator can undo it from the web
 UI or the console for 30 days (merges: 7). Batches that hard-delete an entity or observation, or mix a
 merge with other writes, are recorded but can't be undone. Agents can't undo: there is no MCP tool for it.
+
+### Relation lifecycle
+
+Since R2-2 a relation can end (`docs/plans/relation-lifecycle-plan.md`). An ended relation is history:
+the row stays, with `status: "ended"`, `ended_at` (when graph_mem learned it), `ended_reason` and, when
+a review apply found what replaced it, `superseded_by_id`. `valid_from` / `valid_until` say when it held
+in the world, on any relation; temporal recall (`occurred_after`, `occurred_before`, `as_of`) still reads
+observations only.
+
+- **Ending:** `graph_delete` `end_relation`, or applying a `relation_review` row. A `part_of` is never ended.
+- **Reactivating:** `graph_write` `create_relation` of the same triple (one row per edge; the audit log keeps the earlier end).
+- **Reading:** `traverse_graph` and `get_entities` hide ended relations unless `include_ended: true`;
+  `find_shortest_path`, `search` (subgraph relations and ranking), `summarize`, `detect_contradictions` and
+  the `memory_relations`, `memory_entities` and `memory_graph` resources always do. `get_graph_stats`
+  counts every relation and reports `totals.ended_relations`.
+- **Payload keys:** a relation carries `status`, `ended_at`, `ended_reason` only when ended,
+  `superseded_by_id` only when known, and `valid_from` / `valid_until` only when set. An active relation
+  with no dates reads as before.
 
 ## Observation Management (2 tools)
 
@@ -272,6 +297,7 @@ merge with other writes, are recorded but can't be undone. Agents can't undo: th
 - **Parameters:**
   - `entity_ids` (array, required): Entity IDs or resolvable names, returned in input order.
   - `relations` (string, optional): `all` incident edges or only `internal` edges.
+  - `include_ended` (boolean, optional, default: false): Also return ended relations (R2-2).
   - `include_obsolete` (boolean, optional, default: false): Include obsolete and superseded observations.
   - `include_ranked` (boolean, optional, default: false): Sort observations by trust score descending.
   - `query` (string, optional): Rank observations by query relevance before trust.
@@ -281,6 +307,11 @@ merge with other writes, are recorded but can't be undone. Agents can't undo: th
   - `perspective` (string, optional): Observation perspective hard filter — `world` surfaces only factual observations, `experience` only work-log entries; omitted returns both.
   - `max_tokens` (integer, optional): Pack entities then relations under an estimated token budget (~4 chars/token); adds `token_budget` diagnostics to the response.
 - **Response:** `{ entities, relations, missing_entity_ids, relation_scope, token_budget? }`.
+- **Relation cap (R2-2):** at most 100 relations per requested entity, with or without `include_ended`
+  (active ones first, then by id). An entity past the cap carries `relations_truncated: true` and
+  `relations_total`, and the response's `next_move` points to `traverse_graph` with `from_entity_id` /
+  `to_entity_id` and `relation_types`, which lists edges without a cap. An edge between two entities
+  both past the cap can be missing.
 
 #### `summarize`
 - **Description:** Summarize what the knowledge graph knows about a topic with deterministic source-backed evidence (optional LLM synthesis). Pass required `query` (string); optional `entity_id` (integer), `max_results` (integer, default 10), `max_observations` (integer, default 20), `observations_per_entity` (integer; 0 disables cap), `max_depth` (integer, default 0), `include_sources` (bool, default true), `scope` (string: context or global), `style` (string: concise or detailed). Do not use for match listings; use `search` instead. Do not use to inspect one known entity; use `get_entities` instead. Do not use for a structural neighborhood; use `traverse_graph` instead. Do not use for numeric health metrics; use `get_graph_stats` instead.
@@ -417,6 +448,7 @@ These tools perform structural graph queries. `direction` is one of `outgoing`
   - `relation_types` (array of strings, optional): Restrict traversal to these relation types (canonicalized).
   - `max_entities` (integer, optional, default: 100, max: 1000): Maximum number of entities to return.
   - `include` (array, optional): Any of `entities`, `relations`, and `traversal`.
+  - `include_ended` (boolean, optional, default: false): Also return and walk ended relations (R2-2); without it they are neither returned nor walked.
 - **Response:** BFS defaults to `{ entities, relations, traversal }`; relation-query mode defaults to `{ relations }`.
 - **Caller lookup:** to list an entity's callers, use `direction: "incoming"` with `relation_types: ["calls"]`. There is no `get_callers` tool — the dedicated tool is permanently dropped in favor of this recipe.
 
@@ -428,7 +460,7 @@ These tools perform structural graph queries. `direction` is one of `outgoing`
   - `max_depth` (integer, optional, default: 2, max: 5): Maximum number of hops to search.
   - `direction` (string, optional, default: `both`): One of `both`, `outgoing`, `incoming`.
   - `relation_types` (array of strings, optional): Restrict traversal to these relation types (canonicalized).
-- **Response:** `{ found, hop_count, direction, entities: [...], relations: [...] }`. When no path exists within `max_depth`, `found` is `false`, `hop_count` is `null`, and `entities`/`relations` are empty.
+- **Response:** `{ found, hop_count, direction, entities: [...], relations: [...] }`. When no path exists within `max_depth`, `found` is `false`, `hop_count` is `null`, and `entities`/`relations` are empty. A path never goes through an ended relation (R2-2).
 
 ## Batch & Maintenance Tools (7 tools)
 
@@ -469,8 +501,8 @@ These tools perform structural graph queries. `direction` is one of `outgoing`
   - `page` (integer, optional, default: 1): 1-based page. Response `per_page` is fixed at 50.
 - **Response:** `{ report_type, status, kind, page, per_page, total_count, total_pages, items: [{ item_id, kind, status, payload, ... }] }`
 - **Review kinds:** among the kinds you can filter on, `relation_retype` (1.93.0) is a stored relation type that canonicalizes to `part_of`. Its `payload` has `operation` (`"retype"`), `relation_id`, `from_entity_id`, `from_name`, `to_entity_id`, `to_name`, `old_type`, `new_type` and `reason`. `apply_maintenance_review` applies it (`dry_run: true` previews it) by deleting the variant and creating the `part_of` edge through the normal path, so a cycle or a name taken in the new project is refused with nothing written. When the child already has another `part_of` parent, pass `action_params.parent_choice`: `"move"` moves the child (and its subtree) under the row's target, replacing that parent; `"keep"` keeps the parent and retypes the variant to `relates_to`. Without it the apply answers a validation error naming both (the row's `reason` says when the choice is needed). The row can't be edited. Bulk and group apply and the auto-apply policies never touch it. See [dream_state.md](dream_state.md#review-queue-compaction_review).
-- **`relation_retype` `swap` and `add` (Dream State R1b):** the same kind has two more operations, with the same payload keys plus `evidence`. `operation: "swap"`: `relation_id` and the endpoints are a stored `part_of` from an entity of a dependency-like type (the library) to a Project, `old_type` is `part_of`, `new_type` is `depends_on`, and `evidence` is `{ "entity_type", "facts": [{ "observation_id", "entity_id", "entity_name", "content" }] }` (up to three facts of the project that say it uses or used the library). Applying it deletes the `part_of`, creates `Project depends_on library` and moves the library with its own `part_of` children to the global scope, so a search filtered by the project no longer returns it (a traversal from the Project still reaches it over `depends_on`). It is refused, with nothing written, when a global entity holds the library's name (an `entity_merge` suggestion of the two is then queued, and since 1.96.0 one for each same-named, same-type pair of their children: apply the children's first, then the two libraries', then the swap) or a child's name (rename or move the child first). `operation: "add"`: `relation_id` and `old_type` are null, the endpoints are the edge to create (Project → a dependency-like orphan), and `evidence` is `{ "entity_type", "score", "matched_tokens" }`; applying it creates `Project depends_on entity`, with no membership change. A row whose edge is gone, already swapped or already added answers like a stale `retype` row. `dry_run: true` previews both; neither takes `action_params`. Undo (System › Activity) restores the `part_of` and the project scope. The `auto_apply_relation_retype` policy (off by default) applies `swap` rows only. No tool, parameter or schema changed: `kind` and the payload are free-form.
-- **`relation_review` (Dream State R1c, informational):** a fact of a project (on its root or a member) says that an entity the Project still `depends_on`, or a dependency-like entity it holds by a direct `part_of`, was removed, replaced or dropped. Its `payload` has `relation_id`, `relation_type` (`depends_on` or `part_of`), `from_entity_id`, `from_name`, `to_entity_id`, `to_name`, `evidence` (`{ "observation_id", "entity_id", "entity_name", "excerpt" }`: the fact, cut to 200 characters) and `reason`; one row per relation and fact. It is never applied: `apply_maintenance_review` answers a **validation** error (`category: "validation"`, not retriable) with the message "ending a relation arrives with the relation lifecycle; remove the relation by hand if it is wrong" and a `next_move` to dismiss or snooze the row with `dismiss_maintenance_review`, or, if the relation is wrong, to delete it by `relation_id` with `graph_delete`; nothing is written. `dry_run: true` previews it as not applicable with the same message. Dismiss it when the relation still holds (a dismissed pair is not queued again), or snooze it. It can't be edited; bulk and group apply and the policies never touch it, and the Dangling policy dismisses it once its relation or fact is gone. The relation lifecycle (R2) will give it an apply. No tool, parameter or schema changed.
+- **`relation_retype` `swap` and `add` (Dream State R1b):** the same kind has two more operations, with the same payload keys plus `evidence`. `operation: "swap"`: `relation_id` and the endpoints are a stored `part_of` from an entity of a dependency-like type (the library) to a Project, `old_type` is `part_of`, `new_type` is `depends_on`, and `evidence` is `{ "entity_type", "facts": [{ "observation_id", "entity_id", "entity_name", "content" }] }` (up to three facts of the project that say it uses or used the library). Applying it deletes the `part_of`, creates `Project depends_on library` and moves the library with its own `part_of` children to the global scope, so a search filtered by the project no longer returns it (a traversal from the Project still reaches it over `depends_on`). It is refused, with nothing written, when a global entity holds the library's name (an `entity_merge` suggestion of the two is then queued, and since 1.96.0 one for each same-named, same-type pair of their children: apply the children's first, then the two libraries', then the swap) or a child's name (rename or move the child first). `operation: "add"`: `relation_id` and `old_type` are null, the endpoints are the edge to create (Project → a dependency-like orphan), and `evidence` is `{ "entity_type", "score", "matched_tokens" }`; applying it creates `Project depends_on entity`, with no membership change. A row whose edge is gone, already swapped or already added answers like a stale `retype` row. A swap that meets an ended `Project depends_on library` keeps it ended, and its preview and answer say so (R2-2); a `retype` row whose relation is ended is refused and dismissed by the Dangling policy. `dry_run: true` previews both; neither takes `action_params`. Undo (System › Activity) restores the `part_of` and the project scope. The `auto_apply_relation_retype` policy (off by default) applies `swap` rows only, and leaves one whose `depends_on` would be an ended one. No tool, parameter or schema changed: `kind` and the payload are free-form.
+- **`relation_review` (Dream State R1c; applied since R2-2):** a fact of a project (on its root or a member) says that an entity the Project still `depends_on`, or a dependency-like entity it holds by a direct `part_of`, was removed, replaced or dropped. Its `payload` has `relation_id`, `relation_type` (`depends_on` or `part_of`), `from_entity_id`, `from_name`, `to_entity_id`, `to_name`, `evidence` (`{ "observation_id", "entity_id", "entity_name", "excerpt" }`: the fact, cut to 200 characters) and `reason`; one row per relation and fact. `apply_maintenance_review` ends the relation (see [Relation lifecycle](#relation-lifecycle)) with the reason `removal fact #<id> on '<entity>': <excerpt>`, `valid_until` from the fact's `valid_from` when it has one, and `superseded_by_id` when the fact names a replacement (after "replaced … with/by", or "to", "for", "in favour of" after the entity) that the Project has an active `depends_on` to. On a library's `part_of` it first swaps it as a `relation_retype` `swap` row does (the library turns global; the swap's refusals hold), creating the `depends_on` ended, in one change set. The apply re-checks the fact (still active) and the relation: an ended one answers success with nothing written; a `part_of` swapped meanwhile ends the Project's `depends_on`; any other gone or retyped edge is a validation error asking to dismiss the row. `dry_run: true` previews what ends and what replaced it. Dismiss it when the relation still holds (a dismissed pair is not queued again), or snooze it. It can't be edited; it is applied one by one only (bulk and group apply and the policies never touch it), and the Dangling policy dismisses it once its relation is ended or gone or its fact is inactive.
 
 #### `dismiss_maintenance_review`
 - **Description:** Dismiss, ignore, or restore a maintenance-review queue row without applying the suggestion. Pass required `item_id` (string UUID) and `action` (dismiss, ignore, or restore); optional `report_type` (string, default compaction_review), `reason` (string). Do not use to execute the suggestion; use `apply_maintenance_review` instead. Do not use to look up a row; use `list_maintenance_review` instead. Do not use to merge entities; use `merge_entities` instead.
@@ -482,6 +514,7 @@ These tools perform structural graph queries. `direction` is one of `outgoing`
 - **Response:** Updated review-row status payload.
 
 #### `get_graph_stats`
+- **Ended relations (R2-2):** `totals.relations` counts every relation, ended ones too (as `observations` counts obsolete ones); `totals.ended_relations` counts the ended ones. Degrees and `orphan_count` read every relation.
 - **Description:** Return live knowledge-graph health metrics (totals, entity_type_distribution, orphan_count, most_connected, god_nodes, recent updates). `god_nodes` lists entities whose total incident-edge count exceeds 100 (capped at 10) plus `god_node_count`. Takes no arguments. Do not use for stored report documents; use `get_maintenance_reports` instead. Do not use to page actual entities; use `search` instead. Do not use for a topic summary; use `summarize` instead. Do not use for compaction job status; use `dream_state_status` instead. Software version is included in every successful response.
 - **Parameters:** None
 
@@ -626,7 +659,7 @@ Some tools overlap by design; pick by intent:
 Solid Queue runs `DreamStateCompactionJob` on a schedule (`config/recurring.yml`). The job:
 
 1. **Relation-types phase** (1.93.0) -- canonicalizes the stored relation types; a variant of `part_of` is queued as a `relation_retype` review row, never written
-2. **Dependency-edges phase** (R1b) -- queues a `relation_retype` `swap` row for each entity of a dependency-like type (framework, gem, tool, software library and test framework by default) that is `part_of` a Project, never written; then (R1c) an informational `relation_review` row for each project fact that says an entity the Project still `depends_on` or holds was removed, replaced or dropped
+2. **Dependency-edges phase** (R1b) -- queues a `relation_retype` `swap` row for each entity of a dependency-like type (framework, gem, tool, software library and test framework by default) that is `part_of` a Project, never written; then (R1c) a `relation_review` row (applied by hand since R2-2: it ends the relation) for each project fact that says an entity the Project still `depends_on` or holds was removed, replaced or dropped
 3. **Orphans phase** -- matches orphan nodes (no `part_of` parent, and no Project `depends_on` them) to `Project` roots; auto-parents high-confidence token matches; a dependency-like orphan gets a `relation_retype` `add` row instead
 4. **Tree-walk phase** -- walks each project subtree; deduplicates identical observations; auto-merges entities with cosine distance &lt; 0.10
 5. **Review queue** -- writes lower-confidence items to `maintenance_reports` (`compaction_review`), readable via `get_maintenance_reports`

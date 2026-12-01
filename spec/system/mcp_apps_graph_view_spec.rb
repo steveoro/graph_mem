@@ -74,6 +74,25 @@ RSpec.describe "MCP Apps graph view", :mcp_apps_view, type: :system do
     expect(console_errors).to be_empty
   end
 
+  it "draws an ended relation dashed, and says when get_entities cut an entity's relations (R2-2)" do
+    ended = MemoryRelation.find_by!(from_entity_id: members[0].id, relation_type: "relates_to")
+    RelationLifecycle.end!(ended, reason: "synth-alpha-0 no longer relates to synth-alpha-1")
+    part_of = MemoryRelation.find_by!(from_entity_id: members[0].id, relation_type: "part_of")
+    open_view
+    push_tool_result(tool_result("traverse_graph", { start_entity_id: members[0].id, max_depth: 1, include_ended: true }))
+
+    within_frame("view") do
+      expect(page).to have_text("Traversal from synth-alpha-0")
+      line = ->(relation) { page.evaluate_script("document.getElementById('graph')._cyreg.cy.getElementById('r#{relation.id}').style('line-style')") }
+      expect([ line.call(ended), line.call(part_of) ]).to eq(%w[dashed solid])
+    end
+
+    stub_const("EntitiesFetchService::RELATION_LIMIT", 1)
+    push_tool_result(tool_result("get_entities", { entity_ids: [ project.id, members[2].id ], relations: "all" }))
+    within_frame("view") { expect(page).to have_text("Some entities have more than 100 relations") }
+    expect(console_errors).to be_empty
+  end
+
   it "loads the endpoints of a relations-only result with batched get_entities" do
     open_view
     push_tool_result(tool_result("traverse_graph", { from_entity_id: members[0].id }))
