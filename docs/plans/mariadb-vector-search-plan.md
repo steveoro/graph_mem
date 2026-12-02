@@ -484,6 +484,81 @@ default, range, effect) with the same plain wording, and says which switch affec
 - `as_json` already leaves the vector out (`memory_entity.rb:53-56`), so no output changes. This is a
   pure performance change and needs no approval beyond the plan.
 
+**As built (PR E, for 1.98.0; branch `claude/vector-e-no-default-vector`).** Line references rechecked on
+`main` at `0e114492` (PR C merged): the compactor's reader is `dream_state_compactor.rb:270-281`, merge
+evidence's `entity_merge_evidence.rb:156-167`, the binary helpers `embedding_service.rb:122-141`, the merge
+snapshot `entity_merge_snapshot.rb:21-22, 50-51`, `as_json` `memory_entity.rb:55-57`. No migration, gem,
+setting or MCP change (tool counts 12 / 9 / 22, `spec/fixtures/mcp/snapshots/` untouched).
+- **Picked `ignored_columns`**, in a concern both models include (`EmbeddingColumn`,
+  `app/models/concerns/embedding_column.rb`). Checked first, as the kickoff asked: the vector is only ever
+  written by raw SQL that names the column itself (`EmbeddingService#store_vector`, the merge undo's
+  `UNHEX`, the spec helpers' `UPDATE`s, the bench fixture's INSERTs), so ignoring it in the model changes
+  none of them. A model INSERT now leaves the column out instead of sending `NULL`: the row takes the
+  column's default, the zero vector (NULL on an install without the VECTOR KEYs), where the trigger used to
+  replace the `NULL` with the same zero vector; the spec checks the placeholder. The default-scope option
+  was rejected: `select(column_names - ["embedding"])` as a default scope turns every `count` into a
+  multi-column `COUNT(...)` (an SQL error), prepends its columns to every `select(:id)` subquery ("Operand
+  should contain 1 column"), and comes back through every `unscoped`.
+- **A missed reader fails loudly.** With the column ignored, `record.embedding` raises `NoMethodError`
+  and `Model.new(embedding: …)` `ActiveModel::UnknownAttributeError`, but `record[:embedding]` and
+  `read_attribute` would read nil (a default scope has the same hole through `read_attribute`). So the
+  concern overrides `read_attribute` for that one name: unless the query selected the column, it raises
+  `ActiveModel::MissingAttributeError` naming the explicit reads. `attributes["embedding"]` is the one
+  silent path left (nothing reads it). Canary: with merge evidence's old reader put back, 12 examples fail
+  (merge evidence, the compactor, the dream-state acceptance specs, the compaction job), although its
+  `rescue StandardError` turns the `NoMethodError` into "no candidates".
+- **Explicit reads:** `Model.stored_vector(id)` (the unpacked floats, nil for no row) and
+  `pluck(:embedding)`; a query that selects the table's `*` still gets the column (as an extra attribute).
+- **Every reader found** (`app/`, `lib/`, `config/`, rake tasks, specs):
+  - *Read the loaded attribute, switched:* `EntityMergeEvidence.vector_sql_literal` → `MemoryEntity.stored_vector`
+    (new example: an entity loaded without the vector finds its pair, with the literal the column gave);
+    `DreamStateCompactor#embedding_sql_literal` had no caller (PR A's note) and is deleted with its spec
+    example; the bench's `merge_ann` channel → `MemoryEntity.stored_vector` (covered by the bench's
+    end-to-end spec); `spec/services/observation_relevance_ranker_spec.rb` stubbed `embedding: nil` on
+    `instance_double`s, which a verifying double now refuses (the ranker never read it): stubs removed.
+  - *Explicit SQL or `pluck`, unchanged and passing:* `GraphMem::VectorRecall` (`SELECT embedding`), the
+    merge snapshot (`pick(Arel.sql("HEX(embedding)"))`), `spec/lib/graph_mem/vector_recall_spec.rb`
+    (`pick(:embedding)`, `pluck(:id, :embedding)`), `spec/support/zero_vector_helpers.rb`
+    (`pick(:embedding, :embedded_at)`).
+  - *`except("embedding")` that is now a no-op, kept as a guard for a record loaded with `*`:* `as_json` in
+    both models, `Auditable#auditable_snapshot`, the merge snapshot's source, `ChangeSetUndo::Merge::NOT_RESTORED`,
+    `spec/support/sql_exchange_helpers.rb`.
+  - *Not readers:* the binary helpers `embed_entity_binary` / `embed_observation_binary` embed the record's
+    text and pack the result; the step 0 guards already read `embedded_at` (no `embedding.present?` left);
+    every distance query computes in SQL (both search channels, the ranker, the summarizer, contradictions,
+    supersede, the import detector, the SQL import's review seeds, the auto-resolve policy, `suggest_merges`
+    and its REST copy, `pair_distance`, `VectorAnn`); the SQL exchange writes named columns and never the
+    vector; no `dup`, `becomes`, `attributes` copy or `embedding_changed?`-style check of these models exists.
+  - *Still load the vector for their few rows, deliberately unchanged:* the entity search's
+    `select("memory_entities.*", distance)` (at most `limit` rows; PR C's identity spec pins its rows and
+    order), `suggest_merges` and its REST copy (3 candidates per entity) and `EntityMergeEvidence.candidates_for`
+    (`limit × 3`), which D rewrites, and `StaleMemoryScanner.addressed_items` (`memory_observations.*`).
+- **Bench:** `graph_mem:vector_bench` gains a Row loading section (`GraphMem::VectorBench::RowLoad`): each
+  load runs with every column, as 1.97.0 loaded it (the two models stop ignoring the column for the block),
+  then with the default select. Its write-cost INSERT now leaves the vector column out, as the app's does.
+  One workstation, MariaDB 11.8.9, the bench's synthetic rows (no descriptions, observations of a few words,
+  so the vector is most of a row; a real row's text makes the share smaller); p50 of 20 runs, then for one
+  load the bytes Ruby malloc'd (GC off for the load) and `Bytes_sent`:
+
+  | Load (rows at 10k / 50k) | 10k, every column | 10k, default | 50k, every column | 50k, default |
+  |---|---:|---:|---:|---:|
+  | One project's entities, `where(project_id:).to_a` (995 / 4,990) | 9.8 ms, 3.0 MB, 3.1 MB | 7.5 ms, 38 KB, 132 KB | 438 ms, 14.8 MB, 15.3 MB | 435 ms, 179 KB, 666 KB |
+  | The same with their observations preloaded (2,007 / 9,963) | 37.7 ms, 6.3 MB, 6.2 MB | 30.9 ms, 380 KB, 269 KB | 950 ms, 31.3 MB, 30.5 MB | 929 ms, 1.2 MB, 1.3 MB |
+  | The entity with the most observations, with them (8 / 9) | 0.43 ms, 31 KB, 29 KB | 0.49 ms, 8 KB, 5 KB | 0.45 ms, 34 KB, 32 KB | 0.49 ms, 8 KB, 5 KB |
+  | Every embedded entity, `suggest_merges`' scan (9,481 / 47,514) | 75 ms, 28.2 MB, 29.0 MB | 56 ms, 313 KB, 1.2 MB | 609 ms, 141 MB, 145 MB | 428 ms, 1.5 MB, 5.9 MB |
+
+  The bytes Ruby mallocs drop 17 to 93 times and the bytes MariaDB sends 23 to 25 times wherever rows are
+  many; the time 18 to 30% for the big loads at 10k and for the full scan at 50k. Where MariaDB's own read
+  dominates (one project's members at 50k, about 435 ms either way, 950 / 929 ms with their facts) the time
+  barely moves: the server reads the same rows in both cases and only sends less. A single entity with its
+  facts is too small to measure. The
+  search channels kept PR C's numbers (10k: entity 20.8 ms, typed 3.9 ms, observations 17.3 ms; 50k: 635,
+  533, 622 ms). 200k rows was not run (as in B and C).
+- **Deviations from the step:** the concern, `stored_vector` and the `read_attribute` guard (the step says
+  only "explicit `pluck`/`select` where it's read"); the compactor's dead reader deleted rather than
+  switched; the plan's reader list named the binary helpers and the merge snapshot, which never read the
+  loaded attribute (no change); the `*` selects above stay.
+
 ## Step 5 (deferred). FULLTEXT as an extra text signal alongside `LIKE`
 
 **Deferred by Decision 7: not scheduled, no PR.** It's kept here for a later decision. **Taken up by Step 6
@@ -586,7 +661,7 @@ releases placed:
 | B | Step 1: bench rake task (search latency, recall, write cost), EXPLAIN-shape, recall and filter-hazard specs. **1.93.5** (release in this PR) | S/M, ~500-800 lines | A | none (specs and opt-in tooling) |
 | C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.98.0** **As built (Dec 2): ANN deferred; C ships the exact search's binary literal, `graph_mem:vector_recall` and the bench's ANN tooling; the tooltip component moves to D.** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
 | D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
-| E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** | S/M, ~300-600 lines | A | none (performance only) |
+| E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** **As built (Dec 2): `ignored_columns` through `EmbeddingColumn`, with a loud `read_attribute` guard and `stored_vector`; the bench's Row loading section.** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
 | H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** | M, ~600-900 lines | G | decided (Decisions Dec 1) |

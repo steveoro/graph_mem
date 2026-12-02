@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 # Zero-vector placeholders (step 0 of docs/plans/mariadb-vector-search-plan.md). With the VECTOR KEYs
-# installed, the embedding columns are NOT NULL and a BEFORE INSERT trigger stores the zero vector
-# in a row nobody has embedded yet: the row holds a vector while `embedded_at` stays NULL. MariaDB's
+# installed, the embedding columns are NOT NULL with the zero vector as default (since 1.98.0 a model
+# INSERT leaves the column out, EmbeddingColumn; a BEFORE INSERT trigger replaces an explicit NULL), so
+# a row nobody has embedded yet holds a vector while `embedded_at` stays NULL. MariaDB's
 # cosine distance to the zero vector is NaN, which the client reads as 0.0
 # (spec/db/zero_vector_distance_spec.rb), so only `embedded_at` tells a placeholder from a real vector.
 #
