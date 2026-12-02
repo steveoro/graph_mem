@@ -1,8 +1,10 @@
 -# One SettingsSchema field: its label, input, help, accepted range, ENV fallback and, after a
--# refused save (422), its error. A field with a `partial` renders its own input.
+-# refused save (422), its error. A field with a `partial` renders its own input. A field with a
+-# `system.settings.fields.<key>.tooltip` text gets an info button after its label (settings_field_tip).
 - value = settings_field_value(field)
 - error = @settings_errors&.dig(field.key)
 - id = "setting_#{field.key}"
+- tip = settings_field_tip(field)
 .ui-field.system-field{ class: ("system-field--invalid" if error), data: { testid: "field-#{field.key}" } }
   - if field.partial
     = render field.partial, field: field, value: value
@@ -12,8 +14,14 @@
       = check_box_tag "settings[#{field.key}]", "1", settings_field_checked?(field, value), id: id, class: "system-switch__input",
         disabled: field.readonly, aria: { describedby: "#{id}_help" }, data: { testid: "setting-#{field.key}" }
       %label.ui-label{ for: id }= t(field.label)
+      = tip
   - else
-    %label.ui-label{ for: id }= t(field.label)
+    - if tip
+      .system-field__label
+        %label.ui-label{ for: id }= t(field.label)
+        = tip
+    - else
+      %label.ui-label{ for: id }= t(field.label)
     = settings_field_input(field, value)
   - unless field.partial
     %p.system-hint{ id: "#{id}_help" }= t(field.help)

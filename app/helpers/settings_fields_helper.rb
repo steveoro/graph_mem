@@ -30,6 +30,29 @@ module SettingsFieldsHelper
     end
   end
 
+  # The info tooltip of a field (Decision N3 of docs/plans/mariadb-vector-search-plan.md): a real
+  # button after the label ("i"; it never submits) and the tip, linked by aria-describedby. The tip
+  # stays in the DOM with `hidden` toggled by settings_tip_controller.js: shown on hover and keyboard
+  # focus, pinned by a click or tap, hidden by Escape, on blur and by a click elsewhere.
+  #
+  # @param field [SettingsSchema::Field]
+  # @return [ActiveSupport::SafeBuffer, nil] nil unless `system.settings.fields.<key>.tooltip` exists
+  def settings_field_tip(field)
+    text_key = "system.settings.fields.#{field.key}.tooltip"
+    return unless I18n.exists?(text_key)
+
+    tip_id = "setting_#{field.key}_tip"
+    tag.span(class: "system-info", data: { controller: "settings-tip", action: settings_tip_actions(:wrapper) }) do
+      safe_join([
+        tag.button("i", type: "button", class: "system-info__button",
+                        aria: { label: t("system.settings.info_button", label: t(field.label)), describedby: tip_id, expanded: "false" },
+                        data: { settings_tip_target: "button", action: settings_tip_actions(:button), testid: "setting-tip-button-#{field.key}" }),
+        tag.span(t(text_key), id: tip_id, class: "system-info__tip", role: "tooltip", hidden: true,
+                              data: { settings_tip_target: "tip", testid: "setting-tip-#{field.key}" })
+      ])
+    end
+  end
+
   # @param field [SettingsSchema::Field] a boolean field
   # @param value [Object] see {#settings_field_value}
   # @return [Boolean]
@@ -38,6 +61,14 @@ module SettingsFieldsHelper
   end
 
   private
+
+  def settings_tip_actions(part)
+    if part == :wrapper
+      "mouseenter->settings-tip#show mouseleave->settings-tip#leave keydown.esc@document->settings-tip#hide click@document->settings-tip#outside"
+    else
+      "click->settings-tip#toggle focus->settings-tip#show blur->settings-tip#hide"
+    end
+  end
 
   def settings_slider(field, value, options)
     tag.div(class: "system-slider", data: { controller: "import-threshold" }) do
