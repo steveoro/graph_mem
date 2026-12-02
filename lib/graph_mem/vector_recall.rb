@@ -158,9 +158,17 @@ module GraphMem
       @connection.select_value("SELECT COUNT(*) FROM #{table}#{" WHERE #{condition}" if condition}").to_i
     end
 
+    # The M a VECTOR KEY was built with, as SHOW CREATE TABLE prints it: 11.8 minors print `M`='8' or
+    # M=8, and nothing when the key uses the server's default.
+    # @param create_table [String] a SHOW CREATE TABLE statement
+    # @return [String, nil] the M, or nil when the statement names none
+    def self.index_m_in(create_table)
+      create_table[/VECTOR KEY[^\n]*?\s`?M`?\s*=\s*'?(\d+)/, 1]
+    end
+
     def index_m(variables)
       built = TABLES.to_h do |table|
-        m = @connection.select_rows("SHOW CREATE TABLE #{table}").first.last[/VECTOR KEY .*`M`='(\d+)'/, 1]
+        m = self.class.index_m_in(@connection.select_rows("SHOW CREATE TABLE #{table}").first.last)
         [ table, "M=#{m || "#{variables['mhnsw_default_m']} (the server's default)"}" ]
       end
       return "#{built.values.first} on both tables" if built.values.uniq.one?

@@ -106,7 +106,9 @@ module GraphMem
 
       def server_settings
         variables = connection.select_rows("SHOW VARIABLES LIKE 'mhnsw%'").to_h
-        index_m = connection.select_rows("SHOW CREATE TABLE memory_entities").first.last[/VECTOR KEY .*`M`='(\d+)'/, 1]
+        # The M the bench built with, else the one SHOW CREATE TABLE names (11.8 minors print it as
+        # `M`='8' or M=8), else the server's default.
+        index_m = @options.index_m || GraphMem::VectorRecall.index_m_in(connection.select_rows("SHOW CREATE TABLE memory_entities").first.last)
         { version: connection.select_value("SELECT VERSION()"), m: variables["mhnsw_default_m"], index_m: index_m || variables["mhnsw_default_m"],
           ef_search: variables["mhnsw_ef_search"], cache: variables["mhnsw_max_cache_size"].to_i }
       end

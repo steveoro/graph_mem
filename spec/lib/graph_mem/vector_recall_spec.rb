@@ -94,4 +94,10 @@ RSpec.describe GraphMem::VectorRecall, :with_test_embeddings do
         .to raise_error(SystemExit).and output(/graph_mem:vector_recall: the VECTOR KEYs are missing/).to_stderr
     end
   end
+
+  it "reads the M of a VECTOR KEY in either spelling the 11.8 minors print, and nil for the default" do
+    expect(described_class.index_m_in("  VECTOR KEY `idx_e` (`embedding`) `M`='16' `DISTANCE`='cosine',")).to eq("16")
+    expect(described_class.index_m_in("  VECTOR KEY `idx_e` (`embedding`) M=8 DISTANCE=cosine,")).to eq("8")
+    expect(described_class.index_m_in("  VECTOR KEY `idx_e` (`embedding`) `DISTANCE`='cosine',")).to be_nil
+  end
 end
