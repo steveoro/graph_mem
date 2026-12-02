@@ -80,7 +80,6 @@ Mount the host backup directory to match `backup_folder_path` (see `DB_BACKUP_HO
 | `embedding_dims` | `0` | Expected vector size. `0` defers to `EMBEDDING_DIMS` ENV or default `768`. |
 | `embedding_backfill_schedule_cron` | from `recurring.yml` | Read-only display of `EmbeddingScheduledBackfillJob` schedule. |
 | `enable_scheduled_embedding_backfill` | `false` | When `true`, daily backfill job runs for records missing embeddings. |
-| `vector_search_mode` | `exact` | **Search only** (1.98.0): how semantic search finds similar memories. `exact` checks every vector: slower on big graphs, never misses. `ann` uses the HNSW index (the VECTOR KEYs): much faster, may rarely miss a close match. Searches with a filter (a project, entity types, the observation perspective) always stay exact, and so does every search while the indexes are missing. It doesn't affect merge suggestions (`suggest_merges`) or the other similarity checks. Accepted values: `exact`, `ann`; the blank option stores `exact`. Read on every search, so a change applies at once. Before switching to `ann`, see [operator embeddings guide](operator/embeddings.md#search-mode-exact-or-ann). |
 
 Resolution order for runtime embedding config: **AppSettings → ENV → defaults** (`EmbeddingConfig`). Saving the Embeddings tab calls `EmbeddingService.reset_instance!`.
 
