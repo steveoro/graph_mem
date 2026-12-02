@@ -95,9 +95,14 @@ class ExploreEdits
     def relation_label(relation) = "#{relation.from_entity.name} #{relation.relation_type} #{relation.to_entity.name}"
 
     # @return [ActiveSupport::TimeWithZone, nil] the day's start; nil when blank
-    # @raise [Date::Error] not a YYYY-MM-DD day
+    # @raise [Date::Error] not a YYYY-MM-DD day, or a year the column can't hold (RelationDates::YEARS)
     def day(value)
-      Date.iso8601(value.to_s).in_time_zone if value.present?
+      return if value.blank?
+
+      date = Date.iso8601(value.to_s)
+      raise Date::Error, "year out of range" unless RelationDates::YEARS.cover?(date.year)
+
+      date.in_time_zone
     end
   end
 end

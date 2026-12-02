@@ -5,7 +5,7 @@
 # offset, or with no zone for UTC; a space instead of the "T" and a trailing " UTC" are taken too) is
 # taken; any other value ("soon", "2026-02-30", "15/06/2026", a number) is refused, never stored as no
 # date or as another day. The year, in UTC, stays within the column's range (1000-9999), and an offset
-# stays within -12:00..+14:00. A nil or blank string
+# is at most 14:59 either way (real ones run -12:00..+14:00; all within the bound are applied). A nil or blank string
 # means no date. Used by graph_write's create_relation and reactivation, graph_delete's end_relation
 # and the REST relation endpoints; Explore and the sweep pass times, which are taken as they are.
 #
@@ -18,7 +18,8 @@ module RelationDates
 
   TYPE = ActiveModel::Type::DateTime.new
   DAY = /\A(\d{4})-(\d{2})-(\d{2})/
-  # Offsets run from -12:00 to +14:00; an impossible one (+99:00) would be dropped by the cast.
+  # An offset is at most 14:59 either way (real ones run -12:00..+14:00); an impossible one (+99:00,
+  # +05:60) would be dropped by the cast.
   DATE_TIME = /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-](?:0\d|1[0-4])(?::?[0-5]\d)?| ?UTC)?\z/i
   YEARS = 1000..9999
 

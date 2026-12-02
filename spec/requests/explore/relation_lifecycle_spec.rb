@@ -49,8 +49,11 @@ RSpec.describe "Explore › relation lifecycle", type: :request do
       expect(toast_text).to include("Say why the relation ended.")
       expect(panel_doc.at_css("details[data-testid='entity-panel-end-relation'][open] [data-testid='entity-panel-form-error']")).to be_present
 
-      end_relation(uses, reason: "gone", valid_until: "31/03/2026")
-      expect(toast_text).to include("Dates are days, as YYYY-MM-DD.")
+      [ "31/03/2026", "99999-01-01", "0999-12-31" ].each do |value|
+        end_relation(uses, reason: "gone", valid_until: value)
+        expect(response).to have_http_status(:unprocessable_content), value
+        expect(toast_text).to include("Dates are days, as YYYY-MM-DD.")
+      end
 
       widget = fs_member!(project, "SynthWidget")
       end_relation(MemoryRelation.find_by!(from_entity_id: widget.id, relation_type: "part_of"), reason: "gone", panel: widget)
