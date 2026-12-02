@@ -16,8 +16,9 @@
 #
 # Writes don't change: the vector is only ever written by raw UPDATEs (EmbeddingService#store_vector,
 # ChangeSetUndo::Merge#restore_source). An INSERT now leaves the column out, so the row takes the
-# column's default, the zero vector (NULL on an install without the VECTOR KEYs), where it used to
-# send NULL for the BEFORE INSERT trigger to replace with the same zero vector.
+# column's default, the zero vector (NULL on an install without the VECTOR KEYs), or, on an install
+# whose column has no default (created before db/structure.sql gave it one), the BEFORE INSERT trigger
+# fills it; it used to send NULL for that trigger to replace with the same zero vector.
 #
 # Included by MemoryEntity and MemoryObservation.
 module EmbeddingColumn
