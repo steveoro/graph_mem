@@ -541,8 +541,10 @@ items 6, 5, 3, 4 and 8.
 
 **Planned in [`relation-discovery-plan.md`](relation-discovery-plan.md)** (draft, 2026-12-02, on 1.97.0): the
 second candidate below first, as "relations from mentions" (a fact on one entity names another of its project and
-no edge links them), with its shadow, trial and approval gate, the scan side that makes it useful, and three PRs
-for 1.99.0, after the vector search plan's 1.98.0. The other three candidates are placed there (its item 7).
+no edge links them). Revised with Steve's redesign the same day: verbs learned from counts, one confirmation per
+verb, edges written automatically at idle time and suspended by their reverts, the scan side that makes it useful,
+and an idle trigger for the scheduled run; three PRs for 1.99.0, after the vector search plan's 1.98.0. The other
+three candidates are placed there (its item 9).
 
 Candidates, review-only:
 
