@@ -105,6 +105,31 @@ RSpec.describe AppSettings, type: :model do
     end
   end
 
+  # 1.98.0 (step 2 of docs/plans/mariadb-vector-search-plan.md): search only, default exact.
+  describe ".vector_search_ann?" do
+    after { described_class.where(var: "vector_search_mode").delete_all }
+
+    it "is false by default, true only for ann, false for any other value" do
+      expect(described_class.vector_search_mode).to eq("exact")
+      expect(described_class.vector_search_ann?).to be(false)
+      described_class.vector_search_mode = "ann"
+      expect(described_class.vector_search_ann?).to be(true)
+      described_class.vector_search_mode = "fast"
+      expect(described_class.vector_search_ann?).to be(false)
+    end
+
+    it "reads directly from the database, past the settings cache" do
+      described_class.vector_search_mode = "exact"
+      described_class.where(var: "vector_search_mode").update_all(value: "--- ann\n")
+      expect(described_class.vector_search_ann?).to be(true)
+    end
+
+    it "is false when the read fails" do
+      allow(described_class).to receive(:uncached_string).and_raise(ActiveRecord::ConnectionNotEstablished)
+      expect(described_class.vector_search_ann?).to be(false)
+    end
+  end
+
   describe ".dream_state_compactor_enabled?" do
     it "defaults to true when unset" do
       AppSettings.where(var: "enable_dream_state_compactor").delete_all

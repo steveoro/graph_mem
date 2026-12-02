@@ -72,6 +72,15 @@ RSpec.describe SettingsSchema do
       expect(errors(:summaries, "summary_timeout" => "0", "summary_max_tokens" => "16", "summary_observations_per_entity" => "")).to be_empty
     end
 
+    it "takes exact or ann for vector_search_mode, and stores the blank option as exact" do
+      expect(errors(:embeddings, "vector_search_mode" => "fast")).to include("vector_search_mode" => /must be exact or ann/)
+      %w[exact ann].each { |mode| expect(errors(:embeddings, "vector_search_mode" => mode)).to be_empty }
+      posted = { "vector_search_mode" => "" }
+      expect(errors(:embeddings, posted)).to be_empty
+      expect(posted).to eq("vector_search_mode" => "exact")
+      expect(described_class.field("vector_search_mode")).to have_attributes(input: :select, choices: %w[exact ann])
+    end
+
     it "keeps the import distance between 0.20 and 0.50, posted or not" do
       expect(errors(:imports, "import_observation_duplicate_max_distance" => "0.6")).to include("import_observation_duplicate_max_distance" => /0.20 and 0.50/)
       expect(errors(:imports, {})).to include("import_observation_duplicate_max_distance" => /0.20 and 0.50/)

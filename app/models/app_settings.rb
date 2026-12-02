@@ -38,6 +38,11 @@ class AppSettings < RailsSettings::Base
   field :embedding_dims, default: 0, type: :integer
   field :enable_scheduled_embedding_backfill, default: false, type: :boolean
   field :embedding_backfill_schedule_cron, default: "N/A", type: :string, readonly: true
+  # 1.98.0: the values of a vector lookup switch, the default first.
+  VECTOR_LOOKUP_MODES = %w[exact ann].freeze
+  # 1.98.0: how the search channels look up vectors, "exact" (every vector) or "ann" (the HNSW
+  # index, unfiltered searches only); search only, read through vector_search_ann?.
+  field :vector_search_mode, default: "exact", type: :string
 
   # Summarization service settings (empty / zero defers to ENV)
   field :summary_url, default: "", type: :string
@@ -299,6 +304,17 @@ class AppSettings < RailsSettings::Base
   # @return [Boolean] false unless turned on in System › Settings
   def self.mcp_skills_enabled?
     read_boolean_setting("mcp_skills_enabled", default: false)
+  end
+
+  # Whether the search channels may use the HNSW index (VectorSearchStrategy), read uncached so every
+  # process (Puma, the MCP server, Solid Queue) sees a change on its next search. Any value other
+  # than "ann" means exact, and so does a failed read.
+  #
+  # @return [Boolean] true only when vector_search_mode is "ann"
+  def self.vector_search_ann?
+    uncached_string("vector_search_mode") == "ann"
+  rescue StandardError
+    false
   end
 
   def self.dream_state_compactor_enabled?
