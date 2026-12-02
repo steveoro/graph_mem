@@ -7,7 +7,7 @@ require "rails_helper"
 # reads it as 0.0, a `<` comparison on it is false (`>=` is true), and arithmetic on it raises
 # ERROR 1690. The `embedded_at` guards keep placeholders out of every distance query (step 0 of
 # docs/plans/mariadb-vector-search-plan.md); if a MariaDB release changes any of this, these
-# examples fail first. Gated on MariaDB 11.8+ (CI runs 11.8.6).
+# examples fail first. Gated on MariaDB 11.8+ (CI runs 11.8.10, the patch production pins).
 RSpec.describe "MariaDB cosine distance to the zero vector" do
   include_context "zero-vector placeholders"
 

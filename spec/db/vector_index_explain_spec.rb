@@ -8,7 +8,7 @@ require "rails_helper"
 # statements that compute a vector distance and EXPLAINs them. Today none uses the index; steps 2
 # and 3 flip the examples of the queries they change. MariaDB uses the index only for
 # `ORDER BY VEC_DISTANCE_*(col, <constant>) LIMIT n`: the control example checks that EXPLAIN shows
-# it on this fixture. Optimizer output can change between MariaDB minors (CI runs 11.8.6).
+# it on this fixture. Optimizer output can change between MariaDB minors (CI runs 11.8.10, the patch production pins).
 RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddings do
   include_context "vector index fixture"
 
