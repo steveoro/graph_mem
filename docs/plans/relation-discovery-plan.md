@@ -403,9 +403,21 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
   (`AuditLog::MAX_AGE_DAYS`, `audit_log.rb:22`), found through the audit rows of its `dream.relation_links` change
   sets. **A revert is a delete of the edge or an Undo of its run, only** (answer 19):
   - the run's change set undone (`change_sets.undone_at`): every edge of it;
-  - a later `destroy` audit row on the edge by another actor (**Remove**, `graph_delete` `delete_relation`, REST),
-    unless it came with an entity delete or merge (the kickoff pins how those are told apart). A delete counts even
-    when the edge was ended first: deleting is how graph_mem says an edge was wrong (R2, item 5).
+  - a later delete of the edge **by a person or an agent**: **Remove**, `graph_delete` `delete_relation`, REST
+    `DELETE`, or a person applying a `delete_relation` review row. A delete counts even when the edge was ended first:
+    deleting is how graph_mem says an edge was wrong (R2, item 5). **graph_mem's own unattended deletes never count**
+    (Graphy #219, round 2), since they don't mean "wrong":
+    - an entity delete or merge (the kickoff pins how those are told apart);
+    - a retype through review (`compaction_review_applier/relation_retype.rb:135-140`: destroy, then the same pair
+      under the new type, `deletion_reason` "relation type canonicalized: replaced through review"), which is how
+      mapping a learned type's variant onto a canonical type retypes discovery edges;
+    - the integrity repairer's duplicate removal (`relation_integrity_repairer.rb:250-256`, reason "duplicate");
+    - a scan's membership collision (`project_scanner/membership_sync.rb:53`) and the dependency retype
+      (`relation_retype_dependency.rb:208`);
+    - any delete whose transaction recreates an edge between the same pair.
+
+    The kickoff reads them by `deletion_reason` and actor, and a spec row pins "a discovery edge retyped through
+    review is not a revert and suppresses nothing".
 
   **An end is not a revert** (answer 19). An edge ended by anyone (an operator's **End…**, an agent's
   `end_relation`, R2-3's `AutoApplyRelationReview`, or the dream-state actor) was right when written and stopped
@@ -519,6 +531,9 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
   - **a resume isn't a new start.** A run paused for activity blocks a new one until it finishes: the next idle
     period resumes it at its step instead of starting another. The 6-hour gap (answer 16) counts from the run's
     first start;
+  - **a run the operator paused stays paused and blocks new idle starts** until the operator resumes or cancels it,
+    as the catch-up keeps "a run the operator paused stays paused" today (Graphy #219, round 2). A spec row: "an
+    operator-paused run, then an idle hour: nothing starts, nothing resumes";
   - **a compaction run started by its fixed time counts as a start** for the gap, as the catch-up rule reads one
     today (`scheduled_run_catch_up_job.rb:154-157`);
   - **the 24-hour fallback run** (answer 17) is a scheduled run like an idle one: it yields the same way, stopping
