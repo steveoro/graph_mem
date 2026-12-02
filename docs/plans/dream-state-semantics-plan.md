@@ -544,7 +544,8 @@ second candidate below first, as "relations from mentions" (a fact on one entity
 no edge links them). Revised with Steve's redesign the same day: verbs learned from counts, one confirmation per
 verb, edges written automatically at idle time and suspended by their reverts, the scan side that makes it useful,
 and an idle trigger for the scheduled run; three PRs for 1.99.0, after the vector search plan's 1.98.0. The other
-three candidates are placed there (its item 9).
+three candidates are placed there (its item 9). For the mention rule, Steve's answers there replace the review-only,
+shadow-and-approval-rate gate described below with confirmed verbs, auto-apply and revert-based suspension.
 
 Candidates, review-only:
 

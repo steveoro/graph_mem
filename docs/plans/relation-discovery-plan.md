@@ -6,7 +6,7 @@
 > Steve's redesign** (see "Answers"): no review row per edge, but verbs learned from counts, one confirmation per
 > verb, edges written automatically during idle time and suspended by their reverts, and an idle trigger for the
 > scheduled run. Three PRs, released together as **1.99.0**, after the vector search plan's 1.98.0 train. Every
-> question is answered (see "Answers"). File:line references are to `8da09929`; each kickoff rechecks them.
+> question is answered (see "Answers", 1-19; 19 came from Graphy's first review of this plan, #219). File:line references are to `8da09929`; each kickoff rechecks them.
 
 ## Context
 
@@ -178,7 +178,9 @@ A third rule of phase 5, `RelationshipDiscoveryStrategy::MentionLinks`, in its o
    - **No row in `memory_relations` between A and B**, either direction, any type, active or ended
      (`skipped_related`, `skipped_ended`): an end is a decision, and no unattended writer reactivates one.
    - **Not one `part_of` chain.** B isn't an ancestor or a descendant of A (`skipped_tree`).
-   - **Not a suppressed pair**: one a person reverted or dismissed (item 5; `skipped_suppressed`).
+   - **Not a suppressed pair**: one a person reverted, or whose exception row was dismissed (item 5). Both write the
+     same suppression key, `relation_link|<lower id>|<higher id>`, so this check reads one signature
+     (`skipped_suppressed`).
    - **A distinctive term.** The fact names B by a term with a code or name shape: it holds `::`, `/`, `.`,
      `_`, a digit or an inner capital (`SynthService`, `synth_service`, `SynthExport::Scope`), or two or more
      words. A single plain word ("scope" for `SynthExport::Scope`, "usage") isn't enough, even when it is B's
@@ -197,16 +199,27 @@ needs.
 Every dream-state run counts; counting never queues a row and never writes an edge.
 
 - **The verb** is the wording right before B in its clause (cut at `.`, `;`, `:`, `!`, `?` or a line break), read
-  by `MentionWording`, deterministic, no LLM:
+  by `MentionWording`, deterministic, no LLM. Its **key** is what `relation_verbs`, the seed (item 3) and the
+  edges (item 5) store:
   - fillers are skipped ("the", "a", "an", "new", "our", "its", "missing", "existing"), and so is a list ("added
-    SynthService and SynthCache" counts "add" for both);
-  - a preposition takes the word before it: "read from", "caused by", "blocked by", "depends on", "moved to";
-  - the word is reduced to a base form by a short suffix list and its exceptions ("added" → "add", "built" →
-    "build", "fixes" → "fix", "wrote" → "write");
-  - a passive counts as its verb: "SynthService was added" → "add";
+    SynthService and SynthCache" counts `add` for both);
+  - the word is reduced to a base form by a short suffix list and its exceptions ("added" → `add`, "built" →
+    `build`, "fixes" → `fix`, "wrote" → `write`, "relies" → `rely`); a word that isn't a verb form stays as written
+    ("due", "because", "regression");
+  - **a preposition or particle** right before B, from a closed list (`about`, `after`, `around`, `by`, `for`,
+    `from`, `in`, `into`, `of`, `on`, `to`, `with`), takes the word before it, reduced the same way, and the key
+    keeps both: "caused by" → `cause by`, "depends on" → `depend on`, "relies on" → `rely on`, "blocked by" →
+    `block by`, "waits for" → `wait for`, "worked around" → `work around`, "due to" → `due to`, "because of" →
+    `because of`, "regression from" → `regression from`, "read from" → `read from`. A verb with and without its
+    particle is two keys: "fixed SynthIssue" is `fix`, "fixed by SynthFix" is `fix by`, with the opposite meaning;
+  - a passive counts as its verb: "SynthService was added" → `add`;
   - **the holder must be the implied subject**: when another entity's term stands between the clause's start and
     the verb ("SynthService now calls SynthCache", on SynthStep), the use is counted as `other_subject`, never
     under the verb;
+  - **what a key may hold:** the verb comes from fact text, which agents write, and lands in every edge's
+    `properties.verb` (item 5, MCP-visible). So a key is one or two words of lowercase ASCII letters (`a`-`z`), the
+    second only from the particle list, at most 24 characters. Anything else (digits, markup, `TODO:`, an emoji, a
+    quoted string, a third word) counts as `none`;
   - no word before B: the verb is `none`.
 - **The shape** of a use is the holder's class and B's class, each one of: *issue* (Issue, Error), *knowledge*
   (the other knowledge types) or *code* (anything else that isn't a Project). Code to code never qualifies (item 1),
@@ -228,43 +241,66 @@ Examples (A is the fact's holder):
 | "SynthService was added in this step.", on SynthStep | `add` (passive), knowledge → code |
 | "Refactored SynthService to read from SynthCache.", on SynthStep | `refactor` for SynthService; `other_subject` for SynthCache |
 | "Fixes SynthIssue by warming SynthCache at boot.", on SynthFix | `fix`, knowledge → issue; `warm` for SynthCache |
-| "Blocked by SynthTask's migration.", on SynthStep | `blocked by`, knowledge → knowledge |
-| "Caused by SynthCache's expiry.", on SynthIssue | `caused by`, issue → code |
+| "Blocked by SynthTask's migration.", on SynthStep | `block by`, knowledge → knowledge |
+| "Caused by SynthCache's expiry.", on SynthIssue | `cause by`, issue → code |
+| "Fixed by SynthFix's patch.", on SynthIssue | `fix by`, issue → knowledge (not a seed key: learned, if ever) |
+| "Due to SynthCache dropping keys.", on SynthIssue | `due to`, issue → code |
+| "Tested v2 of SynthService.", on SynthStep | `none`: "v2 of" holds a digit, outside a key's alphabet |
 | "Limit the scope of the export.", on SynthTask (with `SynthExport::Scope`) | `skipped_plain_word` |
 | "Removed SynthCache from SynthService.", on SynthStep | `skipped_removal` for both: a removal fact naming each |
+
+*Spec:* `MentionWording` reads every row above to its key, and every phrase of answer 13 to its seed key (item
+3's seed table), so a seed row can't silently match nothing.
 
 ## 3. Adopting a verb: one confirmation per verb
 
 - **Storage:** `relation_verbs`, one row per (verb, shape): `status` (`counting`, `candidate`, `confirmed`,
   `suspended`, `ignored`), the mapping (`relation_type`, `direction`: from the holder or to the holder), the
-  latest counts, `applied_count` and `reverted_count` over the last 90 days (item 5), the suggestion
+  latest counts, `applied_count` and `reverted_count` over the last 90 days, `resumed_at` (item 5), the suggestion
   (`suggested_type`, `suggested_direction`, `suggested_similarity`, `suggested_from_verb`), `source` (`seed`,
   `learned`), who confirmed it and when. A new table (item 11).
-- **A verb becomes a candidate** when, in its main shape (the shape with most of its uses), it has at least
-  `relation_verb_min_count` uses (Steve's "bias", a setting) from at least `relation_verb_min_holders` holders, and
-  that shape holds at least `relation_verb_min_consistency` of the verb's uses (the measure of "consistent";
-  answer 14 sets the numbers). The counts can't tell the direction; the suggestion does (below). `none` and
-  `other_subject` never become candidates.
+- **A verb becomes a candidate** when its main shape has at least `relation_verb_min_count` of its uses (Steve's
+  "bias", a setting) from at least `relation_verb_min_holders` distinct holders, both counted in that shape, and that
+  shape holds at least `relation_verb_min_consistency` of the verb's uses (the measure of "consistent"; answer 14
+  sets 10, 3 and 70%). The edges of the bar:
+  - **every bound is inclusive:** 10 uses, 3 holders, and 7 uses of 10 make a candidate;
+  - **the denominator** is the verb's counted uses across every shape, which are qualifying uses only: pairs that
+    passed item 1's checks. A use whose pair failed one (`skipped_related` and the rest), `other_subject` and `none`
+    aren't in it, so "70%" isn't "every time the word appears";
+  - **the main shape** is the one with most uses; on a tie, the one with more holders, then the first in the fixed
+    order knowledge → code, issue → code, knowledge → issue, knowledge → knowledge, issue → knowledge, issue →
+    issue, code → knowledge, code → issue;
+  - **when counts drop** before a confirmation (an agent linked the pairs meanwhile), a candidate below the bar goes
+    back to `counting` at the end of the run, keeping its suggestion; a confirmed, suspended or ignored verb keeps
+    its status whatever its counts, since those are decisions.
+
+  The counts can't tell the direction; the suggestion does (below). `none` and `other_subject` never become
+  candidates.
 - **The suggestion, by embedding similarity**, through the existing `EmbeddingService` (`embedding_service.rb:81`,
   `#embed`) and its configured endpoint:
-  - each use is embedded as a short phrase of role words and the verb, never a name or a fact: "a work item added
-    code", "an issue caused by code";
+  - each (verb, shape) is embedded once, as a short phrase of role words and the verb, never a name or a fact ("a
+    work item added code", "an issue caused by code"): one call per (verb, shape), not per use. Whether 0.85 in this
+    frame separates a verb from its opposite is measured before the kickoff (its item 10); if it doesn't, the frame
+    changes, not the number;
   - against the **confirmed verbs** of the same shape: a verb at least 0.85 similar to one ("set up" next to a
-    confirmed "add") is suggested as that verb's mapping. This is also the **fallback measure**: such a verb becomes
-    a candidate below the count, as a variant of the confirmed one;
+    confirmed `add`) is suggested as that verb's mapping. This is also the **fallback measure**: such a verb becomes
+    a candidate below the count, as a variant of the confirmed one, once it has **at least 3 uses from 2 holders** in
+    that shape (a floor, inclusive, so one fact on one entity can't make a candidate);
   - otherwise against the **relation types' glosses**, one sentence per type ("code implements a work item: it is
     the implementation of it"; "a work item solves an issue"; learned types carry the gloss the operator wrote,
     item 4): the nearest type is suggested, with the direction its gloss reads in that shape;
   - with no embedding endpoint, the suggestion is the spelling-nearest type (`GraphVocabulary.suggestion`,
     `graph_vocabulary.rb:104-111`) and no verb comes up early;
-  - gloss vectors are cached (by model and text); a candidate costs one embedding call.
+  - gloss and phrase vectors are cached (by model and text): a (verb, shape) is embedded when it first reaches the
+    early path's floor, and not again.
 - **Where the confirmation lives:** the Relation types page under System › Background jobs
   (`/system/jobs/relation_types`, R1a) becomes **Relation vocabulary**, with a *Verbs* section above the types:
   - *candidates* first, each with its counts, its main shape and its (holder type → mentioned type) split, three
     example facts (operator only), and the suggested mapping preselected: **Confirm** (one click), **Change…**
     (another type, the other direction, or a new type, item 4) or **Ignore** (counted, never applied);
   - *confirmed* verbs with their applied and reverted counts, **Suspend** and **Change…**;
-  - *suspended* verbs with why (item 5), **Resume** (its revert counts restart) or **Change…**;
+  - *suspended* verbs with why (item 5), **Resume** (sets `resumed_at`, so its counts restart from there, item 5) or
+    **Change…**;
   - *counting* verbs below the bar, read-only.
 
   The Background jobs card is renamed with it and shows the counts ("2 verbs to confirm · 1 suspended · 94
@@ -272,6 +308,37 @@ Examples (A is the fact's holder):
   sees. **No MCP tool confirms a verb:** confirmation is the operator's, so nothing changes for agents.
 - A confirmation covers the verb in its main shape. The same verb in another shape is its own row, and comes up
   only if it reaches the bar there.
+- **The seed (answer 13), as `MentionWording` keys it.** R3-2 writes one `relation_verbs` row per (key, shape)
+  below, `source: seed`, `status: confirmed`: answer 13 is the confirmation. Answer 13's "work item" is a holder of
+  class knowledge (Task, Step and the like) or, where the wording fits, issue. An Issue saying "Added SynthGuard"
+  names the code that addresses it, so build keys take issue holders too; an Issue saying "Fixed SynthIssue2" doesn't
+  solve it, so fix keys keep a knowledge holder; need keys run between any two work items.
+
+  | Key | Answer 13's phrase | Shapes | Type | Direction |
+  |---|---|---|---|---|
+  | `add` | add | knowledge → code, issue → code | `implements` | to the holder: `SynthService implements SynthStep` |
+  | `implement` | implement | knowledge → code, issue → code | `implements` | to the holder |
+  | `build` | build | knowledge → code, issue → code | `implements` | to the holder |
+  | `create` | create | knowledge → code, issue → code | `implements` | to the holder |
+  | `introduce` | introduce | knowledge → code, issue → code | `implements` | to the holder |
+  | `write` | write | knowledge → code, issue → code | `implements` | to the holder |
+  | `fix` | fix | knowledge → issue | `solves` | from the holder: `SynthFix solves SynthIssue` |
+  | `solve` | solve | knowledge → issue | `solves` | from the holder |
+  | `resolve` | resolve | knowledge → issue | `solves` | from the holder |
+  | `work around` | work around | knowledge → issue | `solves` | from the holder |
+  | `cause by` | caused by | issue → code | `caused_by` | from the holder: `SynthIssue caused_by SynthCache` |
+  | `due to` | due to | issue → code | `caused_by` | from the holder |
+  | `because of` | because of | issue → code | `caused_by` | from the holder |
+  | `regression from` | regression from | issue → code | `caused_by` | from the holder |
+  | `need` | needs | the four between work items* | `depends_on` | from the holder: `SynthStep depends_on SynthTask` |
+  | `require` | requires | the four between work items* | `depends_on` | from the holder |
+  | `depend on` | depends on | the four between work items* | `depends_on` | from the holder |
+  | `rely on` | relies on | the four between work items* | `depends_on` | from the holder |
+  | `block by` | blocked by | the four between work items* | `depends_on` | from the holder |
+  | `wait for` | waits for | the four between work items* | `depends_on` | from the holder |
+
+  \* knowledge → knowledge, knowledge → issue, issue → knowledge, issue → issue. That is 20 keys and 44 rows (12
+  build, 4 fix, 4 cause, 24 need). The `MentionWording` spec (item 2) pins each phrase to its key.
 
 ## 4. New relation types
 
@@ -318,9 +385,9 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
   pass checks again: no edge between the two, the pair not suppressed, both entities and the fact still there.
 - **One edge per pair per run.** When a pair's facts give two different confirmed mappings, no edge is written:
   that pair is the **one exception that becomes a review row**, a `relationship_proposal` with `rule: "mention"`,
-  both mappings in its `evidence` and the card's select offering both. Its signature is the pair
-  (`relationship_proposal|mention|<lower id>|<higher id>`, a branch in `compaction_review_service/signatures.rb`),
-  so a Dismiss suppresses the pair. `Dangling` dismisses it once any edge links the two; `AutoApplyRelationships`
+  both mappings in its `evidence` and the card's select offering both. Its signature is the pair key
+  `relation_link|<lower id>|<higher id>` (a branch on `rule` in `compaction_review_service/signatures.rb`), the
+  same key a revert writes, so a Dismiss suppresses the pair and a reverted pair never gets a row. `Dangling` dismisses it once any edge links the two; `AutoApplyRelationships`
   skips it.
 - **Caps per run:** `relation_links_per_run` edges in all, and per verb and per mentioned entity (answer 15).
   What a cap leaves is found again by the next run.
@@ -334,26 +401,42 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
   vocabulary page, each edge with its verb, its two entities, the fact and a **Remove**.
 - **Self-correction.** Before writing, each run reads what happened to the rule's edges of the last 90 days
   (`AuditLog::MAX_AGE_DAYS`, `audit_log.rb:22`), found through the audit rows of its `dream.relation_links` change
-  sets. A **revert** is:
+  sets. **A revert is a delete of the edge or an Undo of its run, only** (answer 19):
   - the run's change set undone (`change_sets.undone_at`): every edge of it;
-  - a later `destroy` audit row on the edge by another actor, unless it came with an entity delete or merge (the
-    kickoff pins how those are told apart);
-  - a later `update` taking `status` to `ended` (R2), by any actor, read as R2's policy reads a reactivation
-    (`review_policies/auto_apply_relation_review.rb:77-90`).
+  - a later `destroy` audit row on the edge by another actor (**Remove**, `graph_delete` `delete_relation`, REST),
+    unless it came with an entity delete or merge (the kickoff pins how those are told apart). A delete counts even
+    when the edge was ended first: deleting is how graph_mem says an edge was wrong (R2, item 5).
+
+  **An end is not a revert** (answer 19). An edge ended by anyone (an operator's **End…**, an agent's
+  `end_relation`, R2-3's `AutoApplyRelationReview`, or the dream-state actor) was right when written and stopped
+  being true. It adds nothing to `reverted_count` and suppresses nothing. The ended row itself keeps the rule off the
+  pair (item 1, `skipped_ended`), so the rule doesn't write it again.
 
   For each revert:
-  - **the pair is never proposed again**: a permanent suppression (`maintenance_report_suppressions`, signature
-    `relation_link|<lower id>|<higher id>`, a new source `reverted` in `MaintenanceReportSuppression::SOURCES`,
-    `maintenance_report_suppression.rb:9`), so it outlives the 90 days of audit rows. Re-adding the edge by hand
-    stays the operator's or an agent's choice;
-  - **the verb's `reverted_count` grows.** When reverted ÷ applied over the 90 days passes
-    `relation_verb_max_revert_rate`, counted from a minimum of applied edges (answer 15), the verb is
-    **suspended**: its edges stop, the page and Home say so and why ("6 of 30 removed").
+  - **the pair is never proposed again**: a permanent suppression (`maintenance_report_suppressions`, the pair key
+    `relation_link|<lower id>|<higher id>` of item 1, a new source `reverted` in
+    `MaintenanceReportSuppression::SOURCES`, `maintenance_report_suppression.rb:9`), so it outlives the 90 days of
+    audit rows. Re-adding the edge by hand stays the operator's or an agent's choice;
+  - **the verb's `reverted_count` grows.** When reverted ÷ applied **reaches** `relation_verb_max_revert_rate`, with
+    at least the minimum of applied edges (both inclusive, answer 15: 2 reverted of 10 applied suspends at 20%), the
+    verb is **suspended**: its edges stop, the page and Home say so and why ("6 of 30 removed"). Both counts take the
+    verb's edges applied in the last 90 days and after its `resumed_at`, if it has one.
 
   An Undo of a whole run counts every edge in it, so it can suspend several verbs at once; the page shows each
-  one's removals, and Resume restarts its counts.
+  one's removals. **Resume** sets `resumed_at` to now: the next run counts only the edges applied after it, so it
+  doesn't suspend the verb again on the same reverts.
 - **Undo:** the run's change set on System › Activity deletes its edges; a single edge goes with **Remove**
-  (Explore or the *Last run* list) or `graph_delete`. Both count as reverts.
+  (Explore or the *Last run* list) or `graph_delete` `delete_relation`. Both count as reverts; `end_relation`
+  doesn't (answer 19).
+- **Specs for the revert reading:**
+  - an edge the operator removes is a revert: its pair is suppressed and its verb's `reverted_count` grows;
+  - an Undo of the run reverts every edge in it;
+  - an edge deleted with its entity (an entity delete or merge) is not a revert;
+  - **an edge ended by the removal-fact policy (`AutoApplyRelationReview`) is not a revert and suppresses nothing**;
+  - **an edge an operator ended is not a revert**, and neither is one an agent ended with `end_relation`;
+  - an ended edge deleted later is a revert;
+  - 2 reverts of 10 applied edges suspend the verb; 1 of 10 doesn't; 2 of 9 doesn't (under the minimum);
+  - after **Resume**, the next run doesn't suspend the verb on the reverts from before `resumed_at`.
 
 ## 6. Where it runs, and fresh keyword paths
 
@@ -382,9 +465,18 @@ What turns the island into connected knowledge, and keeps a scan from adding the
    type gets no check of its manual facts and no check of its edges (`project_scan_validator.rb:185-206`,
    `:363-388`); its scan-sourced facts are checked as before, and code entities as before. Source files are the
    truth for code, not for a Task's history.
-3. **Discovery's edges aren't questioned.** An edge whose `properties.source` is `relation_discovery` is skipped
-   like a code map edge (`project_scan_validator.rb:370`): `SynthService implements SynthStep` leaves a code
-   entity for a target no source file names, which `:377-383` would queue for deletion on every scan.
+3. **Edges into knowledge aren't questioned either.** `validate_entity_relations` checks each entity's *outgoing*
+   usage edges (`project_scan_validator.rb:363-388`), so 7.2 alone doesn't reach `SynthService implements
+   SynthStep`: it leaves a code entity for a target no source file names, and `:377-383` would queue it for
+   deletion on every scan. Validation also skips:
+   - an edge whose `properties.source` is `relation_discovery`, like a code map edge (`:370`);
+   - **any usage edge whose target is a knowledge-type entity, whatever its source**, an agent's own `SynthService
+     implements SynthTask` too. With 7.2, answer 6's "leaves … edges of knowledge-type entities alone" covers the
+     edges into them as well as out of them.
+
+   *Specs:* a manual `SynthService implements SynthTask` queues no row; a discovery edge queues no row; a knowledge
+   entity's own outgoing `depends_on` queues no row (7.2); a manual code-to-code `SynthService depends_on
+   SynthCache` whose target the files no longer name is still queued, as today.
 4. **A scan doesn't dismiss the exception rows** of item 5. It dismisses a pending proposal between two scanned
    entities when the scan holds no relation between them (`project_scanner.rb:676-718`); a mention row's evidence
    is a fact, which the scan doesn't read.
@@ -423,6 +515,23 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
   it to stop between steps (`ScheduledRunJob.stop!`; the compaction step pauses through its own pause, as today),
   marks it paused for activity, and resumes it at its step after the next idle hour. Only such a run is resumed by
   itself. Compaction also keeps pausing when an MCP tool writes (`CompactionValve`).
+- **Resumes, fallbacks and the gap:**
+  - **a resume isn't a new start.** A run paused for activity blocks a new one until it finishes: the next idle
+    period resumes it at its step instead of starting another. The 6-hour gap (answer 16) counts from the run's
+    first start;
+  - **a compaction run started by its fixed time counts as a start** for the gap, as the catch-up rule reads one
+    today (`scheduled_run_catch_up_job.rb:154-157`);
+  - **the 24-hour fallback run** (answer 17) is a scheduled run like an idle one: it yields the same way, stopping
+    between steps, and is resumed the way it started: after the next idle hour or, while no run has finished for 24
+    hours, after 15 idle minutes;
+  - **the fixed-time jobs** are single jobs, not a run with steps. A compaction run started at 3:00 pauses on
+    activity like a run's compaction step (`CompactionRun#request_pause!`, as `scheduled_run_job.rb:104` asks), and
+    the next run's compaction step resumes it (`CompactionRunner`); the other fixed-time jobs (the backups, garbage
+    collection) run as today.
+  - *Specs:* paused for activity at 9:30 and idle again from 10:00: at 11:00 the paused run resumes and no new run
+    starts; a run first started at 13:00, paused at 13:40 and resumed at 15:00 leaves the next new start at 19:00;
+    the 24-hour fallback run stops between steps when a tool call arrives; a 3:00 compaction run is paused by a tool
+    call and resumed by the next run's compaction step; a run the operator paused is never resumed by itself.
 - **The fixed times and the catch-up rule** (answer 17): the plan keeps the production times of
   `config/recurring.yml` as a fallback for a host that is on at night, and adds a fallback for a day with no idle
   hour.
@@ -444,9 +553,9 @@ No new tool, parameter, schema or review kind; `tools/list` and its snapshots do
 
 ### MCP-visible changes, for Steve's approval
 
-**Steve approves this list in R3-3's review**, as he did for R2-2's. R3-1 carries entry 5 but its last clause;
-R3-2 carries entries 2 and 3 (a learned type exists from R3-2 on); R3-3 carries entries 1, 4 and 6 and that
-clause.
+**Each PR's review approves the entries it ships**, as R2's PRs did, so `main` never carries an unapproved one:
+R3-1's review approves entry 5 but its last clause; R3-2's, entries 2 and 3 (a learned type exists from R3-2 on);
+R3-3's, entries 1, 4 and 6 and entry 5's last clause. Answers 6 and 7 approved the design, not this list.
 
 1. **Edges written by the rule** (with `relation_links_auto_apply` on) appear in every relation read: `get_entities`,
    `traverse_graph`, `search`'s subgraph relations, `find_shortest_path`, the resources. Their `properties` hold
@@ -460,7 +569,8 @@ clause.
    facts give two confirmed mappings; `list_maintenance_review`, `get_maintenance_reports` and
    `apply_maintenance_review` show it (maintenance profile). Payloads have no output schema.
 5. **`scan_project`** (maintenance): no `scan_review` rows for the manual facts and edges of knowledge-type
-   entities; a discovery edge is never queued for deletion; a scan doesn't dismiss the exception rows.
+   entities; neither a discovery edge nor any usage edge into a knowledge-type entity is queued for deletion; a scan
+   doesn't dismiss the exception rows.
 6. **When maintenance runs:** the scheduled run starts after an idle hour and stops when a tool call arrives, so
    compaction no longer runs at 20 minutes after boot while an agent works. No output changes; an agent sees it
    only as fewer pauses and fewer concurrent jobs.
@@ -510,9 +620,9 @@ Three PRs; only the last carries a version.
 
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
-| **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference | about 650 | none, CHANGELOG under `[Unreleased]` |
-| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md` | about 2,600 | none |
-| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; `docs/guides/ui-guide.md`; the 1.99.0 release | about 2,300 | **1.99.0** |
+| **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge or an edge into a knowledge entity; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference. Its review approves MCP entry 5 but its last clause (item 10) | about 700 | none, CHANGELOG under `[Unreleased]` |
+| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review approves MCP entries 2 and 3 | about 2,650 | none |
+| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; `docs/guides/ui-guide.md`; the 1.99.0 release. Its review approves MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
   and confirmation come before anything writes edges, so the first release's runs already show the verbs Steve will
@@ -562,8 +672,17 @@ into a scratch database on a development machine, the repository scanned there:
    words in particular), with item 2's verbs and shapes over the no-edge pairs.
 9. Phase 5's duration on the copy before and after the scan.
 
+**Anywhere, with production's embedding model** (`nomic-embed-text` by default, `embedding_config.rb:5-10`), no graph
+needed:
+
+10. **The embedding frame.** The seed keys and a short antonym list (add/remove, fix/break, enable/disable,
+    build/drop) embedded in item 3's frame ("a work item added code" against "a work item removed code"), with
+    their similarities: each antonym pair, and each antonym against the nearest seed key.
+
 **What the kickoff does with it:**
 
+- **An antonym at or above 0.85 in the frame:** the frame changes (the verb alone, or the verb with the mentioned
+  role only) and is measured again; answer 14's 0.85 stays.
 - **No verb but the seed's passes answer 14's bar on the copy:** the kickoff proposes a lower count, or more seed
   verbs, before R3-2 starts.
 - **The seed covers under a third of the qualifying uses:** the change verbs ("update", "refactor") are shown with
@@ -584,15 +703,15 @@ the redesign below, which supersedes the first four questions, and took the reco
 8, the last adapted).
 
 1. **Superseded: what an untyped mention does** (the draft: count it, never queue it). Every mention is counted
-   under its verb (item 2); a verb gets a relation only through one confirmation or the seed (items 3, Question 1).
+   under its verb (item 2); a verb gets a relation only through one confirmation or the seed (item 3, answer 13).
 2. **Superseded: the build edge's type and direction** (the draft: `implements`, code → work item, or a new
    `modifies`, or `implements` the other way). Decided per verb at its confirmation (item 3); the seed vocabulary
-   decides day one (Question 1).
+   decides day one (answer 13).
 3. **Superseded: how a sample is judged** (the draft: shadow, then a trial of review rows). No per-edge review:
    one confirmation per verb, with an embedding suggestion as its default choice (item 3), then automatic edges
    suspended by their reverts (item 5).
 4. **Superseded: the bar to turn the rule on** (the draft: 60% of 30 resolved rows). Replaced by the adoption
-   threshold, Steve's "bias", and the revert threshold (Questions 2 and 3).
+   threshold, Steve's "bias", and the revert threshold (answers 14 and 15).
 5. **After a scan that created entities or aliases, that project's facts are marked for a keyword recompute** (as
    recommended; item 6).
 6. **The first scan's validation leaves the manual facts and edges of knowledge-type entities alone;** scan-sourced
@@ -619,7 +738,8 @@ the redesign below, which supersedes the first four questions, and took the reco
     - cause phrases (caused by, due to, because of, regression from) on an Issue naming code → `caused_by`, issue → code;
     - need phrases (needs, requires, depends on, relies on, blocked by, waits for) between two work items → `depends_on`, from the holder.
 
-    Change verbs ("update", "refactor", "move") are left to learning.
+    Change verbs ("update", "refactor", "move") are left to learning. Its concrete rows, keyed as `MentionWording`
+    reads the phrases, are item 3's seed table (Graphy, #219); the meaning is unchanged.
 14. **A verb becomes a candidate at 10 uses in its main shape, from 3 different holders, that shape holding 70% of its
     uses;** a verb at least 0.85 similar to a confirmed one comes up earlier, as its variant (as recommended; item 3).
 15. **Run limits:**
@@ -633,10 +753,14 @@ the redesign below, which supersedes the first four questions, and took the reco
     - the idle hour counts from the boot too (as recommended; item 8).
 18. **Activity is MCP tool calls, operator-UI requests except its live polls, and REST API requests** (as recommended;
     item 8).
+19. **A revert is a delete of the edge or an Undo of its run, only** (Steve, on Graphy's finding in #219). Ending an
+    edge, by anyone (an operator's End…, an agent's `end_relation`, R2-3's `AutoApplyRelationReview`, or the
+    dream-state actor), means it stopped being true: it is not a revert and suppresses nothing (item 5).
 
 ## Questions for Steve
 
-None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18).
+None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
+one Graphy's first review of this plan raised (19).
 
 ## What stays out
 
