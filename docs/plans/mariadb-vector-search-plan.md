@@ -594,3 +594,9 @@ Steve's decision on a proposal from Graphy's first review of the Dream State R2 
 - **D2. An index-only migration needs no new graph_mem-sql version** (Steve, 2026-12-01). 6c's FULLTEXT index
   on `memory_observations` changes no column a script carries, so v2 moves its `max_schema` instead of a v3.
   A v2 export made on 1.97 still imports on 1.98.
+
+## Decisions (Dec 2, 2026)
+
+- **Decision 1 is settled: the HNSW indexes (VECTOR KEYs) stay** (Steve, 2026-12-02, after PR B's write-cost
+  numbers). PR B measured a single-row write 2.5-5 times slower with them at 50k rows, still a few ms, and
+  step 2's `ann` path needs them. Nothing else changes.
