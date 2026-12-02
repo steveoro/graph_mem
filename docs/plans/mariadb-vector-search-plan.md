@@ -495,7 +495,11 @@ setting or MCP change (tool counts 12 / 9 / 22, `spec/fixtures/mcp/snapshots/` u
   `UNHEX`, the spec helpers' `UPDATE`s, the bench fixture's INSERTs), so ignoring it in the model changes
   none of them. A model INSERT now leaves the column out instead of sending `NULL`: the row takes the
   column's default, the zero vector (NULL on an install without the VECTOR KEYs), where the trigger used to
-  replace the `NULL` with the same zero vector; the spec checks the placeholder. The default-scope option
+  replace the `NULL` with the same zero vector; the spec checks the placeholder. An install whose column
+  default drifted (`embeddings:add_indexes` warns of it and leaves an indexed column alone) still inserts:
+  on MariaDB 11.8.9 in strict mode, an INSERT that leaves out a NOT NULL column with no default succeeds
+  when the BEFORE INSERT trigger fills it (checked on a scratch table); with neither a default nor the
+  trigger, both the old and the new INSERT fail. The default-scope option
   was rejected: `select(column_names - ["embedding"])` as a default scope turns every `count` into a
   multi-column `COUNT(...)` (an SQL error), prepends its columns to every `select(:id)` subquery ("Operand
   should contain 1 column"), and comes back through every `unscoped`.
