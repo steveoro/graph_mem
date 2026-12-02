@@ -17,7 +17,7 @@ class CompactionReviewService
     "contradiction" => "Contradiction rows can't be edited; choose which observation to keep",
     "fact_supersede" => "Outdated-by-fact rows can't be edited; supersede or retire when applying",
     "relation_retype" => "Relation retype rows can't be edited; apply or dismiss them",
-    "relation_review" => "Relation review rows can't be edited; dismiss or snooze them"
+    "relation_review" => "Relation review rows can't be edited; apply or dismiss them"
   }.freeze
 
   extend ChangeRecording

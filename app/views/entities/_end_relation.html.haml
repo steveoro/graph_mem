@@ -1,0 +1,19 @@
+-# End… on an active relation (R2-3, operator only, never a part_of): a reason and an optional valid
+-# until; RelationLifecycle.end! through ExploreEdits#end_relation. A refused form opens again with its values.
+- mine = state[:form] == "end_relation_#{relation.id}"
+- values = mine ? state[:values].to_h.stringify_keys : {}
+%details.entity-panel__edit.entity-panel__end{ open: mine, data: { testid: "entity-panel-end-relation" } }
+  %summary= t("explore.panel.end_relation")
+  = form_with url: end_relation_explore_relation_path(relation), method: :post, class: "entity-panel__form", data: { turbo_stream: true } do
+    = hidden_field_tag :panel_id, panel_id, id: nil
+    %p.entity-panel__meta= t("explore.panel.end_relation_hint")
+    - if mine && state[:error]
+      %p.entity-panel__error{ role: "alert", data: { testid: "entity-panel-form-error" } }= state[:error]
+    = label_tag "end-reason-#{relation.id}", t("explore.panel.end_reason"), class: "ui-label"
+    = text_field_tag :reason, values["reason"], id: "end-reason-#{relation.id}", class: "ui-input", required: true, maxlength: 255,
+      data: { testid: "entity-panel-end-reason" }
+    = label_tag "end-valid-until-#{relation.id}", t("explore.panel.end_valid_until"), class: "ui-label"
+    = date_field_tag :valid_until, values["valid_until"], id: "end-valid-until-#{relation.id}", class: "ui-input",
+      data: { testid: "entity-panel-end-valid-until" }
+    .entity-panel__form-actions
+      = submit_tag t("explore.panel.end_submit"), class: "ui-btn", name: nil, data: { testid: "entity-panel-end-submit" }

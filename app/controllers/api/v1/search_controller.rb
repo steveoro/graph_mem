@@ -64,7 +64,7 @@ module Api
           db_entities = MemoryEntity.where(id: page_ids).includes(:active_memory_observations)
           entities = db_entities.map { |e| entity_json(e) }
 
-          relations = MemoryRelation.where(from_entity_id: page_ids, to_entity_id: page_ids).map { |r| relation_json(r) }
+          relations = MemoryRelation.active.where(from_entity_id: page_ids, to_entity_id: page_ids).map { |r| relation_json(r) }
         end
 
         render json: {
@@ -79,7 +79,7 @@ module Api
         }
       end
 
-      # POST /api/v1/search/subgraph_by_ids
+      # POST /api/v1/search/subgraph_by_ids (entity_ids, include_ended: ended relations too, as get_entities)
       def subgraph_by_ids
         ids = params[:entity_ids]
         unless ids.is_a?(Array) && ids.any?
@@ -88,7 +88,8 @@ module Api
 
         ids = ids.map(&:to_i).uniq
         entities = MemoryEntity.where(id: ids).includes(:active_memory_observations).map { |e| entity_json(e) }
-        relations = MemoryRelation.where(from_entity_id: ids, to_entity_id: ids).map { |r| relation_json(r) }
+        scope = ActiveModel::Type::Boolean.new.cast(params[:include_ended]) ? MemoryRelation.all : MemoryRelation.active
+        relations = scope.where(from_entity_id: ids, to_entity_id: ids).map { |r| relation_json(r) }
 
         render json: { entities: entities, relations: relations }
       end
@@ -105,18 +106,9 @@ module Api
         }
       end
 
+      # The MCP relation payload: an ended relation adds status, ended_at and ended_reason, a dated one its dates.
       def relation_json(rel)
-        {
-          relation_id: rel.id,
-          from_entity_id: rel.from_entity_id,
-          to_entity_id: rel.to_entity_id,
-          relation_type: rel.relation_type,
-          weight: rel.weight,
-          confidence: rel.confidence,
-          properties: rel.properties,
-          created_at: rel.created_at.iso8601,
-          updated_at: rel.updated_at.iso8601
-        }
+        GraphTraversalSerializer.relation_json(rel)
       end
     end
   end

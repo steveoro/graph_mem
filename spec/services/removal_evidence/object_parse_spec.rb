@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, item 7): the object parse every example sentence of the
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, item 7): the object parse every example sentence of the
 # plan names, as accepted (the entity is what was removed) or left, and the replacement it finds.
 RSpec.describe RemovalEvidence::ObjectParse do
   let!(:app) { fs_project!("SynthApp") }
@@ -72,6 +72,12 @@ RSpec.describe RemovalEvidence::ObjectParse do
       expect(loaded_by("replaced SynthLib with a SynthParser")).to eq([ parser, 1 ])   # short and a filler
       expect(loaded_by("replaced SynthLib with the SynthParser")).to eq([ parser, 1 ]) # a filler of 3 letters
       expect(loaded_by("replaced SynthLib with go SynthParser")).to eq([ parser, 1 ])  # short, not a filler
+    end
+
+    it "reads a word of three letters as a full word: it finds an entity through its alias" do
+      frontend = MemoryEntity.create!(name: "SynthFrontend", entity_type: "Framework", aliases: "vue")
+
+      expect(parse("replaced SynthLib with vue").replacement).to eq(frontend)
     end
 
     it "escapes LIKE wildcards in a clause word" do

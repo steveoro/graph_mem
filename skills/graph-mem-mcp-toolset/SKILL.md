@@ -13,7 +13,7 @@ description: >-
 license: LGPL-3.0-or-later
 compatibility: Requires a reachable graph_mem MCP server (HTTP /mcp or stdio)
 metadata:
-  graph-mem-version: "1.96.1"
+  graph-mem-version: "1.97.0"
 ---
 
 # graph_mem: recall before you decide, persist what you learned

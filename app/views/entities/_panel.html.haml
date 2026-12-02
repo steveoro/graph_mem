@@ -46,6 +46,6 @@
         = link_to t("entity_panel.show_obsolete", count: panel.inactive_observation_count), entity_panel_path(entity, obsolete: "1"),
           data: { testid: "entity-panel-obsolete-toggle" }
 
-  = render "entities/relations", panel: panel
+  = render "entities/relations", panel: panel, state: state
   - if can_write?
     = render "entities/recent_changes", panel: panel

@@ -31,6 +31,9 @@
           %label.ui-label{ for: "audit_filter_since_days" }= t("operator.audit_logs.filters.since_days")
           = select_tag :since_days, options_for_select(audit_log_since_days_options, @filters[:since_days]), id: "audit_filter_since_days", class: "ui-input"
 
+      - if @filters[:change_set_id]
+        = hidden_field_tag :change_set_id, @filters[:change_set_id]
+        %p.system-hint{ data: { testid: "audit-log-change-set-filter" } }= t("operator.audit_logs.filters.change_set", id: @filters[:change_set_id])
       .system-actions
         = submit_tag t("operator.audit_logs.filters.submit"), class: "ui-btn ui-btn-primary", id: "btn-audit-logs-filter"
         = link_to t("operator.audit_logs.filters.reset"), system_audit_log_path, class: "ui-btn", id: "btn-audit-logs-reset"
@@ -51,6 +54,8 @@
               %th= t("operator.audit_logs.columns.reason")
               %th= t("operator.audit_logs.columns.record")
               %th= t("operator.audit_logs.columns.actor")
+              %th= t("operator.audit_logs.columns.tool")
+              %th= t("operator.audit_logs.columns.request")
               %th= t("operator.audit_logs.columns.changes")
           %tbody
             - @audit_logs.each do |log|
@@ -63,6 +68,8 @@
                   %span.system-mono= audit_log_actor_label(log.actor)
                   - if log.actor_claim.present?
                     %div.system-hint{ data: { testid: "audit-log-claim" } }= actor_claim_label(log.actor_claim)
+                %td.system-mono{ data: { testid: "audit-log-tool" } }= log.tool_name.presence || "—"
+                %td{ data: { testid: "audit-log-request" } }= provenance_request_link(log.request_id, log.change_set_id)
                 %td
                   %details
                     %summary= t("operator.audit_logs.changes_summary")

@@ -14,10 +14,15 @@
 #   ("retyped"), except when the target is `part_of`;
 # - another type, a twin of the target type on the same endpoints: the variant is merged into the
 #   twin (higher weight and confidence kept; properties: see #merged_properties) and deleted
-#   ("merged"). A `part_of` twin too: the edge already exists, so membership doesn't change;
+#   ("merged"). A `part_of` twin too: the edge already exists, so membership doesn't change. Since
+#   R2-3 the twin is active when either row is (an ended twin of an active variant is reactivated),
+#   and an ended variant's end is kept under "merged_from";
 # - target `part_of`, no twin: never written here (an update skips the create-time single-parent
 #   and cycle checks and ProjectMembership.sync!). A `relation_retype` review row is queued instead
-#   ("queued"), once: a row already pending, or a dismissed suggestion, is "already_queued";
+#   ("queued"), once: a row already pending, or a dismissed suggestion, is "already_queued"; an
+#   ended variant is never queued ("skipped_ended", R2-3): a part_of is never ended, and its apply
+#   would refuse it;
+# - ended rows are canonicalized like active ones (an ended relation is history, not a wrong type);
 # - a stored `part_of` whose target is another type (it can't happen: a vocabulary type always
 #   maps to itself): left alone ("skipped_part_of"), as retyping out of `part_of` would move
 #   membership without a sync.
@@ -47,12 +52,12 @@ class RelationTypeSweep
   # Most change entries one report (or a dry run's answer) lists; the counts always cover all.
   MAX_REPORTED_CHANGES = 2_000
   # One per relation scanned: they add up to "scanned".
-  OUTCOMES = %w[unchanged case_only retyped merged queued already_queued skipped_part_of error].freeze
+  OUTCOMES = %w[unchanged case_only retyped merged queued already_queued skipped_part_of skipped_ended error].freeze
   WRITE_ACTIONS = %w[case_only retyped merged].freeze
   MAX_TARGET_STEPS = 5
 
   # What the sweep will do with one relation.
-  Plan = Struct.new(:relation_id, :from_entity_id, :to_entity_id, :old_type, :new_type, :action, :twin_id,
+  Plan = Struct.new(:relation_id, :from_entity_id, :to_entity_id, :old_type, :new_type, :action, :twin_id, :ended,
                     keyword_init: true)
   # @!attribute scanned [Integer] relations read (0 = the cursor is past the last relation)
   # @!attribute last_id [Integer] the cursor for the next batch
@@ -136,11 +141,18 @@ class RelationTypeSweep
   # @param twin [MemoryRelation] locked by the caller
   # @param reason [String] the delete's audit reason
   # @return [MemoryRelation] the twin
+  # The merged edge holds while either row does (relation lifecycle, R2-3): an ended twin of an active
+  # variant is reactivated (RelationLifecycle.reactivate!, with the variant's dates); otherwise the
+  # twin keeps its own status.
   def self.merge_into_twin!(variant, twin, reason:)
     twin.assign_attributes(weight: [ twin.weight, variant.weight ].compact.max,
                            confidence: [ twin.confidence, variant.confidence ].compact.max,
                            properties: merged_properties(twin, variant))
-    twin.save! if twin.changed?
+    if twin.ended? && variant.active?
+      RelationLifecycle.reactivate!(twin, valid_from: variant.valid_from, valid_until: variant.valid_until)
+    elsif twin.changed?
+      twin.save!
+    end
     Current.set(deletion_reason: reason) { variant.destroy! }
     twin
   end
@@ -148,7 +160,8 @@ class RelationTypeSweep
   # The twin keeps its own properties. When it has none it takes the variant's; otherwise the
   # variant's (when it has any) are kept under "merged_from", one entry per merged variant, so
   # nothing is lost. (Entity merges and the integrity repair drop a duplicate edge's properties;
-  # there was no earlier rule for a merge that keeps a row.)
+  # there was no earlier rule for a merge that keeps a row.) An ended variant always gets its entry,
+  # with its end (status, ended_at, ended_reason) and dates, so its history outlives its row (R2-3).
   #
   # @param twin [MemoryRelation]
   # @param variant [MemoryRelation]
@@ -156,12 +169,12 @@ class RelationTypeSweep
   def self.merged_properties(twin, variant)
     mine = twin.properties.is_a?(Hash) ? twin.properties : {}
     theirs = variant.properties.is_a?(Hash) ? variant.properties : {}
-    return mine if theirs.empty?
-    return theirs if mine.empty?
+    ended = variant.ended? ? GraphTraversalSerializer.lifecycle_fields(variant).except(:superseded_by_id).stringify_keys : {}
+    return mine if theirs.empty? && ended.empty?
+    return theirs if mine.empty? && ended.empty?
 
-    merged_from = Array(mine["merged_from"]) + [ { "relation_id" => variant.id, "relation_type" => variant.relation_type,
-                                                   "properties" => theirs } ]
-    mine.merge("merged_from" => merged_from)
+    entry = { "relation_id" => variant.id, "relation_type" => variant.relation_type, "properties" => theirs.presence }.compact
+    mine.merge("merged_from" => Array(mine["merged_from"]) + [ entry.merge(ended) ])
   end
 
   attr_reader :batch_size, :counts
@@ -198,7 +211,7 @@ class RelationTypeSweep
   # @return [Batch]
   def process_batch(after_id: 0)
     rows = MemoryRelation.where("id > ?", after_id.to_i).order(:id).limit(@batch_size)
-                         .pluck(:id, :from_entity_id, :to_entity_id, :relation_type)
+                         .pluck(:id, :from_entity_id, :to_entity_id, :relation_type, :status)
     return Batch.new(scanned: 0, last_id: after_id.to_i, counts: {}, changes: []) if rows.empty?
 
     plans = rows.filter_map { |row| plan_for(*row) }
@@ -213,12 +226,13 @@ class RelationTypeSweep
   # @param claims [Boolean] also count the retypes planned earlier in this run as twins (planning);
   #   false re-plans from the stored rows only (under the lock, before writing)
   # @return [Plan, nil] nil when the relation is already canonical (byte-identical)
-  def plan_for(relation_id, from_entity_id, to_entity_id, stored_type, claims: true)
+  # @param status [String] the relation's status: an ended variant of part_of is never queued
+  def plan_for(relation_id, from_entity_id, to_entity_id, stored_type, status = MemoryRelation::ACTIVE_STATUS, claims: true)
     target = @targets.fetch(stored_type) { @targets[stored_type] = self.class.target_type(stored_type) }
     return nil if target.blank? || target == stored_type
 
     plan = Plan.new(relation_id: relation_id, from_entity_id: from_entity_id, to_entity_id: to_entity_id,
-                    old_type: stored_type, new_type: target)
+                    old_type: stored_type, new_type: target, ended: status == MemoryRelation::ENDED_STATUS)
     plan.action = action_for(plan, claims)
     @claimed[claim_key(plan)] ||= plan.relation_id if claims && plan.action == "retyped"
     plan
@@ -238,7 +252,7 @@ class RelationTypeSweep
     plan.twin_id = self.class.twin_id(plan.from_entity_id, plan.to_entity_id, plan.new_type, except_id: plan.relation_id)
     plan.twin_id ||= @claimed[claim_key(plan)] if claims
     return "merged" if plan.twin_id
-    return "queue" if self.class.part_of?(plan.new_type)
+    return (plan.ended ? "skipped_ended" : "queue") if self.class.part_of?(plan.new_type)
 
     "retyped"
   end
@@ -293,7 +307,8 @@ class RelationTypeSweep
   def write_one(plan, touched)
     ActiveRecord::Base.transaction(requires_new: true) do
       relation = MemoryRelation.lock.find_by(id: plan.relation_id)
-      fresh = relation && plan_for(relation.id, relation.from_entity_id, relation.to_entity_id, relation.relation_type, claims: false)
+      fresh = relation && plan_for(relation.id, relation.from_entity_id, relation.to_entity_id, relation.relation_type, relation.status,
+                                   claims: false)
       if relation.nil?
         entry(plan, "error", error: "deleted during the sweep")
       elsif fresh.nil?

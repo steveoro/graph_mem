@@ -2,7 +2,8 @@
 
 module System
   # System › Audit log: the filtered audit rows and the retention prune (typed confirmation: the
-  # number of expired rows).
+  # number of expired rows). `change_set_id` narrows to one change set's rows: the link of a write's
+  # request id (write provenance, R2-3), here and on System › Activity.
   class AuditLogController < BaseController
     self.nav_section = :audit_log
 
@@ -41,7 +42,7 @@ module System
     end
 
     def filter_params
-      params.permit(:log_action, :auditable_type, :actor, :auditable_id, :since_days, :page)
+      params.permit(:log_action, :auditable_type, :actor, :auditable_id, :change_set_id, :since_days, :page)
     end
   end
 end

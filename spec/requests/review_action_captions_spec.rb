@@ -18,7 +18,7 @@ RSpec.describe "Review & Fix › action captions", type: :request do
   # Every kind the classifier names, and the one the applier knows besides.
   let(:all_kinds) do
     classifier = ReviewRowClassifier
-    (classifier::DESTRUCTIVE_KINDS + classifier::SAFE_BULK_KINDS + classifier::INFORMATIONAL_KINDS + classifier::CHOICE_KINDS +
+    (classifier::DESTRUCTIVE_KINDS + classifier::SAFE_BULK_KINDS + classifier::CHOICE_KINDS +
      classifier::ERROR_KINDS + classifier::SCAN_KINDS + classifier::IMPACT.keys + classifier::CONFIDENCE.keys +
      classifier::RUN_CAPS.keys + [ "dismiss_compaction_review" ]).uniq
   end
@@ -228,7 +228,13 @@ RSpec.describe "Review & Fix › action captions", type: :request do
 
     get review_row_path(rows.fetch("relation_review").row_uuid)
     expect(captions("review-detail-card", "relation_review").to_h).to include(
+      "End the relation…" => "Opens a confirm card with what ends (and, for a library's part_of, the swap that comes first); nothing is written yet.",
       "Dismiss" => "The relation still holds: nothing changes, and this fact isn't flagged against it again (Restore brings it back)."
+    )
+    get review_row_preview_path(rows.fetch("relation_review").row_uuid)
+    expect(captions("review-preview-card", "relation_review").to_h).to include(
+      "End the relation" => "Ends the relation as listed above: it stays as history, hidden from default reads, with the fact as its reason; " \
+                            "Undo makes it active again."
     )
   end
 

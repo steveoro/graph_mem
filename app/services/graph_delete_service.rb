@@ -303,14 +303,12 @@ class GraphDeleteService
     )
   end
 
-  # @return [Time, nil] an ISO 8601 argument as a time
-  # @raise [GraphMem::InvalidArgumentsError] when it isn't one
+  # @return [ActiveSupport::TimeWithZone, nil] a date or a date-time argument (RelationDates' rule)
+  # @raise [GraphMem::InvalidArgumentsError] when it is neither
   def time_argument(value, name)
-    return nil if value.blank?
-
-    Time.iso8601(value.to_s)
-  rescue ArgumentError
-    raise GraphMem::InvalidArgumentsError, "#{name} must be an ISO 8601 date-time."
+    RelationDates.cast!(value, name)
+  rescue RelationDates::Invalid => e
+    raise GraphMem::InvalidArgumentsError, e.message
   end
 
   def merge_entities(attributes)

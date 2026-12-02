@@ -19,6 +19,7 @@ en:
         all_time: "All time"
         submit: "Apply filters"
         reset: "Reset"
+        change_set: "Showing the rows of change set #%{id} (one call's writes). Reset to see every row."
       since_days_options:
         days_7: "Last 7 days"
         days_30: "Last 30 days"
@@ -30,6 +31,8 @@ en:
         reason: "Reason"
         record: "Record"
         actor: "Actor"
+        tool: "Tool"
+        request: "Request"
         changes: "Changes"
       actions:
         create: "Create"

@@ -101,13 +101,15 @@ class MaintenanceDashboardSnapshot
 
   # Graph totals and the orphan count (also read on its own by HomeSnapshot#counts).
   #
-  # @return [Hash] `{ totals: { entities:, observations:, relations:, audit_logs: }, orphan_count: }`
+  # @return [Hash] `{ totals: { entities:, observations:, relations:, ended_relations:, audit_logs: }, orphan_count: }`
+  #   (`relations` counts every row, ended ones too, as get_graph_stats does)
   def graph_stats
     {
       totals: {
         entities: MemoryEntity.count,
         observations: MemoryObservation.count,
         relations: MemoryRelation.count,
+        ended_relations: MemoryRelation.ended.count,
         audit_logs: AuditLog.count
       },
       orphan_count: orphan_count

@@ -8,7 +8,8 @@
 .projects-page{ data: { testid: "background-jobs" } }
   %p.projects-hint{ data: { testid: "background-jobs-totals" } }
     = t("system.jobs.totals", entities: number_with_delimiter(totals[:entities]), observations: number_with_delimiter(totals[:observations]),
-      relations: number_with_delimiter(totals[:relations]), orphans: number_with_delimiter(snapshot.dig(:graph_stats, :orphan_count)))
+      relations: number_with_delimiter(totals[:relations]), ended: number_with_delimiter(totals[:ended_relations]),
+      orphans: number_with_delimiter(snapshot.dig(:graph_stats, :orphan_count)))
   -# 1.84.0: the cards refresh themselves (live_refresh_controller.js, GET /system/jobs/cards).
   #jobs-cards{ data: { controller: "live-refresh", live_refresh_url_value: system_jobs_cards_path } }
     = render "system/jobs/cards", snapshot: snapshot

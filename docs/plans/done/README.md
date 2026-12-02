@@ -43,6 +43,7 @@ Active plans and the backlog live in [`docs/plans/`](../).
 | [`mcp-sdk-1.11.0-plan.md`](mcp-sdk-1.11.0-plan.md) | `mcp` 1.11.0 (the `resources/read` uri check and ids beyond 128 bits), compat baseline on the reference servers v2.5.0 | 1.93.4 |
 | [`sql-exchange-plan.md`](sql-exchange-plan.md) | graph_mem-sql: a self-contained SQL script that syncs a project between machines (export, validated import in one transaction, follow-up job, Projects › Exports and Imports, the sync endpoint's `format`), with its "As built" | 1.94.0 |
 | [`first-run-setup-plan.md`](first-run-setup-plan.md) | First-run setup: a fresh clone boots without a shared master key or a hand-made `database.yml` | 1.95.0 |
+| [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md) | Dream State R2: a lifecycle for relations (ended, dated, linked to their replacement), over MCP, REST and the operator UI, graph_mem-sql v2, the `relation_review` apply and its policy, write provenance, with its "As built" notes | 1.97.0 |
 
 Removed as noise (still in git history): the chores D-1–D-3 step list (1.55.3) and the F2a, F2b and F2c
 task-by-task implementation plans (their designs above keep the decisions).

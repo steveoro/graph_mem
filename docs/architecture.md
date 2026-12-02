@@ -382,15 +382,18 @@ A **change set** (`change_sets`, `ChangeSet`) groups the writes of one user-visi
 
 ## Relation lifecycle (R2-2)
 
-A relation can end (`docs/plans/relation-lifecycle-plan.md`). `memory_relations.status` is `active` or
+A relation can end (`docs/plans/done/relation-lifecycle-plan.md`). `memory_relations.status` is `active` or
 `ended`, with `ended_at` (system time), `ended_reason`, `valid_from` / `valid_until` (world time, on any
 relation) and `superseded_by_id` (the active relation of the same `from` and type that replaced an ended
 one). One row per (from, to, type), active or ended; no default scope.
 
 - **One writer:** `RelationLifecycle.end!` / `.reactivate!`, ordinary audited updates (the generic audit
   undo inverts them). Callers: `graph_delete` `end_relation`, `graph_write` `create_relation` (re-adding an
-  ended edge reactivates it), and the `relation_review` apply. Unattended writers (scans, imports, dream
-  state's `add` and swap, discovery, the sweep) never end or reactivate an edge: they see the row and skip.
+  ended edge reactivates it), REST (`PATCH` of `status`, a re-add), the entity panel's **End…** and
+  **Reactivate**, Explore's add relation, the `relation_review` apply and its `auto_apply_relation_review`
+  policy (off by default). Unattended writers (scans, imports, dream state's `add` and swap, discovery)
+  never end or reactivate an edge: they see the row and skip. The sweep's merge is the one exception: the
+  merged edge is active when either row was.
 - **A `part_of` is never ended** (the model refuses it), so membership, `ProjectSubtree` and every
   `part_of` reader stay as they were.
 - **Readers:** what answers "what is connected now" reads `MemoryRelation.active`: traversal (`include_ended`
@@ -398,8 +401,12 @@ one). One row per (from, to, type), active or ended; no default scope.
   the trust score's boost (recomputed on a status change), the review priority's degree, the contradiction
   pool, the stale scan's "addressed", the removal pass, the code-map, Graphify and scan-validation gone
   edges, and the MCP resources. What answers "does this row exist" (unique-key and duplicate checks, merges,
-  deletes, integrity, exports, the orphan rule, fact relatedness) reads every row. REST, Explore and the
-  operator UI follow in R2-3.
+  deletes, integrity, exports, the orphan rule, fact relatedness) reads every row. REST lists and shows
+  every row (a `status` filter on the list) and hides ended ones where the MCP tools do (`include_ended` on
+  traverse and `subgraph_by_ids`); Explore draws them only with **Show ended relations**; the entity panel
+  lists them under their own heading.
+- **Write provenance** is shown in 1.97.0: System › Activity and the audit log page show the MCP tool and
+  the request id, which links to the audit log filtered by `change_set_id`.
 - **MCP payload:** `GraphTraversalSerializer.relation_json` adds `status`, `ended_at`, `ended_reason` (and
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
@@ -411,7 +418,7 @@ The review rows (`maintenance_report_rows`) that dream-state compaction, the sta
 - **Columns.** `group_key`, `anchor_entity_id`, `project_id`, `confidence` (0-1), `priority` (0-100), `expires_at` (a snooze's end), `resolved_by` (`operator`, `agent`, `policy:<name>`, `generator`) and `change_set_id` (the set that last changed the row, for undo). Status `expired` joins `active`, `ignored`, `approved`, `dismissed`. Suppressions gain `expires_at` (NULL = permanent) and `source` (`dismissed`, `snoozed`, `expired`, `policy`); an expired suppression no longer blocks its signature.
 - **Classification.** `ReviewRowClassifier` runs at seed time: the group key and anchor per kind (pairs collapse both directions; observation kinds key on the owner), a confidence per kind and `priority = 100 × (0.6 impact + 0.4 confidence) × age boost` (+ a bump for well-connected anchors; Project roots weigh more; errors never sort below 40). `ReviewRowClassifier.backfill!` (also `bin/rails review:backfill`) classifies older rows. It also orders symmetric `relates_to` signatures, so A→B and B→A are one suggestion.
 - **Limits at the source.** Per kind and run: `RUN_CAPS` (relationship 200, merge 100, orphan 100, contradiction 100, fact supersede 100, relation review 100; counted across one run's flushes through its reports, which pruning keeps while they hold a pending row (1.85.0); best score, then closest distance, then priority kept). The backlog ceiling (`review_backlog_ceiling` active rows of a kind, default 300) is soft: the room left under it is filled with the best items, and beyond it an item comes in only when it beats the lowest active priority (nothing is evicted). The report's data records `skipped_run_cap` / `skipped_backlog_full`. The queue pages in SQL (root-first rows, then priority); a text search scans at most 2,000 rows.
-- **What can be applied in bulk.** Only `relationship_proposal` and `stale_memory` (`SAFE_BULK_KINDS`). Merges, deletes, moves and reparents (`DESTRUCTIVE_KINDS`, which also holds `relation_retype`, 1.93.0: its apply creates or removes a `part_of` edge, a membership move) and contradictions and fact supersedes (`CHOICE_KINDS`) are applied one by one; bulk apply skips them. `relation_review` (R1c, `INFORMATIONAL_KINDS`) is never applied at all.
+- **What can be applied in bulk.** Only `relationship_proposal` and `stale_memory` (`SAFE_BULK_KINDS`). Merges, deletes, moves and reparents (`DESTRUCTIVE_KINDS`, which also holds `relation_retype`, 1.93.0: its apply creates or removes a `part_of` edge, a membership move) and contradictions and fact supersedes (`CHOICE_KINDS`) are applied one by one; bulk apply skips them. `relation_review` (R1c; applied since R2-2, a `DESTRUCTIVE_KINDS` member: its apply ends a relation) is applied one by one too; `INFORMATIONAL_KINDS` went in 1.97.0.
 - **Snooze.** `CompactionReviewService.snooze` (and `ignore`, which now snoozes for 30 days): status `ignored` until `expires_at`, with a matching "snoozed" suppression. Dismissing a snoozed signature makes the suppression permanent; undo brings the snooze back.
 - **Contradictions.** The scheduled stale scan seeds one `contradiction` row per pair its contradiction pass finds (signature `contradiction|<low>-<high>`, either order). Since 1.85.0 its no-mention fallback pairs go to fact supersede instead (`FactSupersede::ContradictionFallback`, `docs/contradiction_detection.md`). Applying needs `keep_observation_id`: that observation is kept and the other is marked obsolete, a `review.apply` set (30 days) undone like any obsolete mark. MCP/API `detect_contradictions` in its default mode still seeds nothing (its `outdated_by_fact` mode seeds `fact_supersede` rows, below).
 - **Policies.** `ReviewPolicyJob` runs `ReviewPolicyRunner` nightly at 5:00 GMT and after a compaction run, stale scan or project scan that seeded rows (never two at once). Each policy reads its `AppSettings` toggle uncached, acts on at most 500 rows per run, in batches of 200, each batch one undoable `policy.<name>` set:
@@ -429,8 +436,9 @@ The review rows (`maintenance_report_rows`) that dream-state compaction, the sta
   | `auto_apply_fact_supersede` | off | `fact_supersede` rows judged superseded ≥ 0.90, unguarded, scoped, operator-confirmed fact → applied (max 100) |
   | `auto_apply_contradiction` | **on** (key-value class) | 1.92.0: `contradiction` rows that are a plain value change (one `Key: value` line each, same key, one changed value, same unit; same entity, source and perspective; a clear newer side) → the older fact superseded by the newer (max 100). Free text only with `auto_apply_contradiction_free_text` |
   | `auto_apply_relation_retype` | off | Dream State R1b: `relation_retype` rows of operation `swap` (never `retype` or `add`) whose library is still dependency-like and whose project has no fact naming it with an ownership phrase → applied (max 100); a global name collision is skipped, a busy membership lock ends the step |
+  | `auto_apply_relation_review` | off | 1.97.0: `relation_review` rows on a Project's `depends_on` (never a `part_of`) whose fact names the entity as what was removed (`ObjectParse`), not also as the replacement, with no newer use fact of the project and no reactivation of the relation in the last 90 days → the relation ended (max 100); a busy membership lock ends the step |
 
-  Hard rule: a policy never applies a destructive or choice kind, whatever the settings say; `auto_apply_fact_supersede`, `auto_apply_contradiction` and `auto_apply_relation_retype` lift it for their own kind only (the last for `swap` rows only). Each run writes a `review_policy_run` report with the counts, the change-set uuids and the apply/dismiss rates per kind and score.
+  Hard rule: a policy never applies a destructive or choice kind, whatever the settings say; `auto_apply_fact_supersede`, `auto_apply_contradiction`, `auto_apply_relation_retype` and `auto_apply_relation_review` lift it for their own kind only (the last two for `swap` and `depends_on` rows only). Each run writes a `review_policy_run` report with the counts, the change-set uuids and the apply/dismiss rates per kind and score.
 
 ### The Review & Fix page (UI-5b, 1.58.0)
 

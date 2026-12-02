@@ -1,4 +1,5 @@
--# Add relation (the drag menu): the type picker, suggestions first, with the direction as text.
+-# Add relation (the drag menu): the type picker, suggestions first, with the direction as text, and
+-# the optional days the relation held (R2-3). Adding an ended relation again reactivates it.
 = turbo_frame_tag "explore-dialog" do
   .explore-dialog__body{ data: { testid: "explore-relation-dialog" } }
     %h2#explore-dialog-title.explore-dialog__title= t("explore.relations.title")
@@ -9,6 +10,14 @@
       = label_tag "explore-relation-type", t("explore.relations.type"), class: "ui-label"
       = select_tag :relation_type, grouped_options_for_select({ t("explore.relations.suggested") => @suggested, t("explore.relations.all") => @types - @suggested }.reject { |_label, list| list.empty? }),
         id: "explore-relation-type", class: "ui-input", autofocus: true, data: { testid: "explore-relation-type" }
+      .explore-dialog__dates
+        .ui-field
+          = label_tag "explore-relation-valid-from", t("explore.relations.valid_from"), class: "ui-label"
+          = date_field_tag :valid_from, nil, id: "explore-relation-valid-from", class: "ui-input", data: { testid: "explore-relation-valid-from" }
+        .ui-field
+          = label_tag "explore-relation-valid-until", t("explore.relations.valid_until"), class: "ui-label"
+          = date_field_tag :valid_until, nil, id: "explore-relation-valid-until", class: "ui-input", data: { testid: "explore-relation-valid-until" }
+      %p.ui-muted= t("explore.relations.dates_hint")
       .explore-dialog__actions
         = link_to t("explore.relations.swap"), new_explore_relation_path(from_id: @to.id, to_id: @from.id), class: "ui-btn",
           data: { testid: "explore-relation-swap" }

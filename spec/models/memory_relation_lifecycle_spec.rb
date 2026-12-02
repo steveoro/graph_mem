@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-1 (docs/plans/relation-lifecycle-plan.md, items 1-2): the relation's status, dates and replacement
+# R2-1 (docs/plans/done/relation-lifecycle-plan.md, items 1-2): the relation's status, dates and replacement
 # link, their validations and the JSON rule. Nothing ends a relation yet (RelationLifecycle is R2-2), so
 # ended rows are written here directly.
 RSpec.describe MemoryRelation, type: :model do

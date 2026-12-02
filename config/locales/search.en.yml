@@ -79,4 +79,8 @@ en:
     more_relations:
       one: "1 more not shown"
       other: "%{count} more not shown"
+    ended: "Ended relations (%{count})"
+    ended_on: "ended %{date}: %{reason}"
+    valid_from: "from %{date}"
+    valid_until: "until %{date}"
     missing: "This entity no longer exists."

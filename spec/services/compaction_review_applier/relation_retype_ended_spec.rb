@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# R2-2 (docs/plans/relation-lifecycle-plan.md, item 4; finding 4 of #211): relation_retype rows meet
+# R2-2 (docs/plans/done/relation-lifecycle-plan.md, item 4; finding 4 of #211): relation_retype rows meet
 # ended relations. A swap keeps an ended `Project depends_on library` ended and says so; the retype
 # policy leaves such a row for the operator; a retype row whose variant is ended is refused and
 # dismissed by Dangling.

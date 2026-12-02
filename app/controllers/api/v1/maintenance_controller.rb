@@ -53,6 +53,7 @@ module Api
             entities: MemoryEntity.count,
             observations: MemoryObservation.count,
             relations: MemoryRelation.count,
+            ended_relations: MemoryRelation.ended.count,
             audit_logs: AuditLog.count
           },
           entity_type_distribution: MemoryEntity.group(:entity_type).order("count_all DESC").count,

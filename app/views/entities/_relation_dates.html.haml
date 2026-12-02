@@ -1,0 +1,5 @@
+-# A relation's world dates (R2-3), when it has them: "from 2026-01-15 · until 2026-03-31".
+- dates = [ (t("entity_panel.valid_from", date: relation.valid_from.to_date) if relation.valid_from),
+  (t("entity_panel.valid_until", date: relation.valid_until.to_date) if relation.valid_until) ].compact
+- if dates.any?
+  %span.entity-panel__meta{ data: { testid: "entity-panel-relation-dates" } }= dates.join(" · ")

@@ -110,12 +110,24 @@ module GraphTraversalSerializer
       created_at: relation.created_at.iso8601,
       updated_at: relation.updated_at.iso8601
     }
+    payload.merge!(lifecycle_fields(relation))
+  end
+
+  # The lifecycle keys of #relation_json alone, for the REST API's hand-built relation hashes (R2-3).
+  #
+  #   GraphTraversalSerializer.lifecycle_fields(ended_relation)
+  #   # => { status: "ended", ended_at: "2026-12-01T10:00:00Z", ended_reason: "SynthLib was removed", valid_until: "2026-03-31T00:00:00Z" }
+  #
+  # @param relation [MemoryRelation]
+  # @return [Hash{Symbol => Object}] empty for an active relation with no dates
+  def lifecycle_fields(relation)
+    fields = {}
     if relation.ended?
-      payload.merge!(status: relation.status, ended_at: relation.ended_at&.iso8601, ended_reason: relation.ended_reason)
-      payload[:superseded_by_id] = relation.superseded_by_id if relation.superseded_by_id
+      fields.merge!(status: relation.status, ended_at: relation.ended_at&.iso8601, ended_reason: relation.ended_reason)
+      fields[:superseded_by_id] = relation.superseded_by_id if relation.superseded_by_id
     end
-    payload[:valid_from] = relation.valid_from.iso8601 if relation.valid_from
-    payload[:valid_until] = relation.valid_until.iso8601 if relation.valid_until
-    payload
+    fields[:valid_from] = relation.valid_from.iso8601 if relation.valid_from
+    fields[:valid_until] = relation.valid_until.iso8601 if relation.valid_until
+    fields
   end
 end

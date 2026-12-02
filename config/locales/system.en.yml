@@ -15,7 +15,7 @@ en:
     jobs:
       title: "Background jobs"
       subtitle: "Every scheduled job on demand, the dream-state compactor, the garbage collector, relation repair and relation types."
-      totals: "The graph: %{entities} entities, %{observations} observations, %{relations} relations, %{orphans} orphans."
+      totals: "The graph: %{entities} entities, %{observations} observations, %{relations} relations (%{ended} ended), %{orphans} orphans."
       queue_link: "Open the queue (Mission Control)"
       progress: "%{label}: %{done} of %{total} (%{percent}%)"
       progress_aria: "Progress"
@@ -132,4 +132,6 @@ en:
         when: "When"
         change: "Change"
         actor: "Who"
+        tool: "Tool"
+        request: "Request"
         undo: "Undo"

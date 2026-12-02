@@ -2,7 +2,8 @@
 // here; they are server-rendered forms (and lib/turbo_form.js for Remove relation).
 export class GraphApiClient {
   // scope: root | full | project | entity | search. Returns { elements, options[, truncated, total] }.
-  async fetchGraphData({ scope = 'root', entityId = null, projectId = null, ids = null, depth = 1 } = {}) {
+  // includeEnded: ended relations too (R2-3), drawn dashed; left out otherwise.
+  async fetchGraphData({ scope = 'root', entityId = null, projectId = null, ids = null, depth = 1, includeEnded = false } = {}) {
     const params = new URLSearchParams();
 
     if (scope === 'search' && ids) {
@@ -15,6 +16,7 @@ export class GraphApiClient {
     } else if (scope !== 'full') {
       params.set('root_only', 'true');
     }
+    if (includeEnded) params.set('include_ended', '1');
 
     const query = params.toString();
     const response = await fetch('/api/v1/graph_data' + (query ? '?' + query : ''), {

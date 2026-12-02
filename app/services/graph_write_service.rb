@@ -333,8 +333,9 @@ class GraphWriteService
     end
 
     canonical_type = MemoryRelation.canonical_relation_type(attributes[:relation_type])
+    dates = relation_dates(attributes)
     existing = MemoryRelation.find_by(from_entity_id: from_id, to_entity_id: to_id, relation_type: canonical_type)
-    return reactivate_relation(existing, attributes) if existing&.ended?
+    return reactivate_relation(existing, dates) if existing&.ended?
 
     if existing
       raise McpGraphMemErrors::OperationFailed.new(
@@ -351,8 +352,8 @@ class GraphWriteService
       weight: attributes[:weight],
       confidence: attributes[:confidence],
       properties: attributes[:properties] || {},
-      valid_from: attributes[:valid_from],
-      valid_until: attributes[:valid_until]
+      valid_from: dates[:valid_from],
+      valid_until: dates[:valid_until]
     )
     # project_id mirrors the part_of chain: every write that creates a
     # hierarchy edge must resync the child's scope, or the tree and the
@@ -369,12 +370,19 @@ class GraphWriteService
   # Re-adding an ended edge reactivates its row (relation lifecycle plan, answer 2): one row per edge,
   # the dates as the write gives them, and the answer says which end it undid. An ended row is never
   # part_of, so no membership changes.
-  def reactivate_relation(relation, attributes)
-    undone = RelationLifecycle.reactivate!(relation, valid_from: attributes[:valid_from].presence,
-                                                     valid_until: attributes[:valid_until].presence)
+  def reactivate_relation(relation, dates)
+    undone = RelationLifecycle.reactivate!(relation, valid_from: dates[:valid_from], valid_until: dates[:valid_until])
     GraphTraversalSerializer.relation_json(relation).merge(
       reactivated: { ended_at: undone[:ended_at]&.iso8601, ended_reason: undone[:ended_reason], valid_until: undone[:valid_until]&.iso8601 }
     )
+  end
+
+  # A relation's dates by RelationDates' rule: a date or a date-time; any other value is invalid arguments.
+  # @return [Hash{Symbol => ActiveSupport::TimeWithZone, nil}] :valid_from and :valid_until
+  def relation_dates(attributes)
+    %i[valid_from valid_until].to_h { |key| [ key, RelationDates.cast!(attributes[key], key) ] }
+  rescue RelationDates::Invalid => e
+    raise GraphMem::InvalidArgumentsError, e.message
   end
 
   def resolve_entity_id(value)

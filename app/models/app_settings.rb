@@ -142,6 +142,9 @@ class AppSettings < RailsSettings::Base
   # Dream State R1b (ReviewPolicies::AutoApplyRelationRetype): applies relation_retype "swap" rows
   # with no ownership signal. Off by default.
   field :enable_auto_apply_relation_retype, default: false, type: :boolean
+  # Relation lifecycle, R2-3 (ReviewPolicies::AutoApplyRelationReview): ends a Project's depends_on
+  # from its relation_review row when the fact names the entity as what was removed. Off by default.
+  field :enable_auto_apply_relation_review, default: false, type: :boolean
   # Dream State R1b: the entity types a project uses rather than owns (DependencyLikeTypes), a
   # comma-separated list matched by canonical type. Blank: none.
   DEPENDENCY_LIKE_TYPES_DEFAULT = "Framework, Gem, Tool, SoftwareLibrary, TestFramework"
@@ -173,7 +176,8 @@ class AppSettings < RailsSettings::Base
     "auto_apply_expired_validity" => [ "enable_auto_apply_expired_validity", false ],
     "auto_apply_fact_supersede" => [ "enable_auto_apply_fact_supersede", false ],
     "auto_apply_contradiction" => [ "enable_auto_apply_contradiction", true ],
-    "auto_apply_relation_retype" => [ "enable_auto_apply_relation_retype", false ]
+    "auto_apply_relation_retype" => [ "enable_auto_apply_relation_retype", false ],
+    "auto_apply_relation_review" => [ "enable_auto_apply_relation_review", false ]
   }.freeze
 
   # MCP tool invocation retention (zero disables automatic pruning)

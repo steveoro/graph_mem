@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Dream State R1c's relation_review row, applied since R2-2 (docs/plans/relation-lifecycle-plan.md,
+# Dream State R1c's relation_review row, applied since R2-2 (docs/plans/done/relation-lifecycle-plan.md,
 # item 7): apply ends the relation with the fact as the reason, links the replacement the fact names,
 # swaps a library's part_of first, and answers the stale cases. Never bulk-, group- or policy-applied;
 # Dangling dismisses it once its relation is ended or gone.
@@ -117,7 +117,7 @@ RSpec.describe CompactionReviewApplier::RelationReview do
     expect(CompactionReviewService.dismiss(row.row_uuid, reason: "still used")).to include(success: true)
     expect(CompactionReviewService.suppressed?("relation_review", row.payload)).to be(true)
     expect(CompactionReviewService.edit_item(row.row_uuid, { relation_id: 1 }))
-      .to eq(success: false, error: "Validation failed: Relation review rows can't be edited; dismiss or snooze them")
+      .to eq(success: false, error: "Validation failed: Relation review rows can't be edited; apply or dismiss them")
   end
 
   describe "never applied in bulk" do

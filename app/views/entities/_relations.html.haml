@@ -1,4 +1,7 @@
--# Relations both ways, grouped by type; the operator can remove one (turbo_confirm, undoable).
+-# Active relations both ways, grouped by type, then the ended ones under their own heading (R2-3).
+-# The operator can end an active relation (End…: a reason, an optional valid until; never a part_of),
+-# reactivate an ended one, or remove either (turbo_confirm). Every edit is undoable.
+- panel_id = panel.entity.id
 - { outgoing: :to_entity, incoming: :from_entity }.each do |direction, other|
   - groups = panel.relations[direction]
   %section.entity-panel__section{ data: { testid: "entity-panel-#{direction}" } }
@@ -16,7 +19,10 @@
           %li.entity-panel__relation{ data: { testid: "entity-panel-relation-row", relation_id: relation.id } }
             = link_to target.name, entity_panel_path(target), data: { testid: "entity-panel-relation" }
             %span.entity-panel__meta= target.entity_type
+            = render "entities/relation_dates", relation: relation
             - if can_write?
+              - unless MemoryRelation.part_of_type?(relation.relation_type)
+                = render "entities/end_relation", relation: relation, panel_id: panel_id, state: local_assigns.fetch(:state, {})
               = button_to t("explore.panel.remove_relation"), explore_relation_path(relation), method: :delete,
                 class: "ui-btn entity-panel__inline-action",
                 form: { data: { turbo_stream: true, turbo_confirm: t("explore.panel.remove_relation_confirm", relation: label) } },
@@ -24,3 +30,25 @@
       - hidden = panel.relation_counts[direction][relation_type].to_i - relations.size
       - if hidden.positive?
         %p.entity-panel__meta= t("entity_panel.more_relations", count: hidden)
+- if panel.ended_count.positive?
+  %section.entity-panel__section{ data: { testid: "entity-panel-ended" } }
+    %h3.entity-panel__heading= t("entity_panel.ended", count: panel.ended_count)
+    %ul.entity-panel__list
+      - panel.ended_relations.each do |relation|
+        - label = "#{relation.from_entity.name} #{relation.relation_type} #{relation.to_entity.name}"
+        - target = relation.from_entity_id == panel_id ? relation.to_entity : relation.from_entity
+        %li.entity-panel__relation{ data: { testid: "entity-panel-ended-row", relation_id: relation.id } }
+          = link_to label, entity_panel_path(target), data: { testid: "entity-panel-relation" }
+          %span.entity-panel__meta{ data: { testid: "entity-panel-ended-on" } }= t("entity_panel.ended_on", date: relation.ended_at&.to_date, reason: relation.ended_reason)
+          = render "entities/relation_dates", relation: relation
+          - if can_write?
+            = button_to t("explore.panel.reactivate"), reactivate_explore_relation_path(relation, panel_id: panel_id), method: :post,
+              class: "ui-btn entity-panel__inline-action", form: { data: { turbo_stream: true } },
+              data: { testid: "entity-panel-reactivate" }
+            = button_to t("explore.panel.remove_relation"), explore_relation_path(relation), method: :delete,
+              class: "ui-btn entity-panel__inline-action",
+              form: { data: { turbo_stream: true, turbo_confirm: t("explore.panel.remove_relation_confirm", relation: label) } },
+              data: { testid: "entity-panel-remove-relation" }
+    - hidden = panel.ended_count - panel.ended_relations.size
+    - if hidden.positive?
+      %p.entity-panel__meta= t("entity_panel.more_relations", count: hidden)

@@ -5,7 +5,8 @@
 # GET /api/v1/graph_data. Every parameter is checked as an id (or 1/2 for depth) and an invalid
 # one is ignored, so a bad link opens the root view instead of an error.
 #
-#   GET /explore?project_id=7 | ?entity_id=42&depth=2 | ?ids=1,2,3 | ?scope=full
+#   GET /explore?project_id=7 | ?entity_id=42&depth=2 | ?ids=1,2,3 | ?scope=full, each with &ended=1 to
+#   draw ended relations too (R2-3)
 class ExploreController < ApplicationController
   allow_guest :show
 
@@ -20,7 +21,7 @@ class ExploreController < ApplicationController
 
   private
 
-  # @return [Hash] scope, entity_id, project_id, ids (a comma-separated string), depth
+  # @return [Hash] scope, entity_id, project_id, ids (a comma-separated string), depth, include_ended
   def start_view
     depth = params[:depth].to_s == "2" ? 2 : 1
     ids = EntityIdList.parse(params[:ids])
@@ -33,6 +34,6 @@ class ExploreController < ApplicationController
     else "root"
     end
     { scope: scope, entity_id: (entity_id if scope == "entity"), project_id: (project_id if scope == "project"),
-      ids: (ids&.join(",") if scope == "search"), depth: depth }
+      ids: (ids&.join(",") if scope == "search"), depth: depth, include_ended: params[:ended].to_s == "1" }
   end
 end

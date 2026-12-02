@@ -19,15 +19,13 @@ class ReviewRowClassifier
   # relation_retype (R1a): its apply creates a part_of, a membership move, so no bulk or group
   # apply touches it, and only ReviewPolicies::AutoApplyRelationRetype applies one: a "swap" row
   # (R1b) with no ownership signal, never a "retype" or "add".
-  # relation_review (R2-2): its apply ends a relation (a library's part_of: swaps it first).
+  # relation_review (R2-2): its apply ends a relation (a library's part_of: swaps it first), and only
+  # ReviewPolicies::AutoApplyRelationReview applies one (R2-3): a depends_on row whose fact names the
+  # entity as what was removed, never a part_of.
   DESTRUCTIVE_KINDS = %w[entity_merge delete_entity delete_relation delete_observation reparent_entity
                          move_observation relation_retype relation_review].freeze
   # The only kinds bulk apply, group apply and auto-apply policies may touch.
   SAFE_BULK_KINDS = %w[relationship_proposal stale_memory].freeze
-  # The Review page offers Dismiss and Snooze only for these (R1c). relation_review is applied over
-  # MCP since R2-2 (CompactionReviewApplier::RelationReview); its card's End the relation… comes
-  # with R2-3, which drops this list.
-  INFORMATIONAL_KINDS = %w[relation_review].freeze
   # Apply needs a per-row choice (which observation to keep; supersede or retire); dismiss and
   # snooze work as usual. Only ReviewPolicies::AutoApplyFactSupersede may apply fact_supersede, and
   # only ReviewPolicies::AutoApplyContradiction a contradiction (a plain value change, 1.92.0).

@@ -39,7 +39,7 @@ Interactive documentation is available at `/api-docs` when the server is running
 
 `GET /api/v1/memory_entities/:id`
 
-**Response:** `200 OK` -- includes `observations`, `relations_from`, and `relations_to` arrays.
+**Response:** `200 OK` -- includes `observations`, `relations_from`, and `relations_to` arrays. The relation arrays hold every relation, ended ones too (see [Relation lifecycle](#relation-lifecycle)).
 
 Query parameters:
 - `include_ranked=true` sorts observations by `trust_score` descending.
@@ -161,13 +161,16 @@ Query parameters:
 | from_entity_id | integer | Filter by source entity |
 | to_entity_id | integer | Filter by target entity |
 | relation_type | string | Filter by relation type |
+| status | string | `active` or `ended` (default: both; anything else is a `422`) |
 
 ### Create Relation
 
 `POST /api/v1/memory_relations`
 ```json
-{ "memory_relation": { "from_entity_id": 1, "to_entity_id": 2, "relation_type": "part_of" } }
+{ "memory_relation": { "from_entity_id": 1, "to_entity_id": 2, "relation_type": "part_of", "valid_from": "2026-01-15T00:00:00Z" } }
 ```
+
+`valid_from` and `valid_until` are optional (`valid_until` on or after `valid_from`, else `422`). A relation that exists already answers `200` with it; an ended one is reactivated first (see below).
 
 ### Show / Update / Delete
 
@@ -176,6 +179,14 @@ Query parameters:
 - `DELETE /api/v1/memory_relations/:id` -- `204 No Content` (`422` when a `part_of` delete is refused, see below)
 
 `relation_type` is normalized when it is set (create, or an update that changes it): `"Has Many"` is stored as `has_many`, a known synonym as its canonical type, and an unmapped type in lower snake case. The response shows the stored type. An update that leaves the type alone keeps the stored spelling.
+
+### Relation lifecycle
+
+Since 1.97.0 a relation can be **ended**: it stays as history, hidden from the reads that answer "what is connected now". An ended relation carries `status: "ended"`, `ended_at` (when graph_mem learned it) and `ended_reason`, plus `superseded_by_id` when its replacement is known; `valid_from` / `valid_until` (when it held in the world) appear when set. A relation with no end and no dates carries none of these keys.
+
+- **Ending and reactivating:** `PATCH /api/v1/memory_relations/:id` with `{ "memory_relation": { "status": "ended", "ended_reason": "SynthLib was replaced by SynthParser", "valid_until": "2026-03-31T00:00:00Z" } }` ends it; `"status": "active"` reactivates it (no end, `valid_until` cleared unless given). The other fields of the same `PATCH` are saved with it. A `part_of` is never ended, `ended_reason` is required with `ended` and refused without it, and `status` can't change together with `relation_type`: each is a `422` with nothing written. A relation date (`valid_from`, `valid_until`, on every relation endpoint, bulk included) is a date alone (`2026-06-15`, read as midnight UTC) or an ISO 8601 date-time; any other value is a `422` with nothing written, as over MCP. `"status": "ended"` on a relation that is already ended writes no new end (`200`; the other fields of the same `PATCH` are saved as in a plain `PATCH`), and with an `ended_reason` it is a `422` (reactivate it to end it again). `valid_from` / `valid_until` are editable on any relation.
+- **Adding an ended relation again** (`POST /api/v1/memory_relations`, or a `relations` item of `POST /api/v1/bulk`) reactivates its row, with the dates given: the single create answers `200` with `"reactivated": true` in the relation, and bulk lists it with `"reactivated": true`.
+- **Reads:** the relation list, the relation itself and `GET /api/v1/memory_entities/:id` return every row. `GET /api/v1/search/subgraph` leaves ended relations out; `POST /api/v1/search/subgraph_by_ids` and `GET /api/v1/graph/traverse` leave them out (and traverse doesn't walk them) unless `include_ended` is true; `GET /api/v1/graph/shortest_path` always does. `GET /api/v1/maintenance/stats` counts them in `totals.ended_relations` (`relations` counts every row).
 
 Since 1.93.0, a create or a type change that makes a relation `part_of`, or stops it being one, takes the membership lock and syncs the child's project in the same transaction. A `part_of` that would give the child a second parent or create a cycle, a name already taken in the new project, or a lock that stays busy is refused with the usual `422` and nothing is saved. A `DELETE` of a `part_of` relation (any case, e.g. `Part_Of`) does the same (after 1.93.0, which didn't sync it): the former child and its subtree leave the project (usually back to the global scope), and if one of their names is taken there, or the lock stays busy, the delete is refused with `422` (`{ "error": "Validation failed", "details": { "base": [...] } }`) and nothing is deleted. Deleting any other relation is unchanged.
 
@@ -226,10 +237,10 @@ Returns entities (with observations) and relations between them, paginated. Cont
 
 `POST /api/v1/search/subgraph_by_ids`
 ```json
-{ "entity_ids": [1, 2, 5] }
+{ "entity_ids": [1, 2, 5], "include_ended": false }
 ```
 
-Returns the specified entities with observations and all relations exclusively between them.
+Returns the specified entities with observations and the relations exclusively between them; ended relations only with `include_ended: true`.
 
 ---
 
@@ -319,7 +330,7 @@ Atomic transaction supporting up to 50 total operations. Rolls back entirely on 
 
 `GET /api/v1/maintenance/stats`
 
-Returns totals (entities, observations, relations, audit_logs), entity type distribution, orphan count, most connected entities, and recently updated entities.
+Returns totals (entities, observations, relations, ended_relations, audit_logs), entity type distribution, orphan count, most connected entities, and recently updated entities.
 
 ---
 
@@ -347,6 +358,7 @@ Returns totals (entities, observations, relations, audit_logs), entity type dist
 | depth | integer | With `entity_id`: `1` (default) or `2` hops |
 | scoped_entity_id | integer | Show scoped subgraph (entity + part_of children) |
 | root_only | boolean | Show only Project-type entities |
+| include_ended | boolean | Also draw (and, with `entity_id`, walk) ended relations; an ended edge's `data` carries `status: "ended"`, `ended_at` and `ended_reason` (Explore's **Show ended relations**) |
 
 Returns Cytoscape.js-compatible `{ elements: [...], options: {...} }`. Every view holds at most 2,000 entities (the lowest ids, the focus always included) and only the relations among them; when the cap applies the body also has `"truncated": true` and `"total": N`. No query reads more than 2,001 ids. A neighbourhood (`entity_id`) stops walking at the cap, so its `total` is a lower bound and the body adds `"total_is_minimum": true`. An invalid `ids`, `depth` or `project_id` is a `422` with a fixed message. Guest-readable.
 

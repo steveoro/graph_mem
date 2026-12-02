@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 
 # What the entity panel shows (UI-3 P4, editable for the operator since UI-4b): the entity, its
-# project, its observations by trust (paged; never an embedding call), its relations both ways,
-# grouped by type, and its recent change sets.
+# project, its observations by trust (paged; never an embedding call), its active relations both
+# ways, grouped by type, its ended relations under their own heading (R2-3), and its recent change sets.
 #
 #   panel = EntityPanel.new(entity, include_obsolete: false, page: 1)
 #   panel.observations       # => first 10 active observations, highest trust first
-#   panel.relations[:outgoing] # => { "depends_on" => [<MemoryRelation>, ...] } (20 per type at most)
+#   panel.relations[:outgoing] # => { "depends_on" => [<MemoryRelation>, ...] } (active, 20 per type at most)
+#   panel.ended_relations    # => the latest ended relations, both ways (20 at most; ended_count counts them all)
 #   panel.recent_changes     # => the last 5 change sets anchored on the entity
 class EntityPanel
   OBSERVATIONS_PER_PAGE = 10
@@ -79,20 +80,30 @@ class EntityPanel
     @inactive_observation_count ||= entity.memory_observations.inactive.count
   end
 
-  # @return [Hash{Symbol => Hash{String => Array<MemoryRelation>}}] :outgoing and :incoming
+  # @return [Hash{Symbol => Hash{String => Array<MemoryRelation>}}] :outgoing and :incoming, active only
   def relations
     @relations ||= {
-      outgoing: grouped(MemoryRelation.where(from_entity_id: entity.id).includes(:to_entity)),
-      incoming: grouped(MemoryRelation.where(to_entity_id: entity.id).includes(:from_entity))
+      outgoing: grouped(MemoryRelation.active.where(from_entity_id: entity.id).includes(:to_entity)),
+      incoming: grouped(MemoryRelation.active.where(to_entity_id: entity.id).includes(:from_entity))
     }
   end
 
-  # @return [Hash{Symbol => Hash{String => Integer}}] relation counts per direction and type
+  # @return [Hash{Symbol => Hash{String => Integer}}] active relation counts per direction and type
   def relation_counts
     @relation_counts ||= {
-      outgoing: MemoryRelation.where(from_entity_id: entity.id).group(:relation_type).count,
-      incoming: MemoryRelation.where(to_entity_id: entity.id).group(:relation_type).count
+      outgoing: MemoryRelation.active.where(from_entity_id: entity.id).group(:relation_type).count,
+      incoming: MemoryRelation.active.where(to_entity_id: entity.id).group(:relation_type).count
     }
+  end
+
+  # @return [Array<MemoryRelation>] the latest ended relations both ways, both ends loaded
+  def ended_relations
+    @ended_relations ||= ended_scope.includes(:from_entity, :to_entity).order(ended_at: :desc, id: :desc).limit(RELATIONS_PER_TYPE).to_a
+  end
+
+  # @return [Integer] every ended relation of the entity, both ways
+  def ended_count
+    @ended_count ||= ended_scope.count
   end
 
   private
@@ -101,6 +112,10 @@ class EntityPanel
     return @requested_page if @requested_page == 1
 
     [ (observation_scope.count + OBSERVATIONS_PER_PAGE - 1) / OBSERVATIONS_PER_PAGE, 1 ].max
+  end
+
+  def ended_scope
+    MemoryRelation.ended.where(from_entity_id: entity.id).or(MemoryRelation.ended.where(to_entity_id: entity.id))
   end
 
   def observation_scope
