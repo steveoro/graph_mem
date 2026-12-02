@@ -1122,8 +1122,11 @@ snapshot change (tool counts 12 / 9 / 22).
   a new filter on `change_set_id` (indexed), kept by the filter form while set.
 - **REST.** As item 4 and item 5 say, plus: a `PATCH` that changes `status` saves the other fields with it but refuses
   `relation_type` with it (one membership-free save: "send them in two requests"); `ended_reason` is refused unless the
-  `PATCH` ends the relation, and a `PATCH` of `status: "ended"` on an ended relation writes no end. `POST /bulk` lists a
-  reactivated relation in `created_relations` with `reactivated: true` (its summary counts are unchanged).
+  `PATCH` ends the relation, and a `PATCH` of `status: "ended"` on an ended relation writes no end (with an `ended_reason`
+  it is a `422`, Graphy #217). Ending reads `valid_until` strictly, as `end_relation` and Explore's **End…** do (a value
+  that isn't a date is a `422`); the other dates are read as on create. A single `POST` that reactivates answers with
+  `reactivated: true`, and `POST /bulk` lists a reactivated relation in `created_relations` with `reactivated: true` (its
+  summary counts are unchanged).
   `GraphTraversalSerializer.lifecycle_fields` is `relation_json`'s lifecycle part, extracted (its keys and their order
   unchanged), and the REST hashes use it. System › Background jobs' totals line says how many relations are ended
   (`MaintenanceDashboardSnapshot#graph_stats` gains `ended_relations`, as `get_graph_stats` did in R2-2).

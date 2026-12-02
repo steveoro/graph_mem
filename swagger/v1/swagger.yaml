@@ -725,7 +725,7 @@ paths:
                   required: [from_entity_id, to_entity_id, relation_type]
       responses:
         '200':
-          description: The relation exists already (reactivated when it was ended)
+          description: The relation exists already (reactivated when it was ended, then with reactivated true)
           content:
             application/json:
               schema:

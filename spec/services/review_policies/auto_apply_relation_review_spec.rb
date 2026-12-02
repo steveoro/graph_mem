@@ -150,6 +150,27 @@ RSpec.describe ReviewPolicies::AutoApplyRelationReview do
       expect(run).to include("acted" => 1)
     end
 
+    it "doesn't count a newer fact that only mentions the entity, with no use phrase" do
+      enable!
+      seed(fs_observe!(project, "SynthApp removed SynthLib."))
+      fs_observe!(project, "SynthLib's changelog mentions a new tokenizer.")
+
+      expect(run).to include("acted" => 1)
+      expect(uses.reload).to be_ended
+    end
+
+    it "reads the rules again on the live row before applying: a use fact written meanwhile wins" do
+      enable!
+      seed(fs_observe!(project, "SynthApp removed SynthLib."))
+      policy = described_class.new
+      allow(policy).to receive(:candidates).and_wrap_original do |original|
+        original.call.tap { fs_observe!(project, "SynthApp uses SynthLib again for parsing.") }
+      end
+
+      expect(policy.call).to include("acted" => 0, "skipped" => 1)
+      expect(uses.reload).to be_active
+    end
+
     it "counts a capped read of the project's facts as a use fact (fail closed)" do
       enable!
       stub_const("DependencyEvidence::SCAN_LIMIT", 2)
@@ -217,7 +238,7 @@ RSpec.describe ReviewPolicies::AutoApplyRelationReview do
     part_of = MemoryRelation.find_by!(from_entity_id: tool.id, relation_type: "part_of")
     row = seed(fs_observe!(project, "SynthApp removed SynthCli."), part_of)
 
-    expect(run).to include("acted" => 0)
+    expect(run).to include("acted" => 0, "refused" => 0, "skipped" => 0) # not even a candidate
     expect(part_of.reload).to be_present
     expect(tool.reload.project_id).to eq(project.id)
     expect(row.reload.status).to eq("active")

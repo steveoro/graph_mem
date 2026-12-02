@@ -10,6 +10,9 @@ module Api
       before_action :set_relation, only: [ :destroy, :show, :update ]
 
       STATUS_ERROR = "status must be one of: #{MemoryRelation::STATUSES.join(', ')}".freeze
+      # Ending reads valid_until strictly, as graph_delete's end_relation and Explore's End… do; the
+      # other dates are read as on create (a value that isn't a date is stored as no date).
+      VALID_UNTIL_ERROR = "valid_until must be an ISO 8601 date or date-time".freeze
 
       # GET /api/v1/memory_relations(?status=active|ended)
       def index
@@ -41,9 +44,10 @@ module Api
         )
         # An existing triple answers 200 as it is; an ended one is reactivated first (answer 2).
         if existing
+          reactivated = existing.ended?
           RelationLifecycle.reactivate!(existing, valid_from: relation_params[:valid_from].presence,
                                                   valid_until: relation_params[:valid_until].presence)
-          return render json: existing, status: :ok
+          return render json: reactivated ? existing.as_json.merge("reactivated" => true) : existing, status: :ok
         end
 
         @memory_relation = MemoryRelation.new(
@@ -135,6 +139,9 @@ module Api
         return STATUS_ERROR if status && !MemoryRelation::STATUSES.include?(status)
         return "ended_reason is set only when ending a relation (status: ended)" if lifecycle.key?("ended_reason") && status != MemoryRelation::ENDED_STATUS
         return "relation_type can't change with status: send them in two requests" if status && update_relation_params[:relation_type].present?
+        if status == MemoryRelation::ENDED_STATUS && @memory_relation.ended? && lifecycle.key?("ended_reason")
+          return "relation ##{@memory_relation.id} is already ended: nothing was written (reactivate it to end it again)"
+        end
 
         nil
       end
@@ -148,6 +155,8 @@ module Api
         if lifecycle["status"] == MemoryRelation::ENDED_STATUS
           @memory_relation.valid_from = dates["valid_from"] if dates.key?("valid_from")
           valid_until = ActiveModel::Type::DateTime.new.cast(dates["valid_until"].presence)
+          return render_error(VALID_UNTIL_ERROR) if dates["valid_until"].present? && valid_until.nil?
+
           RelationLifecycle.end!(@memory_relation, reason: lifecycle["ended_reason"], valid_until: valid_until)
         else
           RelationLifecycle.reactivate!(@memory_relation, valid_from: dates["valid_from"].presence, valid_until: dates["valid_until"].presence)

@@ -48,8 +48,13 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
       post "/api/v1/memory_relations", params: { memory_relation: { from_entity_id: project.id, to_entity_id: library.id, relation_type: "depends_on",
                                                                     valid_from: "2026-11-01T00:00:00Z" } }, as: :json
       expect(response).to have_http_status(:ok)
-      expect(body["id"]).to eq(old_edge.id)
+      expect(body).to include("id" => old_edge.id, "reactivated" => true)
       expect(old_edge.reload).to have_attributes(status: "active", ended_at: nil, valid_until: nil, valid_from: Time.utc(2026, 11, 1))
+
+      post "/api/v1/memory_relations", params: { memory_relation: { from_entity_id: project.id, to_entity_id: parser.id, relation_type: "depends_on" } }, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(body["id"]).to eq(new_edge.id)
+      expect(body).not_to have_key("reactivated")
     end
 
     it "refuses a valid_until before valid_from" do
@@ -98,7 +103,8 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
         [ part_of, { status: "ended", ended_reason: "gone" } ] => "relation ##{part_of.id} is part_of: a part_of is never ended; move the entity instead",
         [ new_edge, { ended_reason: "gone" } ] => "ended_reason is set only when ending a relation (status: ended)",
         [ new_edge, { status: "ended", ended_reason: "gone", relation_type: "uses" } ] => "relation_type can't change with status: send them in two requests",
-        [ new_edge, { status: "paused" } ] => "status must be one of: active, ended"
+        [ new_edge, { status: "paused" } ] => "status must be one of: active, ended",
+        [ new_edge, { status: "ended", ended_reason: "gone", valid_until: "soon" } ] => "valid_until must be an ISO 8601 date or date-time"
       }.each do |(relation, attributes), error|
         patch_relation(relation, attributes)
 
@@ -106,6 +112,20 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
         expect(body["error"]).to eq(error)
         expect(relation.reload).to be_active
       end
+    end
+  end
+
+  describe "PATCH of status ended on an ended relation" do
+    it "writes nothing: a no-op without a reason, a 422 with one" do
+      before_end = old_edge.reload.attributes
+
+      patch("/api/v1/memory_relations/#{old_edge.id}", params: { memory_relation: { status: "ended" } }, as: :json)
+      expect(response).to have_http_status(:ok)
+
+      patch("/api/v1/memory_relations/#{old_edge.id}", params: { memory_relation: { status: "ended", ended_reason: "another reason" } }, as: :json)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["error"]).to eq("relation ##{old_edge.id} is already ended: nothing was written (reactivate it to end it again)")
+      expect(old_edge.reload.attributes).to eq(before_end)
     end
   end
 
