@@ -11,7 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The query vector is a binary literal** in both semantic search channels (`VectorSearchStrategy`, `VectorQuery.literal`): a `VEC_FromText('<text>')` that no `HAVING` references was parsed again for every row read. The observation search, which had no `HAVING`, got 10 to 70 times faster on the synthetic bench (10k observations: 1.2 s to 16 ms; 50k: 6.8 s to 0.68 s); the entity search is unchanged in speed. A spec checks that both return the 1.97.0 rows, in their order, at their distances.
-
 - **MariaDB is pinned to 11.8.10** in `docker-compose.yml` (it was the floating `mariadb:11.8` tag, so a re-pull could change the patch unnoticed) and in CI (`cimg/mariadb:11.8.10`, was 11.8.6), so production, CI and development run one patch. An existing install moves when its `db` container is pulled and restarted (`docker compose pull db && docker compose up -d db`); the data volume carries over within 11.8.
 
 ### Added

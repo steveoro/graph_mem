@@ -206,7 +206,7 @@ caller since before `c546109`; its guard is switched anyway, and step 4 can dele
     (Decision 4: ≥ 0.8 average, no single probe below 0.5, as a starting bar).
   - **filter-hazard spec**: documents that ANN with a selective `WHERE` can return fewer rows than
     exact. This is the reason filtered searches stay exact.
-- Gate the EXPLAIN specs on `MariaDB >= 11.8` and keep CI pinned to `cimg/mariadb:11.8.6`. Optimizer
+- Gate the EXPLAIN specs on `MariaDB >= 11.8` and keep CI pinned to `cimg/mariadb:11.8.10` (11.8.6 until 2026-12-02). Optimizer
   output can change between minors.
 
 **As built (PR B, 1.93.5).** `bin/rails graph_mem:vector_bench` (`lib/tasks/vector_bench.rake`,
