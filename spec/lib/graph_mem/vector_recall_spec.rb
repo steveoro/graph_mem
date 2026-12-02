@@ -100,4 +100,74 @@ RSpec.describe GraphMem::VectorRecall, :with_test_embeddings do
     expect(described_class.index_m_in("  VECTOR KEY `idx_e` (`embedding`) M=8 DISTANCE=cosine,")).to eq("8")
     expect(described_class.index_m_in("  VECTOR KEY `idx_e` (`embedding`) `DISTANCE`='cosine',")).to be_nil
   end
+
+  # The numbers the ANN decision rests on, against a brute-force cosine ranking in Ruby over the same rows.
+  # Near-ties (the fixture's top 10 sit within a few hundredths) are allowed a 1e-5 slack at the 10th place.
+  describe "what it measures" do
+    let(:recall) { described_class.new(options) }
+
+    def cosine_distance(a, b)
+      1.0 - (a.zip(b).sum { |x, y| x * y } / Math.sqrt(a.sum { _1**2 } * b.sum { _1**2 }))
+    end
+
+    def literal_for(table, id) = VectorQuery.literal(ActiveRecord::Base.connection.select_value("SELECT embedding FROM #{table} WHERE id = #{id}").to_s.unpack("e*"))
+
+    # @return [Array(Hash{Integer => Float}, Float)] each candidate's distance, and the 10th smallest one
+    def ranked(candidates, vector)
+      distances = candidates.to_h { |id, blob| [ id, cosine_distance(vector, blob.to_s.unpack("e*")) ] }
+      [ distances, distances.values.min(10).last ]
+    end
+
+    it "ranks the exact top 10 by cosine distance over embedded rows, leaving the probe out" do
+      recall.send(:probe_ids, "memory_entities").first(3).each do |probe|
+        vector = MemoryEntity.where(id: probe).pick(:embedding).to_s.unpack("e*")
+        distances, tenth = ranked(MemoryEntity.with_embedding.where.not(id: probe).pluck(:id, :embedding), vector)
+
+        exact = recall.send(:exact_rows, "memory_entities", literal_for("memory_entities", probe), probe)
+
+        expect(exact.size).to eq(10)
+        expect(exact).not_to include(probe)
+        expect(exact).to all(satisfy { |id| distances.key?(id) && distances[id] <= tenth + 1e-5 })
+      end
+    end
+
+    it "ranks the entity channel by each entity's closest active fact" do
+      probe = recall.send(:probe_ids, "memory_observations").first
+      vector = MemoryObservation.where(id: probe).pick(:embedding).to_s.unpack("e*")
+      active = -> { MemoryObservation.where(status: "active").where.not(embedded_at: nil).where.not(id: probe) }
+      nearest_fact = active.call.pluck(:id, :embedding).min_by { |_, blob| cosine_distance(vector, blob.to_s.unpack("e*")) }.first
+      MemoryObservation.where(id: nearest_fact).update_all(status: "obsolete")
+      owners = active.call.pluck(:memory_entity_id, :embedding).group_by(&:first)
+                     .transform_values { |rows| rows.map { |_, blob| cosine_distance(vector, blob.to_s.unpack("e*")) }.min }
+      tenth = owners.values.min(10).last
+
+      exact = recall.send(:exact_owners, literal_for("memory_observations", probe), probe)
+
+      expect(exact.size).to eq(10)
+      expect(exact).to all(satisfy { |owner| owners.key?(owner) && owners[owner] <= tenth + 1e-5 })
+    end
+
+    it "keeps the probe and unembedded rows out of the index's rows" do
+      probe = recall.send(:probe_ids, "memory_entities").first
+      unembedded = MemoryEntity.where(embedded_at: nil).ids
+
+      [ 100, 1_000 ].each do |k| # 1,000 reaches the whole fixture, placeholders included
+        nearest = recall.send(:nearest_rows, "memory_entities", literal_for("memory_entities", probe), probe, k)
+
+        expect(nearest).not_to include(probe)
+        expect(nearest & unembedded).to be_empty, "K=#{k}"
+      end
+    end
+
+    it "runs with the SQL log off, and counts a probe below 0.5 only when it is below" do
+      allow(recall).to receive(:measure).and_wrap_original do |original|
+        expect(ActiveRecord::Base.logger).to be_nil
+        original.call
+      end
+      recall.call
+
+      row = recall.send(:rows, { "memory_entities" => { 10 => [ 0.5, 0.4, 1.0 ] } }).first
+      expect(row).to start_with("| memory_entities | 10 | 3 | 0.633 | 0.4 | 1 | 1 |")
+    end
+  end
 end
