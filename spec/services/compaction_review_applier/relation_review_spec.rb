@@ -117,7 +117,7 @@ RSpec.describe CompactionReviewApplier::RelationReview do
     expect(CompactionReviewService.dismiss(row.row_uuid, reason: "still used")).to include(success: true)
     expect(CompactionReviewService.suppressed?("relation_review", row.payload)).to be(true)
     expect(CompactionReviewService.edit_item(row.row_uuid, { relation_id: 1 }))
-      .to eq(success: false, error: "Validation failed: Relation review rows can't be edited; dismiss or snooze them")
+      .to eq(success: false, error: "Validation failed: Relation review rows can't be edited; apply or dismiss them")
   end
 
   describe "never applied in bulk" do

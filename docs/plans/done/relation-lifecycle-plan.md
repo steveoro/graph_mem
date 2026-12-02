@@ -1137,6 +1137,12 @@ snapshot change (tool counts 12 / 9 / 22).
   `dream_state_status` doesn't change. `merge_into_twin!` serves `RelationRetype`'s "keep" too, which follows the same rule.
 - **The repairer:** a reverse pair keeps its active edge over an ended one, else the older (the order `[ended, id]`). The
   same-direction duplicates (impossible under the unique key) and the merge collisions (`part_of` only) are unchanged.
-- **Left as it was, for Steve:** `CompactionReviewService::EDIT_REFUSALS["relation_review"]` still says "dismiss or snooze
-  them"; it is `update_maintenance_review`'s error text over MCP, and R2-3 makes no MCP-visible change. The migration's
-  header comment still names the plan's old path.
+- **`update_maintenance_review`'s refusal for a `relation_review` row** (`CompactionReviewService::EDIT_REFUSALS`) said
+  "dismiss or snooze them", R1c's text from when the rows couldn't be applied. It now says "apply or dismiss them", like the
+  `relation_retype` refusal: R2-3's one MCP-visible change, a text-only one (Steve, 2026-12-02). Every `review_policy_run`
+  report, which `get_maintenance_reports` returns, now lists `auto_apply_relation_review` (`disabled: true` while it is off),
+  as it lists every policy; no schema or snapshot changes. The migration's header comment still names the plan's old path,
+  left as it is: migrations aren't edited after they ship.
+- **Checks** (on the release commit, 1420fde2, before this text fix): the full suite, 5,492 examples, 0 failures, 1 pending
+  (the vector recall bar's own); rubocop, no offenses; Brakeman, 0 warnings; the `tools/list` snapshots unchanged and the
+  tool counts 12 / 9 / 22.
