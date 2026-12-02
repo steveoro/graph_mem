@@ -133,7 +133,7 @@ module GraphMem
           observation_search_ann: ->(index) { VectorAnn.observation_owner_ids(VectorQuery.literal(@probes[index]), SEARCH_LIMIT) },
           observation_ann: ->(index) { connection.select_rows(ann_sql("memory_observations", @probes[index], SEARCH_LIMIT)) },
           merge_exact: ->(index) { suggest_merges_candidates(anchor(index)) },
-          merge_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", anchor(index).embedding.to_s.unpack("e*"), SEARCH_LIMIT)) },
+          merge_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", MemoryEntity.stored_vector(anchor(index).id), SEARCH_LIMIT)) },
           merge_evidence: ->(index) { EntityMergeEvidence.candidates_for(anchor(index)) }
         }
       end

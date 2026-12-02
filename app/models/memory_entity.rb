@@ -2,6 +2,7 @@
 
 class MemoryEntity < ApplicationRecord
   include Auditable
+  include EmbeddingColumn
 
   belongs_to :project, class_name: "MemoryEntity", optional: true
   # Members scoped to this Project root. RESTRICT (both the association and

@@ -267,19 +267,6 @@ class DreamStateCompactor
     end
   end
 
-  def embedding_sql_literal(entity)
-    return if entity.embedded_at.blank?
-
-    vector = entity.embedding.to_s.unpack("e*")
-    return if vector.empty?
-
-    text = "[#{vector.join(',')}]"
-    quoted = ActiveRecord::Base.connection.quote(text)
-    "VEC_FromText(#{quoted})"
-  rescue StandardError
-    nil
-  end
-
   def process_entity_merges(entity_id)
     entity = MemoryEntity.find_by(id: entity_id)
     return unless entity

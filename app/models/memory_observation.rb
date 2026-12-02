@@ -2,6 +2,7 @@
 
 class MemoryObservation < ApplicationRecord
   include Auditable
+  include EmbeddingColumn
   include SourceFact
 
   EMBEDDING_FIELDS = %w[content source tags].freeze
