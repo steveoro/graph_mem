@@ -6,7 +6,7 @@
 > Steve's redesign** (see "Answers"): no review row per edge, but verbs learned from counts, one confirmation per
 > verb, edges written automatically during idle time and suspended by their reverts, and an idle trigger for the
 > scheduled run. Three PRs, released together as **1.99.0**, after the vector search plan's 1.98.0 train. Every
-> question is answered (see "Answers", 1-19; 19 came from Graphy's first review of this plan, #219). File:line references are to `8da09929`; each kickoff rechecks them.
+> question is answered (see "Answers", 1-20; 19 and 20 came during this plan's review, #219). File:line references are to `8da09929`; each kickoff rechecks them.
 
 ## Context
 
@@ -558,7 +558,7 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
 | Rule | Where it goes | Why |
 |---|---|---|
 | **Co-mention**: two entities named together in facts of a third, several times | later, after the mention rule has run with auto-apply | It reads the same paths, but it says the two share a context, not how they relate: there is no verb between them to learn. |
-| **Embedding-near entities of different types** | later, after 1.98.0 | Nearness across types mostly means one thing typed twice, which is a merge question (dream state merges only the same type), not an edge, and it carries no verb either. It would use the vector plan's `VectorQuery` (step 3, PR D, 1.98.0) with exact queries: the ANN path is deferred (`vector_search_mode` defaults to `exact`, [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md), step 2), and 506 entities don't need it. |
+| **Embedding-near entities of different types** | later, after 1.98.0 | Nearness across types mostly means one thing typed twice, which is a merge question (dream state merges only the same type), not an edge, and it carries no verb either. It would use the vector plan's `VectorQuery` (step 3, PR D, 1.98.0) with exact queries: the ANN path is deferred, and PR C shipped no `vector_search_mode` ([`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md), step 2, "Decisions (Dec 2, 2026)"), and 506 entities don't need it. |
 | **A two-hop path implying a missing edge** | out | A traversal already finds a two-hop path (`max_depth` 2 by default, `traverse_graph_tool.rb:21`), so a shortcut edge adds a second path, not knowledge; and `part_of`, the one transitive type, is already a tree. |
 
 ## 10. The MCP surface
@@ -568,9 +568,10 @@ No new tool, parameter, schema or review kind; `tools/list` and its snapshots do
 
 ### MCP-visible changes, for Steve's approval
 
-**Each PR's review approves the entries it ships**, as R2's PRs did, so `main` never carries an unapproved one:
-R3-1's review approves entry 5 but its last clause; R3-2's, entries 2 and 3 (a learned type exists from R3-2 on);
-R3-3's, entries 1, 4 and 6 and entry 5's last clause. Answers 6 and 7 approved the design, not this list.
+**Steve approved all six entries on 2026-12-02** (#219, answer 20), ahead of the PRs that ship them. Each PR's review
+checks that what it ships matches its entries: R3-1 entry 5 but its last clause; R3-2 entries 2 and 3 (a learned type
+exists from R3-2 on); R3-3 entries 1, 4 and 6 and entry 5's last clause. Answers 6 and 7 approved the design; answer
+20 this list.
 
 1. **Edges written by the rule** (with `relation_links_auto_apply` on) appear in every relation read: `get_entities`,
    `traverse_graph`, `search`'s subgraph relations, `find_shortest_path`, the resources. Their `properties` hold
@@ -635,9 +636,9 @@ Three PRs; only the last carries a version.
 
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
-| **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge or an edge into a knowledge entity; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference. Its review approves MCP entry 5 but its last clause (item 10) | about 700 | none, CHANGELOG under `[Unreleased]` |
-| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review approves MCP entries 2 and 3 | about 2,650 | none |
-| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; `docs/guides/ui-guide.md`; the 1.99.0 release. Its review approves MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
+| **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge or an edge into a knowledge entity; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference. Its review checks it ships the approved MCP entry 5 but its last clause (item 10) | about 700 | none, CHANGELOG under `[Unreleased]` |
+| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review checks it ships the approved MCP entries 2 and 3 | about 2,650 | none |
+| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; `docs/guides/ui-guide.md`; the 1.99.0 release. Its review checks it ships the approved MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
   and confirmation come before anything writes edges, so the first release's runs already show the verbs Steve will
@@ -771,6 +772,9 @@ the redesign below, which supersedes the first four questions, and took the reco
 19. **A revert is a delete of the edge or an Undo of its run, only** (Steve, on Graphy's finding in #219). Ending an
     edge, by anyone (an operator's End…, an agent's `end_relation`, R2-3's `AutoApplyRelationReview`, or the
     dream-state actor), means it stopped being true: it is not a revert and suppresses nothing (item 5).
+20. **Steve approved all six MCP-visible entries of item 10 on 2026-12-02** (#219), ahead of the PRs that ship them;
+    each PR's review checks that it ships what was approved.
+
 
 ## Questions for Steve
 
