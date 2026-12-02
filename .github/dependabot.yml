@@ -15,3 +15,16 @@ updates:
   schedule:
     interval: daily
   open-pull-requests-limit: 10
+# MariaDB patches for docker-compose.yml (pinned to one 11.8.x, Steve, 2026-12-02). Stay on 11.8; when a
+# PR bumps it, bump .circleci/config.yml's cimg/mariadb to the same patch in that PR (CI and production
+# run one patch).
+- package-ecosystem: docker-compose
+  directory: "/"
+  schedule:
+    interval: weekly
+  open-pull-requests-limit: 5
+  ignore:
+  - dependency-name: mariadb
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
