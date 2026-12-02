@@ -1147,7 +1147,10 @@ snapshot change (tool counts 12 / 9 / 22).
   left as it is: migrations aren't edited after they ship.
 - **One rule for relation dates (Steve, 2026-12-02):** "loose" meant a date without a time, not any string. `RelationDates.cast!`
   takes a date alone (`2026-06-15`, midnight UTC; the app runs in UTC) or a date-time, and refuses any other value instead of
-  storing no date: `graph_write`'s `create_relation` and its reactivation, `graph_delete`'s `end_relation` (which used to refuse a
+  storing no date. It is strict (Graphy #217 round 3): a string must start with a real calendar day (`2026-02-30` and the
+  ordinal `2026-166` are refused, not rolled over), a longer one must have a date-time's shape (`15/06/2026` is refused), a
+  non-string that isn't a time is refused (a number no longer reaches the database), and the year stays within 1000-9999.
+  It applies to `graph_write`'s `create_relation` and its reactivation, `graph_delete`'s `end_relation` (which used to refuse a
   date alone), and every REST relation endpoint, bulk included. Explore's date fields send days, as before. Observation dates
   are read as before. Two MCP-visible changes, approved: `create_relation` refuses `"soon"` as invalid arguments, and
   `end_relation` takes `"2026-03-31"`. The `format: date-time` the `graph_write` input schema declares is unchanged (it is shared

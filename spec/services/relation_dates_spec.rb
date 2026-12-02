@@ -6,10 +6,17 @@ require "rails_helper"
 # refused rather than stored as no date.
 RSpec.describe RelationDates do
   it "takes a date alone as midnight UTC, and a date-time as given" do
-    expect(described_class.cast!("2026-06-15", "valid_until")).to eq(Time.utc(2026, 6, 15))
-    expect(described_class.cast!("2026-06-15T15:35:00Z", "valid_until")).to eq(Time.utc(2026, 6, 15, 15, 35))
-    expect(described_class.cast!("2026-06-15 15:35:00 UTC", "valid_until")).to eq(Time.utc(2026, 6, 15, 15, 35))
+    {
+      "2026-06-15" => Time.utc(2026, 6, 15),
+      " 2026-06-15 " => Time.utc(2026, 6, 15),
+      "2026-06-15T15:35:00Z" => Time.utc(2026, 6, 15, 15, 35),
+      "2026-06-15T15:35:00+02:00" => Time.utc(2026, 6, 15, 13, 35),
+      "2026-06-15T15:35" => Time.utc(2026, 6, 15, 15, 35),
+      "2026-06-15 15:35:00 UTC" => Time.utc(2026, 6, 15, 15, 35),
+      "2026-02-28T23:59:59.5Z" => Time.utc(2026, 2, 28, 23, 59, 59.5)
+    }.each { |value, time| expect(described_class.cast!(value, "valid_until")).to eq(time), value }
     expect(described_class.cast!(Time.utc(2026, 6, 15), "valid_until")).to eq(Time.utc(2026, 6, 15))
+    expect(described_class.cast!(Date.new(2026, 6, 15), "valid_until")).to eq(Time.utc(2026, 6, 15))
   end
 
   it "reads a blank value as no date" do
@@ -17,8 +24,9 @@ RSpec.describe RelationDates do
     expect(described_class.cast!("", "valid_from")).to be_nil
   end
 
-  it "refuses a value that isn't a date, naming the field" do
-    %w[soon March 2026-13-45].each do |value|
+  it "refuses a value that isn't a date, naming the field: no roll-over, no other notation, nothing the column can't hold" do
+    [ "soon", "March", "2026-13-45", "2026-02-30", "2026-06-31", "2026-166", "2026-W24-1", "15/06/2026", "June 15 2026", "20260615",
+      "2026-06-15T25:00:00Z", "2026-06-15Tnoon", "99999-01-01", "0999-12-31", 1_781_481_600, { "x" => 1 }, [ "2026-06-15" ], {} ].each do |value|
       expect { described_class.cast!(value, "valid_until") }
         .to raise_error(described_class::Invalid, "valid_until must be a date (YYYY-MM-DD) or an ISO 8601 date-time"), value
     end

@@ -200,7 +200,8 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
   such as `calls_method` comes back as `calls`. No parameter or schema changes.
 - **Relation dates and reactivation (R2-2):** `create_relation` takes `valid_from` and `valid_until`. A
   relation date is a date alone (`2026-06-15`, read as midnight UTC) or an ISO 8601 date-time; any other
-  value (`"soon"`) fails the batch as invalid arguments, never stored as no date (1.97.0, the same rule on
+  value (`"soon"`, an impossible day such as `2026-02-30`, `15/06/2026`, a number) fails the batch as
+  invalid arguments, never stored as no date or as another day (1.97.0, the same rule on
   `graph_delete`'s `end_relation` and the REST API). A `valid_until` before `valid_from` fails the batch.
   Observation dates are read as before. Re-adding an ended relation
   reactivates its row instead of answering `possible_duplicate`: the result adds

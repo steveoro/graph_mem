@@ -59,7 +59,12 @@ RSpec.describe "Ending and reactivating relations" do
       expect(edge.reload).to be_active
     end
 
-    it "takes a date alone as valid_until, at midnight UTC" do
+    it "takes a date alone as valid_until, at midnight UTC, and refuses an impossible day or a number as invalid arguments" do
+      [ "2026-02-30", 1_781_481_600 ].each do |value|
+        expect { end_relation(valid_until: value) }.to raise_error(GraphMem::InvalidArgumentsError, /valid_until must be a date/), value.inspect
+      end
+      expect(edge.reload).to be_active
+
       end_relation(valid_until: "2026-03-31")
 
       expect(edge.reload).to have_attributes(status: "ended", valid_until: Time.utc(2026, 3, 31))

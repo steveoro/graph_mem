@@ -61,9 +61,11 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
       codec = MemoryEntity.create!(name: "SynthCodec", entity_type: "Gem")
       create = ->(valid_until) { post "/api/v1/memory_relations", params: { memory_relation: { from_entity_id: project.id, to_entity_id: codec.id, relation_type: "depends_on", valid_until: valid_until } }, as: :json }
 
-      create.call("soon")
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(body["error"]).to eq("valid_until must be a date (YYYY-MM-DD) or an ISO 8601 date-time")
+      [ "soon", "2026-02-30", 1_781_481_600, "99999-01-01" ].each do |value|
+        create.call(value)
+        expect(response).to have_http_status(:unprocessable_content), value.inspect
+        expect(body["error"]).to eq("valid_until must be a date (YYYY-MM-DD) or an ISO 8601 date-time")
+      end
       expect(MemoryRelation.exists?(to_entity_id: codec.id)).to be(false)
 
       create.call("2027-06-15")
