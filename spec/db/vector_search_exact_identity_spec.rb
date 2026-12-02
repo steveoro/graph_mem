@@ -2,12 +2,12 @@
 
 require "rails_helper"
 
-# Step 2 of docs/plans/mariadb-vector-search-plan.md moved VectorSearchStrategy's query vector from
-# `VEC_FromText('<text>')` to a binary literal (VectorQuery.literal): the text is parsed again for
-# every row a query reads unless a HAVING references it. With the default vector_search_mode (exact),
-# and whenever a search has a filter, the results must stay the 1.97.0 ones: the same rows, in the same
-# order, at the same distances. These examples run the 1.97.0 queries (copied below) next to the
-# strategy, on the clustered fixture (spec/support/vector_index_fixture.rb), for every probe.
+# Step 2 of docs/plans/mariadb-vector-search-plan.md (PR C, 1.98.0) moved VectorSearchStrategy's query
+# vector from `VEC_FromText('<text>')` to a binary literal (VectorQuery.literal): the text is parsed
+# again for every row a query reads unless a HAVING references it. The results must stay the 1.97.0
+# ones: the same rows, in the same order, at the same distances. These examples run the 1.97.0 queries
+# (copied below) next to the strategy, on the clustered fixture (spec/support/vector_index_fixture.rb),
+# for every probe.
 RSpec.describe "VectorSearchStrategy's exact path against 1.97.0", :with_test_embeddings do
   include_context "vector index fixture"
 
@@ -81,32 +81,5 @@ RSpec.describe "VectorSearchStrategy's exact path against 1.97.0", :with_test_em
     MemoryObservation.where(id: MemoryObservation.order(:id).limit(300).pluck(:id)).update_all(perspective: "experience")
     expect(strategy_for(probes.first).search_observations("SynthQuery", limit: 40, perspective: "experience"))
       .to eq(search_observations_197(probes.first, limit: 40, perspective: "experience")).and(be_present)
-  end
-
-  describe "with vector_search_mode ann" do
-    before { AppSettings.vector_search_mode = "ann" }
-
-    it "stays exact, as in 1.97.0, for a search with a type, a scope or a perspective" do
-      MemoryObservation.where(id: MemoryObservation.order(:id).limit(300).pluck(:id)).update_all(perspective: "experience")
-      probes.first(5).each_with_index do |probe, index|
-        strategy = strategy_for(probe)
-        type = GraphMem::VectorBench::Fixture::TYPES[index]
-        statements = vector_distance_sql do
-          expect(rows(strategy.search("SynthQuery", limit: 40, entity_type: type))).to eq(search_197(probe, limit: 40, entity_type: type))
-          expect(rows(strategy.search("SynthQuery", limit: 40, scope: scope))).to eq(search_197(probe, limit: 40, scope: scope))
-          expect(strategy.search_observations("SynthQuery", limit: 40, scope: scope)).to eq(search_observations_197(probe, limit: 40, scope: scope))
-          expect(strategy.search_observations("SynthQuery", limit: 40, perspective: "experience"))
-            .to eq(search_observations_197(probe, limit: 40, perspective: "experience"))
-        end
-        expect(statements.grep(/nearest/)).to be_empty
-      end
-    end
-
-    it "stays exact, as in 1.97.0, when the table has no VECTOR KEY" do
-      allow(VectorQuery).to receive(:index_ready?).and_return(false)
-      probe = probes.first
-      expect(rows(strategy_for(probe).search("SynthQuery", limit: 40))).to eq(search_197(probe, limit: 40))
-      expect(strategy_for(probe).search_observations("SynthQuery", limit: 40)).to eq(search_observations_197(probe, limit: 40))
-    end
   end
 end

@@ -49,32 +49,6 @@ RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddi
     it "observation search (MIN + GROUP BY) doesn't use the index" do
       expect(index_used_by(/GROUP BY/) { expect(strategy.search_observations("SynthQuery", limit: 40)).not_to be_empty }).to be_empty
     end
-
-    # Step 2: with vector_search_mode ann, an unfiltered search reads its k nearest rows from the index
-    # (the inner query), and applies its filters outside; a filtered one stays exact.
-    describe "with vector_search_mode ann" do
-      before { AppSettings.vector_search_mode = "ann" }
-
-      it "entity search uses the index through its inner query" do
-        expect(index_used_by(/nearest/) { expect(strategy.search("SynthQuery", limit: 20)).not_to be_empty }).to eq([ "idx_memory_entities_embedding" ])
-      end
-
-      it "observation search uses the index through its inner query" do
-        keys = index_used_by(/nearest/) { expect(strategy.search_observations("SynthQuery", limit: 40)).not_to be_empty }
-        expect(keys).to eq([ "idx_memory_observations_embedding" ])
-      end
-
-      it "a search with an entity_type, a scope or a perspective doesn't use the index" do
-        scope = MemoryEntity.where(entity_type: "SynthType2")
-        keys = index_used_by(/vec_distance \+ 0|GROUP BY/) do
-          strategy.search("SynthQuery", limit: 20, entity_type: "SynthType1")
-          strategy.search("SynthQuery", limit: 20, scope: scope)
-          strategy.search_observations("SynthQuery", limit: 40, scope: scope)
-          strategy.search_observations("SynthQuery", limit: 40, perspective: "experience")
-        end
-        expect(keys).to be_empty
-      end
-    end
   end
 
   it "ImportObservationDuplicateDetector (vec_distance + 0, one entity) doesn't use the index" do

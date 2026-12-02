@@ -9,11 +9,11 @@ module GraphMem
       CHANNELS = {
         entity_exact: [ "Entity search", "`VectorSearchStrategy#search`, limit %<limit>d (exact)" ],
         entity_typed: [ "Entity search, one type", "`#search(entity_type:)`, limit %<limit>d (exact)" ],
-        entity_search_ann: [ "Entity search", "`#search`, limit %<limit>d, `vector_search_mode` ann" ],
+        entity_search_ann: [ "Entity search", "deferred ANN path (`GraphMem::VectorAnn`), limit %<limit>d" ],
         entity_ann: [ "Entity search", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
         entity_ann_binary: [ "Entity search", "the same, the vector as a binary literal" ],
         observation_exact: [ "Observation search", "`#search_observations`, limit %<limit>d (exact)" ],
-        observation_search_ann: [ "Observation search", "`#search_observations`, limit %<limit>d, `vector_search_mode` ann" ],
+        observation_search_ann: [ "Observation search", "deferred ANN path (`GraphMem::VectorAnn`), limit %<limit>d" ],
         observation_ann: [ "Observation search", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
         merge_exact: [ "`suggest_merges`, one entity", "the tool's per-entity query (exact)" ],
         merge_ann: [ "`suggest_merges`, one entity", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
@@ -72,7 +72,7 @@ module GraphMem
           |---|---:|---:|---:|
           #{rows.join("\n")}
 
-          The search `ann` path (`vector_search_mode` ann: the index's k nearest rows, then the filters outside, k from `VectorQuery.ann_k`) against its exact path, the share of the exact results it finds:
+          Step 2's deferred ANN path (`GraphMem::VectorAnn`: the index's k nearest rows, then the search's filters outside, k = max(limit × 4, 100) plus the rows they drop) against the exact search, the share of the exact results it finds:
 
           | Channel | Limit | Average | Lowest probe | Probes below 0.5 |
           |---|---:|---:|---:|---:|

@@ -241,57 +241,5 @@ RSpec.describe VectorSearchStrategy do
         expect(strategy.search_observations("semantic query", scope: MemoryEntity.where(id: obsolete_entity.id))).to eq([])
       end
     end
-
-    # 1.98.0, step 2 of docs/plans/mariadb-vector-search-plan.md: the index's k nearest rows, then the
-    # filters outside. On this small set it finds what the exact scan finds.
-    describe "with vector_search_mode ann" do
-      let!(:identical) { MemoryEntity.create!(name: "VecAnnIdentical", entity_type: "Task") }
-      let!(:near) { MemoryEntity.create!(name: "VecAnnNear", entity_type: "Project") }
-      let!(:far) { MemoryEntity.create!(name: "VecAnnFar", entity_type: "Issue") }
-      let!(:edited) { MemoryEntity.create!(name: "VecAnnEdited", entity_type: "Task") }
-      let!(:unembedded) { EmbeddingService.suppress_inline_embeddings { MemoryEntity.create!(name: "VecAnnPending", entity_type: "Task") } }
-
-      before do
-        AppSettings.vector_search_mode = "ann"
-        store_embedding!(identical, query_vector)
-        store_embedding!(near, near_vector)
-        store_embedding!(far, orthogonal_vector)
-        store_embedding!(edited, query_vector)
-        edited.update_columns(embedded_at: nil) # an edit waiting for its new vector keeps the old one
-      end
-
-      it "reads the index's nearest entities, then drops unembedded rows and those past the threshold" do
-        allow(VectorQuery).to receive(:ann_k).and_call_original
-        statements = []
-        callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("VEC_DISTANCE") }
-        results = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { strategy.search("semantic query", limit: 5) }
-
-        expect(results.map { |result| result.entity.id }).to eq([ identical.id, near.id ])
-        expect(results.map(&:distance)).to all(be < described_class::MAX_COSINE_DISTANCE)
-        expect(statements.sole).to include("ORDER BY vec_distance LIMIT 102) nearest")
-        expect(VectorQuery).to have_received(:ann_k).with(5, dropped: 2)
-      end
-
-      it "groups the index's nearest active, embedded observations by entity" do
-        close_obs = MemoryObservation.create!(memory_entity: identical, content: "close fact")
-        far_obs = MemoryObservation.create!(memory_entity: far, content: "far fact")
-        obsolete_obs = MemoryObservation.create!(memory_entity: edited, content: "obsolete fact")
-        pending_obs = EmbeddingService.suppress_inline_embeddings { MemoryObservation.create!(memory_entity: near, content: "pending fact") }
-        [ close_obs, obsolete_obs ].each { |observation| store_embedding!(observation, query_vector) }
-        store_embedding!(far_obs, orthogonal_vector)
-        obsolete_obs.mark_obsolete!(reason: "stale")
-        allow(VectorQuery).to receive(:ann_k).and_call_original
-
-        expect(strategy.search_observations("semantic query", limit: 5)).to eq([ identical.id, far.id ])
-        expect(pending_obs.reload.embedded_at).to be_nil
-        expect(VectorQuery).to have_received(:ann_k).with(5, dropped: 2)
-      end
-
-      it "stays exact for a typed or scoped search" do
-        expect(strategy.search("semantic query", entity_type: "Task").map { |result| result.entity.id }).to eq([ identical.id ])
-        expect(strategy.search("semantic query", scope: MemoryEntity.where(entity_type: %w[Project Issue])).map { |result| result.entity.id })
-          .to eq([ near.id ])
-      end
-    end
   end
 end

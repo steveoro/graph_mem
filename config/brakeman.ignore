@@ -141,25 +141,25 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "418b320a041ece9814d5781e6c6809dd0f8f17e93270dedf32d990aed545e71b",
+      "fingerprint": "13b0c4a66f27f3d7f1248b868fce6c8b1b67b7a297f222c969588a44e28389df",
       "check_name": "SQL",
       "message": "Possible SQL injection",
-      "file": "app/strategies/vector_search_strategy.rb",
-      "line": 148,
+      "file": "lib/graph_mem/vector_ann.rb",
+      "line": 72,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "Arel.sql(\"INNER JOIN (#{VectorQuery.nearest_sql(table, literal, :k => k)}) nearest ON nearest.id = #{table}.id\")",
+      "code": "Arel.sql(\"INNER JOIN (#{nearest_sql(table, literal, :k => k)}) nearest ON nearest.id = #{table}.id\")",
       "render_path": null,
       "location": {
         "type": "method",
-        "class": "VectorSearchStrategy",
+        "class": "GraphMem::VectorAnn",
         "method": "nearest_join"
       },
-      "user_input": "VectorQuery.nearest_sql(table, literal, :k => k)",
+      "user_input": "nearest_sql(table, literal, :k => k)",
       "confidence": "Medium",
       "cwe_id": [
         89
       ],
-      "note": "1.98.0 vector_search_mode ann (vector search plan, step 2): the derived table is VectorQuery.nearest_sql, whose vector is VectorQuery.literal (Array#pack of the embedding service's floats, hex digits only; a non-number raises TypeError), whose k is Integer() and whose table is one of EmbeddingIndexStatus::INDEX_NAMES' two keys (anything else raises ArgumentError); the ON clause's table is the caller's symbol, :memory_entities or :memory_observations. No user input reaches it."
+      "note": "Step 2's deferred ANN path, tooling only (graph_mem:vector_bench, graph_mem:vector_recall; the app never calls it): the derived table is GraphMem::VectorAnn.nearest_sql, whose vector is VectorQuery.literal (Array#pack of floats, hex digits only; a non-number raises TypeError), whose k is Integer() and whose table is one of VectorAnn::TABLES (anything else raises ArgumentError); the ON clause's table is the caller's constant, memory_entities or memory_observations. No user input reaches it."
     },
     {
       "warning_type": "SQL Injection",
@@ -168,7 +168,7 @@
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "lib/graph_mem/vector_bench/runner.rb",
-      "line": 96,
+      "line": 94,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
       "code": "connection.execute(\"ALTER TABLE #{table} DROP INDEX #{index}, ADD VECTOR INDEX #{index} (embedding) M=#{Integer(options.index_m)} DISTANCE=cosine\")",
       "render_path": null,

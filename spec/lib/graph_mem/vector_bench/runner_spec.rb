@@ -68,17 +68,17 @@ RSpec.describe GraphMem::VectorBench::Runner do
     expect(VectorIndexFixture.row_counts).to eq(counts)
   end
 
-  # 1.98.0 (step 2): the search ann path next to exact, and the index rebuilt at another M to compare.
+  # 1.98.0 (step 2): the deferred ANN path next to exact, and the index rebuilt at another M to compare.
   # :with_test_embeddings turns vector search on (the strategy gets each probe from the bench itself).
-  it "reports the search ann path's latency and recall, on VECTOR KEYs rebuilt at INDEX_M", :with_test_embeddings do
+  it "reports the deferred ANN path's latency and recall, on VECTOR KEYs rebuilt at INDEX_M", :with_test_embeddings do
     options = described_class::Options.from_env("ROWS" => "60", "CLUSTERS" => "3", "PROBES" => "2", "WRITES" => "1", "K" => "5", "DB" => target,
-                                                "INDEX_M" => "6")
+                                                "INDEX_M" => "8")
 
     report = described_class.new(options, log: StringIO.new).call
 
-    expect(report).to include("VECTOR KEYs built with M=6 (",
-                              "| Entity search | `#search`, limit 40, `vector_search_mode` ann | yes |",
-                              "| Observation search | `#search_observations`, limit 40, `vector_search_mode` ann | yes |",
+    expect(report).to include("VECTOR KEYs built with M=8 (",
+                              "| Entity search | deferred ANN path (`GraphMem::VectorAnn`), limit 40 | yes |",
+                              "| Observation search | deferred ANN path (`GraphMem::VectorAnn`), limit 40 | yes |",
                               "| Entity search | `VectorSearchStrategy#search`, limit 40 (exact) | no |")
     expect(report.scan(/^\| `#search(?:_observations)?` \| (?:5|40) \| /).size).to eq(4)
     expect(database?(target)).to be(false)
