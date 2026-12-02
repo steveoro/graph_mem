@@ -101,7 +101,7 @@ class VectorSearchStrategy
   def nearest_entities(literal, limit)
     k = VectorQuery.ann_k(limit, dropped: VectorQuery.capped_count(MemoryEntity.missing_embedding))
     MemoryEntity.with_embedding
-                .joins("INNER JOIN (#{VectorQuery.nearest_sql(:memory_entities, literal, k: k)}) nearest ON nearest.id = memory_entities.id")
+                .joins(nearest_join(:memory_entities, literal, k))
                 .select("memory_entities.*", "nearest.vec_distance")
                 .where("nearest.vec_distance < ?", MAX_COSINE_DISTANCE)
                 .order(Arel.sql("nearest.vec_distance ASC"))
@@ -134,11 +134,17 @@ class VectorSearchStrategy
     k = VectorQuery.ann_k(limit, dropped: dropped)
     MemoryObservation.active
                      .with_embedding
-                     .joins("INNER JOIN (#{VectorQuery.nearest_sql(:memory_observations, literal, k: k)}) nearest " \
-                            "ON nearest.id = memory_observations.id")
+                     .joins(nearest_join(:memory_observations, literal, k))
                      .group(:memory_entity_id)
                      .order(Arel.sql("MIN(nearest.vec_distance) ASC"))
                      .limit(limit)
                      .pluck(:memory_entity_id)
+  end
+
+  # The inner query as a derived table `nearest`, joined to its own table by id. Trusted SQL: the
+  # literal is hex digits (VectorQuery.literal), k an Integer and the table one of the two with a
+  # VECTOR KEY (VectorQuery.nearest_sql refuses any other).
+  def nearest_join(table, literal, k)
+    Arel.sql("INNER JOIN (#{VectorQuery.nearest_sql(table, literal, k: k)}) nearest ON nearest.id = #{table}.id")
   end
 end
