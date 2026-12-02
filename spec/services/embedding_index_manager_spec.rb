@@ -60,6 +60,16 @@ RSpec.describe EmbeddingIndexManager do
       expect(issued.grep(/CREATE TRIGGER trg_memory_observations_embedding_bi/)).not_to be_empty
     end
 
+    # 1.98.0: M=16 (MariaDB's default is 6), so the search ann mode clears the recall bar.
+    it "builds both VECTOR KEYs with INDEX_M" do
+      issued = stub_embedding_schema(nullable: true, indexed: false, trigger_bodies: {})
+
+      described_class.add_indexes!
+
+      expect(issued.grep(/ADD VECTOR INDEX idx_memory_\w+_embedding \(embedding\)\s+M=16 DISTANCE=cosine/).size).to eq(2)
+      expect(described_class::INDEX_M).to eq(16)
+    end
+
     it "reinstalls dropped triggers on an otherwise converged database" do
       issued = stub_embedding_schema(
         nullable: false, indexed: true, trigger_bodies: {}

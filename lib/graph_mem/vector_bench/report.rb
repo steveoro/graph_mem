@@ -9,9 +9,11 @@ module GraphMem
       CHANNELS = {
         entity_exact: [ "Entity search", "`VectorSearchStrategy#search`, limit %<limit>d (exact)" ],
         entity_typed: [ "Entity search, one type", "`#search(entity_type:)`, limit %<limit>d (exact)" ],
+        entity_search_ann: [ "Entity search", "`#search`, limit %<limit>d, `vector_search_mode` ann" ],
         entity_ann: [ "Entity search", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
         entity_ann_binary: [ "Entity search", "the same, the vector as a binary literal" ],
         observation_exact: [ "Observation search", "`#search_observations`, limit %<limit>d (exact)" ],
+        observation_search_ann: [ "Observation search", "`#search_observations`, limit %<limit>d, `vector_search_mode` ann" ],
         observation_ann: [ "Observation search", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
         merge_exact: [ "`suggest_merges`, one entity", "the tool's per-entity query (exact)" ],
         merge_ann: [ "`suggest_merges`, one entity", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
@@ -37,7 +39,7 @@ module GraphMem
         <<~MD.chomp
           ## Vector bench: #{number(@options.rows)} entities, #{number(@options.observations)} observations
 
-          MariaDB #{server[:version]}; index settings `mhnsw_default_m` #{server[:m]}, `mhnsw_ef_search` #{server[:ef_search]}, `mhnsw_max_cache_size` #{server[:cache] / 1.megabyte} MiB. Synthetic rows (`GraphMem::VectorBench::Fixture`): #{@options.clusters} clusters, 5% zero-vector placeholders, 10 types, seed #{@options.seed}; #{@options.probes} probes per channel; the run took #{duration(@results[:elapsed])}. Seeding with the VECTOR KEYs (multi-row INSERTs of #{Fixture::BATCH}): #{number(seeded)} rows in #{duration(@results[:seed_ms] / 1000)}, #{number(seeded / (@results[:seed_ms] / 1000))} rows/s.
+          MariaDB #{server[:version]}; VECTOR KEYs built with M=#{server[:index_m]} (`mhnsw_default_m` #{server[:m]}), `mhnsw_ef_search` #{server[:ef_search]}, `mhnsw_max_cache_size` #{server[:cache] / 1.megabyte} MiB. Synthetic rows (`GraphMem::VectorBench::Fixture`): #{@options.clusters} clusters, 5% zero-vector placeholders, 10 types, seed #{@options.seed}; #{@options.probes} probes per channel; the run took #{duration(@results[:elapsed])}. Seeding with the VECTOR KEYs (multi-row INSERTs of #{Fixture::BATCH}): #{number(seeded)} rows in #{duration(@results[:seed_ms] / 1000)}, #{number(seeded / (@results[:seed_ms] / 1000))} rows/s.
         MD
       end
 
@@ -70,8 +72,20 @@ module GraphMem
           |---|---:|---:|---:|
           #{rows.join("\n")}
 
+          The search `ann` path (`vector_search_mode` ann: the index's k nearest rows, then the filters outside, k from `VectorQuery.ann_k`) against its exact path, the share of the exact results it finds:
+
+          | Channel | Limit | Average | Lowest probe | Probes below 0.5 |
+          |---|---:|---:|---:|---:|
+          #{path_rows.join("\n")}
+
           Decision 4's bar: average >= 0.8 and no probe below 0.5. With a one-type filter (one of 10 types, top #{@options.k}, #{@options.probes} probes) exact returns #{hazard[:exact]} rows, the index with the WHERE (FORCE INDEX) #{hazard[:index]} (#{hazard[:index_exact]} of them in the exact top #{@options.k}), and the index's top #{@options.k} filtered afterwards #{hazard[:outside]}.
         MD
+      end
+
+      def path_rows
+        @results[:path_recall].map do |(method, limit), values|
+          "| `##{method}` | #{limit} | #{(values.sum / values.size).round(3)} | #{values.min.round(2)} | #{values.count { |value| value < 0.5 }} of #{values.size} |"
+        end
       end
 
       def writes
