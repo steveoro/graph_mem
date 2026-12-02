@@ -4,18 +4,21 @@ module GraphMem
   module VectorBench
     # `graph_mem:vector_bench`, step 1 of docs/plans/mariadb-vector-search-plan.md: seeds the
     # synthetic Fixture into the scratch database (Sandbox) and measures, as Markdown for a PR body:
-    # - search latency, p50/p95 per channel: today's exact queries (the real VectorSearchStrategy and
-    #   EntityMergeEvidence calls, and suggest_merges' per-entity query) and the raw index shape
-    #   (`ORDER BY VEC_DISTANCE_COSINE(...) LIMIT n`), with whether EXPLAIN shows the index;
-    # - recall@k of the raw index shape against exact, and the rows a one-type filter keeps;
+    # - search latency, p50/p95 per channel: the exact queries (the real VectorSearchStrategy and
+    #   EntityMergeEvidence calls, and suggest_merges' per-entity query), step 2's deferred ANN path
+    #   (GraphMem::VectorAnn) and the raw index shape (`ORDER BY VEC_DISTANCE_COSINE(...) LIMIT n`),
+    #   with whether EXPLAIN shows the index;
+    # - recall@k of the raw index shape against exact, recall of the ANN path against the exact
+    #   search, and the rows a one-type filter keeps;
     # - write cost: single-row inserts and embedding writes (EmbeddingService#store_vector's UPDATE),
     #   rows/s and p50/p95, with the VECTOR KEYs and again after EmbeddingIndexManager.drop_indexes!.
-    # The VECTOR KEYs and triggers are installed by EmbeddingIndexManager (embeddings:add_indexes).
+    # The VECTOR KEYs and triggers are installed by EmbeddingIndexManager (embeddings:add_indexes), at
+    # the server's default M, or rebuilt at INDEX_M= to compare.
     #
     #   GraphMem::VectorBench::Runner.new(Runner::Options.from_env(ENV)).call # => "## Vector bench …"
     class Runner
       # The run's knobs, from ENV (see the rake task's description).
-      Options = Struct.new(:rows, :observations, :clusters, :probes, :writes, :k, :seed, :target, :keep_db, keyword_init: true) do
+      Options = Struct.new(:rows, :observations, :clusters, :probes, :writes, :k, :seed, :target, :keep_db, :index_m, keyword_init: true) do
         # @param env [Hash{String => String}]
         # @return [Options]
         # @raise [ArgumentError] a value that isn't a positive integer
@@ -24,7 +27,8 @@ module GraphMem
           rows = number.call("ROWS", 10_000)
           new(rows: rows, observations: number.call("OBSERVATIONS", rows), clusters: number.call("CLUSTERS", 50),
               probes: number.call("PROBES", 20), writes: number.call("WRITES", 500), k: number.call("K", 10),
-              seed: number.call("SEED", 1), target: env["DB"], keep_db: env["KEEP_DB"] == "1")
+              seed: number.call("SEED", 1), target: env["DB"], keep_db: env["KEEP_DB"] == "1",
+              index_m: (number.call("INDEX_M", nil) if env["INDEX_M"].present?))
         end
       end
 
@@ -60,6 +64,7 @@ module GraphMem
           progress("search latency, recall")
           @latency = latency
           @recall = recall
+          @path_recall = path_recall
           @hazard = hazard
           progress("embeddings:drop_indexes, then writes without the VECTOR KEYs")
           @drop_ms = timed { EmbeddingIndexManager.drop_indexes! }
@@ -71,7 +76,7 @@ module GraphMem
 
       # @return [Hash] what Report prints (after #call)
       def results
-        { options: @options, server: @server, seed_ms: @seed_ms, latency: @latency, recall: @recall, hazard: @hazard,
+        { options: @options, server: @server, seed_ms: @seed_ms, latency: @latency, recall: @recall, path_recall: @path_recall, hazard: @hazard,
           writes: @writes, drop_ms: @drop_ms, elapsed: @elapsed, merge_scan: @fixture.entity_ids.size }
       end
 
@@ -83,6 +88,11 @@ module GraphMem
         EmbeddingIndexManager.drop_indexes!
         result = EmbeddingIndexManager.add_indexes!
         raise Sandbox::Refused, "the VECTOR KEYs didn't converge: #{result[:message]}" unless result[:converged]
+        return unless @options.index_m
+
+        EmbeddingIndexStatus::INDEX_NAMES.each do |table, index|
+          connection.execute("ALTER TABLE #{table} DROP INDEX #{index}, ADD VECTOR INDEX #{index} (embedding) M=#{Integer(@options.index_m)} DISTANCE=cosine")
+        end
       end
 
       def seed!
@@ -96,7 +106,10 @@ module GraphMem
 
       def server_settings
         variables = connection.select_rows("SHOW VARIABLES LIKE 'mhnsw%'").to_h
-        { version: connection.select_value("SELECT VERSION()"), m: variables["mhnsw_default_m"],
+        # The M the bench built with, else the one SHOW CREATE TABLE names (11.8 minors print it as
+        # `M`='8' or M=8), else the server's default.
+        index_m = @options.index_m || GraphMem::VectorRecall.index_m_in(connection.select_rows("SHOW CREATE TABLE memory_entities").first.last)
+        { version: connection.select_value("SELECT VERSION()"), m: variables["mhnsw_default_m"], index_m: index_m || variables["mhnsw_default_m"],
           ef_search: variables["mhnsw_ef_search"], cache: variables["mhnsw_max_cache_size"].to_i }
       end
 
@@ -113,9 +126,11 @@ module GraphMem
         {
           entity_exact: ->(index) { search.call(index).search("SynthQuery", limit: SEARCH_LIMIT) },
           entity_typed: ->(index) { search.call(index).search("SynthQuery", limit: SEARCH_LIMIT, entity_type: Fixture::TYPES[index % 10]) },
+          entity_search_ann: ->(index) { VectorAnn.entity_ids(VectorQuery.literal(@probes[index]), SEARCH_LIMIT) },
           entity_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", @probes[index], SEARCH_LIMIT)) },
           entity_ann_binary: ->(index) { connection.select_rows(ann_sql("memory_entities", @probes[index], SEARCH_LIMIT, binary: true)) },
           observation_exact: ->(index) { search.call(index).search_observations("SynthQuery", limit: SEARCH_LIMIT) },
+          observation_search_ann: ->(index) { VectorAnn.observation_owner_ids(VectorQuery.literal(@probes[index]), SEARCH_LIMIT) },
           observation_ann: ->(index) { connection.select_rows(ann_sql("memory_observations", @probes[index], SEARCH_LIMIT)) },
           merge_exact: ->(index) { suggest_merges_candidates(anchor(index)) },
           merge_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", anchor(index).embedding.to_s.unpack("e*"), SEARCH_LIMIT)) },
@@ -147,6 +162,21 @@ module GraphMem
             exact = connection.select_values(Fixture.nearest_sql(table, probe, k: @options.k, exact: true))
             (ann & exact).size / @options.k.to_f
           end
+        end
+      end
+
+      # The deferred ANN path (GraphMem::VectorAnn) against the exact search, per channel, at the
+      # recall K and at the search channels' limit: the share of the exact results it finds.
+      def path_recall
+        [ @options.k, SEARCH_LIMIT ].uniq.product(%i[search search_observations]).to_h do |limit, method|
+          values = @probes.map do |probe|
+            exact = VectorSearchStrategy.new(embedding_service: ProbeEmbedding.new(probe)).public_send(method, "SynthQuery", limit: limit)
+            exact = exact.map { |result| result.entity.id } if method == :search
+            literal = VectorQuery.literal(probe)
+            ann = method == :search ? VectorAnn.entity_ids(literal, limit) : VectorAnn.observation_owner_ids(literal, limit)
+            exact.empty? ? 1.0 : (exact & ann).size / exact.size.to_f
+          end
+          [ [ method, limit ], values ]
         end
       end
 

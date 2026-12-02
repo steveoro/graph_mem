@@ -292,6 +292,79 @@ on MariaDB 11.8.9 (local) and 11.8.6 (the `mariadb:11.8` image, CI's minor):
 - With the default `exact`, result order doesn't change. With `ann` it can, because ANN is
   approximate; that's the operator's choice (Decision 3). No MCP params or outputs change.
 
+**As built (PR C, for 1.98.0; branch `claude/vector-c-ann-search`).** Line references rechecked on `main`
+at `8da09929` (1.97.0): `architecture.md:121` is now `:124`; the strategy's queries were where step 1
+left them. **Step 2's ANN path is deferred** (Steve, 2026-12-02; "Decisions (Dec 2, 2026)"), so PR C ships
+the exact search's speed-up and the tooling to decide on ANN later. No setting, no migration, no gem, no
+MCP change (tool counts 12 / 9 / 22, `spec/fixtures/mcp/snapshots/` untouched); searches return the
+1.97.0 rows in the same order.
+- **Binary literal.** `VectorSearchStrategy#search` and `#search_observations` pass the query vector as
+  `VectorQuery.literal` (`x'<packed float32>'`, VectorQuery's only method) instead of `VEC_FromText('<text>')`.
+  Both stay exact scans. `spec/db/vector_search_exact_identity_spec.rb` runs the 1.97.0 queries (copied
+  into the spec) next to the strategy on the clustered fixture, every probe: untyped, typed, scoped and
+  perspective searches return the same rows, in the same order, at the same distances, also with every
+  row (limit 1,000), and `VEC_FromText(<text>) = <binary literal>` holds for 40 vectors.
+- **`graph_mem:vector_recall`** (`GraphMem::VectorRecall`, `lib/tasks/vector_recall.rake`): a read-only
+  recall check on the configured database, the reading behind "Decisions (Dec 2, 2026)" as a task.
+  `PROBES` random embedded rows per table (default 50, `SEED` default 1), each probe's exact top 10
+  against the index's inner `ORDER BY VEC_DISTANCE_COSINE(...) LIMIT K` (`K` default 100, a list
+  allowed), the outer query dropping unembedded rows and the probe; for observations also entities by
+  their closest active fact. It prints counts only (rows, the index M, per channel and K the average and
+  lowest recall, the probes below 0.5, the perfect probes), runs inside
+  `ActiveRecord::Base.while_preventing_writes` with the SQL log off, and refuses without the VECTOR KEYs.
+  Operator docs: `docs/operator/embeddings.md`, "Check the index's recall".
+- **The deferred ANN shape is tooling only:** `GraphMem::VectorAnn` (`lib/graph_mem/vector_ann.rb`) keeps
+  the inner query, the k formula (max(limit × 4, 100) + the rows the outer filter drops, unembedded and,
+  for observations, not active; at most 1,000, never below the limit) and the two search channels'
+  outer queries. `graph_mem:vector_bench` times it next to exact and reports its recall, and takes
+  `INDEX_M=` to rebuild the VECTOR KEYs at another M. The app never calls it.
+- **Unchanged from `main`:** the VECTOR KEYs keep MariaDB's default M (`db/structure.sql`,
+  `EmbeddingIndexManager`); the recall spec's Decision 4 example is skipped again ("ANN path deferred
+  (Steve, 2026-12-02); see the plan"); the EXPLAIN and filter-hazard specs are as step 1 left them.
+- **The Settings info-tooltip component moves to PR D** (with its first user, `suggest_merges_mode`): it
+  was built in this branch's `e1b8cda0` and reverted here; D cherry-picks `e1b8cda0` and adds back the
+  `system.settings.info_button` locale key, which sat in `9dc69c2a`'s locale hunk. **D's own
+  `suggest_merges_mode` `ann` path is to be reconfirmed with Steve at D's kickoff**, given the recall
+  findings below.
+- **Existing spec edited:** `spec/strategies/vector_search_strategy_spec.rb` (its stubbed SQL-shape
+  example expected `VEC_FromText`; it now expects the binary literal).
+- **Bench, exact search with the binary literal** (one workstation, MariaDB 11.8.9, M=6, 16 MiB
+  `mhnsw_max_cache_size`; p50, limit 40; PR B's numbers had the text literal):
+
+  | | 10k + 10k, PR B | 10k + 10k, PR C | 50k + 50k, PR B | 50k + 50k, PR C |
+  |---|---:|---:|---:|---:|
+  | entity search, exact | 21.7 ms | 19.5 ms | 717 ms | 624 ms |
+  | entity search, one type | 4.9 ms | 3.2 ms | 544 ms | 538 ms |
+  | observation search, exact | 1,158 ms | 16.0 ms | 6,849 ms | 679 ms |
+  | deferred ANN path, entities / observations | — | 3.2 / 9.4 ms | — | 222 / 213 ms |
+  | deferred ANN path's recall vs exact, entities / observations (limit 40) | — | 0.50 / 0.61 | — | 0.48 / 0.41 |
+
+- **Measured in this PR's first round (built, then withdrawn by the deferral).** The ANN path behind a
+  `vector_search_mode` setting cleared Decision 4's bar on the CI fixture only after the index's M went
+  from 6 to 16. Recall@10 of the ANN shape against exact on the CI fixture (1,000 + 1,000 rows, 20
+  clusters, built in a transaction as the spec does; 40 probes a run):
+
+  | M | K | `mhnsw_ef_search` | runs | average | lowest probe | runs clearing the bar |
+  |---|---|---|---:|---|---:|---:|
+  | 6 | 10 / 40 / 100 | 20 | 3 each | 0.68-0.76 / 0.81 / 0.83 | 0.0 | 0 |
+  | 6 | plan (~150) | 20 / 100 / 400 | 10 / 10 / 3 | 0.83 / 0.83 / 0.78 | 0.0 | 0 |
+  | 6 | 500 | 20 | 3 | 0.83 | 0.0 | 0 |
+  | 8 | plan | 20 / 100 | 10 each | 0.96 | 0.0 | 2 of 10 |
+  | 12 | plan | 20 | 10 | 0.998 | 0.4 | 9 of 10 |
+  | 16 | plan | 20 | 23 | 0.997 | 0.7 | 23 of 23 |
+  | 24 | plan | 20 / 100 / 400 | 3 | 0.998 | 0.9 | 3 of 3 |
+
+  At M=6 the clustered fixture's HNSW graph breaks into islands (an index search with `LIMIT 150`
+  returned about 55 rows, one cluster), so neither K nor `mhnsw_ef_search` helps (MariaDB searches at
+  least LIMIT candidates, so `mhnsw_ef_search` is moot once K >= 100). On the bench's larger fixture (50
+  clusters, committed rows) the bar wasn't met at any setting tried: at 10k rows M=16 found 0.80-0.84 of
+  the exact results with 3-4 of 20 probes below 0.5, and M=32 with K up to 1,000 and `mhnsw_ef_search`
+  200 still left probes at 0; at 50k M=16 found 0.80-0.86. M=16 also slowed single-row writes with the
+  VECTOR KEYs (10k rows: an INSERT 3.1 to 4.9 ms, an embedding UPDATE 1.3 to 2.3 ms; seeding to a third of
+  the speed). The synthetic clusters are tight and equidistant (0.3 inside, 0.6 between); the live
+  reading in "Decisions (Dec 2, 2026)" is the better guide, and `graph_mem:vector_recall` repeats it on any
+  install.
+
 ## Step 3. `suggest_merges` and the other similarity checks
 
 - `suggest_merges` (MCP tool) and `GET /api/v1/maintenance/suggest_merges`: stop `scope.to_a` over
@@ -511,11 +584,11 @@ releases placed:
 |---|---|---|---|---|
 | A | Step 0: specs, then guard fixes (summarizer, ranker, the other guards). **1.93.5** | S, ~250-450 lines | none | decided: bug fix (Decision 2) |
 | B | Step 1: bench rake task (search latency, recall, write cost), EXPLAIN-shape, recall and filter-hazard specs. **1.93.5** (release in this PR) | S/M, ~500-800 lines | A | none (specs and opt-in tooling) |
-| C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.98.0** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
-| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
+| C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.98.0** **As built (Dec 2): ANN deferred; C ships the exact search's binary literal, `graph_mem:vector_recall` and the bench's ANN tooling; the tooltip component moves to D.** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
+| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
-| G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | C (tooltip component) | decided (Decisions Dec 1) |
+| G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
 | H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
 | I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
@@ -594,3 +667,21 @@ Steve's decision on a proposal from Graphy's first review of the Dream State R2 
 - **D2. An index-only migration needs no new graph_mem-sql version** (Steve, 2026-12-01). 6c's FULLTEXT index
   on `memory_observations` changes no column a script carries, so v2 moves its `max_schema` instead of a v3.
   A v2 export made on 1.97 still imports on 1.98.
+
+## Decisions (Dec 2, 2026)
+
+- **Decision 1 is settled: the HNSW indexes (VECTOR KEYs) stay** (Steve, 2026-12-02, after PR B's write-cost
+  numbers). PR B measured a single-row write 2.5-5 times slower with them at 50k rows, still a few ms, and
+  step 2's `ann` path needs them. Nothing else changes.
+- **Step 2's ANN path is deferred; PR C ships the exact search's speed-up** (Steve, 2026-12-02). A
+  read-only reading of a live graph's real embeddings (506 entities and 3,807 facts, all embedded, at the
+  default M=6 and `mhnsw_ef_search` 20; 50 real vectors per table as probes; the raw inner ANN against
+  exact; recall@10 at K 100-160): the **entity channel** averaged 0.986-0.994, lowest probe 0.9, which
+  clears Decision 4's bar; the **observation channel** (entities ranked by their closest fact) averaged
+  0.90-0.91 with its lowest probe at 0.2-0.5 and 0-2 probes below 0.5, which doesn't. At this size the
+  exact search with the binary literal is already fast (about 16-20 ms per channel at 10k synthetic
+  rows), so there is nothing to win yet for that risk. So: no `vector_search_mode` setting, the VECTOR
+  KEYs keep the default M, and the recall bar stays a skipped example; `graph_mem:vector_recall` lets an
+  operator repeat the reading when the graph has grown, and `GraphMem::VectorAnn` keeps the shape for
+  the bench. PR D's `suggest_merges_mode` `ann` path is to be reconfirmed at D's kickoff for the same
+  reason, and the Settings info-tooltip component moves to D with its first user.

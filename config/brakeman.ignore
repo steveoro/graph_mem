@@ -137,6 +137,52 @@
         22
       ],
       "note": "UI-6 exports download: the path is ExportJob.download_path of an operation id that find_operation! checked as a UUID and loaded from OperationProgress (operation_type export); nothing from params reaches the path. The type is fixed (application/sql) and the name comes from the row's root names (parameterized), never from params; a retired JSON export row answers 410 before this."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "13b0c4a66f27f3d7f1248b868fce6c8b1b67b7a297f222c969588a44e28389df",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "lib/graph_mem/vector_ann.rb",
+      "line": 72,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"INNER JOIN (#{nearest_sql(table, literal, :k => k)}) nearest ON nearest.id = #{table}.id\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "GraphMem::VectorAnn",
+        "method": "nearest_join"
+      },
+      "user_input": "nearest_sql(table, literal, :k => k)",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "Step 2's deferred ANN path, tooling only (graph_mem:vector_bench, graph_mem:vector_recall; the app never calls it): the derived table is GraphMem::VectorAnn.nearest_sql, whose vector is VectorQuery.literal (Array#pack of floats, hex digits only; a non-number raises TypeError), whose k is Integer() and whose table is one of VectorAnn::TABLES (anything else raises ArgumentError); the ON clause's table is the caller's constant, memory_entities or memory_observations. No user input reaches it."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "ff511f64f4cea65ad794f07e00e1b984f401b8af65057fc8e8982f5ff5a9f442",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "lib/graph_mem/vector_bench/runner.rb",
+      "line": 94,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "connection.execute(\"ALTER TABLE #{table} DROP INDEX #{index}, ADD VECTOR INDEX #{index} (embedding) M=#{Integer(options.index_m)} DISTANCE=cosine\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "GraphMem::VectorBench::Runner",
+        "method": "install_indexes!"
+      },
+      "user_input": "table",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "graph_mem:vector_bench (run by hand, never in CI, only in its own *_vector_bench scratch database): the table and index names come from EmbeddingIndexStatus::INDEX_NAMES and the M is Integer(INDEX_M), checked positive by Options.from_env."
     }
   ],
   "brakeman_version": "8.1.0"

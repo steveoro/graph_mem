@@ -45,13 +45,15 @@ RSpec.describe VectorSearchStrategy do
         allow(embedding_service).to receive(:embed).and_return(fake_vector)
       end
 
-      it "builds SQL with VEC_DISTANCE_COSINE and VEC_FromText" do
+      # 1.98.0: the query vector is a binary literal (packed float32), parsed once per query; a
+      # VEC_FromText('<text>') was parsed again for every row read (spec/db/vector_search_exact_identity_spec.rb).
+      it "builds SQL with VEC_DISTANCE_COSINE and the query vector as a binary literal" do
         relation = double("relation")
         allow(MemoryEntity).to receive(:with_embedding).and_return(relation)
         allow(relation).to receive(:where).and_return(relation)
         allow(relation).to receive(:select) do |*cols|
           expect(cols.map(&:to_s).join).to include("VEC_DISTANCE_COSINE")
-          expect(cols.map(&:to_s).join).to include("VEC_FromText")
+          expect(cols.map(&:to_s).join).to include("x'#{fake_vector.pack('e*').unpack1('H*')}'")
           relation
         end
         allow(relation).to receive(:having).and_return(relation)

@@ -335,6 +335,7 @@ RAILS_ENV=test bin/rails graph_mem:vector_bench ROWS=50000 > tmp/vector_bench_50
 | `WRITES` | 500 | single-row writes per table, with and without the VECTOR KEYs |
 | `K` | 10 | recall@K |
 | `SEED` | 1 | the generator's seed |
+| `INDEX_M` | the server's default (6) | rebuild the VECTOR KEYs with this M after installing them, to compare (1.98.0) |
 | `DB` | `graph_mem_vector_bench` | another `<name>_vector_bench` scratch database |
 | `KEEP_DB` | off | `1` keeps the database at the end (the next run drops it) |
 
@@ -344,16 +345,20 @@ about 0.6 (tie-heavy: a probe's top 10 sit within a few hundredths); 5% zero-vec
 generic names (`SynthEntity123`, `SynthFact123`); 10 types drawn independently of the cluster. The
 Markdown it prints has three parts:
 
-- **Search latency**, p50/p95 per channel: today's exact queries (`VectorSearchStrategy#search` with and
+- **Search latency**, p50/p95 per channel: the exact queries (`VectorSearchStrategy#search` with and
   without a type, `#search_observations`, `suggest_merges`' per-entity query,
-  `EntityMergeEvidence.candidates_for`) and the raw index shape, with whether EXPLAIN shows the index;
-- **Recall@K** of the raw index shape against exact, and the rows a one-type filter keeps;
+  `EntityMergeEvidence.candidates_for`), step 2's deferred ANN path (`GraphMem::VectorAnn`, tooling only
+  since 1.98.0: the index's k nearest rows, then the search's filters outside) and the raw index shape,
+  with whether EXPLAIN shows the index;
+- **Recall@K** of the raw index shape against exact, the share of the exact search's results the
+  deferred ANN path finds (at `K` and at the channels' limit, 40), and the rows a one-type filter keeps;
 - **Write cost**: single-row INSERTs and embedding UPDATEs (`EmbeddingService#store_vector`'s
   statement), rows/s and p50/p95, with the VECTOR KEYs and again after `EmbeddingIndexManager.drop_indexes!`.
 
-It loads the local MariaDB server for the length of the run (on one workstation: 10k rows about 45 s,
-50k rows about 5.5 min; 200k rows would take well over 20 min), so run it when nothing else needs the
-server.
+It loads the local MariaDB server for the length of the run (on one workstation: 10k rows about 25-45 s,
+50k rows about 5-5.5 min, about three times slower to seed with `INDEX_M=16`; 200k rows would take well
+over 20 min), so run it when nothing else needs the server. To check the index's recall on a real
+database instead, read-only, see `graph_mem:vector_recall` in [operator/embeddings.md](operator/embeddings.md#check-the-indexs-recall).
 
 ## MCP Access Control in Development
 

@@ -3,6 +3,14 @@
 # Strategy for semantic vector search on MemoryEntity records.
 # Uses MariaDB's native VECTOR search with cosine distance.
 # Falls back gracefully when embeddings are unavailable.
+#
+# Both queries are exact scans: every embedded row is compared, so a WHERE (a type, a scope, a
+# perspective) loses no recall. The query vector goes in as a binary literal (VectorQuery.literal,
+# 1.98.0): a VEC_FromText('<text>') that no HAVING references is parsed again for every row read.
+#
+#   strategy = VectorSearchStrategy.new
+#   strategy.search("deploy pipeline", limit: 40)   # => [SearchResult(entity:, distance:), ...]
+#   strategy.search_observations("deploy pipeline") # => [entity_id, ...]
 class VectorSearchStrategy
   SearchResult = Struct.new(:entity, :distance, keyword_init: true)
 
@@ -29,10 +37,7 @@ class VectorSearchStrategy
     query_vector = @embedding_service.embed(query)
     return [] unless query_vector
 
-    vector_sql = "[#{query_vector.join(',')}]"
-    distance_sql = MemoryEntity.sanitize_sql_array(
-      [ "VEC_DISTANCE_COSINE(embedding, VEC_FromText(?)) AS vec_distance", vector_sql ]
-    )
+    distance_sql = "VEC_DISTANCE_COSINE(embedding, #{VectorQuery.literal(query_vector)}) AS vec_distance"
 
     # Untyped searches must not filter `entity_type IS NULL` (matches nothing).
     entities = MemoryEntity.with_embedding
@@ -60,16 +65,11 @@ class VectorSearchStrategy
     query_vector = @embedding_service.embed(query)
     return [] unless query_vector
 
-    vector_sql = "[#{query_vector.join(',')}]"
-    distance_sql = MemoryObservation.sanitize_sql_array(
-      [ "MIN(VEC_DISTANCE_COSINE(memory_observations.embedding, VEC_FromText(?))) AS vec_distance", vector_sql ]
-    )
-
+    distance = "MIN(VEC_DISTANCE_COSINE(memory_observations.embedding, #{VectorQuery.literal(query_vector)}))"
+    distance_sql = "#{distance} AS vec_distance"
     # ORDER BY must repeat the distance expression: pluck rewrites SELECT,
     # so ordering on the `vec_distance` alias raises "Unknown column".
-    order_sql = MemoryObservation.sanitize_sql_array(
-      [ "MIN(VEC_DISTANCE_COSINE(memory_observations.embedding, VEC_FromText(?))) ASC", vector_sql ]
-    )
+    order_sql = "#{distance} ASC"
 
     observations = MemoryObservation
                    .active

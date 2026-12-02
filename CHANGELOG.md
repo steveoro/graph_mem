@@ -5,6 +5,17 @@ All notable changes to GraphMem will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+**Vector search, step 2: a faster exact search, and a recall check for the index** (PR C of the [MariaDB vector search plan](docs/plans/mariadb-vector-search-plan.md), for 1.98.0). Searches return what they returned in 1.97.0, in the same order, only faster; no MCP parameter, output or tool count changes (12 / 9 / 22), no setting, no migration. The index (ANN) search path the plan proposed was measured and is deferred (Steve, 2026-12-02): on a live graph the observation channel missed too much, and at today's sizes the exact search is fast enough.
+
+### Changed
+- **The query vector is a binary literal** in both semantic search channels (`VectorSearchStrategy`, `VectorQuery.literal`): a `VEC_FromText('<text>')` that no `HAVING` references was parsed again for every row read. The observation search, which had no `HAVING`, got 10 to 70 times faster on the synthetic bench (10k observations: 1.2 s to 16 ms; 50k: 6.8 s to 0.68 s); the entity search is unchanged in speed. A spec checks that both return the 1.97.0 rows, in their order, at their distances.
+
+### Added
+- **`bin/rails graph_mem:vector_recall`**: a read-only check of how well the HNSW index finds the database's own nearest neighbours, for deciding on an ANN search mode with real data. It compares the exact top 10 of random embedded rows (`PROBES`, default 50; `SEED`) with the index's inner `LIMIT K` (`K`, default 100, a list allowed), per table and for the entity channel of observations, and prints counts only: rows, the index M, and per channel and K the average and lowest recall, the probes below 0.5 and the perfect probes. It runs inside `ActiveRecord::Base.while_preventing_writes` and refuses without the VECTOR KEYs. See [operator/embeddings.md](docs/operator/embeddings.md#check-the-indexs-recall).
+- **The vector bench** (`graph_mem:vector_bench`) times the deferred ANN path (`GraphMem::VectorAnn`, tooling only) next to the exact search, reports its recall against exact, and takes `INDEX_M=` to rebuild the VECTOR KEYs at another M.
+
 ## [1.97.0] - 2026-12-01
 
 **Dream State R2: a lifecycle for relations.** A relation that stopped being true is now kept as history instead of being deleted or left standing: it is ended, with when graph_mem learned it, why, when it held in the world and the relation that replaced it, and every reader that answers "what is connected now" leaves it out. Agents end one with `graph_delete` `end_relation` and see ended ones with `include_ended`; the operator ends and reactivates relations from the entity panel, draws them dashed in Explore, ends one from its removal fact on the Review card, and can let a new policy, off by default, end the clear cases. Four PRs: the schema and graph_mem-sql v2 (#212), the `mcp` 1.12.0 bump (#213, #214, with #215's compat follow-ups), the MCP surface (#216, whose MCP-visible changes Steve approved in its review) and the operator's side (part 3, below). Plan: [relation-lifecycle-plan.md](docs/plans/done/relation-lifecycle-plan.md), with its As built notes. Tool counts stay 12 / 9 / 22; one migration.
