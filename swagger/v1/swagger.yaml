@@ -716,12 +716,12 @@ paths:
                       type: string
                       format: date-time
                       nullable: true
-                      description: When the relation started to hold in the world
+                      description: 'When the relation started to hold in the world: a date (YYYY-MM-DD, midnight UTC) or an ISO 8601 date-time; any other value is a 422'
                     valid_until:
                       type: string
                       format: date-time
                       nullable: true
-                      description: When it stopped holding in the world (on or after valid_from)
+                      description: 'When it stopped holding in the world (on or after valid_from): a date (YYYY-MM-DD, midnight UTC) or an ISO 8601 date-time; any other value is a 422'
                   required: [from_entity_id, to_entity_id, relation_type]
       responses:
         '200':
@@ -802,12 +802,12 @@ paths:
                       type: string
                       format: date-time
                       nullable: true
-                      description: When the relation started to hold in the world
+                      description: 'When the relation started to hold in the world: a date (YYYY-MM-DD, midnight UTC) or an ISO 8601 date-time; any other value is a 422'
                     valid_until:
                       type: string
                       format: date-time
                       nullable: true
-                      description: When it stopped holding in the world (on or after valid_from)
+                      description: 'When it stopped holding in the world (on or after valid_from): a date (YYYY-MM-DD, midnight UTC) or an ISO 8601 date-time; any other value is a 422'
                     status:
                       type: string
                       enum: [active, ended]
@@ -869,12 +869,12 @@ paths:
                       type: string
                       format: date-time
                       nullable: true
-                      description: When the relation started to hold in the world
+                      description: 'When the relation started to hold in the world: a date (YYYY-MM-DD, midnight UTC) or an ISO 8601 date-time; any other value is a 422'
                     valid_until:
                       type: string
                       format: date-time
                       nullable: true
-                      description: When it stopped holding in the world (on or after valid_from)
+                      description: 'When it stopped holding in the world (on or after valid_from): a date (YYYY-MM-DD, midnight UTC) or an ISO 8601 date-time; any other value is a 422'
                   required: [relation_type]
       responses:
         '200':

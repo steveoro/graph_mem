@@ -66,7 +66,7 @@ module Api
 
             relations_data.each_with_index do |rel, idx|
               created_relations << create_relation!(rel)
-            rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotFound, ProjectMembership::Collision => e
+            rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotFound, ProjectMembership::Collision, RelationDates::Invalid => e
               errors << { type: "relation", index: idx, error: e.message }
               raise ActiveRecord::Rollback
             end
@@ -97,12 +97,14 @@ module Api
       # @param rel [Hash] from_entity_id, to_entity_id, relation_type, weight, confidence, properties,
       #   valid_from, valid_until
       # @return [Hash] the created relation, as the response lists it (its dates when set)
-      # @raise [ActiveRecord::RecordInvalid, ProjectMembership::Collision]
+      # @raise [ActiveRecord::RecordInvalid, ProjectMembership::Collision, RelationDates::Invalid]
       def create_relation!(rel)
         relation_type = MemoryRelation.canonical_relation_type(rel[:relation_type])
+        valid_from = RelationDates.cast!(rel[:valid_from], "valid_from")
+        valid_until = RelationDates.cast!(rel[:valid_until], "valid_until")
         ended = MemoryRelation.ended.find_by(from_entity_id: rel[:from_entity_id], to_entity_id: rel[:to_entity_id], relation_type: relation_type)
         if ended
-          RelationLifecycle.reactivate!(ended, valid_from: rel[:valid_from].presence, valid_until: rel[:valid_until].presence)
+          RelationLifecycle.reactivate!(ended, valid_from: valid_from, valid_until: valid_until)
           return relation_entry(ended).merge(reactivated: true)
         end
 
@@ -113,8 +115,8 @@ module Api
           weight: rel[:weight],
           confidence: rel[:confidence],
           properties: rel[:properties] || {},
-          valid_from: rel[:valid_from],
-          valid_until: rel[:valid_until]
+          valid_from: valid_from,
+          valid_until: valid_until
         )
         ProjectMembership.sync!(MemoryEntity.find(record.from_entity_id)) if record.relation_type == "part_of"
         relation_entry(record)

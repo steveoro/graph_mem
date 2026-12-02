@@ -198,10 +198,11 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
   created relation holds, and the result returns, the canonical or folded type,
   not the spelling you sent. `"Has Many"` is stored as `has_many`; a synonym
   such as `calls_method` comes back as `calls`. No parameter or schema changes.
-- **Relation dates and reactivation (R2-2):** `create_relation` takes `valid_from` and `valid_until`,
-  read as an observation's dates are: ISO 8601 (a date alone is accepted), and a value that isn't a date is
-  stored as no date. A `valid_until` before `valid_from` fails the batch. (`graph_delete`'s
-  `end_relation` is stricter: its `valid_until` must be an ISO 8601 date-time.) Re-adding an ended relation
+- **Relation dates and reactivation (R2-2):** `create_relation` takes `valid_from` and `valid_until`. A
+  relation date is a date alone (`2026-06-15`, read as midnight UTC) or an ISO 8601 date-time; any other
+  value (`"soon"`) fails the batch as invalid arguments, never stored as no date (1.97.0, the same rule on
+  `graph_delete`'s `end_relation` and the REST API). A `valid_until` before `valid_from` fails the batch.
+  Observation dates are read as before. Re-adding an ended relation
   reactivates its row instead of answering `possible_duplicate`: the result adds
   `reactivated: { ended_at, ended_reason, valid_until }` (the end it undid) and the summary counts
   `relations_reactivated`. See [Relation lifecycle](#relation-lifecycle).
@@ -215,7 +216,7 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
 - **Description:** Atomically delete entities/relations, obsolete observations, or merge entities. Per-operation audit reasons remain enforced.
 - **Project roots:** `delete_entity` on a `Project` is refused on `/mcp` (`code: "project_delete_needs_maintenance"`) and allowed on `/mcp/maintenance` (or stdio with `GRAPH_MEM_MCP_PROFILE=maintenance`) once no entity is scoped to it; with members it is refused everywhere (`code: "project_has_members"`, re-parent or delete them first). If an observation or relation is added to the Project while it is being deleted, the delete fails with the retriable `code: "project_changed_during_delete"` (category `concurrency`): retry once. The delete clears every `X-MCP-Client` context that pointed at the project. Merging a Project away stays refused.
 - **Operation types:** `delete_entity`, `delete_observation`, `delete_relation`, `end_relation`, `merge_entities`.
-- **`end_relation` (R2-2):** `relation_id` and `reason` (required), `valid_until` (optional, an ISO 8601 date-time such as `2026-03-31T00:00:00Z`; a date alone is refused: when it stopped holding). Ends a relation that was true and no longer is; `delete_relation` stays the operation for a wrong edge. A `part_of` is refused (a validation error whose `next_move` says how to move the entity); an ended relation answers "already ended" with nothing written. The summary counts `relations_ended`. See [Relation lifecycle](#relation-lifecycle).
+- **`end_relation` (R2-2):** `relation_id` and `reason` (required), `valid_until` (optional, when it stopped holding: a date alone such as `2026-03-31`, read as midnight UTC, or an ISO 8601 date-time; any other value is invalid arguments). Ends a relation that was true and no longer is; `delete_relation` stays the operation for a wrong edge. A `part_of` is refused (a validation error whose `next_move` says how to move the entity); an ended relation answers "already ended" with nothing written. The summary counts `relations_ended`. See [Relation lifecycle](#relation-lifecycle).
 - **Busy membership lock:** answered as a `concurrency` error with `retriable: true` (since R2-2): retry shortly.
 - **`delete_entity` and the hierarchy (1.93.1):** the entity's `part_of` children move one level up, under the deleted entity's own parent, with their subtrees, and stay in the same project. When it had no parent they become global. The batch is refused with nothing changed (a validation error) when a name is already taken in the scope the children move to, which can only happen at global scope. A child parked under it by a `reference_stub` edge is not moved. The result keeps its keys; where the children went is not reported. An entity delete is still not undoable.
 - **`merge_entities` and the hierarchy (1.93.1):** the target keeps its own relationships and its parent, and every `part_of` child of the source moves to the target. The source's own parent edge is dropped when the target already has a parent (or re-pointing it would make a cycle); when the target has none it takes the source's, and the target and its subtree move into that project. Undo restores both edges. A name already taken in a scope something moves to refuses the merge as a validation error, with nothing merged. The same rule applies to the dream-state auto-merge, REST `merge_into` and Explore.

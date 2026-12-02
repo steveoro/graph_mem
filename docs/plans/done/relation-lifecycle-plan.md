@@ -1123,8 +1123,7 @@ snapshot change (tool counts 12 / 9 / 22).
 - **REST.** As item 4 and item 5 say, plus: a `PATCH` that changes `status` saves the other fields with it but refuses
   `relation_type` with it (one membership-free save: "send them in two requests"); `ended_reason` is refused unless the
   `PATCH` ends the relation, and a `PATCH` of `status: "ended"` on an ended relation writes no end (with an `ended_reason`
-  it is a `422`, Graphy #217). Ending reads `valid_until` strictly, as `end_relation` and Explore's **End…** do (a value
-  that isn't a date is a `422`); the other dates are read as on create. A single `POST` that reactivates answers with
+  it is a `422`, Graphy #217; the other fields of that `PATCH` are saved as in a plain one). A single `POST` that reactivates answers with
   `reactivated: true`, and `POST /bulk` lists a reactivated relation in `created_relations` with `reactivated: true` (its
   summary counts are unchanged).
   `GraphTraversalSerializer.lifecycle_fields` is `relation_json`'s lifecycle part, extracted (its keys and their order
@@ -1146,6 +1145,13 @@ snapshot change (tool counts 12 / 9 / 22).
   report, which `get_maintenance_reports` returns, now lists `auto_apply_relation_review` (`disabled: true` while it is off),
   as it lists every policy; no schema or snapshot changes. The migration's header comment still names the plan's old path,
   left as it is: migrations aren't edited after they ship.
+- **One rule for relation dates (Steve, 2026-12-02):** "loose" meant a date without a time, not any string. `RelationDates.cast!`
+  takes a date alone (`2026-06-15`, midnight UTC; the app runs in UTC) or a date-time, and refuses any other value instead of
+  storing no date: `graph_write`'s `create_relation` and its reactivation, `graph_delete`'s `end_relation` (which used to refuse a
+  date alone), and every REST relation endpoint, bulk included. Explore's date fields send days, as before. Observation dates
+  are read as before. Two MCP-visible changes, approved: `create_relation` refuses `"soon"` as invalid arguments, and
+  `end_relation` takes `"2026-03-31"`. The `format: date-time` the `graph_write` input schema declares is unchanged (it is shared
+  with observations), so the snapshots don't change.
 - **Checks** (on the release commit, 1420fde2, before this text fix): the full suite, 5,492 examples, 0 failures, 1 pending
   (the vector recall bar's own); rubocop, no offenses; Brakeman, 0 warnings; the `tools/list` snapshots unchanged and the
   tool counts 12 / 9 / 22.

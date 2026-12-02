@@ -53,10 +53,16 @@ RSpec.describe "Ending and reactivating relations" do
       edge.update!(valid_from: Time.utc(2026, 1, 1))
 
       expect { end_relation(reason: "") }.to raise_error(GraphMem::InvalidArgumentsError, /reason is required/)
-      expect { end_relation(valid_until: "March") }.to raise_error(GraphMem::InvalidArgumentsError, /ISO 8601/)
+      expect { end_relation(valid_until: "March") }.to raise_error(GraphMem::InvalidArgumentsError, /\[0\]: valid_until must be a date \(YYYY-MM-DD\) or an ISO 8601 date-time\z/)
       expect { end_relation(valid_until: "2025-12-31T00:00:00Z") }.to raise_error(GraphMem::InvalidArgumentsError, /on or after/)
       expect { end_relation(relation_id: 0) }.to raise_error(McpGraphMemErrors::ResourceNotFound) { |error| expect(error.retriable).to be(false) }
       expect(edge.reload).to be_active
+    end
+
+    it "takes a date alone as valid_until, at midnight UTC" do
+      end_relation(valid_until: "2026-03-31")
+
+      expect(edge.reload).to have_attributes(status: "ended", valid_until: Time.utc(2026, 3, 31))
     end
 
     it "ends a relation through the MCP tool path, and get_entities shows it with include_ended" do
@@ -121,6 +127,23 @@ RSpec.describe "Ending and reactivating relations" do
 
       result = write.call("2027-04-01T00:00:00Z")
       expect(result[:results].first[:result]).to include(valid_from: "2026-04-01T00:00:00Z", valid_until: "2027-04-01T00:00:00Z")
+    end
+
+    it "takes a date alone, and refuses a value that isn't a date instead of storing no date" do
+      parser = MemoryEntity.create!(name: "SynthParser", entity_type: "Library")
+      write = ->(valid_until) { GraphWriteService.call(operations: [ { type: "create_relation", from_entity_id: app_root.id, to_entity_id: parser.id, relation_type: "depends_on", valid_until: valid_until } ]) }
+
+      expect { write.call("soon") }.to raise_error(GraphMem::InvalidArgumentsError, /\[0\]: valid_until must be a date \(YYYY-MM-DD\) or an ISO 8601 date-time\z/)
+      expect(MemoryRelation.where(to_entity_id: parser.id)).to be_empty
+
+      expect(write.call("2027-04-01")[:results].first[:result]).to include(valid_until: "2027-04-01T00:00:00Z")
+    end
+
+    it "refuses a value that isn't a date on a reactivation too, and the relation stays ended" do
+      RelationLifecycle.end!(edge, reason: "SynthLib was removed")
+
+      expect { add_edge(valid_from: "someday") }.to raise_error(GraphMem::InvalidArgumentsError, /valid_from must be a date/)
+      expect(edge.reload).to be_ended
     end
   end
 end

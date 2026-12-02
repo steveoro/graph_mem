@@ -10,9 +10,6 @@ module Api
       before_action :set_relation, only: [ :destroy, :show, :update ]
 
       STATUS_ERROR = "status must be one of: #{MemoryRelation::STATUSES.join(', ')}".freeze
-      # Ending reads valid_until strictly, as graph_delete's end_relation and Explore's End… do; the
-      # other dates are read as on create (a value that isn't a date is stored as no date).
-      VALID_UNTIL_ERROR = "valid_until must be an ISO 8601 date or date-time".freeze
 
       # GET /api/v1/memory_relations(?status=active|ended)
       def index
@@ -34,6 +31,7 @@ module Api
       # POST /api/v1/memory_relations
       def create
         canonical_type = MemoryRelation.canonical_relation_type(relation_params[:relation_type])
+        dates = cast_dates(relation_params)
         from_entity = MemoryEntity.find_by(id: relation_params[:from_entity_id])
         to_entity = MemoryEntity.find_by(id: relation_params[:to_entity_id])
 
@@ -45,8 +43,7 @@ module Api
         # An existing triple answers 200 as it is; an ended one is reactivated first (answer 2).
         if existing
           reactivated = existing.ended?
-          RelationLifecycle.reactivate!(existing, valid_from: relation_params[:valid_from].presence,
-                                                  valid_until: relation_params[:valid_until].presence)
+          RelationLifecycle.reactivate!(existing, valid_from: dates["valid_from"], valid_until: dates["valid_until"])
           return render json: reactivated ? existing.as_json.merge("reactivated" => true) : existing, status: :ok
         end
 
@@ -57,8 +54,8 @@ module Api
           weight: relation_params[:weight],
           confidence: relation_params[:confidence],
           properties: relation_params[:properties] || {},
-          valid_from: relation_params[:valid_from],
-          valid_until: relation_params[:valid_until]
+          valid_from: dates["valid_from"],
+          valid_until: dates["valid_until"]
         )
 
         # A part_of moves membership: the lock before the transaction, the validating create (one
@@ -77,6 +74,8 @@ module Api
         render_validation_errors(e.record)
       rescue ProjectMembership::Collision, ProjectMembership::LockTimeout => e
         render_membership_error(e)
+      rescue RelationDates::Invalid => e
+        render_error(e.message)
       end
 
       # GET /api/v1/memory_relations/:id
@@ -109,6 +108,7 @@ module Api
         end
 
         attributes = update_relation_params.to_h.except("status", "ended_reason")
+        attributes.merge!(cast_dates(attributes))
         attributes["relation_type"] = canonical_type if canonical_type
 
         # A type change into or out of part_of moves membership (RelationMembershipWrite).
@@ -118,6 +118,8 @@ module Api
         render_validation_errors(e.record)
       rescue ProjectMembership::Collision, ProjectMembership::LockTimeout, RelationSemantics::ValidationError => e
         render_membership_error(e)
+      rescue RelationDates::Invalid => e
+        render_error(e.message)
       end
 
       # DELETE /api/v1/memory_relations/:id
@@ -150,22 +152,26 @@ module Api
       # membership change: an ended relation is never part_of).
       def change_status(lifecycle)
         attributes = update_relation_params.to_h.except("status", "ended_reason", "relation_type")
-        dates = attributes.extract!("valid_from", "valid_until")
+        dates = cast_dates(attributes.extract!("valid_from", "valid_until"))
         @memory_relation.assign_attributes(attributes)
         if lifecycle["status"] == MemoryRelation::ENDED_STATUS
           @memory_relation.valid_from = dates["valid_from"] if dates.key?("valid_from")
-          valid_until = ActiveModel::Type::DateTime.new.cast(dates["valid_until"].presence)
-          return render_error(VALID_UNTIL_ERROR) if dates["valid_until"].present? && valid_until.nil?
-
-          RelationLifecycle.end!(@memory_relation, reason: lifecycle["ended_reason"], valid_until: valid_until)
+          RelationLifecycle.end!(@memory_relation, reason: lifecycle["ended_reason"], valid_until: dates["valid_until"])
         else
-          RelationLifecycle.reactivate!(@memory_relation, valid_from: dates["valid_from"].presence, valid_until: dates["valid_until"].presence)
+          RelationLifecycle.reactivate!(@memory_relation, valid_from: dates["valid_from"], valid_until: dates["valid_until"])
         end
         render json: @memory_relation
       rescue RelationLifecycle::Refused => e
         render_error(e.message)
       rescue ActiveRecord::RecordInvalid => e
         render_validation_errors(e.record)
+      end
+
+      # The dates a request sends, by RelationDates' rule (a key sent blank clears its date).
+      # @return [Hash{String => ActiveSupport::TimeWithZone, nil}] only the keys sent
+      # @raise [RelationDates::Invalid] a value that isn't a date
+      def cast_dates(source)
+        source.to_h.slice("valid_from", "valid_until").to_h { |key, value| [ key, RelationDates.cast!(value, key) ] }
       end
 
       def set_relation

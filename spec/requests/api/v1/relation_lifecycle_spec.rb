@@ -57,6 +57,20 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
       expect(body).not_to have_key("reactivated")
     end
 
+    it "takes a date alone, and refuses a value that isn't a date with nothing written" do
+      codec = MemoryEntity.create!(name: "SynthCodec", entity_type: "Gem")
+      create = ->(valid_until) { post "/api/v1/memory_relations", params: { memory_relation: { from_entity_id: project.id, to_entity_id: codec.id, relation_type: "depends_on", valid_until: valid_until } }, as: :json }
+
+      create.call("soon")
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["error"]).to eq("valid_until must be a date (YYYY-MM-DD) or an ISO 8601 date-time")
+      expect(MemoryRelation.exists?(to_entity_id: codec.id)).to be(false)
+
+      create.call("2027-06-15")
+      expect(response).to have_http_status(:created)
+      expect(body).to include("valid_until" => "2027-06-15T00:00:00.000Z")
+    end
+
     it "refuses a valid_until before valid_from" do
       post "/api/v1/memory_relations", params: { memory_relation: { from_entity_id: library.id, to_entity_id: parser.id, relation_type: "relates_to",
                                                                     valid_from: "2026-05-01T00:00:00Z", valid_until: "2026-01-01T00:00:00Z" } }, as: :json
@@ -104,7 +118,8 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
         [ new_edge, { ended_reason: "gone" } ] => "ended_reason is set only when ending a relation (status: ended)",
         [ new_edge, { status: "ended", ended_reason: "gone", relation_type: "uses" } ] => "relation_type can't change with status: send them in two requests",
         [ new_edge, { status: "paused" } ] => "status must be one of: active, ended",
-        [ new_edge, { status: "ended", ended_reason: "gone", valid_until: "soon" } ] => "valid_until must be an ISO 8601 date or date-time"
+        [ new_edge, { status: "ended", ended_reason: "gone", valid_until: "soon" } ] => "valid_until must be a date (YYYY-MM-DD) or an ISO 8601 date-time",
+        [ new_edge, { valid_from: "soon" } ] => "valid_from must be a date (YYYY-MM-DD) or an ISO 8601 date-time"
       }.each do |(relation, attributes), error|
         patch_relation(relation, attributes)
 
@@ -116,16 +131,30 @@ RSpec.describe "API V1 relation lifecycle", type: :request do
   end
 
   describe "PATCH of status ended on an ended relation" do
-    it "writes nothing: a no-op without a reason, a 422 with one" do
+    it "writes no new end: a no-op without a reason, a 422 with one, and a date that isn't one never clears a stored date" do
       before_end = old_edge.reload.attributes
 
       patch("/api/v1/memory_relations/#{old_edge.id}", params: { memory_relation: { status: "ended" } }, as: :json)
       expect(response).to have_http_status(:ok)
 
+      patch("/api/v1/memory_relations/#{old_edge.id}", params: { memory_relation: { status: "ended", valid_until: "soon" } }, as: :json)
+      expect(response).to have_http_status(:unprocessable_content)
+
       patch("/api/v1/memory_relations/#{old_edge.id}", params: { memory_relation: { status: "ended", ended_reason: "another reason" } }, as: :json)
       expect(response).to have_http_status(:unprocessable_content)
       expect(body["error"]).to eq("relation ##{old_edge.id} is already ended: nothing was written (reactivate it to end it again)")
       expect(old_edge.reload.attributes).to eq(before_end)
+    end
+  end
+
+  describe "POST /api/v1/bulk with a date that isn't one" do
+    it "rolls the batch back and names the relation" do
+      codec = MemoryEntity.create!(name: "SynthCodec", entity_type: "Gem")
+      post "/api/v1/bulk", params: { relations: [ { from_entity_id: project.id, to_entity_id: codec.id, relation_type: "depends_on", valid_from: "soon" } ] }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["details"]).to include(include("type" => "relation", "index" => 0, "error" => "valid_from must be a date (YYYY-MM-DD) or an ISO 8601 date-time"))
+      expect(MemoryRelation.exists?(to_entity_id: codec.id)).to be(false)
     end
   end
 
