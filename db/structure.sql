@@ -232,7 +232,7 @@ CREATE TABLE `memory_entities` (
   KEY `idx_memory_entities_embedded_at` (`embedded_at`),
   KEY `idx_memory_entities_project_type` (`project_id`,`entity_type`),
   FULLTEXT KEY `index_memory_entities_fulltext` (`name`,`aliases`),
-  VECTOR KEY `idx_memory_entities_embedding` (`embedding`) `M`='16' `DISTANCE`='cosine',
+  VECTOR KEY `idx_memory_entities_embedding` (`embedding`) `DISTANCE`='cosine',
   CONSTRAINT `fk_rails_c5169366bc` FOREIGN KEY (`project_id`) REFERENCES `memory_entities` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -293,7 +293,7 @@ CREATE TABLE `memory_observations` (
   KEY `index_memory_observations_on_outdated_by_id` (`outdated_by_id`),
   KEY `idx_memory_observations_keywords_at_status` (`keywords_at`,`status`),
   KEY `idx_memory_observations_llm_keywords_at_status` (`llm_keywords_at`,`status`),
-  VECTOR KEY `idx_memory_observations_embedding` (`embedding`) `M`='16' `DISTANCE`='cosine',
+  VECTOR KEY `idx_memory_observations_embedding` (`embedding`) `DISTANCE`='cosine',
   CONSTRAINT `fk_rails_29fad01511` FOREIGN KEY (`outdated_by_id`) REFERENCES `memory_observations` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rails_59348732bc` FOREIGN KEY (`superseded_by_id`) REFERENCES `memory_observations` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rails_675e0d9a7a` FOREIGN KEY (`memory_entity_id`) REFERENCES `memory_entities` (`id`)

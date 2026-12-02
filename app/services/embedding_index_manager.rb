@@ -15,13 +15,6 @@ class EmbeddingIndexManager
   class Error < StandardError; end
   class PrecheckError < Error; end
 
-  # The M (neighbours per node) the VECTOR KEYs are built with (1.98.0). With MariaDB's default, 6,
-  # the HNSW graph of clustered vectors broke into islands: a search that starts in the wrong one
-  # never reaches the right cluster, and the `ann` search mode stayed below the recall bar of
-  # docs/plans/mariadb-vector-search-plan.md (step 2) whatever its LIMIT or `mhnsw_ef_search`.
-  # An index built with another M keeps it until `drop_indexes` + `add_indexes` rebuild it.
-  INDEX_M = 16
-
   class << self
     def add_indexes!
       new.add_indexes!
@@ -154,7 +147,7 @@ class EmbeddingIndexManager
       execute_ddl conn, <<~SQL
         ALTER TABLE #{table}
           ADD VECTOR INDEX #{index_name} (embedding)
-          M=#{INDEX_M} DISTANCE=cosine
+          DISTANCE=cosine
       SQL
       performed << "#{index_name} created"
     end

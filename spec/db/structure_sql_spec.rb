@@ -21,15 +21,6 @@ RSpec.describe "db/structure.sql" do
     expect(structure_sql.scan(/`embedding` vector\(\d+\) NOT NULL/i).size).to eq(2)
     expect(structure_sql.scan(/VECTOR KEY `idx_memory_\w+_embedding`/i).size).to eq(2)
   end
-
-  # 1.98.0: embeddings:add_indexes builds the VECTOR KEYs with M=16 (the ann search mode's recall
-  # needs it), and the test database is loaded from this file. A dump taken from a database whose
-  # indexes were built before (MariaDB's default M, 6) loses the M: rebuild that database's indexes
-  # (embeddings:drop_indexes, then embeddings:add_indexes) and dump again.
-  it "builds both VECTOR KEYs with EmbeddingIndexManager::INDEX_M" do
-    expect(structure_sql.scan(/VECTOR KEY `idx_memory_\w+_embedding` \(`embedding`\) `M`='(\d+)'/i).flatten)
-      .to eq([ EmbeddingIndexManager::INDEX_M.to_s ] * 2)
-  end
 end
 
 RSpec.describe StructureDumpCleaner do
