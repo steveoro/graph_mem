@@ -5,8 +5,8 @@
 > answers Steve's question about project scans, and places the other three (item 9). **Revised the same day with
 > Steve's redesign** (see "Answers"): no review row per edge, but verbs learned from counts, one confirmation per
 > verb, edges written automatically during idle time and suspended by their reverts, and an idle trigger for the
-> scheduled run. Three PRs, released together as **1.99.0**, after the vector search plan's 1.98.0 train. The
-> open questions are at the end. File:line references are to `8da09929`; each kickoff rechecks them.
+> scheduled run. Three PRs, released together as **1.99.0**, after the vector search plan's 1.98.0 train. Every
+> question is answered (see "Answers"). File:line references are to `8da09929`; each kickoff rechecks them.
 
 ## Context
 
@@ -243,7 +243,7 @@ Examples (A is the fact's holder):
 - **A verb becomes a candidate** when, in its main shape (the shape with most of its uses), it has at least
   `relation_verb_min_count` uses (Steve's "bias", a setting) from at least `relation_verb_min_holders` holders, and
   that shape holds at least `relation_verb_min_consistency` of the verb's uses (the measure of "consistent";
-  Question 2 proposes the numbers). The counts can't tell the direction; the suggestion does (below). `none` and
+  answer 14 sets the numbers). The counts can't tell the direction; the suggestion does (below). `none` and
   `other_subject` never become candidates.
 - **The suggestion, by embedding similarity**, through the existing `EmbeddingService` (`embedding_service.rb:81`,
   `#embed`) and its configured endpoint:
@@ -322,7 +322,7 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
   (`relationship_proposal|mention|<lower id>|<higher id>`, a branch in `compaction_review_service/signatures.rb`),
   so a Dismiss suppresses the pair. `Dangling` dismisses it once any edge links the two; `AutoApplyRelationships`
   skips it.
-- **Caps per run:** `relation_links_per_run` edges in all, and per verb and per mentioned entity (Question 3).
+- **Caps per run:** `relation_links_per_run` edges in all, and per verb and per mentioned entity (answer 15).
   What a cap leaves is found again by the next run.
 - **One undoable change set per run:** kind `dream.relation_links` (a new `ChangeSet::KINDS` entry,
   `change_set.rb:15-19`), actor `compaction:<run id>` as every dream-state write (`docs/dream_state.md`, "The run's
@@ -347,7 +347,7 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
     `maintenance_report_suppression.rb:9`), so it outlives the 90 days of audit rows. Re-adding the edge by hand
     stays the operator's or an agent's choice;
   - **the verb's `reverted_count` grows.** When reverted ÷ applied over the 90 days passes
-    `relation_verb_max_revert_rate`, counted from a minimum of applied edges (Question 3), the verb is
+    `relation_verb_max_revert_rate`, counted from a minimum of applied edges (answer 15), the verb is
     **suspended**: its edges stop, the page and Home say so and why ("6 of 30 removed").
 
   An Undo of a whole run counts every edge in it, so it can suspend several verbs at once; the page shows each
@@ -409,21 +409,21 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
     Polls don't stamp: the live refresh of the Background jobs cards (`/system/jobs/cards`), ActionCable, and any
     request that only reads progress. The session's own time is in its cookie, and `Rails.cache` is per process in
     development (`config/environments/development.rb:29`), so neither can serve.
-  - Question 6 asks which requests count.
+  - answer 18 says which requests count.
 - **The starter is `ScheduledRunCatchUpJob`, evolved** (not a second job): it keeps its boot grace, its resume of
   an interrupted run and its rule that a run the operator paused stays paused; it runs every 5 minutes instead of
   15. Its start rule changes from "the 3:00 slot was missed" to:
   - no activity for `scheduled_run_idle_minutes` (default 60), counted from the latest activity or the
     supervisor's start, whichever is later, so a machine just booted isn't idle;
   - no scheduled run started since the latest activity (one run per idle period), nor within the minimum gap
-    (Question 4);
+    (answer 16);
   - trigger `idle` in the run's details, next to `manual`, `catch-up` and `sql_import`
     (`scheduled_run_job.rb:35-38`).
 - **Yielding when someone comes back:** when activity arrives while an idle-started run is going, the starter asks
   it to stop between steps (`ScheduledRunJob.stop!`; the compaction step pauses through its own pause, as today),
   marks it paused for activity, and resumes it at its step after the next idle hour. Only such a run is resumed by
   itself. Compaction also keeps pausing when an MCP tool writes (`CompactionValve`).
-- **The fixed times and the catch-up rule** (Question 5): the plan keeps the production times of
+- **The fixed times and the catch-up rule** (answer 17): the plan keeps the production times of
   `config/recurring.yml` as a fallback for a host that is on at night, and adds a fallback for a day with no idle
   hour.
 - **The setting:** `scheduled_run_catch_up_enabled` (`app_settings.rb:20`) keeps switching the automatic start on
@@ -478,10 +478,10 @@ agent text, not served over MCP.
     `dependency_like_types` is (`app_settings.rb:151`; `DependencyLikeTypes`, whose list handling the kickoff reuses
     rather than copies). Its default is checked against production's types at the kickoff. A blank list turns the
     rule off and has validation check every entity, as today;
-  - `relation_verb_min_count`, `relation_verb_min_holders`, `relation_verb_min_consistency` (R3-2; Question 2);
+  - `relation_verb_min_count`, `relation_verb_min_holders`, `relation_verb_min_consistency` (R3-2; answer 14);
   - `relation_links_auto_apply` (default off), `relation_links_per_run`, `relation_verb_max_revert_rate` (R3-3;
-    Question 3); the per-verb and per-entity caps and the minimum of applied edges are constants;
-  - `scheduled_run_idle_minutes` (default 60) and the minimum gap (R3-3; Question 4).
+    answer 15); the per-verb and per-entity caps and the minimum of applied edges are constants;
+  - `scheduled_run_idle_minutes` (default 60) and the minimum gap (R3-3; answer 16).
 - **Migrations: two, outside the graph tables.**
   - R3-2: `relation_verbs` (item 3; unique on verb and shape) and a nullable `description` on
     `relation_type_mappings` (item 4);
@@ -511,7 +511,7 @@ Three PRs; only the last carries a version.
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
 | **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference | about 650 | none, CHANGELOG under `[Unreleased]` |
-| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (Question 1), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md` | about 2,600 | none |
+| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md` | about 2,600 | none |
 | **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; `docs/guides/ui-guide.md`; the 1.99.0 release | about 2,300 | **1.99.0** |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
@@ -540,8 +540,8 @@ committed.
 1. The 58 no-edge pairs in full, by type pair (including the 12 the brief didn't list), and for each: a knowledge
    end or code to code; the term shape that named B (full name, shaped alias, plain word); one `part_of` chain;
    an ended edge between them.
-2. Their verbs, by item 2's reading and shape: how many distinct verbs, how many uses the seed (Question 1) would
-   cover, and how many verbs each preset of Question 2 would make candidates.
+2. Their verbs, by item 2's reading and shape: how many distinct verbs, how many uses the seed (answer 13) would
+   cover, and how many verbs each preset of answer 14 would make candidates.
 3. The idle hours of a typical week, from the gaps between `tool_invocations` rows (MCP only; the UI isn't
    recorded today): how many gaps of an hour or more a day, and when. And when compaction runs actually started
    (`compaction_runs.started_at` by hour of day), to see how often the 3:00 slot fires.
@@ -564,7 +564,7 @@ into a scratch database on a development machine, the repository scanned there:
 
 **What the kickoff does with it:**
 
-- **No verb but the seed's passes Question 2's bar on the copy:** the kickoff proposes a lower count, or more seed
+- **No verb but the seed's passes answer 14's bar on the copy:** the kickoff proposes a lower count, or more seed
   verbs, before R3-2 starts.
 - **The seed covers under a third of the qualifying uses:** the change verbs ("update", "refactor") are shown with
   their counts, for Steve to confirm them first in the vocabulary.
@@ -573,7 +573,7 @@ into a scratch database on a development machine, the repository scanned there:
 - **Plain-word mentions under a quarter of all mentions:** the kickoff says whether the filter can admit a
   capitalized single word; above, it stays as planned.
 - **More than 10 name variants:** a scan-side matching item is planned after R3.
-- **Fewer than one idle hour a day:** Question 5's fallback matters more than the idle rule; the kickoff says so.
+- **Fewer than one idle hour a day:** answer 17's fallback matters more than the idle rule; the kickoff says so.
 - **A different default for `discovery_knowledge_types`** if production's types say so.
 
 ## Answers (Steve, 2026-12-02)
@@ -613,96 +613,30 @@ the redesign below, which supersedes the first four questions, and took the reco
     first, variants folded and no `relates_to`.
 11. **Auto-apply ships off;** Steve switches it on in Settings once verbs are confirmed (item 5).
 12. **The idle trigger: every 1 hour of MCP or UI inactivity** (item 8). Compaction keeps pausing on writes.
+13. **The seed vocabulary: four mappings, confirmed by this answer** (as recommended; item 3):
+    - build verbs (add, implement, build, create, introduce, write), a work item naming code → `implements`, code → work item;
+    - fix verbs (fix, solve, resolve, work around) naming an Issue or Error → `solves`, work item → issue;
+    - cause phrases (caused by, due to, because of, regression from) on an Issue naming code → `caused_by`, issue → code;
+    - need phrases (needs, requires, depends on, relies on, blocked by, waits for) between two work items → `depends_on`, from the holder.
+
+    Change verbs ("update", "refactor", "move") are left to learning.
+14. **A verb becomes a candidate at 10 uses in its main shape, from 3 different holders, that shape holding 70% of its
+    uses;** a verb at least 0.85 similar to a confirmed one comes up earlier, as its variant (as recommended; item 3).
+15. **Run limits:**
+    - at most 100 edges per run, 25 per verb and 10 per entity named;
+    - a verb is suspended when 20% of its edges of the last 90 days were reverted, counted from 10 edges (as recommended; item 5).
+16. **The idle hour starts a run once per idle period, at most once every 6 hours** (as recommended; item 8). A new run
+    needs new activity, then another idle hour, and 6 hours since the last start.
+17. **The idle rule replaces the catch-up's start rule:**
+    - the fixed times of production's `config/recurring.yml` stay as a fallback;
+    - after 24 hours with no run, the first 15 idle minutes start one;
+    - the idle hour counts from the boot too (as recommended; item 8).
+18. **Activity is MCP tool calls, operator-UI requests except its live polls, and REST API requests** (as recommended;
+    item 8).
 
 ## Questions for Steve
 
-Each question stands alone. The first option is the recommendation. Names are synthetic: SynthApp is the project,
-SynthTask a Task, SynthStep one of its Steps, SynthIssue an Issue, SynthFix a PossibleSolution, SynthService and
-SynthCache code a scan found.
-
-**1. The seed vocabulary: which verbs are known on day one?**
-
-The rule counts the verb before each entity a fact names ("Added SynthService …" → "add") and asks the operator
-once per verb which relation it means. A seed lets the first runs write edges without waiting for counts.
-
-- **(a) Four seed mappings, confirmed by this answer (Recommended).** Build verbs (add, implement, build, create,
-  introduce, write) from a work item to code → `implements`, code → work item; fix verbs (fix, solve, resolve, work
-  around) naming an Issue or Error → `solves`, work item → issue; cause phrases (caused by, due to, because of,
-  regression from) on an Issue naming code → `caused_by`, issue → code; need phrases (needs, requires, depends on,
-  relies on, blocked by, waits for) between two work items → `depends_on`, from the holder. Change verbs ("update",
-  "refactor", "move") are left to learning. *Outcome:* once auto-apply is on, the first idle run writes
-  `SynthService implements SynthStep` for "Added SynthService …"; "Refactored SynthService …" waits for its count.
-- **(b) The same four, shipped as candidates.** Each waits for one click, its suggestion preselected. *Outcome:*
-  nothing is written until Steve confirms the four on the Relation vocabulary page.
-- **(c) The four, plus a new type `modifies` (work item → code) for change verbs.** *Outcome:* "Refactored
-  SynthService …" also gives `SynthStep modifies SynthService` from day one.
-- **(d) No seed.** *Outcome:* nothing links until a verb reaches the count and is confirmed.
-
-**2. When does a verb become a candidate (Steve's "bias")?**
-
-A verb is offered for confirmation once it is used often enough, by enough different entities, and mostly in one
-shape (for example a work item naming code). A verb close in meaning to a confirmed one can come up earlier, as its
-variant.
-
-- **(a) 10 uses in its main shape, from 3 different holders, that shape holding 70% of its uses; a verb at least
-  0.85 similar to a confirmed one comes up earlier (Recommended).** *Outcome:* "wired" with 12 uses from 5 Steps, 10
-  of them work item → code, is offered as "implements, code → work item", one click; "set up", with 4 uses, is
-  offered at once as a variant of the confirmed "add".
-- **(b) 20 uses, 5 holders, 80%.** *Outcome:* "wired" with 12 uses keeps counting; fewer and surer candidates.
-- **(c) 5 uses, 2 holders, 60%.** *Outcome:* "wired" is offered after 5 uses; more candidates to confirm or ignore,
-  some of them odd ("see", "per").
-
-**3. How much may a run write, and when is a verb suspended?**
-
-With auto-apply on, each idle run writes the edges of confirmed verbs in one undoable change set. An edge a person
-removes, ends or undoes counts as a revert of its verb; too many reverts suspend the verb by itself.
-
-- **(a) 100 edges per run, at most 25 per verb and 10 per entity named; suspended when 20% of its edges of the last
-  90 days were reverted, counted from 10 edges (Recommended).** *Outcome:* "add" writes 30 links over two runs;
-  Steve removes 6 (20%), and "add" is suspended and shows so on the vocabulary card and on Home.
-- **(b) 50 per run, 10 per verb, 5 per entity; suspended at 10%, from 10 edges.** *Outcome:* the same 30 links take
-  three runs, and 3 removals suspend "add".
-- **(c) 250 per run, no per-verb cap; suspended at 30%, from 20 edges.** *Outcome:* all 30 links come in one run, and
-  it takes 9 removals to suspend "add".
-
-**4. "Every 1 hour": once per idle period, or hourly while idle?**
-
-The maintenance run (backup, garbage collection, compaction, embeddings, keyword paths, the stale scan, the review
-policies, cleanups) starts after an hour with no MCP or UI request.
-
-- **(a) Once per idle period, and at most once every 6 hours (Recommended).** A new run needs new activity, then
-  another idle hour, and 6 hours since the last start. *Outcome:* Steve works 9 to 12, lunches until 13:30: a run at
-  13:00; a 70-minute break at 15:00 starts nothing; idle again from 18:00 on a machine left on: a run at 19:00.
-- **(b) Once per idle period, no minimum gap.** *Outcome:* the 15:00 break also starts a full run, backup included:
-  three runs that day.
-- **(c) Every hour while idle.** *Outcome:* a machine left on overnight runs the whole set, backup included, every
-  hour until morning.
-
-**5. How does the idle start live with today's catch-up and the fixed times?**
-
-Today a run starts 20 minutes after boot when nothing ran since the last 3:00 slot, whatever the machine is doing,
-and production's `config/recurring.yml` also fires each job at a fixed time (compaction at 3:00).
-
-- **(a) The idle rule replaces the catch-up's start rule; the fixed times stay as a fallback; after 24 hours with no
-  run, the first 15 idle minutes start one (Recommended).** The idle hour counts from the boot too. *Outcome:* Steve
-  boots at 8:00 and works until 12:00: no run at 8:20 any more, a run at 13:00; a day of meetings with 20-minute gaps
-  still gets its run in a gap the next morning; a host left on at night still runs compaction at 3:00.
-- **(b) Idle only.** The fixed times of the run's steps leave production's schedule (the steps are listed from
-  `ScheduledRun::ORDER`), and there is no fallback. *Outcome:* nothing runs unless the machine sits idle an hour;
-  3:00 never fires.
-- **(c) Idle added, the catch-up kept as it is.** *Outcome:* the run still starts 20 minutes after a boot when a day
-  passed, and also after idle hours.
-
-**6. Which requests count as activity?**
-
-The idle hour is measured from the last request that shows someone is using graph_mem.
-
-- **(a) MCP tool calls, operator-UI requests except its live polls, and REST API requests (Recommended).** *Outcome:*
-  a Background jobs tab left open, polling every 30 seconds, doesn't keep the machine busy; a script writing over
-  REST every 10 minutes does, so no run competes with it (REST writes don't pause compaction).
-- **(b) MCP tool calls and operator-UI requests only.** *Outcome:* the REST script doesn't hold the run back, and the
-  run may compact while it writes.
-- **(c) Every request, polls included.** *Outcome:* an open Background jobs tab blocks every idle run.
+None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18).
 
 ## What stays out
 
