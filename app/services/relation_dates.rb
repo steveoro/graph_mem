@@ -4,7 +4,8 @@
 # 2026-12-02): a date alone ("2026-06-15", midnight UTC) or a date-time ("2026-06-15T15:35:00Z", with an
 # offset, or with no zone for UTC; a space instead of the "T" and a trailing " UTC" are taken too) is
 # taken; any other value ("soon", "2026-02-30", "15/06/2026", a number) is refused, never stored as no
-# date or as another day. The year stays within the column's range (1000-9999). A nil or blank string
+# date or as another day. The year, in UTC, stays within the column's range (1000-9999), and an offset
+# stays within -12:00..+14:00. A nil or blank string
 # means no date. Used by graph_write's create_relation and reactivation, graph_delete's end_relation
 # and the REST relation endpoints; Explore and the sweep pass times, which are taken as they are.
 #
@@ -17,7 +18,8 @@ module RelationDates
 
   TYPE = ActiveModel::Type::DateTime.new
   DAY = /\A(\d{4})-(\d{2})-(\d{2})/
-  DATE_TIME = /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}(?::?\d{2})?| ?UTC)?\z/i
+  # Offsets run from -12:00 to +14:00; an impossible one (+99:00) would be dropped by the cast.
+  DATE_TIME = /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-](?:0\d|1[0-4])(?::?[0-5]\d)?| ?UTC)?\z/i
   YEARS = 1000..9999
 
   module_function
@@ -35,7 +37,8 @@ module RelationDates
       when ::Date then value.in_time_zone("UTC")
       when ::String then from_string(value.strip)
       end
-    return time if time && YEARS.cover?(time.year)
+    # The year as stored, in UTC (getutc leaves a caller's Time as it is).
+    return time if time && YEARS.cover?(time.getutc.year)
 
     raise Invalid, "#{name} must be a date (YYYY-MM-DD) or an ISO 8601 date-time"
   end
