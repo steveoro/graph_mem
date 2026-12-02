@@ -5,7 +5,8 @@
 > "As built" note). **R1b and R1c shipped together as 1.96.0** (R1b-1, #204, and R1b-2; see the
 > "Kickoff" and "As built (1.96.0)" notes under R1b and the "As built" note under R1c). **R2 has its plan**,
 > [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md) (draft, 2026-11-27, revised with Steve's answers on
-> 2026-12-01); R3 onward is not started. Each PR below gets its own kickoff.
+> 2026-12-01). **R3 has its plan**, [`relation-discovery-plan.md`](relation-discovery-plan.md) (draft, 2026-12-02,
+> on 1.97.0); R4 is not started. Each PR below gets its own kickoff.
 >
 > **Versions (2026-11-27):** 1.95.0 went to the first-run setup (#206, #207, its own plan), released
 > while R1b was in review, so R1b and R1c moved to **1.96.0** and R2 to **1.97.0**.
@@ -126,6 +127,7 @@ The versions, as expected today (each kickoff confirms its own against `version.
 | **R1b** | Retype library `part_of` edges, the orphan rule, the scans, the SQL export's scope, dream-state actor on its edges (two PRs, R1b-1 and R1b-2; see its "Kickoff" note) | after the SQL exchange train (shipped) | 1.96.0 |
 | **R1c** | Removal-style evidence rows | with R1b, in R1b-2 (shipped) | 1.96.0 |
 | **R2** | Relation lifecycle (`done/relation-lifecycle-plan.md`, three PRs) | after R1 | 1.97.0 |
+| **R3** | Relations from mentions (`relation-discovery-plan.md`, three PRs) | after the vector search plan's 1.98.0 | 1.99.0 (expected) |
 
 Each PR has its own kickoff, the usual ~3,000-line stop and push-and-continue checkpoints. R1a is
 about the size of 1.92.0; R1b is smaller in code but touches membership-adjacent paths.
@@ -536,6 +538,14 @@ The questions this section left for the R2 plan (the surface, re-adding an ended
 items 6, 5, 3, 4 and 8.
 
 ## R3. Discovery by traversal (idea 5), each rule behind a measured approval rate
+
+**Planned in [`relation-discovery-plan.md`](relation-discovery-plan.md)** (draft, 2026-12-02, on 1.97.0): the
+second candidate below first, as "relations from mentions" (a fact on one entity names another of its project and
+no edge links them). Revised with Steve's redesign the same day: verbs learned from counts, one confirmation per
+verb, edges written automatically at idle time and suspended by their reverts, the scan side that makes it useful,
+and an idle trigger for the scheduled run; three PRs for 1.99.0, after the vector search plan's 1.98.0. The other
+three candidates are placed there (its item 9). For the mention rule, Steve's answers there replace the review-only,
+shadow-and-approval-rate gate described below with confirmed verbs, auto-apply and revert-based suspension.
 
 Candidates, review-only:
 
