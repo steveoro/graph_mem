@@ -4,6 +4,11 @@
 # search results using weighted Reciprocal Rank Fusion (RRF), then applies
 # post-fusion boosts for name matching, entity type priority, structural
 # importance, and graduated context boosting.
+#
+# Each channel's contribution is multiplied by its weight, a Settings field (`search_weight_<channel>`,
+# AppSettings.search_weights, 0 to 3, default 1.0) read once per search. At 1.0 the scores and the order
+# are the unweighted ones; a channel at 0 is off: it isn't run, and it adds no candidate and no
+# `matched_fields` label. Subgraph mode doesn't use RRF and ignores the weights.
 class HybridSearchStrategy
   RRF_K = 60
 
@@ -48,6 +53,7 @@ class HybridSearchStrategy
   def search(query, limit: 50, semantic: true, context_entity_ids: nil, scope_entity_ids: nil,
              temporal_window: nil, temporal_only: false, perspective: nil, text: true, filter: nil)
     @query = query.to_s.strip
+    weights = AppSettings.search_weights
 
     scoped_ids = scope_entity_ids || context_entity_ids
     entity_scope = filter&.entity_scope
@@ -61,15 +67,15 @@ class HybridSearchStrategy
       vector_results = []
       observation_entity_ids = []
     else
-      text_results = text && entity_text ? text_channel(query, limit * 2, filter) : []
+      text_results = text && entity_text && weights[:text].positive? ? text_channel(query, limit * 2, filter) : []
 
-      vector_results = if semantic && entity_text
+      vector_results = if semantic && entity_text && weights[:entity_vector].positive?
         @vector_strategy.search(query, limit: limit * 2, **scope_option(entity_scope))
       else
         []
       end
 
-      observation_entity_ids = if semantic && observations
+      observation_entity_ids = if semantic && observations && weights[:observation_vector].positive?
         ids = @vector_strategy.search_observations(query, limit: limit * 2, perspective: perspective,
                                                           **scope_option(entity_scope))
         scoped_ids.present? ? ids & scoped_ids : ids
@@ -84,7 +90,7 @@ class HybridSearchStrategy
     # loses to hundreds of unsearched entities). Temporal-only queries keep
     # the full in-window listing: it IS the result set.
     temporal_entity_ids =
-      if temporal_window.blank?
+      if temporal_window.blank? || !weights[:temporal].positive?
         []
       elsif temporal_only
         @temporal_strategy.search(temporal_window, limit: limit * 2, entity_ids: scope_entity_ids,
@@ -100,7 +106,7 @@ class HybridSearchStrategy
 
     scores, entities, matched = build_score_maps(
       text_results, vector_results, observation_entity_ids, temporal_entity_ids,
-      temporal_only: temporal_only && temporal_window.present?
+      temporal_only: temporal_only && temporal_window.present?, weights: weights
     )
     apply_relevance_boosts(scores, entities, context_entity_ids)
 
@@ -131,8 +137,10 @@ class HybridSearchStrategy
 
   # Build initial score maps from text and vector results using weighted RRF.
   # Text scores are preserved as weights on the RRF contribution so that
-  # well-differentiated text rankings survive the fusion.
-  def build_score_maps(text_results, vector_results, observation_entity_ids = [], temporal_entity_ids = [], temporal_only: false)
+  # well-differentiated text rankings survive the fusion. Each channel's contribution is then
+  # multiplied by its setting (`weights`, from AppSettings.search_weights; 1.0 leaves it as it was).
+  def build_score_maps(text_results, vector_results, observation_entity_ids = [], temporal_entity_ids = [], temporal_only: false,
+                       weights: AppSettings.search_weights)
     scores = Hash.new(0.0)
     entities = {}
     matched = Hash.new { |h, k| h[k] = [] }
@@ -143,14 +151,14 @@ class HybridSearchStrategy
     text_results.each_with_index do |result, rank|
       id = result.entity.id
       normalized = result.score / max_text_score
-      scores[id] += (1.0 / (RRF_K + rank + 1)) * (1.0 + normalized)
+      scores[id] += (1.0 / (RRF_K + rank + 1)) * (1.0 + normalized) * weights[:text]
       entities[id] = result.entity
       matched[id] = result.matched_fields
     end
 
     vector_results.each_with_index do |result, rank|
       id = result.entity.id
-      scores[id] += 1.0 / (RRF_K + rank + 1)
+      scores[id] += (1.0 / (RRF_K + rank + 1)) * weights[:entity_vector]
       entities[id] ||= result.entity
       matched[id] |= [ "semantic" ]
     end
@@ -163,7 +171,7 @@ class HybridSearchStrategy
       entity = entities[entity_id] || hydrated[entity_id]
       next unless entity
 
-      scores[entity_id] += 1.0 / (RRF_K + rank + 1)
+      scores[entity_id] += (1.0 / (RRF_K + rank + 1)) * weights[:observation_vector]
       entities[entity_id] = entity
       matched[entity_id] |= [ "observation_semantic" ]
     end
@@ -176,7 +184,7 @@ class HybridSearchStrategy
       next unless entity
       next unless temporal_only || entities.key?(entity_id)
 
-      scores[entity_id] += 1.0 / (RRF_K + rank + 1)
+      scores[entity_id] += (1.0 / (RRF_K + rank + 1)) * weights[:temporal]
       entities[entity_id] = entity
       matched[entity_id] |= [ "temporal" ]
     end

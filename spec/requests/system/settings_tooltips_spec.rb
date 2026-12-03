@@ -77,13 +77,75 @@ RSpec.describe "System › Settings info tooltips", type: :request do
       end
     end
     expect(SettingsSchema.groups.flat_map(&:fields).select { |field| tooltip?(field) }.map(&:key))
-      .to eq(%w[suggest_merges_mode suggest_merges_time_budget_seconds])
+      .to eq(%w[suggest_merges_mode suggest_merges_time_budget_seconds
+                search_weight_text search_weight_entity_vector search_weight_observation_vector search_weight_temporal])
   end
 
   it "never submits the form from the info button" do
     button = embeddings_tab.at_css("[data-testid='setting-tip-button-suggest_merges_mode']")
     expect(button["type"]).to eq("button")
     expect(button.ancestors("form")).to be_present
+  end
+
+  # 1.98.0, step 6a: one weight per hybrid search channel, in the Search tab.
+  describe "the search weights" do
+    let(:keys) { AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } }
+
+    after { AppSettings.where(var: keys).delete_all }
+
+    def search_tab
+      get system_settings_path(tab: "search")
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body)
+    end
+
+    it "renders a Search tab with the four fields, each with its info button, tip, help and accepted range" do
+      doc = search_tab
+
+      expect(doc.at_css("[data-testid='operator-settings-tab-search']")["aria-current"]).to eq("page")
+      expect(doc.css("[data-testid^='field-']").map { |node| node["data-testid"].delete_prefix("field-") }).to eq(keys)
+      keys.each do |key|
+        field = doc.at_css("[data-testid='field-#{key}']")
+        tip = field.at_css("#setting_#{key}_tip")
+
+        expect(field.at_css("button.system-info__button").attributes.transform_values(&:value))
+          .to include("type" => "button", "aria-describedby" => "setting_#{key}_tip", "aria-expanded" => "false")
+        expect(tip.attributes.transform_values(&:value)).to include("role" => "tooltip", "hidden" => "hidden")
+        expect(tip.text).to eq(I18n.t("system.settings.fields.#{key}.tooltip"))
+        expect(tip.text).to include("1.0 is the default", "0 turns this channel off", "up to 3",
+                                    "not merge suggestions or subgraph mode", "the ranking is the same as before")
+        expect(field.at_css("#setting_#{key}_help").text).to eq(I18n.t("system.settings.fields.#{key}.description"))
+        expect(field.at_css("[data-testid='setting-range-#{key}']").text).to include("0", "3")
+        expect(field.at_css("input#setting_#{key}").attributes.transform_values(&:value)).to include("type" => "number", "min" => "0", "max" => "3", "value" => "1.0")
+      end
+    end
+
+    it "says in each tip what its channel is" do
+      tips = keys.to_h { |key| [ key, I18n.t("system.settings.fields.#{key}.tooltip") ] }
+
+      expect(tips["search_weight_text"]).to start_with("How much matches of the query's words in entity names, aliases and descriptions count")
+      expect(tips["search_weight_entity_vector"]).to start_with("How much matches by meaning in entity names and descriptions count in search ranking.")
+      expect(tips["search_weight_observation_vector"]).to start_with("How much matches by meaning in an entity's facts (observations) count")
+      expect(tips["search_weight_temporal"]).to start_with("How much a date or period in the query")
+    end
+
+    it "saves weights from 0 to 3, read back by search" do
+      patch system_settings_path, params: { tab: "search", settings: { search_weight_text: "0", search_weight_entity_vector: "2.5",
+                                                                        search_weight_observation_vector: "3", search_weight_temporal: "0.5" } }
+
+      expect(response).to redirect_to(system_settings_path(tab: "search"))
+      expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 2.5, observation_vector: 3.0, temporal: 0.5)
+    end
+
+    it "refuses a weight outside 0-3 with the accepted range, and saves nothing from the group" do
+      patch system_settings_path, params: { tab: "search", settings: { search_weight_text: "2", search_weight_temporal: "3.5" } }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-testid='setting-error-search_weight_temporal']").text).to include("must be between 0 and 3")
+      expect(doc.at_css("[data-testid='setting-error-search_weight_text']")).to be_nil
+      expect(AppSettings.where(var: keys)).to be_empty
+    end
   end
 
   describe "saving suggest_merges_mode" do

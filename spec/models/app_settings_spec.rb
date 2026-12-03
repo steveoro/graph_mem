@@ -149,6 +149,65 @@ RSpec.describe AppSettings, type: :model do
     end
   end
 
+  # 1.98.0 (step 6a of the vector search plan): one weight per hybrid search channel, read uncached.
+  describe ".search_weights" do
+    let(:keys) { AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } }
+
+    after { AppSettings.where(var: keys).delete_all }
+
+    def store(channel, value)
+      AppSettings.where(var: "search_weight_#{channel}").delete_all
+      AppSettings.create!(var: "search_weight_#{channel}", value: "1.0")
+      AppSettings.where(var: "search_weight_#{channel}").update_all(value: value.to_yaml) # as the console could write it
+    end
+
+    it "names the four channels, each a float field defaulting to 1.0 with the range 0-3" do
+      expect(AppSettings::SEARCH_WEIGHT_CHANNELS).to eq(%w[text entity_vector observation_vector temporal])
+      keys.each do |key|
+        expect(AppSettings.get_field(key)).to include(type: :float, default: 1.0)
+        expect(SettingsSchema.field(key).range).to eq(0..3)
+      end
+    end
+
+    it "is 1.0 for every channel when nothing is stored" do
+      expect(AppSettings.search_weights).to eq(text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0)
+    end
+
+    it "reads each stored weight, as a Float" do
+      store("text", 2)
+      store("temporal", 0.25)
+
+      expect(AppSettings.search_weights).to eq(text: 2.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 0.25)
+      expect(AppSettings.search_weights.values).to all(be_a(Float))
+    end
+
+    it "clamps a value written outside 0-3, and falls back to 1.0 on one that isn't a number" do
+      store("text", 9)
+      store("entity_vector", -4.5)
+      store("observation_vector", "heavy")
+      store("temporal", Float::NAN)
+
+      expect(AppSettings.search_weights).to eq(text: 3.0, entity_vector: 0.0, observation_vector: 1.0, temporal: 1.0)
+    end
+
+    it "sees a change written by another process at once (no cache)" do
+      AppSettings.search_weight_text = 1.5
+      AppSettings.where(var: "search_weight_text").update_all(value: 0.5.to_yaml)
+
+      expect(AppSettings.search_weights[:text]).to eq(0.5)
+    end
+
+    it "validates a saved weight to 0-3" do
+      AppSettings.search_weight_temporal = 0
+      AppSettings.search_weight_temporal = 3
+      expect(AppSettings.search_weights[:temporal]).to eq(3.0)
+
+      [ -0.1, 3.5 ].each do |value|
+        expect { AppSettings.search_weight_temporal = value }.to raise_error(ActiveRecord::RecordInvalid)
+      end
+    end
+  end
+
   describe ".backup_schedule_cron" do
     it "reads DatabaseBackupJob schedules from recurring.yml" do
       expect(AppSettings.backup_schedule_cron).to be_a(String)
