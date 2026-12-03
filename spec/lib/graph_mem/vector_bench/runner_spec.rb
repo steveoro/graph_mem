@@ -61,7 +61,14 @@ RSpec.describe GraphMem::VectorBench::Runner do
 
     expect(report).to start_with("## Vector bench: 60 entities, 60 observations")
     expect(report.scan(/^### .+$/)).to eq([ "### Search latency", "### Recall@5 of the raw index shape against exact",
+                                            "### `suggest_merges` (`SuggestMergesScan`, threshold 0.3)",
                                             "### Write cost (2 single-row writes per table)", "### Row loading (2 runs per load and select)" ])
+    # 1.98.0 (step 3): suggest_merges' two paths, per entity and per call, and the ann path's share.
+    expect(report).to include("| `suggest_merges`, one entity | `SuggestMergesScan`, exact (the default) | no |",
+                              "| `suggest_merges`, one entity | `SuggestMergesScan`, ann path (`suggest_merges_mode` ann) | yes |")
+    expect(report).to match(/\| exact \(the default\) \| ann \(`suggest_merges_mode` ann, inner `LIMIT 10\d`\) \|/) # 100 + the placeholders
+    expect(report).to match(/^\| One call past every pair, 30 s budget \| [\d.]+ m?s: (\d+) of \1 entities checked, \d+ pairs \| [\d.]+ m?s: \1 of \1 entities checked, \d+ pairs \|$/)
+    expect(report).to match(/The ann path's candidates against the exact path's, on \d+ entities/)
     expect(report).to include("| Entity search | raw index shape, `ORDER BY d LIMIT 40` | yes |", "| memory_observations | INSERT (no vector) | no |")
     expect(report.scan(/^\| [^|]* \| [\d,]* \| (every column \(1\.97\.0\)|default, no vector \(1\.98\.0\)) \|/).flatten.tally)
       .to eq("every column (1.97.0)" => 4, "default, no vector (1.98.0)" => 4)
