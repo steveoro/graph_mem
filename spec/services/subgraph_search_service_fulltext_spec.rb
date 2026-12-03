@@ -23,7 +23,8 @@ RSpec.describe SubgraphSearchService, "FULLTEXT candidates" do
   before { allow(VectorSearchStrategy).to receive(:new).and_return(vector_strategy) }
 
   after do
-    MemoryEntity.where(name: specs.keys).delete_all
+    MemoryEntity.where(id: entities.values.map(&:id)).delete_all
+    CommittedRows.delete_audit_rows!(entity_ids: entities.values.map(&:id))
     AppSettings.where(var: "search_fulltext_enabled").delete_all
   end
 

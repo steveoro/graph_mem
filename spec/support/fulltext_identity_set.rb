@@ -70,11 +70,15 @@ module FulltextIdentitySet
     @fulltext_identity
   end
 
-  # Removes the set (its facts and relations go with it).
+  # Removes the set (its facts and relations go with it), and the audit rows it left.
   def cleanup_fulltext_identity_set!
     names = [ PROJECT, *ENTITIES.map(&:first) ]
-    MemoryEntity.where(name: names).where.not(project_id: nil).destroy_all
-    MemoryEntity.where(name: names).destroy_all
+    ids = MemoryEntity.where(name: names).pluck(:id)
+    observation_ids = MemoryObservation.where(memory_entity_id: ids).pluck(:id)
+    relation_ids = MemoryRelation.where(from_entity_id: ids).or(MemoryRelation.where(to_entity_id: ids)).pluck(:id)
+    MemoryEntity.where(id: ids).where.not(project_id: nil).destroy_all
+    MemoryEntity.where(id: ids).destroy_all
+    CommittedRows.delete_audit_rows!(entity_ids: ids, observation_ids: observation_ids, relation_ids: relation_ids)
   end
 
   # The vector channels need an embedding service the specs don't have: fixed answers instead.

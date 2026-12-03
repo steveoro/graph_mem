@@ -96,7 +96,10 @@ RSpec.describe FulltextSearchStrategy do
       end
     end
 
-    after { MemoryEntity.where(name: names.keys).delete_all }
+    after do
+      MemoryEntity.where(id: entities.values.map(&:id)).delete_all
+      CommittedRows.delete_audit_rows!(entity_ids: entities.values.map(&:id))
+    end
 
     def found(query, **options) = described_class.new.search(query, limit: 20, **options).map { |id| MemoryEntity.find(id).name }
 

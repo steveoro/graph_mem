@@ -70,8 +70,11 @@ module SearchEval
     entity_specs.size
   end
 
+  # Removes the set and the audit rows its creates left.
   def cleanup!
-    MemoryEntity.where(name: entity_specs.map { |spec| spec[:name] }).delete_all
+    ids = MemoryEntity.where(name: entity_specs.map { |spec| spec[:name] }).pluck(:id)
+    MemoryEntity.where(id: ids).delete_all
+    CommittedRows.delete_audit_rows!(entity_ids: ids)
   end
 
   # @param mode [Symbol] :summary (ranked, RRF) or :subgraph (`include`)
