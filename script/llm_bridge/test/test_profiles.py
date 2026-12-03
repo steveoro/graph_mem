@@ -63,6 +63,8 @@ class ProfileLoadingTest(unittest.TestCase):
             lambda d: d["exit_codes"].update(three="cli_error"),
             lambda d: d["tool_trace"].update(max_turns=True),
             lambda d: d["output"].update(format="yaml"),
+            lambda d: d.update(help_args="--help"),
+            lambda d: d.update(help_unlisted_flags=["max-turns"]),
         ]
         for breaker in breakers:
             data = copy.deepcopy(shipped("claude"))

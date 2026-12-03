@@ -178,6 +178,11 @@ class CommandLineTest(FakeCliCase):
         self.assertEqual((report["cli_ok"], report["cli_version"]), (True, "0.0.0-fake (Fake CLI)"))
         self.assertEqual(report["cli_realpath"], os.path.join(self.bin, "claude"))
         self.assertRegex(report["wrapper_digest"], r"\A[0-9a-f]{64}\Z")
+        self.assertEqual(report["missing_flags"], [])
+        self.install("claude", sidecar={"help_drop": ["--safe-mode"]})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(agent_cli.main(["check", "--profile", "claude"]), 1)
+        self.assertEqual(json.loads(out.getvalue())["missing_flags"], ["--safe-mode"])
 
     def test_the_version_cache_sees_a_swapped_binary(self):
         profile = agent_cli.load_profile("claude")
@@ -185,6 +190,24 @@ class CommandLineTest(FakeCliCase):
         self.assertEqual(agent_cli.cli_version(profile, found), "0.0.0-fake (Fake CLI)")
         self.install("claude", version="0.0.1-fake")
         self.assertEqual(agent_cli.cli_version(profile, agent_cli.resolve_cli(profile)), "0.0.1-fake (Fake CLI)")
+
+    def test_the_required_flags_come_from_the_profile_minus_the_unlisted_ones(self):
+        self.assertEqual(agent_cli.required_flags(agent_cli.load_profile("claude")),
+                         ["-p", "--output-format", "--safe-mode", "--setting-sources", "--tools", "--disallowedTools",
+                          "--strict-mcp-config", "--mcp-config", "--model"])
+        self.assertEqual(agent_cli.required_flags(agent_cli.load_profile("devin")),
+                         ["-p", "--respect-workspace-trust", "--permission-mode", "--sandbox", "--config", "--export", "--model",
+                          "--prompt-file"])
+
+    def test_the_flag_check_matches_whole_options_and_follows_a_swapped_binary(self):
+        profile = agent_cli.load_profile("claude")
+        self.assertEqual(agent_cli.missing_flags(profile, agent_cli.resolve_cli(profile)), [])
+        self.install("claude", version="0.0.1-fake", sidecar={"help_drop": ["--tools"]})  # --disallowedTools stays listed
+        self.assertEqual(agent_cli.missing_flags(profile, agent_cli.resolve_cli(profile)), ["--tools"])
+        self.install("claude", version="0.0.2-fake", sidecar={})
+        self.assertEqual(agent_cli.missing_flags(profile, agent_cli.resolve_cli(profile)), [])
+        silent = self.variant("claude", help_args=["--version"])  # a help that lists nothing: every flag is missing
+        self.assertEqual(agent_cli.missing_flags(silent, agent_cli.resolve_cli(silent)), agent_cli.required_flags(silent))
 
     def test_an_unknown_profile_is_a_setup_error(self):
         with contextlib.redirect_stderr(io.StringIO()):

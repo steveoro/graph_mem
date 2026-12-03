@@ -81,32 +81,93 @@ def _search_path(found):
 
 _VERSIONS: Dict[tuple, str] = {}
 _VERSIONS_LOCK = threading.Lock()
+# The CLI's option list (help_args output), cached like the version: per binary, never by time.
+_HELPS: Dict[tuple, str] = {}
+DEFAULT_HELP_ARGS = ("--help",)
+
+
+def _binary_key(found: Tuple[str, str], args) -> Optional[tuple]:
+    """``(realpath, inode, size, args)``: a swapped binary (an auto-update) gets a new key; None when gone."""
+    try:
+        info = os.stat(found[1])
+    except OSError:
+        return None
+    return (found[1], info.st_ino, info.st_size, tuple(args))
+
+
+def _scratch_run(found: Tuple[str, str], args) -> Optional[subprocess.CompletedProcess]:
+    """Run the CLI's realpath with ``args`` in a scratch HOME and cwd (VERSION_TIMEOUT_S); None when it can't run."""
+    with tempfile.TemporaryDirectory(prefix="agent-cli-version-") as scratch:
+        env = {"PATH": _search_path(found), "HOME": scratch, "LANG": "C.UTF-8", "TERM": "dumb", "NO_COLOR": "1"}
+        try:
+            return subprocess.run([found[1], *args], cwd=scratch, env=env, stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=VERSION_TIMEOUT_S, start_new_session=True)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
 
 
 def cli_version(profile: Profile, found: Tuple[str, str]) -> Optional[str]:
     """Return the CLI's version line, cached per (realpath, inode, size) only, never by time."""
-    real = found[1]
-    try:
-        info = os.stat(real)
-    except OSError:
+    key = _binary_key(found, profile["version_args"])
+    if key is None:
         return None
-    key = (real, info.st_ino, info.st_size, tuple(profile["version_args"]))
     with _VERSIONS_LOCK:
         if key in _VERSIONS:
             return _VERSIONS[key]
-    with tempfile.TemporaryDirectory(prefix="agent-cli-version-") as scratch:
-        env = {"PATH": _search_path(found), "HOME": scratch, "LANG": "C.UTF-8", "TERM": "dumb", "NO_COLOR": "1"}
-        try:
-            done = subprocess.run([real, *profile["version_args"]], cwd=scratch, env=env, stdin=subprocess.DEVNULL,
-                                  capture_output=True, timeout=VERSION_TIMEOUT_S, start_new_session=True)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
+    done = _scratch_run(found, profile["version_args"])
+    if done is None:
+        return None
     lines = clean(done.stdout.decode("utf-8", "replace")).strip().splitlines()
     if done.returncode != 0 or not lines:
         return None
     with _VERSIONS_LOCK:
         _VERSIONS[key] = lines[0].strip()[:200]
     return _VERSIONS[key]
+
+
+def required_flags(profile: Profile) -> List[str]:
+    """The options the lockdown relies on, in order and without repeats: every token starting with ``-`` in
+    ``base_args``, ``trust_args``, ``max_turns_args`` and ``lockdown_args``, the model flag and the file prompt
+    flags, except ``help_unlisted_flags`` (accepted by the CLI but missing from its help)."""
+    tokens = [*profile["base_args"], *profile["trust_args"], *profile["max_turns_args"], *profile["lockdown_args"],
+              profile["model_flag"], *[mode["flag"] for mode in profile["prompt"] if mode.get("flag")]]
+    unlisted = set(profile.data.get("help_unlisted_flags", []))
+    flags: List[str] = []
+    for token in tokens:
+        if token.startswith("-") and token not in unlisted and token not in flags:
+            flags.append(token)
+    return flags
+
+
+def cli_help(profile: Profile, found: Tuple[str, str]) -> Optional[str]:
+    """The CLI's option list (stdout and stderr of ``help_args``, whatever the exit code), cached per binary
+    like the version; None when it can't run or prints nothing (not cached, so the next call asks again)."""
+    args = profile.data.get("help_args") or list(DEFAULT_HELP_ARGS)
+    key = _binary_key(found, args)
+    if key is None:
+        return None
+    with _VERSIONS_LOCK:
+        if key in _HELPS:
+            return _HELPS[key]
+    done = _scratch_run(found, args)
+    if done is None:
+        return None
+    text = clean((done.stdout + b"\n" + done.stderr).decode("utf-8", "replace")).strip()
+    if not text:
+        return None
+    with _VERSIONS_LOCK:
+        _HELPS[key] = text
+    return text
+
+
+def missing_flags(profile: Profile, found: Tuple[str, str]) -> List[str]:
+    """The feature lock (2026-12-03): the required flags the CLI's help doesn't list as a whole option (``--tools``
+    doesn't match ``--disallowedTools``); every one of them when the help can't be read. No model call."""
+    flags = required_flags(profile)
+    text = cli_help(profile, found)
+    if text is None:
+        return flags
+    return [flag for flag in flags if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(flag), text)]
 
 
 def wrapper_digest(profile: Profile) -> str:
@@ -472,11 +533,13 @@ def _read_text(path):
 
 
 def check(profile: Profile) -> dict:
-    """What the bridge and the gate compare: the CLI found now, its version, and the wrapper digest."""
+    """What the bridge and the gate compare: the CLI found now (its path, and for information its realpath and
+    version), the wrapper digest, and the lockdown flags its help doesn't list."""
     found = resolve_cli(profile)
     return {"profile": profile.name, "cli_ok": bool(found), "cli_path": found[0] if found else None,
             "cli_realpath": found[1] if found else None, "cli_version": cli_version(profile, found) if found else None,
-            "wrapper_digest": wrapper_digest(profile)}
+            "wrapper_digest": wrapper_digest(profile), "required_flags": required_flags(profile),
+            "missing_flags": missing_flags(profile, found) if found else required_flags(profile)}
 
 
 def main(argv=None) -> int:
@@ -502,7 +565,7 @@ def main(argv=None) -> int:
     if args.command == "check":
         report = check(profile)
         print(json.dumps(report, indent=2))
-        return 0 if report["cli_ok"] else 1
+        return 0 if report["cli_ok"] and not report["missing_flags"] else 1
     with open(args.prompt_file, encoding="utf-8") as handle:
         prompt = handle.read()
     result, _raw = run_cli(profile, prompt, args.model, args.timeout, args.run_id or str(uuid.uuid4()),

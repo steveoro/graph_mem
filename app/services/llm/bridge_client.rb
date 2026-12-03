@@ -35,7 +35,8 @@ module Llm
     # Bridge request errors by status (the body's class is not trusted for these).
     STATUS_ERRORS = { 400 => "bridge_bad_request", 401 => "bridge_unauthorized", 404 => "bridge_not_found",
                       405 => "bridge_method_not_allowed", 429 => "bridge_busy", 500 => "bridge_error" }.freeze
-    GATE_CLASSES = %w[cli_missing gate_missing gate_failed gate_stale tripped].freeze
+    # 2026-12-03: features_missing (the CLI build's help no longer lists a lockdown flag) joins them.
+    GATE_CLASSES = %w[cli_missing gate_missing gate_failed gate_stale features_missing tripped].freeze
     # The CLI-level classes a 200 may carry (script/llm_bridge/profile_schema.py CLASSES, but
     # cli_missing, which is a 503, and prompt_too_long, which is a 413). Any other is a bad response.
     CLI_CLASSES = %w[cli_tool_use cli_tool_denied cli_timeout cli_quota cli_rate_limited cli_auth cli_model_unavailable

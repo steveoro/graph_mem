@@ -6,8 +6,11 @@ and returns the raw answer with a failure class.
     python3 bridge.py init-token            # writes $AGENT_CLI_STATE/bridge.token (0600), prints its path
     python3 bridge.py serve [--port 8765]   # 127.0.0.1 only
 
+    python3 bridge.py check --profile devin --models <model>[,<model>]   # would it serve them? exit 0 if so
+
 Every route needs ``X-GM-Bridge-Token``. A profile is served only while its lockdown gate says PASS
-for the CLI binary, version and wrapper found now, and not after a run used a tool (tripped). The
+for the CLI path and wrapper found now, the CLI's help still lists every lockdown flag (the feature
+lock: an auto-updated CLI needs no new gate), and not after a run used a tool (tripped). The
 bridge never takes a path, flag or URL from a request, never returns stderr, never retries, and
 logs one line per request without the prompt, the answer, stderr, the token or any env value.
 Python 3.9+ standard library only; the Rails app never loads this file.
@@ -39,7 +42,7 @@ KEYS = {"profile", "model", "prompt", "timeout_s", "task", "run_id"}
 TASKS = ("summary", "scan", "judge")
 STATUS = {"ok": 200, "bridge_bad_request": 400, "bridge_unauthorized": 401, "bridge_not_found": 404,
           "bridge_method_not_allowed": 405, "prompt_too_long": 413, "bridge_busy": 429, "cli_missing": 503,
-          "gate_missing": 503, "gate_failed": 503, "gate_stale": 503, "tripped": 503, "bridge_error": 500}
+          "gate_missing": 503, "gate_failed": 503, "gate_stale": 503, "features_missing": 503, "tripped": 503, "bridge_error": 500}
 ROUTES = {"/v1/health": "GET", "/v1/complete": "POST"}
 
 
@@ -85,6 +88,50 @@ def _private_json(path: str) -> Optional[dict]:
     return doc if isinstance(doc, dict) else None
 
 
+def gate_record(state: str, name: str) -> Optional[dict]:
+    """The profile's ``gates/<name>.json`` (only if it is the user's 0600 file)."""
+    return _private_json(os.path.join(state, "gates", name + ".json"))
+
+
+def gate_check(state: str, profile: agent_cli.Profile, model: Optional[str] = None) -> Tuple[Optional[str], dict]:
+    """``(failure class or None, what was found)``. The gate record must be a PASS for the CLI path found now (the
+    launcher on PATH, or ``AGENT_CLI_<NAME>_PATH``), this wrapper digest and this runs dir (the parents the gate
+    checked), else ``gate_stale``. The feature lock (2026-12-03) replaced the version and realpath comparison: a CLI
+    that updated itself is served while its help still lists every lockdown flag (``features_missing`` otherwise),
+    so the build that passed (``cli_version``, ``cli_realpath``) is only reported. Then the model must be one the
+    gate tested (``gate_missing``). ``passed_on`` is never compared to anything."""
+    found = agent_cli.resolve_cli(profile)
+    info = {"cli_ok": bool(found), "cli_realpath": found[1] if found else None, "cli_version": None, "missing_flags": []}
+    if not found:
+        return "cli_missing", info
+    info["cli_version"] = agent_cli.cli_version(profile, found)
+    record = gate_record(state, profile.name)
+    if record is None:
+        return "gate_missing", info
+    if record.get("result") != "PASS":
+        return "gate_failed", info
+    current = (found[0], agent_cli.wrapper_digest(profile), agent_cli.runs_dir(state))
+    if current != tuple(record.get(key) for key in ("cli_path", "wrapper_digest", "runs_dir")):
+        return "gate_stale", info
+    info["missing_flags"] = agent_cli.missing_flags(profile, found)
+    if info["missing_flags"]:
+        return "features_missing", info
+    if model is not None and model not in (record.get("models") or []):
+        return "gate_missing", info
+    return None, info
+
+
+def offline_check(state: str, profile: agent_cli.Profile, models) -> dict:
+    """``bridge.py check``: whether the bridge would serve each model now (no server, no model call)."""
+    tripped = os.path.lexists(os.path.join(state, "tripped", profile.name + ".json"))
+    problems = {model: gate_check(state, profile, model)[0] for model in models} if models else {}
+    problem, info = gate_check(state, profile)
+    reason = "tripped" if tripped else problem or next((p for p in problems.values() if p), None)
+    record = gate_record(state, profile.name) or {}
+    return dict(info, profile=profile.name, ok=reason is None, reason=reason, models=problems,
+                gate_cli_version=record.get("cli_version"))
+
+
 class Bridge:
     """The bridge's state: the token, the validated profiles, a non-blocking lock per profile."""
 
@@ -99,7 +146,7 @@ class Bridge:
 
     def gate_record(self, name: str) -> Optional[dict]:
         """The profile's ``gates/<name>.json`` (only if it is the user's 0600 file)."""
-        return _private_json(os.path.join(self.state, "gates", name + ".json"))
+        return gate_record(self.state, name)
 
     def tripped(self, name: str) -> bool:
         """Whether ``tripped/<name>.json`` exists (a run used a tool; cleared by a lockdown PASS)."""
@@ -115,25 +162,8 @@ class Bridge:
             json.dump({"profile": name, "run_id": run_id, "failure_class": "cli_tool_use"}, out)
 
     def gate_check(self, name: str, model: Optional[str] = None) -> Tuple[Optional[str], dict]:
-        """``(failure class or None, what was found)``: the CLI now versus the gate record, by realpath, version,
-        wrapper digest and runs dir (the parents the gate checked); ``passed_on`` is never compared to anything."""
-        profile = self.profiles[name]
-        found = agent_cli.resolve_cli(profile)
-        info = {"cli_ok": bool(found), "cli_realpath": found[1] if found else None, "cli_version": None}
-        if not found:
-            return "cli_missing", info
-        info["cli_version"] = agent_cli.cli_version(profile, found)
-        record = self.gate_record(name)
-        if record is None:
-            return "gate_missing", info
-        if record.get("result") != "PASS":
-            return "gate_failed", info
-        current = (found[1], info["cli_version"], agent_cli.wrapper_digest(profile), agent_cli.runs_dir(self.state))
-        if current != tuple(record.get(key) for key in ("cli_realpath", "cli_version", "wrapper_digest", "runs_dir")):
-            return "gate_stale", info
-        if model is not None and model not in (record.get("models") or []):
-            return "gate_missing", info
-        return None, info
+        """``(failure class or None, what was found)``: see the module's ``gate_check``."""
+        return gate_check(self.state, self.profiles[name], model)
 
     def health(self) -> dict:
         """``GET /v1/health``: per profile, the CLI found, its gate record and whether it can serve."""
@@ -143,7 +173,8 @@ class Bridge:
             record = self.gate_record(name)
             gate = {key: record.get(key) for key in ("result", "cli_version", "wrapper_digest", "models", "passed_on")} if record else None
             tripped = self.tripped(name)
-            profiles[name] = dict(info, gate=gate, gate_ok=problem is None, tripped=tripped)
+            reason = "tripped" if tripped else problem
+            profiles[name] = dict(info, gate=gate, gate_ok=problem is None, tripped=tripped, reason=reason)
         return {"bridge_version": BRIDGE_VERSION, "profiles": profiles}
 
     def validate(self, body: bytes) -> Optional[dict]:
@@ -363,7 +394,8 @@ def make_server(listen: str = LISTEN, port: int = DEFAULT_PORT, log=None) -> Bri
 
 
 def main(argv=None) -> int:
-    """Command line: ``serve [--listen 127.0.0.1] [--port 8765]`` and ``init-token [--force]``."""
+    """Command line: ``serve [--listen 127.0.0.1] [--port 8765]``, ``init-token [--force]`` and
+    ``check --profile <name> [--models a,b]``."""
     parser = argparse.ArgumentParser(prog="bridge.py", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="serve /v1/health and /v1/complete on 127.0.0.1")
@@ -371,13 +403,21 @@ def main(argv=None) -> int:
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     init = commands.add_parser("init-token", help="write a new bridge token (0600) and print its path")
     init.add_argument("--force", action="store_true")
+    check = commands.add_parser("check", help="say whether the bridge would serve a profile's models now (exit 0 if so)")
+    check.add_argument("--profile", required=True)
+    check.add_argument("--models", default="")
     args = parser.parse_args(argv)
     try:
         if args.command == "init-token":
             print(init_token(agent_cli.state_dir(), args.force))
             return 0
+        if args.command == "check":
+            report = offline_check(agent_cli.state_dir(), agent_cli.load_profile(args.profile),
+                                   [model for model in args.models.split(",") if model])
+            print(json.dumps(report, indent=2))
+            return 0 if report["ok"] else 1
         server = make_server(args.listen, args.port)
-    except StartError as error:
+    except (StartError, agent_cli.ProfileError, agent_cli.UnsafeDir) as error:
         print("bridge: %s" % error, file=sys.stderr)
         return 2
     print("bridge: listening on %s:%d" % server.server_address[:2], file=sys.stderr)

@@ -2,6 +2,7 @@
   "name": "devin",
   "cli_path": "devin",
   "version_args": ["--version"],
+  "help_args": ["--help"],
   "base_args": ["-p"],
   "model_flag": "--model",
   "model_pattern": "[A-Za-z0-9][A-Za-z0-9._:-]{0,63}",

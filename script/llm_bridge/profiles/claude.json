@@ -2,6 +2,7 @@
   "name": "claude",
   "cli_path": "claude",
   "version_args": ["--version"],
+  "help_args": ["--help"],
   "base_args": ["-p", "--output-format", "json"],
   "model_flag": "--model",
   "model_pattern": "[A-Za-z0-9][A-Za-z0-9._:-]{0,63}",
@@ -21,6 +22,7 @@
   ],
   "trust_args": [],
   "max_turns_args": ["--max-turns", "1"],
+  "help_unlisted_flags": ["--max-turns"],
   "tools_fully_disabled": true,
   "tool_trace": {
     "hook_log": false,

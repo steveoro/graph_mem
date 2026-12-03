@@ -34,10 +34,13 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
 5. **`AGENT_CLI_<NAME>_PATH`** (`AGENT_CLI_CLAUDE_PATH`, `AGENT_CLI_DEVIN_PATH`) only when the CLI isn't on
    the bridge's `PATH`. (The old `DEVIN_CLI_PATH` is replaced by `AGENT_CLI_DEVIN_PATH`.)
 6. **The lockdown gate, per profile:** `sh /path/to/graph_mem/script/llm_bridge/lockdown_test.sh --profile claude --models <model>[,<model>…]`
-   (and again for `devin`). The bridge serves a profile only while its gate says PASS for the CLI binary,
-   version and wrapper it finds now, and only for the models the gate tested. **Re-run it after every CLI
-   update** and after upgrading graph_mem; until then that profile answers "gate stale" and its calls fall
-   back.
+   (and again for `devin`). The bridge serves a profile only while its gate says PASS for the CLI install
+   (its path) and the bridge files it finds now, the CLI's help still lists every flag the lockdown relies on
+   (the feature lock), and only for the models the gate tested. A CLI that updates itself needs **no new gate**
+   while its help still lists those flags; when a release drops one, that profile answers "features missing"
+   and its calls fall back. **Re-run it** after upgrading graph_mem (when the bridge files change), after
+   adding a model, after a trip, or on "features missing"; until then that profile answers "gate stale" (or
+   "gate missing" for an untested model) and its calls fall back.
 
 ## 3. The app side
 
@@ -47,8 +50,9 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
   container (uid 1000), mount a read-only **copy owned by uid 1000** (or the bridge's own file when `<user>`
   is uid 1000). There is no token environment variable.
 - Check it: **System › Settings › Summaries › Host bridge › Check now**, or `bin/rails llm:bridge_probe`. It
-  shows whether the bridge answers, each profile's gate and tripped state, and each chain's configured
-  models, flagging any the gate didn't test. It never shows a path or the token.
+  shows whether the bridge answers, each profile's CLI version and the version its gate passed with, why a
+  profile isn't usable (no gate, a failed or stale gate, missing lockdown flags, tripped), and each chain's
+  configured models, flagging any the gate didn't test. It never shows a path or the token.
 
 ## 4. Enabling one task for one project
 
