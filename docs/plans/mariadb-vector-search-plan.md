@@ -430,19 +430,25 @@ parameter, output field or tool count change (12 / 9 / 22, `spec/fixtures/mcp/sn
   distances. A canary (the exact order flipped, the summarizer's limit at 4) fails four of its six examples.
 - **`suggest_merges` and its REST copy** run one `SuggestMergesScan`: the embedded entities in id batches of 500
   (`find_each`; ids, names and types, never the vector), each one's vector read with `stored_vector`, then
-  `VectorQuery.nearest` for its 3 nearest higher-id, embedded entities under the threshold, same type for the MCP
-  tool; candidate rows carry id, name and type only. `suggest_merges_mode` and the budget are read once per call;
+  `VectorQuery.nearest` for its 3 nearest higher-id, embedded entities of the same type under the threshold (the
+  REST copy too, since Steve's answer 2 of Dec 3; it paired across types before); candidate rows carry id, name
+  and type only. `suggest_merges_mode` and the budget are read once per call;
   `ann` needs the VECTOR KEY (else exact), with `ann_k` = `VectorQuery.ann_k(3)` plus the unembedded entities (PR
-  C's formula: 100 + unembedded, at most 1,000), counted once per call. In `exact` mode the candidates are the
-  1.97.0 ones (`spec/db/suggest_merges_ann_spec.rb`: the 1.97.0 per-entity queries, MCP and REST shapes, and the
-  whole scan). The `ann` path is pinned for correctness (same type, higher id, embedded, under the threshold,
+  C's formula: 100 + unembedded, at most 1,000), counted once per call. Kept at review (2026-12-03): a live graph
+  has no unembedded entities, so `ann_k` is 100 there, and the added count keeps the outer filter fed; **a graph
+  with many unembedded rows pushes `ann_k` to its cap of 1,000** (the bench's 5% placeholders: 619 at 10k, 1,000
+  at 50k), which makes the ann path slower than exact there. In `exact` mode the candidates are the MCP
+  tool's 1.97.0 ones (`spec/db/suggest_merges_ann_spec.rb`: its 1.97.0 per-entity query and the whole scan; the
+  REST copy's cross-type query was checked the same way until answer 2 made it same-type). The `ann` path is pinned for correctness (same type, higher id, embedded, under the threshold,
   nearest first, never nearer than exact's i-th, the index read with the planned LIMIT, the limit and the budget),
   not recall (Dec 3).
 - **The budget line.** The MCP tool's text output is the JSON of its result, whose only free-text field is
   `next_move`; a stopped scan puts "Scan stopped after the time budget: N of M entities checked." before the usual
-  hint there (M = the entities the scan covers, `entity_type` applied). No new field. The REST answer has no text
-  field, so it keeps its three keys and the stop shows only in the log (`[suggest_merges] …`). The operator UI's
-  Review › import of a live scan runs the tool and ignores `next_move`.
+  hint there (M = the entities the scan covers, `entity_type` applied). No new MCP field (Steve's answer 1 of
+  Dec 3). The REST answer, which has no text field, adds `stopped_by_budget: true`, `entities_checked` and
+  `entities_total` then (answer 3; absent when the scan finished; Swagger and the REST reference document them),
+  and the log gets the line (`[suggest_merges] …`). The operator UI's Review › import of a live scan runs the tool
+  and ignores `next_move`.
 - **Settings** (Embeddings tab, last, in this order): `suggest_merges_mode` (select, `:vector_lookup_mode`
   validator, blank stores `exact`; read uncached through `AppSettings.suggest_merges_ann?`) and
   `suggest_merges_time_budget_seconds` (1-600; uncached and clamped through `AppSettings.suggest_merges_budget_seconds`).
@@ -478,7 +484,8 @@ parameter, output field or tool count change (12 / 9 / 22, `spec/fixtures/mcp/sn
   against a `HAVING` on the same binary literal and columns (40 anchors × 3, run in sequence): 1.39 against 1.23
   ms at 10k (the distance is computed twice), and 26 against 46 ms at 50k, where the buffer pool warmed as the
   shapes ran, so that one is inconclusive; both beat 1.97.0's shape (1.45 ms, 123 ms). 200k rows was not run (as
-  in B, C and E).
+  in B, C and E). Kept at review (2026-12-03): the outer `WHERE` with `(vec_distance + 0)`, as the plan asks and
+  the identity spec covers; a `HAVING` would gain about 0.16 ms an entity at 10k.
 
 ## Settings page fields and tooltips (steps 2 and 3; Decision N3)
 
@@ -740,7 +747,7 @@ releases placed:
 | A | Step 0: specs, then guard fixes (summarizer, ranker, the other guards). **1.93.5** | S, ~250-450 lines | none | decided: bug fix (Decision 2) |
 | B | Step 1: bench rake task (search latency, recall, write cost), EXPLAIN-shape, recall and filter-hazard specs. **1.93.5** (release in this PR) | S/M, ~500-800 lines | A | none (specs and opt-in tooling) |
 | C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.98.0** **As built (Dec 2): ANN deferred; C ships the exact search's binary literal, `graph_mem:vector_recall` and the bench's ANN tooling; the tooltip component moves to D.** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
-| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** **As built (Dec 3): the `ann` path stays, gated by the operator's `graph_mem:vector_recall MERGE=1` instead of a CI bar (Decisions, Dec 3); the budget line goes in `next_move`.** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
+| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** **As built (Dec 3): the `ann` path stays, gated by the operator's `graph_mem:vector_recall MERGE=1` instead of a CI bar (Decisions, Dec 3); the budget line goes in `next_move`; the REST copy pairs same-type and gains the budget keys (Steve's answers, Dec 3).** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** **As built (Dec 2): `ignored_columns` through `EmbeddingColumn`, with a loud `read_attribute` guard and `stored_vector`; the bench's Row loading section.** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
@@ -870,3 +877,14 @@ Steve's decision at PR D's kickoff (2026-12-03), on the reconfirmation "Decision
 
   This replaces step 3's "Recall gate for the merge `ann` path" and the "Test burden" line that applies the
   bar to `suggest_merges` in CI.
+
+Steve's answers to the questions PR D's first report raised (2026-12-03):
+
+1. **The budget line stays in `next_move`**, as built: the MCP tool's text output is the JSON of its result,
+   and `next_move` is its one free-text field. No new MCP field.
+2. **The REST copy pairs same-type, like the MCP tool.** `GET /api/v1/maintenance/suggest_merges` paired an
+   entity with its nearest entities of any type (the MCP tool gained the type filter in July 2026; the REST
+   copy never did). It now pairs only entities of the same type: a REST behaviour change, in the CHANGELOG,
+   Swagger and the REST reference.
+3. **The REST copy says when the budget stopped the scan:** its JSON then gains `"stopped_by_budget": true`,
+   `"entities_checked": N` and `"entities_total": M`; the keys are absent when the scan finished.
