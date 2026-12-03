@@ -6,11 +6,15 @@
 # importance, and graduated context boosting.
 #
 # Each channel's contribution is multiplied by its weight, a Settings field (`search_weight_<channel>`,
-# AppSettings.search_weights, 0 to 3, default 1.0) read once per search. At 1.0 the scores and the order
+# 0 to 3, default 1.0) read once per search, with the FULLTEXT switch, in one query (AppSettings.search_settings). At 1.0 the scores and the order
 # are the unweighted ones; a channel at 0 still runs and still finds its candidates (and labels them),
 # but adds nothing to their score, so those results rank by the other boosts (name match, relations,
 # context) and after the results other channels found (Steve, 2026-12-03). Subgraph mode doesn't use RRF
 # and ignores the weights.
+#
+# The FULLTEXT channel (FulltextSearchStrategy, step 6b, 1.98.0) runs only while `search_fulltext_enabled`
+# is on: a fifth RRF channel next to the text one, labelled "fulltext", weighted by `search_weight_fulltext`.
+# While it is off it isn't run and its weight is ignored, so search is exactly as before it existed.
 class HybridSearchStrategy
   RRF_K = 60
 
@@ -34,6 +38,7 @@ class HybridSearchStrategy
 
   def initialize
     @text_strategy = EntitySearchStrategy.new
+    @fulltext_strategy = FulltextSearchStrategy.new
     @vector_strategy = VectorSearchStrategy.new
     @temporal_strategy = TemporalSearchStrategy.new
     @logger = Rails.logger
@@ -55,7 +60,7 @@ class HybridSearchStrategy
   def search(query, limit: 50, semantic: true, context_entity_ids: nil, scope_entity_ids: nil,
              temporal_window: nil, temporal_only: false, perspective: nil, text: true, filter: nil)
     @query = query.to_s.strip
-    weights = AppSettings.search_weights
+    fulltext, weights = ranking_settings
 
     scoped_ids = scope_entity_ids || context_entity_ids
     entity_scope = filter&.entity_scope
@@ -66,10 +71,12 @@ class HybridSearchStrategy
 
     if temporal_only && temporal_window.present?
       text_results = []
+      fulltext_entity_ids = []
       vector_results = []
       observation_entity_ids = []
     else
       text_results = text && entity_text ? text_channel(query, limit * 2, filter) : []
+      fulltext_entity_ids = fulltext && text ? fulltext_channel(query, limit * 2, filter) : []
 
       vector_results = if semantic && entity_text
         @vector_strategy.search(query, limit: limit * 2, **scope_option(entity_scope))
@@ -77,20 +84,9 @@ class HybridSearchStrategy
         []
       end
 
-      observation_entity_ids = if semantic && observations
-        ids = @vector_strategy.search_observations(query, limit: limit * 2, perspective: perspective,
-                                                          **scope_option(entity_scope))
-        scoped_ids.present? ? ids & scoped_ids : ids
-      else
-        []
-      end
+      observation_entity_ids = semantic && observations ? observation_channel(query, limit * 2, perspective, entity_scope, scoped_ids) : []
     end
 
-    # The temporal channel only ranks candidates the other channels already
-    # produced — a global top-N by in-window count would make the boost
-    # arbitrary on large graphs (a text hit with one in-window observation
-    # loses to hundreds of unsearched entities). Temporal-only queries keep
-    # the full in-window listing: it IS the result set.
     temporal_entity_ids =
       if temporal_window.blank?
         []
@@ -98,17 +94,14 @@ class HybridSearchStrategy
         @temporal_strategy.search(temporal_window, limit: limit * 2, entity_ids: scope_entity_ids,
                                   perspective: perspective, **scope_option(entity_scope))
       else
-        candidates = (text_results.map { |result| result.entity.id } +
-                      vector_results.map { |result| result.entity.id } +
-                      observation_entity_ids).uniq
-        candidates &= scope_entity_ids if scope_entity_ids.present?
-        candidates.empty? ? [] : @temporal_strategy.search(temporal_window, limit: nil, entity_ids: candidates,
-                                                           perspective: perspective)
+        candidates = text_results.map { |result| result.entity.id } + fulltext_entity_ids +
+                     vector_results.map { |result| result.entity.id } + observation_entity_ids
+        temporal_rerank(temporal_window, candidates, scope_entity_ids, perspective)
       end
 
     scores, entities, matched = build_score_maps(
       text_results, vector_results, observation_entity_ids, temporal_entity_ids,
-      temporal_only: temporal_only && temporal_window.present?, weights: weights
+      temporal_only: temporal_only && temporal_window.present?, weights: weights, fulltext_entity_ids: fulltext_entity_ids
     )
     apply_relevance_boosts(scores, entities, context_entity_ids)
 
@@ -124,8 +117,9 @@ class HybridSearchStrategy
   private
 
   # Highest score first. `sort_by` isn't stable, and a channel at weight 0 leaves the results only it
-  # found tied at their boosts, so then ties keep the order they were first seen in (text, entity vector,
-  # observation vector, temporal; each in its own rank order) and `first(limit)` keeps the channel's top.
+  # found tied at their boosts, so then ties keep the order they were first seen in (text, FULLTEXT when on,
+  # entity vector, observation vector, temporal; each in its own rank order) and `first(limit)` keeps the
+  # channel's top.
   # With no weight at 0 the sort is the one search always used.
   #
   # @param scores [Hash{Integer => Float}] in first-seen order
@@ -137,10 +131,46 @@ class HybridSearchStrategy
     scores.each_with_index.sort_by { |(_id, score), index| [ -score, index ] }.map(&:first)
   end
 
+  # The FULLTEXT switch and the weights in force, read once per search in one settings query. Off, the
+  # FULLTEXT weight isn't in force: a stored 0 must not switch rank_scores to its tie-break.
+  #
+  # @return [Array(Boolean, Hash{Symbol => Float})]
+  def ranking_settings
+    fulltext, weights = AppSettings.search_settings
+    [ fulltext, fulltext ? weights : weights.except(:fulltext) ]
+  end
+
   def text_channel(query, limit, filter)
     return @text_strategy.search(query, limit: limit) unless filter
 
     @text_strategy.search(query, limit: limit, fields: filter.text_fields, scope: filter.entity_scope)
+  end
+
+  # The temporal channel only ranks candidates the other channels already
+  # produced — a global top-N by in-window count would make the boost
+  # arbitrary on large graphs (a text hit with one in-window observation
+  # loses to hundreds of unsearched entities). Temporal-only queries keep
+  # the full in-window listing: it IS the result set (see #search).
+  def temporal_rerank(temporal_window, candidates, scope_entity_ids, perspective)
+    candidates = candidates.uniq
+    candidates &= scope_entity_ids if scope_entity_ids.present?
+    return [] if candidates.empty?
+
+    @temporal_strategy.search(temporal_window, limit: nil, entity_ids: candidates, perspective: perspective)
+  end
+
+  # The FULLTEXT index covers name and aliases together, so the channel runs only when the filter leaves
+  # both on (a narrower field list would let it match a field the caller turned off).
+  def fulltext_channel(query, limit, filter)
+    return [] unless filter.nil? || (%i[name aliases] - filter.text_fields).empty?
+
+    @fulltext_strategy.search(query, limit: limit, **scope_option(filter&.entity_scope))
+  end
+
+  # Entity ids ranked by their closest observation, kept to `scoped_ids` when given.
+  def observation_channel(query, limit, perspective, entity_scope, scoped_ids)
+    ids = @vector_strategy.search_observations(query, limit: limit, perspective: perspective, **scope_option(entity_scope))
+    scoped_ids.present? ? ids & scoped_ids : ids
   end
 
   # Channels get `scope:` only when a filter narrows entities, so unfiltered calls are unchanged.
@@ -152,8 +182,9 @@ class HybridSearchStrategy
   # Text scores are preserved as weights on the RRF contribution so that
   # well-differentiated text rankings survive the fusion. Each channel's contribution is then
   # multiplied by its setting (`weights`, from AppSettings.search_weights; 1.0 leaves it as it was).
+  # FULLTEXT ids (empty while the channel is off) come right after the text channel.
   def build_score_maps(text_results, vector_results, observation_entity_ids = [], temporal_entity_ids = [], temporal_only: false,
-                       weights: AppSettings.search_weights)
+                       weights: AppSettings.search_weights, fulltext_entity_ids: [])
     scores = Hash.new(0.0)
     entities = {}
     matched = Hash.new { |h, k| h[k] = [] }
@@ -168,6 +199,8 @@ class HybridSearchStrategy
       entities[id] = result.entity
       matched[id] = result.matched_fields
     end
+
+    add_fulltext_scores(fulltext_entity_ids, scores, entities, matched, weights)
 
     vector_results.each_with_index do |result, rank|
       id = result.entity.id
@@ -203,6 +236,20 @@ class HybridSearchStrategy
     end
 
     [ scores, entities, matched ]
+  end
+
+  # The FULLTEXT channel's plain RRF term, times its weight. Its entities the text channel didn't load
+  # are loaded in one query (none while the channel is off: no ids, no query).
+  def add_fulltext_scores(entity_ids, scores, entities, matched, weights)
+    loaded = batch_entities(entity_ids - entities.keys)
+    entity_ids.each_with_index do |entity_id, rank|
+      entity = entities[entity_id] || loaded[entity_id]
+      next unless entity
+
+      scores[entity_id] += (1.0 / (RRF_K + rank + 1)) * weights[:fulltext]
+      entities[entity_id] = entity
+      matched[entity_id] |= [ "fulltext" ]
+    end
   end
 
   def batch_entities(entity_ids)

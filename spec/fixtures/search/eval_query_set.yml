@@ -1,0 +1,75 @@
+# The fixed synthetic query set of docs/plans/mariadb-vector-search-plan.md, Step 6 ("The gate"): the
+# before/after of each FULLTEXT PR (H: entities, I: observations) is measured on it with
+# spec/services/search_eval_spec.rb (SEARCH_EVAL_REPORT=1 prints the table). Synthetic only.
+#
+# entities: the curated ones the queries look for (name, type, aliases).
+# fillers: distractors made from `words` (two per name, "Synth <Word> <Word> <NNN>", never two words of one
+#   curated name), each with a type from `types`; one in `alias_every` gets a two-word alias. Curated
+#   entities and fillers are created in one order shuffled with `seed`, so no id order favours either.
+# queries: `relevant` are the names a good answer lists; `kind` says what FULLTEXT is expected to do:
+#   helps (word order, word prefixes, hyphens and noise words), cant_help (CamelCase, _-joined, 1-2 letter
+#   words, a word's middle) or neutral (the existing matching already does it).
+entities:
+  - { name: "Synth Order Service", type: "Service", aliases: "order-svc" }
+  - { name: "Synth Payment Hub", type: "Service", aliases: "Billing Gateway, PayHub" }
+  - { name: "Synth Invoice Reconciler", type: "Component" }
+  - { name: "Synth Notification Dispatcher", type: "Component", aliases: "notifier" }
+  - { name: "Synth Retry Queue Worker", type: "Component" }
+  - { name: "Synth Ledger Exporter", type: "Feature" }
+  - { name: "Synth Session Token Store", type: "Component", aliases: "token vault" }
+  - { name: "Synth Search Index Builder", type: "Feature" }
+  - { name: "Synth Città Mappa", type: "Feature" }
+  - { name: "Synth Deploy Pipeline", type: "Workflow", aliases: "release train" }
+  - { name: "Synth Audit Trail", type: "Feature", aliases: "audit-log" }
+  - { name: "Synth Schema Migrator", type: "Component" }
+  - { name: "SynthParserKit", type: "Component" }
+  - { name: "SynthMetricsCollector", type: "Service" }
+  - { name: "synth_order_cache", type: "Component" }
+  - { name: "synth_backup_runner", type: "Workflow", aliases: "nightly dump" }
+  - { name: "Synth UI UX Panel", type: "Feature" }
+  - { name: "Synth Go Ci Lint", type: "Tool" }
+  - { name: "Synth Account Importer", type: "Component", aliases: "user import" }
+  - { name: "Synth Alert Router", type: "Service" }
+fillers:
+  count: 480
+  seed: 20261203
+  alias_every: 4
+  types: [ "Component", "Service", "Feature", "Task", "Model", "Workflow" ]
+  words: [ "order", "service", "cache", "queue", "worker", "report", "ledger", "billing", "gateway", "invoice",
+           "session", "token", "search", "index", "deploy", "pipeline", "audit", "schema", "metric", "alert",
+           "account", "import", "export", "backup", "runner", "parser", "panel", "router", "store", "builder",
+           "payment", "notice", "retry", "trail", "mapper", "sync", "config", "profile", "upload", "batch" ]
+queries:
+  # FULLTEXT should help: word order, word prefixes, hyphens, words among noise.
+  - { query: "service order synth", relevant: [ "Synth Order Service" ], kind: helps, note: "word order" }
+  - { query: "worker queue retry", relevant: [ "Synth Retry Queue Worker" ], kind: helps, note: "word order" }
+  - { query: "builder index search", relevant: [ "Synth Search Index Builder" ], kind: helps, note: "word order" }
+  - { query: "store token session", relevant: [ "Synth Session Token Store" ], kind: helps, note: "word order" }
+  - { query: "ord serv", relevant: [ "Synth Order Service" ], kind: helps, note: "word prefixes" }
+  - { query: "inv recon", relevant: [ "Synth Invoice Reconciler" ], kind: helps, note: "word prefixes" }
+  - { query: "notif disp", relevant: [ "Synth Notification Dispatcher" ], kind: helps, note: "word prefixes" }
+  - { query: "led exp", relevant: [ "Synth Ledger Exporter" ], kind: helps, note: "word prefixes" }
+  - { query: "gateway billing", relevant: [ "Synth Payment Hub" ], kind: helps, note: "alias, word order" }
+  - { query: "order-service", relevant: [ "Synth Order Service" ], kind: helps, note: "hyphen" }
+  - { query: "schema/migrator", relevant: [ "Synth Schema Migrator" ], kind: helps, note: "punctuation" }
+  - { query: "how does the deploy pipeline work", relevant: [ "Synth Deploy Pipeline" ], kind: helps, note: "noise words" }
+  - { query: "where is the audit trail for this", relevant: [ "Synth Audit Trail" ], kind: helps, note: "noise words" }
+  - { query: "train release", relevant: [ "Synth Deploy Pipeline" ], kind: helps, note: "alias, word order" }
+  # FULLTEXT can't help: CamelCase, _-joined names, 1-2 letter words, the middle of a word.
+  - { query: "parser kit", relevant: [ "SynthParserKit" ], kind: cant_help, note: "CamelCase" }
+  - { query: "ParserKit", relevant: [ "SynthParserKit" ], kind: cant_help, note: "CamelCase" }
+  - { query: "metrics collector", relevant: [ "SynthMetricsCollector" ], kind: cant_help, note: "CamelCase" }
+  - { query: "order cache", relevant: [ "synth_order_cache" ], kind: cant_help, note: "_-joined" }
+  - { query: "backup runner", relevant: [ "synth_backup_runner" ], kind: cant_help, note: "_-joined" }
+  - { query: "ui ux", relevant: [ "Synth UI UX Panel" ], kind: cant_help, note: "1-2 letter words" }
+  - { query: "go ci", relevant: [ "Synth Go Ci Lint" ], kind: cant_help, note: "1-2 letter words" }
+  - { query: "voice", relevant: [ "Synth Invoice Reconciler" ], kind: cant_help, note: "middle of a word" }
+  - { query: "patcher", relevant: [ "Synth Notification Dispatcher" ], kind: cant_help, note: "middle of a word" }
+  # Neutral: the existing matching already finds these.
+  - { query: "Synth Order Service", relevant: [ "Synth Order Service" ], kind: neutral, note: "exact name" }
+  - { query: "alert router", relevant: [ "Synth Alert Router" ], kind: neutral, note: "phrase in the name" }
+  - { query: "citta mappa", relevant: [ "Synth Città Mappa" ], kind: neutral, note: "accents" }
+  - { query: "user import", relevant: [ "Synth Account Importer" ], kind: neutral, note: "alias phrase" }
+  - { query: "token vault", relevant: [ "Synth Session Token Store" ], kind: neutral, note: "alias phrase" }
+  - { query: "payhub", relevant: [ "Synth Payment Hub" ], kind: neutral, note: "alias word" }
+  - { query: "nightly dump", relevant: [ "synth_backup_runner" ], kind: neutral, note: "alias phrase" }

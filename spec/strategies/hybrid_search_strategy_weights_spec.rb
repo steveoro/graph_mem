@@ -223,8 +223,8 @@ RSpec.describe HybridSearchStrategy, "channel weights" do
     end
   end
 
-  it "reads the weights once per search" do
-    expect(AppSettings).to receive(:search_weights).once.and_call_original
+  it "reads the weights once per search (with the FULLTEXT switch, in one settings query)" do
+    expect(AppSettings).to receive(:search_settings).once.and_call_original
 
     search
   end

@@ -741,6 +741,94 @@ tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical).
   stored as 1.0. Per channel, a raised weight gives the hand-computed score and the expected order change, and 0
   adds nothing to the channel's results' scores while its own candidates stay (ranked by the other boosts, after what other channels found), including a purely temporal query at temporal 0.
 
+**As built (PR H, for 1.98.0; branch `claude/vector-h-fulltext-entities`).** Line references rechecked on `main` at
+`63f6c616` (PR G merged). No migration, gem or package; no MCP parameter or tool count change (12 / 9 / 22,
+`spec/fixtures/mcp/snapshots/` byte-identical); the one output change, only with the switch on, is the `"fulltext"` value
+in `matched_fields` (approved by Steve). Off by default behind its own switch ("Decisions (Dec 3, 2026, PR H)").
+- **Settings.** `search_fulltext_enabled` (boolean, default false) and `search_weight_fulltext` (`fulltext`, a fifth
+  `AppSettings::SEARCH_WEIGHT_CHANNELS` entry: 0-3, PR G's validator, default **0.25**, the one channel whose default
+  isn't 1.0, `AppSettings::SEARCH_WEIGHT_DEFAULTS`; the gate below is why), in the Search tab after the four weights, the
+  switch just before its weight, each with an info tooltip: what it adds (words and word beginnings of names and aliases,
+  any order, fused with the existing matching), what it can't do (CamelCase, `_`-joined names, 1-2 letter words), off by
+  default and results unchanged while off; the weight's tip says why it is 0.25 and that it doesn't apply to subgraph
+  mode. `AppSettings.search_settings` reads the switch and the five weights in **one** uncached statement (Graphy's
+  review of #225: a separate read of the switch added one settings query to every search, even with the switch
+  off), used by `HybridSearchStrategy`, `SubgraphSearchService` and the all-zero check; `search_fulltext_enabled?` and
+  `search_weights` are its two halves. A failed read is the switch off and every default; a weight that is missing,
+  unreadable or not a number is its own default. Per search, after the process's first (which builds
+  `EmbeddingService`'s instance and reads its settings, as before): summary mode runs one settings query, as on
+  1.97.0 (the weights'); subgraph mode runs one when name and aliases are both searched (to read the switch; 1.97.0
+  read none there) and none otherwise. `spec/services/search_settings_queries_spec.rb` counts them.
+- **The all-zero check** counts the FULLTEXT weight only while the switch is on after the save (as posted, or as stored
+  when the save doesn't post it): with the switch off the four can't all be 0; with it on, the FULLTEXT weight alone may
+  carry the ranking (its default, 0.25, counts as above 0). Turning the switch off when only the FULLTEXT weight is above
+  0 is refused too.
+- **The query** (`FulltextSearchStrategy`). `MATCH(memory_entities.name, memory_entities.aliases) AGAINST(? IN BOOLEAN MODE)`
+  on the existing index, ids ordered by that relevance, then id. The boolean string is built from the search text: cut
+  at 1,000 characters (invalid bytes become spaces), split on non-word characters (so `+ - < > ( ) ~ * " @` and every
+  other operator go), tokens of 3-84 characters (InnoDB's token sizes) with a letter or digit, not one of InnoDB's default
+  stopwords of 3+ letters, unique, at most 8, each `tok*` (or `+tok*`). It is a bound parameter (`Arel.sql(sql, bind)`)
+  of one fixed SQL text; no token left, no query. `spec/strategies/fulltext_search_strategy_spec.rb` runs 17 hostile
+  inputs (operators only, `@distance`, quotes and SQL, backslashes and NUL, a `MATCH` inside the text, 20,000 words, a
+  100,000-character word, non-Latin scripts, full-width operators, emoji, invalid UTF-8, binary, nil) through both forms:
+  none raises, each gives nil or only word tokens with their own `*` and `+`, and the SQL captured for every one is the
+  same text once the quoted string is replaced. A failed query logs and answers nothing; a timeout goes through.
+- **Summary mode** (`HybridSearchStrategy`, and so `summarize`'s lookup): a fifth RRF channel right after the text one,
+  `1 / (60 + rank + 1)` times its weight, any word matching (`tok*`), `limit * 2` ids, the filter's scope, label
+  `"fulltext"` in `matched_fields`; its ids join the temporal channel's candidates. It doesn't run without the text
+  channel (`text: false`), for a purely temporal query, or when the filter leaves out name or aliases (the index covers
+  both together, so it would match a field the caller turned off). Off, it isn't run and `search_weight_fulltext` is
+  dropped from the weights, so a stored 0 can't switch `rank_scores` to its tie-break.
+- **Subgraph mode** (`SubgraphSearchService`): the `LIKE` ids, then the FULLTEXT ids they don't hold, then the vector
+  ones, ranked by `SearchRelevanceBooster` as before. **Every word required** (`+tok*`, up to 500), when both name and
+  aliases are searched. Any-word matching was measured on the set below and dropped: subgraph recall@10 0.333 and MRR
+  0.355 (below the switch off's 0.367 / 0.368), since the booster ranks the many one-word matches by type and relations
+  and buries the answer; every word required gives 0.800 / 0.735.
+- **Identity with the switch off.** `spec/services/search_fulltext_off_identity_spec.rb` (committed synthetic graph:
+  InnoDB FULLTEXT sees only committed rows, so the channel would find these names) compares 21 calls' whole output with
+  `spec/fixtures/search/fulltext_off_golden.json`, captured from the code before PR H (its own commit, which passes on
+  `63f6c616`): `HybridSearchStrategy` (raw scores, matched fields; plain, windowed, text-only), `search` in summary mode
+  (plain, filtered, windowed) and subgraph mode (with observations and relations, windowed, paged, names only) and
+  `summarize`. Ids are named, the clock frozen. It passes with nothing stored and with the switch stored off at weight 0
+  and 3, and differs with the switch on (so it would see a leak).
+- **The gate** (`spec/fixtures/search/eval_query_set.yml`, `SearchEval` in `spec/support/search_eval.rb`;
+  `SEARCH_EVAL_REPORT=1 bundle exec rspec spec/services/search_eval_spec.rb`). Synthetic: 20 curated entities and 480
+  seeded fillers made from the same words, in one shuffled order; 30 queries (14 where FULLTEXT should help: word order,
+  word prefixes, hyphen and punctuation, noise words; 9 where it can't: CamelCase, `_`-joined, 1-2 letter words, the
+  middle of a word; 7 neutral). **Lexical channels only** (the specs have no embedding service), so subgraph mode off
+  has only its whole-phrase `LIKE`; with real embeddings its vector channel would find some of the "helps" answers too.
+  Latency: one `search` call through `GraphSearch`, 30 queries x 5 passes, development machine (MariaDB 11.8.9):
+
+  | Mode | FULLTEXT | recall@10 | MRR | helps R@10 / MRR | can't help R@10 / MRR | neutral R@10 / MRR | median ms | p95 ms |
+  |---|---|---|---|---|---|---|---|---|
+  | summary | off | 0.933 | 0.917 | 0.857 / 0.857 | 1.000 / 0.944 | 1.000 / 1.000 | 3.5 | 9.5 |
+  | summary | on (default 0.25) | 1.000 | 0.923-0.925 | 1.000 / 0.929 | 1.000 / 0.856-0.861 | 1.000 / 1.000 | 4.3 | 14.1 |
+  | summary | on (weight 1.0) | 0.933 | 0.841 | 1.000 / 0.929 | 0.778 / 0.635 | 1.000 / 0.929 | 4.3 | 13.4 |
+  | summary | on (weight 0.5) | 1.000 | 0.864 | 1.000 / 0.929 | 1.000 / 0.713 | 1.000 / 0.929 | 4.1 | 13.7 |
+  | subgraph | off | 0.367 | 0.368 | 0.000 / 0.000 | 0.444 / 0.450 | 1.000 / 1.000 | 1.6 | 4.1 |
+  | subgraph | on | 0.800 | 0.735 | 0.929 / 0.821 | 0.444 / 0.450 | 1.000 / 0.929 | 3.9 | 5.0 |
+
+  **Reading.** Subgraph mode is where it helps: its `LIKE` needs the whole phrase in order, and FULLTEXT finds 13 of the
+  14 "helps" answers (10 at rank 1, 3 at rank 2); it misses "how does the deploy pipeline work", since every word is
+  required and `does`/`work` aren't stopwords. It costs one rank on "alert router": a filler holding both words (one in
+  its alias) is a Workflow, a type the booster ranks above the answer's Service. In summary mode the existing token `LIKE` already finds the word-order and prefix answers at rank 1, so
+  FULLTEXT adds only the hyphen and punctuation ones (`order-service`, `schema/migrator`, not found off, rank 2 on), and at
+  weight 1.0 it pushes names it can't see below entities it can: `parser kit` 1 -> 21, `order cache` 1 -> 22,
+  `backup runner` 1 -> 8, `alert router` 1 -> 2, so the set's MRR drops from 0.917 to 0.841. At 0.25, the default since
+  Steve's answers (Decisions), those come back (1, 4 or 5, 1, 1): recall@10 0.933 -> 1.000 and MRR about 0.92, still
+  above off (0.917). FULLTEXT relevance depends on the index's statistics (InnoDB weighs each word by how many indexed
+  rows hold it), so the exact MRR moves by a few thousandths between databases: this development database gave 0.925
+  (can't help 0.861, `order cache` 4th), and Graphy's fresh synthetic database 0.923 (0.856, 5th) on every run; the
+  table shows both. Latency
+  (the re-run for the 0.25 default; the earlier run read 3.4 -> 3.9 and 1.5 -> 3.3 ms): about +0.8 ms median in summary
+  mode and +2.3 ms in subgraph mode (one more query and the switch read), p95 +4.6 / +0.9 ms; a development machine's
+  single runs, so read them as "under a few ms", not to the tenth.
+- **Deviations from 6b.** Subgraph mode requires every word (measured above); stopwords are dropped (a required one
+  matches nothing); the channel runs only when both name and aliases are searched; its results are labelled
+  `"fulltext"` in `matched_fields` (as each channel labels its own; visible only with the switch on; approved by Steve,
+  see Decisions); the weight defaults to 0.25, not 1.0 (Decisions); the gate is a spec
+  and its support module, not a rake task, so it never writes to an operator's database.
+
 ## Releases (Decision 5)
 
 The train as it reads on `main` (`docs/plans/dream-state-semantics-plan.md`, "Order and size";
@@ -782,7 +870,7 @@ releases placed:
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** **As built (Dec 2): `ignored_columns` through `EmbeddingColumn`, with a loud `read_attribute` guard and `stored_vector`; the bench's Row loading section.** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** **As built (Dec 3): a new Search tab; a weight of 0 makes its channel count for nothing (it still runs and keeps its candidates; Steve, Dec 3), see "As built (PR G)".** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
-| H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
+| H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** **As built (Dec 3): off by default behind `search_fulltext_enabled` (Decisions, Dec 3, PR H), with `search_weight_fulltext` (default 0.25, Steve); subgraph mode requires every word; see "As built (PR H)".** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
 | I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
 
@@ -922,3 +1010,31 @@ Steve's answers to the questions PR D's first report raised (2026-12-03):
    Swagger and the REST reference.
 3. **The REST copy says when the budget stopped the scan:** its JSON then gains `"stopped_by_budget": true`,
    `"entities_checked": N` and `"entities_total": M`; the keys are absent when the scan finished.
+
+## Decisions (Dec 3, 2026, PR H)
+
+Steve's decision at PR H's kickoff (2026-12-03):
+
+- **The FULLTEXT entity channel ships off by default, behind its own switch**: a boolean setting in Settings › Search,
+  `search_fulltext_enabled`, default **false**, with an info tooltip, plus `search_weight_fulltext` (0-3, PR G's
+  validator; default 1.0 at kickoff, **0.25** since his answers below), which applies only while the switch is on.
+- **With the switch off, search (summary and subgraph modes) and `summarize`'s entity lookup are byte-identical to
+  1.97.0**: the same ids, order, scores and `matched_fields`, proved by a golden captured from the code before PR H, for
+  both modes.
+- **With the switch on**, the FULLTEXT matches fuse into the ranking (summary mode) and join the subgraph candidates.
+
+Steve's answers on the first build (2026-12-03):
+
+- **`search_weight_fulltext` defaults to 0.25**, not 1.0; the range stays 0-3, with PR G's validator. On the gate's
+  synthetic set, 1.0 lowered summary-mode MRR from 0.917 to 0.841, because FULLTEXT can't see CamelCase or `_`-joined
+  names and its matches on other names push those down; 0.25 kept it at about 0.92, still above off (0.917), and
+  recall@10 rose from 0.933 to 1.000 (the exact MRR moves by a few thousandths between databases, see As built).
+  The tooltip and `docs/app_settings_reference.md` say so, and that the weight doesn't apply to subgraph mode.
+- **The `"fulltext"` label in `matched_fields` stays**: approved as PR H's one MCP-visible change, and it appears only
+  with the switch on. `matched_fields` reaches MCP clients: the `search` tool's output and its results view
+  (`lib/graph_mem/mcp_apps/view/search_view.js`, which lists the values after "matched"). The CHANGELOG says so;
+  `docs/mcp_tools.md` describes no `matched_fields` values, so it has nothing to add.
+- **PR I's fact (observation) FULLTEXT channel gets its own switch**, not this one.
+- **PR G's text-channel wording is corrected**: the text channel (`EntitySearchStrategy::FIELDS`) matches entity names,
+  types and aliases, not descriptions (the `search_weight_text` description and tooltip, and the settings reference).
+  The entity-vector wording stays: the entity embedding is built from type, name, aliases and description.
