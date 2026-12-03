@@ -77,7 +77,17 @@ RSpec.describe FactSupersede::Judge do
     expect(bodies.sole["prompt"]).to include("names a version the fact doesn't")
   end
 
-  it "judges at most max_batches batches and marks the rest capped" do
+  it "accepts a single verdict object instead of the array, still only for an id in the batch" do
+    list = candidates("The MCP server runs on fast-mcp.")
+    answers << { id: list.sole.observation.id, verdict: "superseded", confidence: 0.95, reason: "The fact says the mcp gem." }
+
+    expect(judge(list).sole).to have_attributes(verdict: "superseded", confidence: 0.95, judged: true)
+
+    answers << { id: 999_999, verdict: "superseded", confidence: 0.95 }
+    expect(judge(list).sole).to have_attributes(verdict: "unjudged", judged: false)
+  end
+
+    it "judges at most max_batches batches and marks the rest capped" do
     list = candidates(*(1..17).map { |i| "fast-mcp statement #{i}." })
     answers.push([], [])
 
