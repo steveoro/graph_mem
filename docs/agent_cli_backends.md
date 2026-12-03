@@ -19,6 +19,25 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
 
 ## 2. Setup per profile (`claude`, `devin`)
 
+**The quick way (2026-12-03):** pick the chains and models in **Settings › Summaries** first, then open
+**Host setup** in that tab's side column. It shows one command for the current settings, for example
+`cd /path/to/graph_mem && script/llm_bridge/setup.sh --profile devin:swe-2.1,swe-2 --profile claude:haiku,sonnet`.
+Paste it on the host, as the user who runs the CLIs. It does steps 4 to 6 below and the app side's two
+`.env` lines (section 3), skipping whatever is already done:
+
+- checks each CLI (found, and its help lists every lockdown flag);
+- creates `bridge.token` when missing, and for `claude` asks you to paste a `claude setup-token` token
+  (not echoed) when `claude.token` is missing;
+- runs the lockdown gate only for a profile the bridge wouldn't serve now (minutes, with model calls);
+- writes, enables and starts the `llm-bridge` systemd user unit, pinning each CLI's path
+  (`AGENT_CLI_<NAME>_PATH`), or prints the serve command without `systemctl --user` or with `--no-service`;
+- prints `LLM_BRIDGE_URL` and `LLM_BRIDGE_TOKEN_FILE` (`--write-env` appends the missing ones to the
+  checkout's `.env`, never changing an existing line).
+
+`--dry-run` runs only the checks and says what it would do. Run it again after changing a chain or a
+model, or when **Check now** says a profile isn't usable. It still needs steps 1 to 3 (an installed,
+logged-in CLI). The manual steps:
+
 1. **Install** the CLI as its vendor documents, as the user who will run the bridge (`<user>`). Turn on the
    vendor's data-sharing opt-out where one exists.
 2. **Headless login:**
@@ -45,7 +64,9 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
 ## 3. The app side
 
 - `LLM_BRIDGE_URL=http://127.0.0.1:<port>` (default port 8765). Only the literal `127.0.0.1` is accepted.
-  The shipped `docker-compose.yml` uses host networking, so the container reaches the host's loopback.
+  The shipped `docker-compose.yml` uses host networking, so the container reaches the host's loopback, and
+  passes both variables from the checkout's `.env` to the app (2026-12-03); `docker compose up -d app`
+  after changing them.
 - `LLM_BRIDGE_TOKEN_FILE`: the bridge's token, in a file owned by the app's own user, mode 0600. In the
   container (uid 1000), mount a read-only **copy owned by uid 1000** (or the bridge's own file when `<user>`
   is uid 1000). There is no token environment variable.

@@ -1,0 +1,25 @@
+-# Settings › Summaries › Host setup (2026-12-03): the one host command that sets up the bridge for the
+-# profiles and models the chains use now (Llm::HostSetup), with a copy button, the .env lines and what
+-# still keeps calls off the bridge. Text only: nothing here runs on the host. A <details>, closed.
+- setup = Llm::HostSetup.new
+- scope = "system.settings.summaries.host_setup"
+.system-host-setup{ data: { testid: "settings-host-setup" } }
+  - if setup.used?
+    %details.system-host-setup__details
+      %summary.ui-label= t("#{scope}.title")
+      %p.system-hint= t("#{scope}.intro")
+      .system-host-setup__command{ data: { controller: "clipboard", clipboard_copied_value: t("#{scope}.copied"), clipboard_failed_value: t("#{scope}.copy_failed") } }
+        %pre.system-code{ data: { clipboard_target: "source", testid: "host-setup-command" } }= setup.command
+        %button.ui-btn{ type: "button", data: { action: "clipboard#copy", testid: "host-setup-copy" } }= t("#{scope}.copy")
+      - if setup.container?
+        %p.system-hint{ data: { testid: "host-setup-checkout" } }= t("#{scope}.from_checkout")
+      %p.system-hint= t("#{scope}.dry_run")
+      %p.system-hint= t("#{scope}.env")
+      %pre.system-code{ data: { testid: "host-setup-env" } }= setup.env_lines.join("\n")
+      - if (warnings = setup.warnings).any?
+        %ul.system-hint.system-host-setup__warnings{ data: { testid: "host-setup-warnings" } }
+          - warnings.each do |key, vars|
+            %li{ data: { testid: "host-setup-warning-#{key}" } }= t("#{scope}.warnings.#{key}", **vars)
+  - else
+    %h3.ui-label= t("#{scope}.title")
+    %p.system-hint{ data: { testid: "host-setup-unused" } }= t("#{scope}.unused")

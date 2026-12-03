@@ -34,6 +34,11 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
       EMBEDDING_DIMS: ${EMBEDDING_DIMS:-768}
+      # Optional: the host bridge for the claude and devin chains (script/llm_bridge/setup.sh prints both;
+      # docs/agent_cli_backends.md). Blank keeps every call off the bridge. The token file is read at its
+      # host path through the home mount below.
+      LLM_BRIDGE_URL: ${LLM_BRIDGE_URL:-}
+      LLM_BRIDGE_TOKEN_FILE: ${LLM_BRIDGE_TOKEN_FILE:-}
       SOLID_QUEUE_IN_PUMA: "true"
       RAILS_FORCE_SSL: "false"
       # Operator credentials — must be set in production; no defaults here (F3).

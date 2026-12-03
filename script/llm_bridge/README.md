@@ -41,6 +41,31 @@ check. Re-run the gate if that happens.
 
 ## Install
 
+**`setup.sh` (2026-12-03)** does steps 2 to 5 below for the profiles and models you name, skipping what is
+already done; Settings › Summaries › **Host setup** shows the command for the current chains:
+
+    script/llm_bridge/setup.sh --profile devin:swe-2.1,swe-2 --profile claude:haiku,sonnet \
+        [--port 8765] [--dry-run] [--write-env] [--env-file PATH] [--no-service]
+
+1. Preflight: python3 3.9 or later, and per profile `agent_cli.py check` (the CLI found, every lockdown
+   flag in its help).
+2. `bridge.py init-token` when `bridge.token` is missing.
+3. `claude` only, when `claude.token` is missing: asks you to paste a `claude setup-token` token (not
+   echoed; written 0600). Without a terminal it stops and says how to create the file.
+4. Per profile: `bridge.py check --profile <name> --models <list>` (exit 0 when the bridge would serve those
+   models now, no model call); otherwise `lockdown_test.sh` with those models.
+5. The systemd user unit `~/.config/systemd/user/llm-bridge.service`, rendered from
+   `llm-bridge.service.example` with this checkout, the port, and `AGENT_CLI_<NAME>_PATH` set to the launcher
+   path the gate recorded (a user manager's `PATH` may not hold the CLI's dir); `daemon-reload`,
+   `enable --now`, and `restart` when the unit changed (the previous one is kept as `.bak`). Without
+   `systemctl --user`, or with `--no-service`, it prints the `bridge.py serve` command instead.
+6. The two `.env` lines graph_mem reads; `--write-env` appends the missing ones, never changing an existing
+   line.
+7. Next: restart graph_mem, then Settings › Summaries › **Check now**.
+
+`--dry-run` runs only the checks and says what it would do. Exit status: 0 done, 1 a step failed, 2 bad
+arguments. It never installs, updates or logs in to a CLI. The manual steps:
+
 1. Install and log in to the CLI as you normally would. Set its vendor's data-sharing opt-out where one
    exists. The bridge never installs, updates or logs in to a CLI.
 2. `python3 script/llm_bridge/bridge.py init-token` writes `bridge.token` (0600) and prints its path.

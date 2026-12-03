@@ -19,8 +19,13 @@ RSpec.describe "LLM host bridge isolation" do
   # PR4 wires Rails to the bridge over HTTP: only these files may name it.
   let(:rails_side) do
     %w[app/services/llm/bridge_client.rb app/services/llm/agent_cli_provider.rb app/services/llm/registry.rb app/services/llm/router.rb app/services/llm/chain.rb app/services/llm/chain_run.rb app/services/llm/cloud_call.rb app/models/app_settings.rb
-       app/services/settings_schema.rb app/services/settings_schema/validators.rb config/locales/system_settings.en.yml]
+       app/services/settings_schema.rb app/services/settings_schema/validators.rb config/locales/system_settings.en.yml
+       app/services/llm/host_setup.rb]
   end
+  # 2026-12-03: Llm::HostSetup prints the host command `script/llm_bridge/setup.sh …` for the operator to paste
+  # on the host; it never reads, loads or runs that file, so it alone may hold the path in a string literal.
+  # It stays in rails_side, so the process-spawn ban below covers it.
+  let(:prints_the_host_command) { %w[app/services/llm/host_setup.rb] }
 
   it "is named under app/, lib/ or config/ only by the Rails side of the bridge (PR4)" do
     named = files("{app,lib,config}/**/*").select { |path| File.binread(path).match?(/llm_bridge|agent_cli|bridge\.token/) }
@@ -33,6 +38,7 @@ RSpec.describe "LLM host bridge isolation" do
     # or anywhere in a non-Ruby file.
     readers = files("{app,lib,config}/**/*").select do |path|
       next File.binread(path).include?("llm_bridge/") unless path.end_with?(".rb", ".rake")
+      next false if prints_the_host_command.include?(relative(path))
 
       strings = []
       visitor = Class.new(Prism::Visitor) do
