@@ -326,6 +326,8 @@ Atomic transaction supporting up to 50 total operations. Rolls back entirely on 
 | limit | integer | 20 | Max suggestions |
 | entity_type | string | (all) | Filter by entity type |
 
+Pairs an entity with its nearest higher-id entities of any type (the MCP tool keeps to the same type). Since 1.98.0 it follows the same two settings as the MCP tool (`suggest_merges_mode`, `suggest_merges_time_budget_seconds`; see [app_settings_reference.md](../app_settings_reference.md#embeddings)): when the time budget runs out the scan stops and the answer, with the same keys, holds the pairs found so far.
+
 ### Graph Stats
 
 `GET /api/v1/maintenance/stats`

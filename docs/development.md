@@ -343,15 +343,20 @@ The data (`GraphMem::VectorBench::Fixture`): 768-d unit vectors, each a shared d
 center plus noise, so two members of a cluster sit at a cosine distance of about 0.3 and two clusters at
 about 0.6 (tie-heavy: a probe's top 10 sit within a few hundredths); 5% zero-vector placeholders;
 generic names (`SynthEntity123`, `SynthFact123`); 10 types drawn independently of the cluster. The
-Markdown it prints has four parts:
+Markdown it prints has five parts:
 
 - **Search latency**, p50/p95 per channel: the exact queries (`VectorSearchStrategy#search` with and
-  without a type, `#search_observations`, `suggest_merges`' per-entity query,
-  `EntityMergeEvidence.candidates_for`), step 2's deferred ANN path (`GraphMem::VectorAnn`, tooling only
-  since 1.98.0: the index's k nearest rows, then the search's filters outside) and the raw index shape,
-  with whether EXPLAIN shows the index;
+  without a type, `#search_observations`, `EntityMergeEvidence.candidates_for`), `suggest_merges`'
+  per-entity query on its exact and ann paths (`SuggestMergesScan.candidates`), step 2's deferred ANN
+  path (`GraphMem::VectorAnn`, tooling only since 1.98.0: the index's k nearest rows, then the search's
+  filters outside) and the raw index shape, with whether EXPLAIN shows the index;
 - **Recall@K** of the raw index shape against exact, the share of the exact search's results the
   deferred ANN path finds (at `K` and at the channels' limit, 40), and the rows a one-type filter keeps;
+- **`suggest_merges`** (1.98.0, step 3): its exact and ann paths per entity and per call (one call at the
+  default limit, one past every pair under the default 30 s budget: the entities checked, the pairs,
+  whether the budget stopped it), the full-scan estimate, and the share of the exact candidates the ann
+  path finds on up to 100 entities that have one (synthetic: the operator's reading is
+  `graph_mem:vector_recall MERGE=1`);
 - **Write cost**: single-row INSERTs and embedding UPDATEs (`EmbeddingService#store_vector`'s
   statement), rows/s and p50/p95, with the VECTOR KEYs and again after `EmbeddingIndexManager.drop_indexes!`;
 - **Row loading** (1.98.0, `GraphMem::VectorBench::RowLoad`): one project's entities (the bench gives the
