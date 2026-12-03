@@ -45,6 +45,26 @@ RSpec.describe SettingsSchema do
     expect(described_class.field("embedding_dims").range).to be_nil
   end
 
+  describe "the search group" do
+    let(:keys) { %w[search_weight_text search_weight_entity_vector search_weight_observation_vector search_weight_temporal] }
+
+    it "holds the four channel weights, on the Settings page, between Embeddings and Summaries" do
+      expect(described_class.group(:search).writable_keys).to eq(keys)
+      expect(described_class.group(:search).page).to eq(:settings)
+      tabs = described_class.groups(page: :settings).map(&:key)
+      expect(tabs.index(:search)).to eq(tabs.index(:embeddings) + 1)
+    end
+
+    it "accepts 0 to 3 and refuses the rest, with the accepted range" do
+      keys.each do |key|
+        %w[0 1 2.5 3].each { |value| expect(described_class.errors(described_class.group(:search), key => value)).to be_empty, "#{key} #{value}" }
+        %w[-0.1 3.01 9].each do |value|
+          expect(described_class.errors(described_class.group(:search), key => value)).to include(key => /must be between 0 and 3/), "#{key} #{value}"
+        end
+      end
+    end
+  end
+
   describe ".errors" do
     def errors(group, posted)
       described_class.errors(described_class.group(group), posted)

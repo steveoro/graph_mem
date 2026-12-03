@@ -86,6 +86,19 @@ class SettingsSchema
       [ (I18n.t("system.settings.embeddings.invalid_vector_lookup_mode") unless AppSettings::VECTOR_LOOKUP_MODES.include?(value)), value ]
     end
 
+    # 1.98.0 (the search weights): a plain decimal number, 0 to 3 (the range check follows). Blank and
+    # anything `to_f` would read as 0 (abc, NaN, Infinity, 0x2, 0,5) are refused, not stored as "counts
+    # nothing". Not posted (nil) is left alone.
+    SEARCH_WEIGHT_FORMAT = /\A-?\d+(\.\d+)?\z/
+
+    def search_weight(raw)
+      return [ nil, raw ] if raw.nil?
+
+      text = raw.to_s.strip
+      number = Float(text, exception: false) if text.match?(SEARCH_WEIGHT_FORMAT)
+      [ (I18n.t("system.settings.search.invalid_weight") unless number&.finite?), raw ]
+    end
+
     def http_url_summary(raw)
       [ (I18n.t("system.settings.summaries.invalid_url") unless blank_or_http_url?(raw)), raw ]
     end

@@ -49,6 +49,16 @@ class AppSettings < RailsSettings::Base
   field :suggest_merges_time_budget_seconds, default: SUGGEST_MERGES_BUDGET.first, type: :integer,
         validates: { numericality: { greater_than: 0, less_than_or_equal_to: SUGGEST_MERGES_BUDGET.last.max } }
 
+  # 1.98.0 (step 6a of the vector search plan): how much each channel of the hybrid search counts in its
+  # reciprocal rank fusion. One float setting per channel, `search_weight_<channel>`, read together through
+  # search_weights. A new channel (the FULLTEXT ones) is one more name here, plus its locale text.
+  SEARCH_WEIGHT_CHANNELS = %w[text entity_vector observation_vector temporal].freeze
+  SEARCH_WEIGHT = [ 1.0, 0..3 ].freeze
+  SEARCH_WEIGHT_CHANNELS.each do |channel|
+    field :"search_weight_#{channel}", default: SEARCH_WEIGHT.first, type: :float,
+          validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: SEARCH_WEIGHT.last.max } }
+  end
+
   # Summarization service settings (empty / zero defers to ENV)
   field :summary_url, default: "", type: :string
   field :summary_model, default: "", type: :string
@@ -334,6 +344,26 @@ class AppSettings < RailsSettings::Base
     (value.is_a?(Numeric) ? value.to_i : default).clamp(range.min, range.max)
   rescue StandardError
     default
+  end
+
+  # The weight of each hybrid search channel (HybridSearchStrategy), read uncached in one query so every
+  # process (Puma, the MCP server, Solid Queue) sees a change on its next search. Each weight is clamped to
+  # SEARCH_WEIGHT's range (a value written outside it, e.g. from the console, can't push a channel past it);
+  # a missing, unreadable or non-numeric value is the default, 1.0, which leaves the ranking as it was.
+  #
+  # @return [Hash{Symbol => Float}] a weight (0.0-3.0) per SEARCH_WEIGHT_CHANNELS entry, e.g. `{ text: 1.0, ... }`
+  def self.search_weights
+    default, range = SEARCH_WEIGHT
+    stored = connection.select_rows(
+      sanitize_sql([ "SELECT var, value FROM #{table_name} WHERE var IN (?)", SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } ])
+    ).to_h
+    SEARCH_WEIGHT_CHANNELS.to_h do |channel|
+      value = stored.key?("search_weight_#{channel}") ? YAML.safe_load(stored["search_weight_#{channel}"].to_s) : default
+      value = value.is_a?(Numeric) && value.to_f.finite? ? value.to_f : default
+      [ channel.to_sym, value.clamp(range.min, range.max).to_f ]
+    end
+  rescue StandardError
+    SEARCH_WEIGHT_CHANNELS.to_h { |channel| [ channel.to_sym, SEARCH_WEIGHT.first ] }
   end
 
   def self.dream_state_compactor_enabled?

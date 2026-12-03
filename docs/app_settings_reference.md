@@ -6,7 +6,7 @@ GraphMem stores operator-tunable runtime settings in the primary MariaDB `settin
 
 - **URL:** `/system/settings` (one tab per group); the backup group is on `/system/backups` and the access group on `/system/access`. The groups, labels, types, ranges and validators all come from `SettingsSchema` (`app/services/settings_schema.rb`), and a save writes only the posted group's keys: an invalid value answers `422` with the field marked and nothing saved. `project_scan_roots` is the one legacy key in no group (`SettingsSchema::LEGACY_KEYS`).
 - **Auth:** session login at `/operator/login` (`OPERATOR_USERNAME` / `OPERATOR_PASSWORD`, or `credentials.operator.username` / `credentials.operator.password`). The same form signs in the optional read-only guest (see `enable_guest_access` below); guests can't open the settings.
-- **Tabs:** Feature Flags, Embeddings, Summaries, Imports, Project Scans, Telemetry & retention, Review policies. **Backups** and **Access** have their own pages.
+- **Tabs:** Feature Flags, Embeddings, Search, Summaries, Imports, Project Scans, Telemetry & retention, Review policies. **Backups** and **Access** have their own pages.
 
 ## Feature Flags
 
@@ -88,6 +88,23 @@ The two `suggest_merges_*` settings come last in the tab, each with an info butt
 Resolution order for runtime embedding config: **AppSettings → ENV → defaults** (`EmbeddingConfig`). Saving the Embeddings tab calls `EmbeddingService.reset_instance!`.
 
 See [operator embeddings guide](operator/embeddings.md).
+
+## Search
+
+Per-channel weights of the hybrid search's ranking (1.98.0, step 6a of the [vector search plan](plans/mariadb-vector-search-plan.md)). `HybridSearchStrategy` fuses four channels with Reciprocal Rank Fusion; each channel's contribution is multiplied by its weight. Each setting is a float from 0 to 3 (default `1.0`), has an info button (ⓘ) whose tooltip says the same as the table, and is read once per search, uncached and clamped to 0-3 (`AppSettings.search_weights`), so every process sees a change on its next search. A save takes only a plain number (`1`, `1.5`, with a decimal point): blank, `abc`, `NaN`, `0x2` and `0,5` are refused with a 422 and nothing is saved, so a typo can't silently mean 0. **At least one of the four must stay above 0** (a save that would leave all four at 0 is refused).
+
+| Setting | Default | Effect |
+|---|---|---|
+| `search_weight_text` | `1.0` (0-3) | **Text matches**: the query's words found in entity names, aliases and descriptions. The channel keeps its own score term (`1 + its score / the top score`); the weight multiplies the whole contribution. |
+| `search_weight_entity_vector` | `1.0` (0-3) | **Meaning of entities**: the entity embedding's nearest neighbours. Contribution `1 / (60 + rank + 1)`, times the weight. |
+| `search_weight_observation_vector` | `1.0` (0-3) | **Meaning of facts**: entities ranked by their nearest observation embedding. Same term, times the weight. |
+| `search_weight_temporal` | `1.0` (0-3) | **Dates**: a date or period in the query re-weights the entities the other channels found (it adds no candidate of its own, except for a query that is only a date). Same term, times the weight. |
+
+- **At `1.0` the ranking is the one before 1.98.0**: the same results, in the same order, at the same scores (a golden spec pins it).
+- **`0` makes a channel count for nothing, it doesn't switch it off** (Steve, 2026-12-03): the channel still runs and still finds its candidates (with their `matched_fields` label), but adds nothing to their score, so those results rank by the other boosts (name match, relations, context) and after the results other channels found, instead of vanishing; ties keep the channel's own order, so `limit` keeps its best ones. With the temporal weight at 0 a query that is only a date still lists the entities with facts in that time (ordered by the post-fusion boosts); with the text weight at 0 a name-only match still appears. To really stop a channel's cost (the embedding call), turn off what feeds it (`semantic: false`, embeddings) rather than the weight.
+- **Raising a weight** (up to 3) makes the channel count more against the others; the post-fusion boosts (exact name, entity type, relation count, context) are added after, unchanged.
+- **What it affects:** the ranked search (`search` in summary mode, `GET /api/v1/memory_entities/search`, the Search page) and the entity lookup `summarize` does first, which all call `HybridSearchStrategy`. Not merge suggestions, and not subgraph mode (`include` values), which ranks with `SearchRelevanceBooster`, not RRF. No MCP parameter or output changes.
+- The FULLTEXT channels of 1.98.0 (PRs H and I of the plan) take one more `search_weight_<channel>` each.
 
 ## Summaries
 

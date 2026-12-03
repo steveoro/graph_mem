@@ -130,6 +130,8 @@ class SettingsSchema
           define_field("suggest_merges_mode", validator: :vector_lookup_mode, input: :select, choices: AppSettings::VECTOR_LOOKUP_MODES),
           "suggest_merges_time_budget_seconds"
         ], partial: "system/settings/embeddings_panel"),
+        define_group(:search, AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| define_field("search_weight_#{channel}", validator: :search_weight) },
+                     check: :check_search_weights),
         define_group(:summaries, [
           "enable_llm_summarization",
           define_field("summary_url", validator: :http_url_summary, fallback: :summarization_settings_fallback_hint, hint: :url),
