@@ -65,6 +65,15 @@ module SettingsGroupUpdate
     review_policy_settings_error(posted)
   end
 
+  # SettingsSchema check of the search group: the weights that would be in force after this save can't
+  # all be 0 (a search with every channel counting for nothing ranks by the boosts alone).
+  def check_search_weights(posted)
+    weights = AppSettings.search_weights.merge(
+      posted.to_h { |key, raw| [ key.delete_prefix("search_weight_").to_sym, SettingsSchema.cast(SettingsSchema.field(key), raw) ] }
+    )
+    t("system.settings.search.all_zero") unless weights.values.any?(&:positive?)
+  end
+
   # SettingsSchema check of the access group (McpAccessSettings): normalizes the lists in place.
   def check_mcp_access(posted)
     @mcp_access_errors = mcp_access_settings_errors(posted)

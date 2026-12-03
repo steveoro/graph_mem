@@ -137,6 +137,49 @@ RSpec.describe "System › Settings info tooltips", type: :request do
       expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 2.5, observation_vector: 3.0, temporal: 0.5)
     end
 
+    it "refuses what to_f would read as 0 (blank, words, NaN, Infinity, hex, a comma), with nothing saved" do
+      [ "", "  ", "abc", "NaN", "Infinity", "-Infinity", "0x2", "0,5", "1,5", "1.5abc", "1e1", "1_0" ].each do |bad|
+        patch system_settings_path, params: { tab: "search", settings: { search_weight_text: bad, search_weight_temporal: "2" } }
+
+        expect(response).to have_http_status(:unprocessable_content), bad.inspect
+        error = Nokogiri::HTML(response.body).at_css("[data-testid='setting-error-search_weight_text']")
+        expect(error.text).to include("must be a number from 0 to 3"), bad.inspect
+        expect(AppSettings.where(var: keys)).to be_empty, bad.inspect
+      end
+    end
+
+    it "still saves 1.5 and 0, with surrounding spaces too" do
+      patch system_settings_path, params: { tab: "search", settings: { search_weight_text: "1.5", search_weight_temporal: " 0 " } }
+
+      expect(response).to redirect_to(system_settings_path(tab: "search"))
+      expect(AppSettings.search_weights).to include(text: 1.5, temporal: 0.0)
+    end
+
+    it "refuses a save that leaves all four weights at 0, and accepts one that leaves one above 0" do
+      zeros = keys.index_with { "0" }
+      patch system_settings_path, params: { tab: "search", settings: zeros }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include("At least one search weight must be above 0")
+      expect(AppSettings.where(var: keys)).to be_empty
+
+      patch system_settings_path, params: { tab: "search", settings: zeros.merge("search_weight_temporal" => "0.5") }
+      expect(response).to redirect_to(system_settings_path(tab: "search"))
+      expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 0.0, observation_vector: 0.0, temporal: 0.5)
+    end
+
+    it "counts the stored weights when only some are posted" do
+      AppSettings.search_weight_text = 0.0
+      AppSettings.search_weight_entity_vector = 0.0
+      AppSettings.search_weight_observation_vector = 0.0
+      AppSettings.search_weight_temporal = 0.5
+
+      patch system_settings_path, params: { tab: "search", settings: { search_weight_temporal: "0" } }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(AppSettings.search_weights[:temporal]).to eq(0.5)
+    end
+
     it "refuses a weight outside 0-3 with the accepted range, and saves nothing from the group" do
       patch system_settings_path, params: { tab: "search", settings: { search_weight_text: "2", search_weight_temporal: "3.5" } }
 

@@ -357,6 +357,9 @@ en:
         invalid_dims: "Dimensions must be 0 (use ENV/default) or between 1 and 4096."
         invalid_url: "Embedding URL must be a valid http or https URL."
         invalid_vector_lookup_mode: "Vector lookup mode must be exact or ann."
+      search:
+        invalid_weight: "A search weight must be a number from 0 to 3, such as 1 or 1.5 (a decimal point, not a comma). Nothing was saved."
+        all_zero: "At least one search weight must be above 0. Nothing was saved."
       summaries:
         used_when_blank: "Used when blank:"
         priority_hint: "Configuration priority: AppSettings (this tab) → environment variables → built-in defaults. Changes apply on the next summarize request."

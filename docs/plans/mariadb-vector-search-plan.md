@@ -722,11 +722,15 @@ tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical).
   description and an info tooltip (PR D's component) saying what the channel is, that 0 makes it count for nothing and up to 3
   makes it count more, that it affects search ranking (and the entity lookup `summarize` does first, which calls
   `HybridSearchStrategy`) and not merge suggestions or subgraph mode, and that at 1.0 the ranking is as before.
+- **Saving (Graphy, #224).** The four fields share a validator (`SettingsSchema::Validators.search_weight`): a plain
+  decimal number or an error, since `to_f` turned blank, `abc`, `NaN`, `Infinity`, `0x2` and `0,5` into a valid 0;
+  the other float fields keep their blank-or-0 meaning. The group's `check` (`check_search_weights`) refuses a save
+  after which all four weights would be 0 (merged with the stored ones when only some are posted).
 - **Reading.** `AppSettings.search_weights` reads the four in one uncached query, once per `search`, clamps each to
   0-3, and answers 1.0 for a value that is missing, unreadable or not a number (like PR D's budget).
 - **Applying.** Each channel's contribution is multiplied by its weight in `build_score_maps`, the text channel's
   `(1.0 + normalized)` term included. A channel at 0 **still runs**: it keeps its candidates and its `matched_fields` label
-  and adds nothing to their score, so a result only that channel found sorts after the others instead of vanishing.
+  and adds nothing to their score, so those results rank by the other boosts (name match, relations, context) and after the results other channels found, instead of vanishing. When any weight is 0, ties in the final sort keep first-seen order (text, entity vector, observation vector, temporal), so `first(limit)` keeps the channel's top ranks; the default path sorts as before (Graphy, #224).
   **Steve's decision of 2026-12-03** (the first build skipped a weight-0 channel entirely, so a query that is only a
   date found nothing; he chose "counts nothing, not switched off"). With the temporal weight at 0 a purely
   time-based query still lists the in-window entities, and `summarize`'s temporal fallback still works; with the
@@ -735,8 +739,7 @@ tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical).
   on a synthetic set (every channel contributes to the result) and compares the whole result (order, scores to the
   last digit, `matched_fields`) with numbers captured from the 1.97.0 code, with nothing stored and with all four
   stored as 1.0. Per channel, a raised weight gives the hand-computed score and the expected order change, and 0
-  adds nothing to the channel's results' scores while its own candidates stay (ranked last when no other channel
-  found them), including a purely temporal query at temporal 0.
+  adds nothing to the channel's results' scores while its own candidates stay (ranked by the other boosts, after what other channels found), including a purely temporal query at temporal 0.
 
 ## Releases (Decision 5)
 

@@ -189,6 +189,40 @@ RSpec.describe HybridSearchStrategy, "channel weights" do
     end
   end
 
+  # Graphy's probe on #224: with a channel at 0 its results tie at their boosts, `sort_by` isn't stable,
+  # and `first(limit)` could keep the wrong half.
+  describe "a channel at 0 with more results than the limit" do
+    let!(:in_window) { Array.new(100) { |i| MemoryEntity.create!(name: "SynthWindow#{format('%03d', i)}", entity_type: "Task") } }
+
+    before { allow_any_instance_of(TemporalSearchStrategy).to receive(:search).and_return(in_window.map(&:id)) }
+
+    # A few entities with a relation each, as in Graphy's probe: the structural boost lifts them above the
+    # tied rest, which must then keep the channel's order.
+    let(:lifted) { [ 95, 91, 90, 60 ] }
+
+    before do
+      anchor = MemoryEntity.create!(name: "SynthAnchor", entity_type: "Task")
+      lifted.each { |i| MemoryRelation.create!(from_entity: in_window[i], to_entity: anchor, relation_type: "relates_to") }
+    end
+
+    it "keeps the channel's own top ranks, in order, after what the boosts lifted" do
+      weigh(temporal: 0.0)
+      results = described_class.new.search("", limit: 50, temporal_window: window, temporal_only: true)
+      rest = in_window.each_index.reject { |i| lifted.include?(i) }
+
+      expect(results.map { |result| result.entity.id }).to eq((lifted.sort + rest.first(46)).map { |i| in_window[i].id })
+    end
+
+    it "keeps the observation channel's ranks in order, below what the vector channel found" do
+      weigh(observation_vector: 0.0)
+      allow_any_instance_of(EntitySearchStrategy).to receive(:search).and_return([])
+      allow_any_instance_of(VectorSearchStrategy).to receive(:search_observations).and_return(in_window.map(&:id))
+      results = described_class.new.search("synthquery", limit: 50)
+
+      expect(results.map { |result| result.entity.id }).to eq([ v.id ] + (lifted.sort + in_window.each_index.reject { |i| lifted.include?(i) }.first(45)).map { |i| in_window[i].id })
+    end
+  end
+
   it "reads the weights once per search" do
     expect(AppSettings).to receive(:search_weights).once.and_call_original
 

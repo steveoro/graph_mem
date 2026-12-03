@@ -8,8 +8,9 @@
 # Each channel's contribution is multiplied by its weight, a Settings field (`search_weight_<channel>`,
 # AppSettings.search_weights, 0 to 3, default 1.0) read once per search. At 1.0 the scores and the order
 # are the unweighted ones; a channel at 0 still runs and still finds its candidates (and labels them),
-# but adds nothing to their score, so a result only that channel found sorts after the others
-# (Steve, 2026-12-03). Subgraph mode doesn't use RRF and ignores the weights.
+# but adds nothing to their score, so those results rank by the other boosts (name match, relations,
+# context) and after the results other channels found (Steve, 2026-12-03). Subgraph mode doesn't use RRF
+# and ignores the weights.
 class HybridSearchStrategy
   RRF_K = 60
 
@@ -111,19 +112,30 @@ class HybridSearchStrategy
     )
     apply_relevance_boosts(scores, entities, context_entity_ids)
 
-    scores
-      .sort_by { |_id, score| -score }
-      .first(limit)
-      .map do |id, score|
-        SearchResult.new(
-          entity: entities[id],
-          score: score,
-          matched_fields: matched[id]
-        )
-      end
+    rank_scores(scores, weights).first(limit).map do |id, score|
+      SearchResult.new(
+        entity: entities[id],
+        score: score,
+        matched_fields: matched[id]
+      )
+    end
   end
 
   private
+
+  # Highest score first. `sort_by` isn't stable, and a channel at weight 0 leaves the results only it
+  # found tied at their boosts, so then ties keep the order they were first seen in (text, entity vector,
+  # observation vector, temporal; each in its own rank order) and `first(limit)` keeps the channel's top.
+  # With no weight at 0 the sort is the one search always used.
+  #
+  # @param scores [Hash{Integer => Float}] in first-seen order
+  # @param weights [Hash{Symbol => Float}] AppSettings.search_weights
+  # @return [Array<Array(Integer, Float)>] `[entity_id, score]` pairs, best first
+  def rank_scores(scores, weights)
+    return scores.sort_by { |_id, score| -score } unless weights.value?(0.0)
+
+    scores.each_with_index.sort_by { |(_id, score), index| [ -score, index ] }.map(&:first)
+  end
 
   def text_channel(query, limit, filter)
     return @text_strategy.search(query, limit: limit) unless filter
