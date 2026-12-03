@@ -1,8 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Copy a block's text (Settings › Summaries › Host setup, 2026-12-03): writes the source target's
-// text to the clipboard and says so in a notice toast (toast_controller.js removes it). The browser
-// offers the clipboard on https and localhost only; elsewhere it selects the text for Ctrl+C.
+// text to the clipboard and says so in a notice toast (toast_controller.js removes it). Browsers offer
+// the clipboard on https and localhost only, and may refuse it there too: then it selects the text for Ctrl+C.
 export default class extends Controller {
   static targets = ["source"]
   static values = { copied: String, failed: String }
