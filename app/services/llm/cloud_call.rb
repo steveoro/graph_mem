@@ -23,7 +23,7 @@ module Llm
     ROUND_TRIP_FAILED = "anonymization_round_trip_failed"
     # PR5: a scan or judge answer that isn't JSON of the requested shape, after the one retry.
     INVALID_JSON = "agent_cli_invalid_json"
-    # Unusable answers: Llm::ChainRun skips the other cloud attempts (Ollama answers if listed).
+    # Unusable answers: Llm::ChainRun skips the rest of this profile's models and moves on to the next chain entry.
     UNUSABLE = [ INVALID_JSON, ROUND_TRIP_FAILED ].freeze
     # The retry's suffix: the same masked prompt plus this, never anything from the bad answer.
     REPAIR = "\n\nYour previous answer was not valid JSON of the requested shape. Reply with only that JSON."

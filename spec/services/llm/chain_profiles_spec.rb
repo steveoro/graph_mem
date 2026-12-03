@@ -98,7 +98,8 @@ RSpec.describe "Llm chains with profiles and backup models" do
   end
 
   it "skips the rest of a profile's models on a profile or bridge failure" do
-    [ [ 503, { ok: false, failure_class: "gate_stale" } ], [ 503, { ok: false, failure_class: "features_missing" } ], [ 503, { ok: false, failure_class: "tripped" } ], [ 429, {} ], [ 401, "" ],
+    [ [ 503, { ok: false, failure_class: "gate_stale" } ], [ 503, { ok: false, failure_class: "features_missing" } ],
+      [ 503, { ok: false, failure_class: "tripped" } ], [ 429, {} ], [ 401, "" ],
       cli("cli_auth"), cli("cli_timeout"), cli("cli_truncated") ].each do |answer|
       answers.replace("claude/zq7-claude" => answer)
       stub.requests.clear

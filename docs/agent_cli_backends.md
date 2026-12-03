@@ -69,8 +69,10 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
      cache shared by the web and worker processes: production's `solid_cache_store` is; development's
      `memory_store` counts per process.
 3. Summaries run inside requests (the `summarize` tool and `POST /api/v1/summaries`), so they use the bridge
-   only if you also set **Requests that may use the host bridge** to `summary`. Then each request makes one
-   attempt, primary model only, and waits at most the configured seconds (20 by default, 5 to 60).
+   only if you also set **Requests that may use the host bridge** to `summary`. Then each request tries each
+   profile of its chain once, in order, primary model only, each attempt waiting at most the configured
+   seconds (20 by default, 5 to 60), then Ollama if listed: with `devin,claude,ollama`, devin, then claude,
+   then Ollama. Backup models are used by background jobs (scans, judge) only.
    `detect_contradictions` never waits on the bridge.
 4. Watch **LLM usage** on the same page: calls, errors, fallbacks, refusals and estimated tokens per task and
    provider, today and the previous day, and each budget's remainder.

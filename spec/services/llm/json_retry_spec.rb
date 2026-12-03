@@ -3,7 +3,8 @@
 require "rails_helper"
 
 # Agent-CLI PR5, step J: a cloud scan or judge answer is checked as JSON of the right shape, retried
-# once on the same profile and model, then falls back to Ollama (never walking the backup models).
+# once on the same profile and model, then falls back (never walking the backup models; since
+# 2026-12-03 the next profile in the chain is tried before Ollama).
 # The plan's spec table, one example per row, against the stub bridge.
 RSpec.describe "Cloud JSON answers: shape, one retry, fall back" do
   let!(:project) { MemoryEntity.create!(name: "Gadget Project", entity_type: "Project", cloud_allowed: true) }
@@ -61,6 +62,15 @@ RSpec.describe "Cloud JSON answers: shape, one retry, fall back" do
   it "falls back to Ollama after two invalid answers, without trying the backup models (scan, claude,ollama)" do
     expect(route(:scan, "claude,ollama", [ "not json", "still not" ])).to include(ok: true, text: '{"local": true}', provider: "ollama")
     expect(models_sent).to eq(%w[zq7-claude zq7-claude])
+  end
+
+  it "tries the next profile, not the backup models, after two invalid answers, then Ollama (scan, claude,devin,ollama)" do
+    expect(route(:scan, "claude,devin,ollama", [ "nope", "still not", object ])).to include(ok: true, text: object, provider: "agent_cli")
+    expect(models_sent).to eq(%w[zq7-claude zq7-claude zq7-devin])
+
+    stub.requests.clear
+    expect(route(:scan, "claude,devin,ollama", Array.new(4, "nope"))).to include(ok: true, provider: "ollama")
+    expect(models_sent).to eq(%w[zq7-claude zq7-claude zq7-devin zq7-devin])
   end
 
   it "fails as agent_cli_invalid_json with no fallback listed, and the scan part fails without a split (scan, claude)" do

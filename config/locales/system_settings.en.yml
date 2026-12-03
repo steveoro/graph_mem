@@ -200,10 +200,10 @@ en:
           description: "The most estimated tokens (prompt plus answer) judge may send to the host bridge per calendar day. 0: no limit."
         llm_inline_cloud_tasks:
           label: "Requests that may use the host bridge"
-          description: "Blank (default): no summarize call (MCP or REST) ever waits on the bridge. summary: a summarize call may try its chain's first host bridge profile, once, primary model only. detect_contradictions never does."
+          description: "Blank (default): no summarize call (MCP or REST) ever waits on the bridge. summary: a summarize call may try each host bridge profile in its chain once, in order, primary model only, then Ollama if listed. detect_contradictions never does."
         llm_inline_cloud_timeout:
-          label: "Request wait for the host bridge (seconds)"
-          description: "The most a summarize call waits on the bridge when opted in (5 to 60)."
+          label: "Request wait per host bridge attempt (seconds)"
+          description: "The most a summarize call waits on each bridge attempt when opted in (5 to 60): with two profiles in the chain, up to twice this, then Ollama's own timeout."
         llm_agent_cli_profile:
           label: "Host bridge profile"
           description: "The agent CLI profile an agent_cli chain entry uses (claude or devin). Blank: none, so agent_cli is skipped."
