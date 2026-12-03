@@ -112,7 +112,7 @@ RSpec.describe "System › Settings info tooltips", type: :request do
           .to include("type" => "button", "aria-describedby" => "setting_#{key}_tip", "aria-expanded" => "false")
         expect(tip.attributes.transform_values(&:value)).to include("role" => "tooltip", "hidden" => "hidden")
         expect(tip.text).to eq(I18n.t("system.settings.fields.#{key}.tooltip"))
-        expect(tip.text).to include("1.0 is the default", "0 turns this channel off", "up to 3",
+        expect(tip.text).to include("1.0 is the default", "0 makes this channel count for nothing in the ranking", "up to 3",
                                     "not merge suggestions or subgraph mode", "the ranking is the same as before")
         expect(field.at_css("#setting_#{key}_help").text).to eq(I18n.t("system.settings.fields.#{key}.description"))
         expect(field.at_css("[data-testid='setting-range-#{key}']").text).to include("0", "3")

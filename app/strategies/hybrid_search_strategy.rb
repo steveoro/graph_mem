@@ -7,8 +7,9 @@
 #
 # Each channel's contribution is multiplied by its weight, a Settings field (`search_weight_<channel>`,
 # AppSettings.search_weights, 0 to 3, default 1.0) read once per search. At 1.0 the scores and the order
-# are the unweighted ones; a channel at 0 is off: it isn't run, and it adds no candidate and no
-# `matched_fields` label. Subgraph mode doesn't use RRF and ignores the weights.
+# are the unweighted ones; a channel at 0 still runs and still finds its candidates (and labels them),
+# but adds nothing to their score, so a result only that channel found sorts after the others
+# (Steve, 2026-12-03). Subgraph mode doesn't use RRF and ignores the weights.
 class HybridSearchStrategy
   RRF_K = 60
 
@@ -67,15 +68,15 @@ class HybridSearchStrategy
       vector_results = []
       observation_entity_ids = []
     else
-      text_results = text && entity_text && weights[:text].positive? ? text_channel(query, limit * 2, filter) : []
+      text_results = text && entity_text ? text_channel(query, limit * 2, filter) : []
 
-      vector_results = if semantic && entity_text && weights[:entity_vector].positive?
+      vector_results = if semantic && entity_text
         @vector_strategy.search(query, limit: limit * 2, **scope_option(entity_scope))
       else
         []
       end
 
-      observation_entity_ids = if semantic && observations && weights[:observation_vector].positive?
+      observation_entity_ids = if semantic && observations
         ids = @vector_strategy.search_observations(query, limit: limit * 2, perspective: perspective,
                                                           **scope_option(entity_scope))
         scoped_ids.present? ? ids & scoped_ids : ids
@@ -90,7 +91,7 @@ class HybridSearchStrategy
     # loses to hundreds of unsearched entities). Temporal-only queries keep
     # the full in-window listing: it IS the result set.
     temporal_entity_ids =
-      if temporal_window.blank? || !weights[:temporal].positive?
+      if temporal_window.blank?
         []
       elsif temporal_only
         @temporal_strategy.search(temporal_window, limit: limit * 2, entity_ids: scope_entity_ids,

@@ -139,19 +139,19 @@ en:
         search_weight_text:
           label: "Search weight: text matches"
           description: "How much matches of the query's words in entity names, aliases and descriptions count in search ranking. Default 1.0."
-          tooltip: "How much matches of the query's words in entity names, aliases and descriptions count in search ranking. 1.0 is the default; 0 turns this channel off; up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
+          tooltip: "How much matches of the query's words in entity names, aliases and descriptions count in search ranking. 1.0 is the default; 0 makes this channel count for nothing in the ranking; up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
         search_weight_entity_vector:
           label: "Search weight: meaning of entities"
           description: "How much matches by meaning in entity names and descriptions count in search ranking. Default 1.0."
-          tooltip: "How much matches by meaning in entity names and descriptions count in search ranking. 1.0 is the default; 0 turns this channel off (and skips its embedding lookup); up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
+          tooltip: "How much matches by meaning in entity names and descriptions count in search ranking. 1.0 is the default; 0 makes this channel count for nothing in the ranking; up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
         search_weight_observation_vector:
           label: "Search weight: meaning of facts"
           description: "How much matches by meaning in an entity's facts (observations) count in search ranking. Default 1.0."
-          tooltip: "How much matches by meaning in an entity's facts (observations) count in search ranking. 1.0 is the default; 0 turns this channel off (and skips its embedding lookup); up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
+          tooltip: "How much matches by meaning in an entity's facts (observations) count in search ranking. 1.0 is the default; 0 makes this channel count for nothing in the ranking; up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
         search_weight_temporal:
           label: "Search weight: dates"
           description: "How much a date or period in the query (\"last week\", \"in October\") lifts entities that have facts in it. Default 1.0."
-          tooltip: "How much a date or period in the query (\"last week\", \"in October\") lifts entities that have facts from that time. 1.0 is the default; 0 turns this channel off, so dates in a query no longer change the ranking (a query that is only a date then finds nothing); up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
+          tooltip: "How much a date or period in the query (\"last week\", \"in October\") lifts entities that have facts from that time. 1.0 is the default; 0 makes this channel count for nothing in the ranking, so dates in a query no longer reorder results (a query that is only a date still lists what has facts in that time); up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
         enable_llm_summarization:
           label: "Enable LLM summarization"
           description: "When disabled, summarize returns deterministic extractive evidence only. The summarize endpoint remains available."

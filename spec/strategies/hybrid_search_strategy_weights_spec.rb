@@ -4,7 +4,7 @@ require "rails_helper"
 
 # Step 6a of docs/plans/mariadb-vector-search-plan.md (1.98.0): each channel's reciprocal rank fusion
 # contribution is multiplied by its setting (AppSettings.search_weights). At 1.0 the ranking is the
-# unweighted one; a channel at 0 is off.
+# unweighted one; a channel at 0 counts for nothing but still runs.
 #
 # The channels' own results are fixed (stubbed), so the fused scores can be computed by hand:
 #
@@ -132,45 +132,60 @@ RSpec.describe HybridSearchStrategy, "channel weights" do
     end
   end
 
+  # Steve, 2026-12-03: 0 means the channel counts for nothing, not that it is switched off. It still runs
+  # and still finds its candidates (and labels them), but adds nothing to their score.
   describe "a weight of 0" do
-    it "turns the text channel off: no text hit unless another channel finds it, and no label" do
+    def labels = search.to_h { |result| [ result.entity.name.delete_prefix("SynthEntity"), result.matched_fields ] }
+
+    it "adds nothing to the text channel's results' scores, and keeps the hits only it found" do
       weigh(text: 0.0)
-      results = search.index_by { |result| result.entity.name.delete_prefix("SynthEntity") }
 
-      expect(results.keys).to contain_exactly("W", "V", "O")
-      expect(results["W"].score).to eq(fused(text: 0.0)["W"])
-      expect(results.values.flat_map(&:matched_fields)).not_to include("name")
+      expect(scores).to eq(fused(text: 0.0))
+      expect(labels["T"]).to include("name")
     end
 
-    it "turns the entity-vector channel off, and never asks the vector index" do
+    it "adds nothing for the entity-vector channel; its own hit stays, ranked last" do
       weigh(entity_vector: 0.0)
-      expect_any_instance_of(VectorSearchStrategy).not_to receive(:search)
 
-      expect(names).to eq(%w[W T O])
-      expect(scores).to eq(fused(entity_vector: 0.0).except("V"))
-      expect(search.flat_map(&:matched_fields)).not_to include("semantic")
+      expect(scores).to eq(fused(entity_vector: 0.0))
+      expect(scores["V"]).to eq(0.0)
+      expect(names).to eq(%w[W T O V])
+      expect(labels["V"]).to include("semantic")
     end
 
-    it "turns the observation-vector channel off, and never asks for observation hits" do
+    it "adds nothing for the observation-vector channel; its own hit stays, ranked last" do
       weigh(observation_vector: 0.0)
-      expect_any_instance_of(VectorSearchStrategy).not_to receive(:search_observations)
 
-      expect(scores).to eq(fused(observation_vector: 0.0).except("O"))
-      expect(search.flat_map(&:matched_fields)).not_to include("observation_semantic")
+      expect(scores).to eq(fused(observation_vector: 0.0))
+      expect(scores["O"]).to eq(0.0)
+      expect(names).to eq(%w[T W V O])
+      expect(labels["O"]).to include("observation_semantic")
     end
 
-    it "turns the temporal channel off: the same candidates, without its terms or its label" do
+    it "adds nothing for the temporal channel; the same candidates, still labelled" do
       weigh(temporal: 0.0)
-      expect_any_instance_of(TemporalSearchStrategy).not_to receive(:search)
 
       expect(scores).to eq(fused(temporal: 0.0))
-      expect(search.flat_map(&:matched_fields)).not_to include("temporal")
+      expect(labels["W"]).to include("temporal")
     end
 
-    it "leaves a purely temporal query with no candidates when the temporal channel is off" do
-      weigh(temporal: 0.0)
+    it "keeps every channel's candidates and labels" do
+      weigh(text: 0.0, entity_vector: 0.0, observation_vector: 0.0, temporal: 0.0)
 
-      expect(described_class.new.search("", temporal_window: window, temporal_only: true)).to eq([])
+      results = search
+
+      expect(results.map(&:score)).to all(eq(0.0))
+      expect(results.map { |result| result.entity.name.delete_prefix("SynthEntity") }).to contain_exactly("T", "W", "V", "O")
+      expect(results.flat_map(&:matched_fields).uniq).to contain_exactly("name", "semantic", "observation_semantic", "temporal")
+    end
+
+    it "still lists a purely temporal query's in-window entities when the temporal weight is 0" do
+      weigh(temporal: 0.0)
+      results = described_class.new.search("", temporal_window: window, temporal_only: true)
+
+      expect(results.map { |result| result.entity.name.delete_prefix("SynthEntity") }).to contain_exactly("W", "T")
+      expect(results.map(&:score)).to all(eq(0.0))
+      expect(results.flat_map(&:matched_fields)).to all(eq("temporal"))
     end
   end
 
