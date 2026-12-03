@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class SuggestMergesTool < ApplicationTool
+  # The budget stop's hint (Steve, 2026-12-03): a scan that stops restarts at the lowest ids.
+  TYPE_HINT = "Pass entity_type to scan one type at a time."
   DEFAULT_THRESHOLD = 0.3
   DEFAULT_LIMIT = 20
 
@@ -48,7 +50,11 @@ class SuggestMergesTool < ApplicationTool
 
     scan = SuggestMergesScan.new(threshold: effective_threshold, limit: effective_limit, entity_type: entity_type).call
     result = { suggestions: scan.suggestions, total: scan.suggestions.length, threshold_used: effective_threshold }
-    result[:next_move] = "#{scan.note} #{ToolSuccessResponse::DEFAULT_HINTS.fetch(self.class.tool_name)}" if scan.stopped
+    if scan.stopped
+      # There's no cursor, so a repeated call re-checks the same lowest ids: one type at a time makes progress.
+      type_hint = " #{TYPE_HINT}" if entity_type.blank?
+      result[:next_move] = "#{scan.note}#{type_hint} #{ToolSuccessResponse::DEFAULT_HINTS.fetch(self.class.tool_name)}"
+    end
     result
   rescue *ToolError::TIMEOUT_CLASSES
     raise

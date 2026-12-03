@@ -877,6 +877,9 @@ Steve's decision at PR D's kickoff (2026-12-03), on the reconfirmation "Decision
 
   This replaces step 3's "Recall gate for the merge `ann` path" and the "Test burden" line that applies the
   bar to `suggest_merges` in CI.
+- **The budget stop's `next_move` also says "Pass entity_type to scan one type at a time."** when the call passed
+  no `entity_type` (Steve, 2026-12-03, on Graphy's #222 review): the scan has no cursor, so a repeated call
+  re-checks the same lowest ids, and scanning one type at a time is how an agent makes progress on a big graph.
 
 Steve's answers to the questions PR D's first report raised (2026-12-03):
 

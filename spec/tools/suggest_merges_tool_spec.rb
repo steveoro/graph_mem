@@ -113,8 +113,18 @@ RSpec.describe SuggestMergesTool, type: :model do
 
         expect(result.keys).to match_array(%i[suggestions total threshold_used version next_move context])
         expect(result[:next_move]).to eq("Scan stopped after the time budget: 1 of 3 entities checked. " \
+                                         "Pass entity_type to scan one type at a time. " \
                                          "Inspect candidates, then use `graph_delete` with a merge_entities operation.")
         expect(result[:suggestions].map { |pair| pair[:entity_a][:entity_id] }.uniq).to eq([ entities.first.id ])
+      end
+
+      it 'leaves the entity_type hint out when the call already passed one' do
+        AppSettings.suggest_merges_time_budget_seconds = 2
+
+        result, = run_with_ticking_clock { tool.call_with_schema_validation!(threshold: 0.3, entity_type: entities.first.entity_type) }
+
+        expect(result[:next_move]).to start_with("Scan stopped after the time budget: ")
+        expect(result[:next_move]).not_to include("Pass entity_type")
       end
 
       it 'keeps the default next_move when the scan ends in time' do
