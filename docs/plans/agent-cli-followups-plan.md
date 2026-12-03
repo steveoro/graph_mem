@@ -191,3 +191,14 @@ No bump. The CHANGELOG `[Unreleased]` gets a bold summary paragraph plus Changed
    - "Check now" shows both profiles usable;
    - `summarize` scoped to project 744, and a source-fact write there, show Devin answering in the `[llm]` lines of `docker logs graph_mem-app-1`. Stopping the bridge's devin path should show Claude, then Ollama.
 6. **graph_mem:** supersede observations 4594 and 4596, which describe the old gate and chain rules, once merged.
+
+## As built (2026-12-03)
+
+- **CI:** no `ci.yml` change. The `llm_bridge` job already runs `sh -n` and `shellcheck` on `script/llm_bridge/*.sh` and discovers `test_setup.py`. That test's two full-run cases need a private `XDG_RUNTIME_DIR`: in a child process the scripts refuse a state dir under the shared `/tmp`, where the in-process `TRUSTED_ANCESTORS` patch doesn't reach. They are skipped where there is none (likely CI); the dry-run, preflight and argument cases run everywhere.
+- **`setup.sh` additions:**
+  - `--env-file PATH`, so the tests never write the checkout's `.env`;
+  - the unit pins `AGENT_CLI_<NAME>_PATH` to the launcher path the preflight found, because a systemd user manager's `PATH` may not hold `~/.local/bin`, and the gate compares that path;
+  - a path holding `"`, `\`, `%`, `$` or a control character isn't written into the unit (use `--no-service`);
+  - the previous unit is kept as `.bak`.
+- **`--dry-run`** also runs `bridge.py check` when the state dir exists. It reads the gate records and changes no setup.
+- **Host setup:** one more warning, `bridge_unset` (graph_mem has no `LLM_BRIDGE_URL`), which was the production gap of 2026-12-03. When no chain uses the bridge, the block is a one-line note, not an accordion.
