@@ -47,7 +47,7 @@ RSpec.describe GraphMem::VectorRecall, :with_test_embeddings do
   end
 
   it "refuses to write while it runs" do
-    allow(GraphMem::VectorAnn).to receive(:nearest_sql).and_wrap_original do |original, *args, **kwargs|
+    allow(VectorQuery).to receive(:nearest_sql).and_wrap_original do |original, *args, **kwargs|
       MemoryEntity.where(id: @fixture.entity_ids.first).update_all(name: "SynthRenamed")
       original.call(*args, **kwargs)
     end

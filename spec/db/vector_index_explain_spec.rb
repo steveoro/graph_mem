@@ -5,8 +5,10 @@ require "rails_helper"
 # Which vector queries can use the HNSW index (`key = idx_*_embedding` in EXPLAIN), on the clustered
 # fixture (spec/support/vector_index_fixture.rb): step 1 of docs/plans/mariadb-vector-search-plan.md
 # ("No vector query can use the index today"). Each example runs the real code, catches the
-# statements that compute a vector distance and EXPLAINs them. Today none uses the index; steps 2
-# and 3 flip the examples of the queries they change. MariaDB uses the index only for
+# statements that compute a vector distance and EXPLAINs them. None uses the index (since step 3 the
+# scoped checks keep it out with `(vec_distance + 0)` in an outer query instead of a HAVING, the
+# summarizer's partners with no ORDER BY); steps 2 and 3 flip the examples of the queries they move to
+# the index. MariaDB uses the index only for
 # `ORDER BY VEC_DISTANCE_*(col, <constant>) LIMIT n`: the control example checks that EXPLAIN shows
 # it on this fixture. Optimizer output can change between MariaDB minors (CI runs 11.8.10, the patch production pins).
 RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddings do
@@ -72,8 +74,8 @@ RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddi
     end
   end
 
-  it "EntityMergeEvidence.candidates_for (literal vector, HAVING) doesn't use the index" do
-    expect(index_used_by(/AS vec_distance/) { EntityMergeEvidence.candidates_for(entity) }).to be_empty
+  it "EntityMergeEvidence.candidates_for (binary literal, vec_distance + 0 in an outer query) doesn't use the index" do
+    expect(index_used_by(/vec_distance \+ 0/) { EntityMergeEvidence.candidates_for(entity) }).to be_empty
   end
 
   describe "the scoped checks" do
@@ -81,19 +83,19 @@ RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddi
 
     after { AppSettings.where(var: "fact_keywords_enabled").delete_all }
 
-    it "ContradictionDetector (subquery vector, HAVING, per anchor) doesn't use the index" do
-      expect(index_used_by(/o2\.id = /) { ContradictionDetector.detect(fact_owner.id, persist: false) }).to be_empty
+    it "ContradictionDetector (binary literal, vec_distance + 0 in an outer query, per anchor) doesn't use the index" do
+      expect(index_used_by(/vec_distance \+ 0/) { ContradictionDetector.detect(fact_owner.id, persist: false) }).to be_empty
     end
 
-    it "FactSupersede::Candidates (subquery vector, HAVING) doesn't use the index" do
+    it "FactSupersede::Candidates (binary literal, vec_distance + 0 in an outer query) doesn't use the index" do
       fs_member!(fs_project!("SynthProject"), fact_owner)
       fact = fact_owner.memory_observations.first
       fact.update_columns(tags: [ SourceFact::SOURCE_FACT_TAG ])
-      expect(index_used_by(/o2\.id = /) { FactSupersede::Candidates.call(fact.reload) }).to be_empty
+      expect(index_used_by(/vec_distance \+ 0/) { FactSupersede::Candidates.call(fact.reload) }).to be_empty
     end
 
-    it "SummarizerService's contradiction marks (subquery vector, HAVING, no ORDER BY) don't use the index" do
-      expect(index_used_by(/o2\.id = /) { SummarizerService.call(query: "SynthQuery", entity_id: fact_owner.id) }).to be_empty
+    it "SummarizerService's contradiction marks (binary literal, outer WHERE, no ORDER BY) don't use the index" do
+      expect(index_used_by(/`vec_distance` < |vec_distance < /) { SummarizerService.call(query: "SynthQuery", entity_id: fact_owner.id) }).to be_empty
     end
   end
 

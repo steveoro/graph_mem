@@ -8,7 +8,7 @@ module GraphMem
   #
   # For memory_entities and memory_observations it picks PROBES random embedded rows (seeded) and,
   # for each probe vector, compares the exact top 10 (every embedded row, `+ 0` keeps the index out)
-  # with the index's inner `ORDER BY VEC_DISTANCE_COSINE(...) LIMIT K` (GraphMem::VectorAnn), whose
+  # with the index's inner `ORDER BY VEC_DISTANCE_COSINE(...) LIMIT K` (VectorQuery.nearest_sql), whose
   # outer query drops unembedded rows and the probe itself. For observations it also compares the
   # entity channel search uses: entities ranked by their closest active fact.
   #
@@ -38,7 +38,7 @@ module GraphMem
     end
 
     TOP = 10
-    TABLES = VectorAnn::TABLES
+    TABLES = VectorQuery::TABLES
     # The rows of the report: a table's own rows, and observations' entity channel.
     CHANNELS = {
       "memory_entities" => "memory_entities",
@@ -100,7 +100,7 @@ module GraphMem
     end
 
     def nearest_rows(table, literal, probe, k)
-      @connection.select_values("SELECT nearest.id FROM (#{VectorAnn.nearest_sql(table, literal, k: k)}) nearest " \
+      @connection.select_values("SELECT nearest.id FROM (#{VectorQuery.nearest_sql(table, literal, k: k)}) nearest " \
                                 "INNER JOIN #{table} ON #{table}.id = nearest.id " \
                                 "WHERE #{table}.embedded_at IS NOT NULL AND nearest.id <> #{probe} " \
                                 "ORDER BY nearest.vec_distance LIMIT #{TOP}").map(&:to_i)
@@ -112,7 +112,7 @@ module GraphMem
     end
 
     def nearest_owners(literal, probe, k)
-      @connection.select_values("SELECT memory_observations.memory_entity_id FROM (#{VectorAnn.nearest_sql('memory_observations', literal, k: k)}) nearest " \
+      @connection.select_values("SELECT memory_observations.memory_entity_id FROM (#{VectorQuery.nearest_sql('memory_observations', literal, k: k)}) nearest " \
                                 "INNER JOIN memory_observations ON memory_observations.id = nearest.id " \
                                 "WHERE #{active_fact_sql('memory_observations', probe)} " \
                                 "GROUP BY memory_observations.memory_entity_id ORDER BY MIN(nearest.vec_distance) LIMIT #{TOP}").map(&:to_i)

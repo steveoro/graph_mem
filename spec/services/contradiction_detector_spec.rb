@@ -145,9 +145,10 @@ RSpec.describe ContradictionDetector do
 
       expect(result).to be_empty
       expect(sql.size).to eq(2)
-      embedded.each { |anchor| expect(sql.grep(/o2\.id = #{anchor.id}\b/).size).to eq(1) }
+      # Since 1.98.0 each anchor's stored vector is a binary literal: one query per embedded anchor.
+      embedded.each { |anchor| expect(sql.count { |statement| statement.include?(VectorQuery.literal(MemoryObservation.stored_vector(anchor.id))) }).to eq(1) }
       expect(sql).to all(match(/embedded_at`? IS NOT NULL/)) # candidates: embedded rows only
-      expect(sql.grep(/o2\.id = #{pending_fact.id}\b/)).to be_empty
+      expect(sql.join).not_to include(VectorQuery.literal(Array.new(768, 0.0)))
     end
   end
 end

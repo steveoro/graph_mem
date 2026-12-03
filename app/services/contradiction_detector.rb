@@ -284,23 +284,14 @@ class ContradictionDetector
       # Query each anchor observation against the set of candidate embeddings.
       # For small N (same entity + 1-hop) this is simple and correct; it can be
       # optimized later if contradiction detection is run on large subgraphs.
+      vectors = anchor_vectors(observations)
       observations.each do |anchor|
         next if anchor.embedded_at.blank?
 
-        candidates = MemoryObservation
-          .active
-          .where(memory_entity_id: entity_ids)
-          .where.not(id: anchor.id)
-          .with_embedding
-          .select(
-            :id,
-            :memory_entity_id,
-            :content,
-            Arel.sql("VEC_DISTANCE_COSINE(embedding, (SELECT o2.embedding FROM memory_observations o2 WHERE o2.id = #{anchor.id})) AS vec_distance")
-          )
-          .having("vec_distance < ?", max_distance)
-          .order(Arel.sql("vec_distance ASC"))
-          .limit(max_results)
+        vector = vectors[anchor.id]
+        next unless vector
+
+        candidates = partners_of(anchor, vector, entity_ids, max_distance, max_results)
 
         candidates.each do |candidate|
           other = by_id[candidate.id]
@@ -324,6 +315,24 @@ class ContradictionDetector
       end
 
       Scan.new(pairs: top(pairs, max_results), fallback: top(fallback, max_results))
+    end
+
+    # The embedded anchors' stored vectors, read once (default loads leave the column out).
+    # @return [Hash{Integer => Array<Float>}]
+    def anchor_vectors(observations)
+      ids = observations.select { |observation| observation.embedded_at.present? }.map(&:id)
+      return {} if ids.empty?
+
+      MemoryObservation.with_embedding.where(id: ids).pluck(:id, :embedding).to_h { |id, blob| [ id, blob.to_s.unpack("e*") ] }
+    end
+
+    # The active, embedded observations of +entity_ids+ nearest +anchor+, within +max_distance+, exact
+    # (VectorQuery.nearest; since 1.98.0 the anchor's vector is a binary literal, not a subquery per row).
+    # @return [Array<MemoryObservation>] rows with id, memory_entity_id, content and vec_distance, nearest first
+    def partners_of(anchor, vector, entity_ids, max_distance, max_results)
+      relation = MemoryObservation.active.where(memory_entity_id: entity_ids).where.not(id: anchor.id).with_embedding
+                                  .select(:id, :memory_entity_id, :content)
+      VectorQuery.nearest(relation, vector, k: max_results, exact: true, max_distance: max_distance).to_a
     end
 
     def result(first_id, second_id, distance, comparison = nil)
