@@ -117,7 +117,8 @@ RSpec.describe "System › Settings info tooltips", type: :request do
         expect(tip.attributes.transform_values(&:value)).to include("role" => "tooltip", "hidden" => "hidden")
         expect(tip.text).to eq(I18n.t("system.settings.fields.#{key}.tooltip"))
         expect(tip.text).to include("1.0 is the default", "0 makes this channel count for nothing in the ranking", "up to 3",
-                                    "not merge suggestions or subgraph mode", "the ranking is the same as before")
+                                    "not merge suggestions or subgraph mode",
+                                    "With the text, meaning and date weights at 1.0 and FULLTEXT matching off, the ranking is the same as before")
         expect(field.at_css("#setting_#{key}_help").text).to eq(I18n.t("system.settings.fields.#{key}.description"))
         expect(field.at_css("[data-testid='setting-range-#{key}']").text).to include("0", "3")
         expect(field.at_css("input#setting_#{key}").attributes.transform_values(&:value)).to include("type" => "number", "min" => "0", "max" => "3", "value" => "1.0")
@@ -198,14 +199,15 @@ RSpec.describe "System › Settings info tooltips", type: :request do
         expect(AppSettings.search_weights).to include(text: 0.0, fulltext: 2.0)
       end
 
-      it "counts the stored switch when it isn't posted, and refuses five zeros with it on" do
+      it "counts the stored switch when it isn't posted (the FULLTEXT weight's default, 0.25, keeps four zeros), and refuses five zeros with it on" do
         AppSettings.search_fulltext_enabled = true
         patch system_settings_path, params: { tab: "search", settings: four_zeros }
         expect(response).to redirect_to(system_settings_path(tab: "search"))
+        expect(AppSettings.where(var: "search_weight_fulltext")).to be_empty
 
         patch system_settings_path, params: { tab: "search", settings: { search_weight_fulltext: "0" } }
         expect(response).to have_http_status(:unprocessable_content)
-        expect(AppSettings.search_weights[:fulltext]).to eq(1.0)
+        expect(AppSettings.search_weights[:fulltext]).to eq(0.25)
       end
 
       it "refuses turning the switch off when only the FULLTEXT weight is above 0" do
@@ -231,10 +233,12 @@ RSpec.describe "System › Settings info tooltips", type: :request do
           .to include("words and word beginnings in any order", "fused with the existing matching", "CamelCase", "_-joined",
                       "1-2 letters", "Off by default", "search results are exactly as before")
         expect(weight.at_css("#setting_search_weight_fulltext_tip").text)
-          .to include("Applies only while FULLTEXT matching is on", "results are exactly as before", "1.0 is the default", "up to 3",
-                      "CamelCase", "_-joined", "1-2 letters")
+          .to include("Applies only while FULLTEXT matching is on", "results are exactly as before", "0.25 is the default", "up to 3",
+                      "CamelCase", "_-joined", "1-2 letters", "MRR 0.917 to 0.841", "0.25 kept it (0.925)",
+                      "It doesn't apply to subgraph mode")
+        expect(weight.at_css("#setting_search_weight_fulltext_help").text).to end_with("Default 0.25.")
         expect(weight.at_css("input#setting_search_weight_fulltext").attributes.transform_values(&:value))
-          .to include("type" => "number", "min" => "0", "max" => "3", "value" => "1.0")
+          .to include("type" => "number", "min" => "0", "max" => "3", "value" => "0.25")
       end
 
       it "saves the switch on and off, read back by search" do

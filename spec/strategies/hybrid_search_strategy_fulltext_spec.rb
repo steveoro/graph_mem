@@ -54,8 +54,9 @@ RSpec.describe HybridSearchStrategy, "FULLTEXT channel" do
 
   def labels = search.to_h { |result| [ letter(result), result.matched_fields ] }
 
-  # The fused scores computed by hand (the rank-0 term is 1/61, rank 1 1/62, rank 2 1/63).
-  def fused(fulltext: 1.0)
+  # The fused scores computed by hand (the rank-0 term is 1/61, rank 1 1/62, rank 2 1/63), at the FULLTEXT
+  # weight's default, 0.25, unless given.
+  def fused(fulltext: 0.25)
     {
       "W" => 2 * (1.0 / 62) + fulltext * (1.0 / 61) + (1.0 / 61) + (1.0 / 61),
       "T" => 2 * (1.0 / 61) + (1.0 / 62),
@@ -73,15 +74,21 @@ RSpec.describe HybridSearchStrategy, "FULLTEXT channel" do
     expect(scores).to eq(fused.except("F").merge("W" => 2 * (1.0 / 62) + (1.0 / 61) + (1.0 / 61)))
   end
 
-  it "adds its RRF term after the text channel's when on, labelled fulltext" do
+  it "adds its RRF term after the text channel's when on, at its default weight 0.25, labelled fulltext" do
     switch_on
 
+    expect(AppSettings.search_weights[:fulltext]).to eq(0.25)
     expect(scores).to eq(fused)
-    expect(names).to eq(%w[W T V F O])
+    expect(names).to eq(%w[W T V O F])
     expect(labels).to include("W" => %w[name fulltext observation_semantic temporal], "F" => %w[fulltext])
   end
 
   it "multiplies its term by its weight" do
+    switch_on(weight: 1.0)
+
+    expect(scores).to eq(fused(fulltext: 1.0))
+    expect(names).to eq(%w[W T V F O])
+
     switch_on(weight: 3.0)
 
     expect(scores).to eq(fused(fulltext: 3.0))

@@ -56,8 +56,15 @@ class AppSettings < RailsSettings::Base
   # search_fulltext_enabled is on (HybridSearchStrategy drops its weight otherwise).
   SEARCH_WEIGHT_CHANNELS = %w[text entity_vector observation_vector temporal fulltext].freeze
   SEARCH_WEIGHT = [ 1.0, 0..3 ].freeze
+  # The default weight of each channel: SEARCH_WEIGHT's 1.0, except fulltext at 0.25 (Steve, 2026-12-03). On the
+  # search eval's synthetic query set, FULLTEXT at 1.0 lowered summary-mode MRR (0.917 to 0.841): it can't split
+  # CamelCase or `_`-joined names, so where it can't see the right entity its matches on other names push that
+  # entity down; 0.25 kept MRR at 0.925 and still lifted recall@10. Subgraph mode doesn't use the weights.
+  SEARCH_WEIGHT_DEFAULTS = SEARCH_WEIGHT_CHANNELS.to_h do |channel|
+    [ channel, channel == "fulltext" ? 0.25 : SEARCH_WEIGHT.first ]
+  end.freeze
   SEARCH_WEIGHT_CHANNELS.each do |channel|
-    field :"search_weight_#{channel}", default: SEARCH_WEIGHT.first, type: :float,
+    field :"search_weight_#{channel}", default: SEARCH_WEIGHT_DEFAULTS[channel], type: :float,
           validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: SEARCH_WEIGHT.last.max } }
   end
   # 1.98.0 (step 6b): the FULLTEXT channel of entity search (FulltextSearchStrategy), read through
@@ -354,21 +361,22 @@ class AppSettings < RailsSettings::Base
   # The weight of each hybrid search channel (HybridSearchStrategy), read uncached in one query so every
   # process (Puma, the MCP server, Solid Queue) sees a change on its next search. Each weight is clamped to
   # SEARCH_WEIGHT's range (a value written outside it, e.g. from the console, can't push a channel past it);
-  # a missing, unreadable or non-numeric value is the default, 1.0, which leaves the ranking as it was.
+  # a missing, unreadable or non-numeric value is the channel's default (SEARCH_WEIGHT_DEFAULTS: 1.0, which
+  # leaves the ranking as it was, or fulltext's 0.25).
   #
   # @return [Hash{Symbol => Float}] a weight (0.0-3.0) per SEARCH_WEIGHT_CHANNELS entry, e.g. `{ text: 1.0, ... }`
   def self.search_weights
-    default, range = SEARCH_WEIGHT
+    range = SEARCH_WEIGHT.last
     stored = connection.select_rows(
       sanitize_sql([ "SELECT var, value FROM #{table_name} WHERE var IN (?)", SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } ])
     ).to_h
-    SEARCH_WEIGHT_CHANNELS.to_h do |channel|
+    SEARCH_WEIGHT_DEFAULTS.to_h do |channel, default|
       value = stored.key?("search_weight_#{channel}") ? YAML.safe_load(stored["search_weight_#{channel}"].to_s) : default
       value = value.is_a?(Numeric) && value.to_f.finite? ? value.to_f : default
       [ channel.to_sym, value.clamp(range.min, range.max).to_f ]
     end
   rescue StandardError
-    SEARCH_WEIGHT_CHANNELS.to_h { |channel| [ channel.to_sym, SEARCH_WEIGHT.first ] }
+    SEARCH_WEIGHT_DEFAULTS.transform_keys(&:to_sym)
   end
 
   # Whether search runs its FULLTEXT channel (HybridSearchStrategy, SubgraphSearchService), read uncached so

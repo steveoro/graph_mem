@@ -18,9 +18,10 @@ module SearchEval
   K = 10
   # Ranks fetched per search: a relevant entity below them counts 0 in MRR.
   DEPTH = 50
-  # The report's runs: mode, switch, FULLTEXT weight (nil: the default, 1.0). The weight only applies to
-  # summary mode (subgraph mode doesn't fuse with RRF), so the lower ones are measured there only.
-  RUNS = [ [ :summary, false, nil ], [ :summary, true, nil ], [ :summary, true, 0.5 ], [ :summary, true, 0.25 ],
+  # The report's runs: mode, switch, FULLTEXT weight (nil: the default, AppSettings::SEARCH_WEIGHT_DEFAULTS'
+  # 0.25). The weight only applies to summary mode (subgraph mode doesn't fuse with RRF), so the others (1.0,
+  # what the default was measured against, and 0.5) are measured there only.
+  RUNS = [ [ :summary, false, nil ], [ :summary, true, nil ], [ :summary, true, 1.0 ], [ :summary, true, 0.5 ],
            [ :subgraph, false, nil ], [ :subgraph, true, nil ] ].freeze
   Query = Data.define(:query, :relevant, :kind, :note)
 
@@ -123,19 +124,26 @@ module SearchEval
               "| Mode | FULLTEXT | recall@10 | MRR | #{kinds.map { |kind| "#{kind} R@10 / MRR" }.join(' | ')} | median ms | p95 ms |",
               "|---|---|---|---|#{'---|' * kinds.size}---|---|" ]
     results.each do |(mode, fulltext, weight), result|
-      switch = fulltext ? "on#{" (weight #{weight})" if weight}" : "off"
-      lines << "| #{mode} | #{switch} | #{format('%.3f', result[:recall])} | #{format('%.3f', result[:mrr])} | " \
+      lines << "| #{mode} | #{switch_label(mode, fulltext, weight)} | #{format('%.3f', result[:recall])} | #{format('%.3f', result[:mrr])} | " \
                "#{kinds.map { |kind| result[:kinds].fetch(kind, [ 0, 0 ]).map { |value| format('%.3f', value) }.join(' / ') }.join(' | ')} | " \
                "#{format('%.1f', result[:median_ms])} | #{format('%.1f', result[:p95_ms])} |"
     end
     lines += [ "", "Rank of the first relevant entity (- : not in the first #{DEPTH}):", "",
-               "| Query | Kind | Summary off | Summary on | Summary on (0.25) | Subgraph off | Subgraph on |", "|---|---|---|---|---|---|---|" ]
-    columns = [ [ :summary, false, nil ], [ :summary, true, nil ], [ :summary, true, 0.25 ], [ :subgraph, false, nil ], [ :subgraph, true, nil ] ]
+               "| Query | Kind | Summary off | Summary on (default) | Summary on (1.0) | Subgraph off | Subgraph on |", "|---|---|---|---|---|---|---|" ]
+    columns = [ [ :summary, false, nil ], [ :summary, true, nil ], [ :summary, true, 1.0 ], [ :subgraph, false, nil ], [ :subgraph, true, nil ] ]
     queries.each do |query|
       ranks = columns.map { |key| results[key][:ranks][query.query] || "-" }
       lines << "| `#{query.query}` (#{query.note}) | #{query.kind} | #{ranks.join(' | ')} |"
     end
     lines.join("\n")
+  end
+
+  # "off", "on" (subgraph mode, no weight), "on (default 0.25)" or "on (weight 1.0)"
+  def switch_label(mode, fulltext, weight)
+    return "off" unless fulltext
+    return "on" if mode == :subgraph
+
+    "on (#{weight ? "weight #{weight}" : "default #{AppSettings::SEARCH_WEIGHT_DEFAULTS['fulltext']}"})"
   end
 
   def mean(values) = values.sum.fdiv(values.size)
