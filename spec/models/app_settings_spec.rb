@@ -119,6 +119,36 @@ RSpec.describe AppSettings, type: :model do
     end
   end
 
+  # 1.98.0 (step 3 of the vector search plan): suggest_merges' two settings, read uncached.
+  describe ".suggest_merges_ann? and .suggest_merges_budget_seconds" do
+    after { AppSettings.where(var: %w[suggest_merges_mode suggest_merges_time_budget_seconds]).delete_all }
+
+    it "default to exact and 30 s when unset" do
+      expect(AppSettings.suggest_merges_ann?).to be(false)
+      expect(AppSettings.suggest_merges_budget_seconds).to eq(30)
+    end
+
+    it "read ann only from the exact value, and the budget clamped to 1-600" do
+      { "ann" => true, "exact" => false, "ANN" => false, "fast" => false }.each do |value, ann|
+        AppSettings.where(var: "suggest_merges_mode").delete_all
+        AppSettings.create!(var: "suggest_merges_mode", value: value)
+        expect(AppSettings.suggest_merges_ann?).to be(ann), value
+      end
+
+      AppSettings.suggest_merges_time_budget_seconds = 30
+      { 45 => 45, 0 => 1, 5000 => 600, "soon" => 30 }.each do |stored, read| # as the console could write them
+        AppSettings.where(var: "suggest_merges_time_budget_seconds").update_all(value: stored.to_yaml)
+        expect(AppSettings.suggest_merges_budget_seconds).to eq(read), stored.inspect
+      end
+    end
+
+    it "see a change written by another process at once (no cache)" do
+      AppSettings.suggest_merges_time_budget_seconds = 30
+      AppSettings.where(var: "suggest_merges_time_budget_seconds").update_all(value: 90.to_yaml)
+      expect(AppSettings.suggest_merges_budget_seconds).to eq(90)
+    end
+  end
+
   describe ".backup_schedule_cron" do
     it "reads DatabaseBackupJob schedules from recurring.yml" do
       expect(AppSettings.backup_schedule_cron).to be_a(String)

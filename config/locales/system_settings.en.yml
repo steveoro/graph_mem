@@ -6,6 +6,7 @@ en:
       subtitle: "Feature flags, embeddings, summaries, imports, project scans, telemetry and review policies. Backups and access have their own pages."
       save_group: "Save changes"
       blank_option: "— use ENV / default —"
+      info_button: "About: %{label}"
       blank_uses_env: "Leave blank to use ENV"
       reset: "Reset"
       footer_info: "Changes apply immediately: no need to restart the application. Scheduled backup times are defined in config/recurring.yml."
@@ -126,6 +127,14 @@ en:
         embedding_backfill_schedule_cron:
           label: "Scheduled backfill times"
           description: "Read from config/recurring.yml for the current environment."
+        suggest_merges_mode:
+          label: "Merge suggestions: vector lookup mode"
+          description: "Merge suggestions only. exact (default) or ann; check recall before ann (see the info icon)."
+          tooltip: "How merge suggestions (suggest_merges) find entities that look like duplicates. exact compares each entity with every other one: slower on big graphs, never misses a pair. ann uses the HNSW index: much faster, may rarely miss a close pair. Before switching to ann, run bin/rails graph_mem:vector_recall MERGE=1 and keep exact unless its average is at least 0.8 with no probe below 0.5. Affects merge suggestions only, not search. The time budget below still applies."
+        suggest_merges_time_budget_seconds:
+          label: "Merge suggestions: time budget (seconds)"
+          description: "Merge suggestions only. Default 30."
+          tooltip: "The most seconds one merge suggestions run (suggest_merges, from MCP or the REST API) may take. When time runs out it stops, and the MCP tool's answer says how many entities it checked. To check more, raise this, filter by entity type, or switch merge suggestions to ann (check its recall first). Affects merge suggestions only, not search."
         enable_llm_summarization:
           label: "Enable LLM summarization"
           description: "When disabled, summarize returns deterministic extractive evidence only. The summarize endpoint remains available."
@@ -330,6 +339,7 @@ en:
         invalid_provider: "Invalid embedding provider. Use ollama or openai_compatible."
         invalid_dims: "Dimensions must be 0 (use ENV/default) or between 1 and 4096."
         invalid_url: "Embedding URL must be a valid http or https URL."
+        invalid_vector_lookup_mode: "Vector lookup mode must be exact or ann."
       summaries:
         used_when_blank: "Used when blank:"
         priority_hint: "Configuration priority: AppSettings (this tab) → environment variables → built-in defaults. Changes apply on the next summarize request."

@@ -38,6 +38,16 @@ class AppSettings < RailsSettings::Base
   field :embedding_dims, default: 0, type: :integer
   field :enable_scheduled_embedding_backfill, default: false, type: :boolean
   field :embedding_backfill_schedule_cron, default: "N/A", type: :string, readonly: true
+  # 1.98.0: the values of a vector lookup switch, the default first.
+  VECTOR_LOOKUP_MODES = %w[exact ann].freeze
+  # 1.98.0 (step 3 of the vector search plan): how suggest_merges (the MCP tool and the REST copy) finds
+  # each entity's candidates, "exact" (every vector) or "ann" (the HNSW index); merge suggestions only,
+  # read through suggest_merges_ann?. Before "ann": `bin/rails graph_mem:vector_recall MERGE=1`.
+  field :suggest_merges_mode, default: "exact", type: :string
+  # 1.98.0: the most seconds one suggest_merges call may scan, read through suggest_merges_budget_seconds.
+  SUGGEST_MERGES_BUDGET = [ 30, 1..600 ].freeze
+  field :suggest_merges_time_budget_seconds, default: SUGGEST_MERGES_BUDGET.first, type: :integer,
+        validates: { numericality: { greater_than: 0, less_than_or_equal_to: SUGGEST_MERGES_BUDGET.last.max } }
 
   # Summarization service settings (empty / zero defers to ENV)
   field :summary_url, default: "", type: :string
@@ -299,6 +309,31 @@ class AppSettings < RailsSettings::Base
   # @return [Boolean] false unless turned on in System › Settings
   def self.mcp_skills_enabled?
     read_boolean_setting("mcp_skills_enabled", default: false)
+  end
+
+  # Whether suggest_merges may use the HNSW index for each entity's candidates (SuggestMergesScan), read
+  # uncached so every process (Puma, the MCP server, Solid Queue) sees a change on its next call. Any
+  # value other than "ann" means exact, and so does a failed read. Search never reads it.
+  #
+  # @return [Boolean] true only when suggest_merges_mode is "ann"
+  def self.suggest_merges_ann?
+    uncached_string("suggest_merges_mode") == "ann"
+  rescue StandardError
+    false
+  end
+
+  # The wall-clock budget of one suggest_merges call (SuggestMergesScan), read uncached and clamped to
+  # SUGGEST_MERGES_BUDGET's range (a value written outside it, e.g. from the console, can't make a call
+  # run for hours); the default when unset, unreadable or not a number.
+  #
+  # @return [Integer] seconds, 1-600
+  def self.suggest_merges_budget_seconds
+    default, range = SUGGEST_MERGES_BUDGET
+    raw = connection.select_value(sanitize_sql([ "SELECT value FROM #{table_name} WHERE var = ?", "suggest_merges_time_budget_seconds" ]))
+    value = raw.nil? ? default : YAML.safe_load(raw.to_s)
+    (value.is_a?(Numeric) ? value.to_i : default).clamp(range.min, range.max)
+  rescue StandardError
+    default
   end
 
   def self.dream_state_compactor_enabled?
