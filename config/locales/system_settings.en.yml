@@ -138,8 +138,8 @@ en:
           tooltip: "The most seconds one merge suggestions run (suggest_merges, from MCP or the REST API) may take. When time runs out it stops, and its answer (MCP or REST) says how many entities it checked. To check more, raise this, filter by entity type, or switch merge suggestions to ann (check its recall first). A long budget can outlast how long an MCP client waits for a tool's answer, and a REST call holds a server thread that long; 30 suits most graphs. Affects merge suggestions only, not search."
         search_weight_text:
           label: "Search weight: text matches"
-          description: "How much matches of the query's words in entity names, aliases and descriptions count in search ranking. Default 1.0."
-          tooltip: "How much matches of the query's words in entity names, aliases and descriptions count in search ranking. 1.0 is the default; 0 makes this channel count for nothing in the ranking; up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
+          description: "How much matches of the query's words in entity names, types and aliases count in search ranking. Default 1.0."
+          tooltip: "How much matches of the query's words in entity names, types and aliases count in search ranking. 1.0 is the default; 0 makes this channel count for nothing in the ranking; up to 3 makes it count more. Affects search ranking (and the entity lookup summarize does first), not merge suggestions or subgraph mode. With every weight at 1.0 the ranking is the same as before."
         search_weight_entity_vector:
           label: "Search weight: meaning of entities"
           description: "How much matches by meaning in entity names and descriptions count in search ranking. Default 1.0."

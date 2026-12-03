@@ -95,7 +95,7 @@ Per-channel weights of the hybrid search's ranking (1.98.0, step 6a of the [vect
 
 | Setting | Default | Effect |
 |---|---|---|
-| `search_weight_text` | `1.0` (0-3) | **Text matches**: the query's words found in entity names, aliases and descriptions. The channel keeps its own score term (`1 + its score / the top score`); the weight multiplies the whole contribution. |
+| `search_weight_text` | `1.0` (0-3) | **Text matches**: the query's words found in entity names, types and aliases (`EntitySearchStrategy::FIELDS`). The channel keeps its own score term (`1 + its score / the top score`); the weight multiplies the whole contribution. |
 | `search_weight_entity_vector` | `1.0` (0-3) | **Meaning of entities**: the entity embedding's nearest neighbours. Contribution `1 / (60 + rank + 1)`, times the weight. |
 | `search_weight_observation_vector` | `1.0` (0-3) | **Meaning of facts**: entities ranked by their nearest observation embedding. Same term, times the weight. |
 | `search_weight_temporal` | `1.0` (0-3) | **Dates**: a date or period in the query re-weights the entities the other channels found (it adds no candidate of its own, except for a query that is only a date). Same term, times the weight. |

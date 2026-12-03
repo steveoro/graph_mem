@@ -127,7 +127,12 @@ RSpec.describe "System › Settings info tooltips", type: :request do
     it "says in each tip what its channel is" do
       tips = keys.to_h { |key| [ key, I18n.t("system.settings.fields.#{key}.tooltip") ] }
 
-      expect(tips["search_weight_text"]).to start_with("How much matches of the query's words in entity names, aliases and descriptions count")
+      # The text channel matches EntitySearchStrategy::FIELDS (name, entity_type, aliases), not descriptions.
+      expect(EntitySearchStrategy::FIELDS).to eq(%i[name entity_type aliases])
+      expect(tips["search_weight_text"]).to start_with("How much matches of the query's words in entity names, types and aliases count")
+      expect(I18n.t("system.settings.fields.search_weight_text.description"))
+        .to start_with("How much matches of the query's words in entity names, types and aliases count")
+      expect(tips["search_weight_text"] + I18n.t("system.settings.fields.search_weight_text.description")).not_to include("description")
       expect(tips["search_weight_entity_vector"]).to start_with("How much matches by meaning in entity names and descriptions count in search ranking.")
       expect(tips["search_weight_observation_vector"]).to start_with("How much matches by meaning in an entity's facts (observations) count")
       expect(tips["search_weight_temporal"]).to start_with("How much a date or period in the query")
