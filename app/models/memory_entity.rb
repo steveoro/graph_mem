@@ -103,8 +103,10 @@ class MemoryEntity < ApplicationRecord
     self.cloud_root = nil
   end
 
+  # A narrowed select (`select(:id, :name)`, as suggest_merges and the vector queries load candidates)
+  # leaves the counter out; only a row that has it gets the default.
   def set_default_counter_cache
-    self.memory_observations_count ||= 0
+    self.memory_observations_count ||= 0 if has_attribute?(:memory_observations_count)
   end
 
   def canonicalize_entity_type

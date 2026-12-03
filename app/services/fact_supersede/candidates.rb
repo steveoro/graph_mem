@@ -8,7 +8,7 @@ module FactSupersede
   #   (the bulk page lists inactive rows for viewing). Entities without a project that are
   #   related to the fact's entity are included as unscoped (shown with a warning, never
   #   auto-applied). Other projects are never searched.
-  # - vector: one VEC_DISTANCE_COSINE query against the fact's embedding (when vectors are on
+  # - vector: one exact VEC_DISTANCE_COSINE query against the fact's embedding (when vectors are on
   #   and the fact is embedded), within the fact_supersede_max_distance review number;
   # - terms: an escaped LIKE per term (the operator's query, the fact's replaces: tags, the
   #   caller's terms; at most SourceFact::MAX_TERMS);
@@ -148,17 +148,19 @@ module FactSupersede
       @vector_usable = EmbeddingService.vector_enabled? && MemoryObservation.with_embedding.exists?(id: @fact.id)
     end
 
+    # The fact's stored vector goes in as a binary literal (since 1.98.0; it was a subquery per row),
+    # exact over the scope (VectorQuery.nearest), nearest first, then by id.
+    #
     # @return [Hash{Integer => Float}] cosine distance per observation id ({} when vectors are off)
     def vector_distances
       return {} unless vector_usable?
 
-      distance_sql = MemoryObservation.sanitize_sql_array(
-        [ "VEC_DISTANCE_COSINE(memory_observations.embedding, (SELECT o2.embedding FROM memory_observations o2 WHERE o2.id = ?)) AS vec_distance", @fact.id ]
-      )
-      scope.with_embedding.select(:id, Arel.sql(distance_sql))
-           .having("vec_distance < ?", AppSettings.review_number(:fact_supersede_max_distance))
-           .order(Arel.sql("vec_distance ASC"), :id).limit(MAX_LIMIT)
-           .to_h { |row| [ row.id, row[:vec_distance].to_f ] }
+      vector = MemoryObservation.stored_vector(@fact.id)
+      return {} if vector.blank?
+
+      VectorQuery.nearest(scope.with_embedding.select(:id), vector, k: MAX_LIMIT, exact: true,
+                                                                   max_distance: AppSettings.review_number(:fact_supersede_max_distance))
+                 .order(:id).to_h { |row| [ row.id, row[:vec_distance].to_f ] }
     end
 
     # @return [Hash{Integer => String}] the first matching term per observation id

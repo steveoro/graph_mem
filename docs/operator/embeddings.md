@@ -74,6 +74,49 @@ probe 0.9: clears the bar) but 0.90-0.91 on the observation channel with its low
 by default, roughly 5-10k 768-d nodes) before judging speed: past it the index reloads its graph from
 disk, which slows index searches and index writes.
 
+## Merge suggestions: exact or ann
+
+`suggest_merges` (the MCP tool on `/mcp/maintenance`, and `GET /api/v1/maintenance/suggest_merges`) looks,
+for each embedded entity, for its nearest higher-id entities of the same type within the threshold (the
+REST copy paired across types before 1.98.0). Two settings on **System › Settings › Embeddings** govern it, and nothing else (searches
+stay exact whatever they say):
+
+- **Merge suggestions: vector lookup mode** (`suggest_merges_mode`, default `exact`). `exact` compares
+  each entity with every other one, which never misses a pair but costs one scan per entity, so it grows
+  with the square of the graph (on a synthetic bench: about 1 ms an entity at 10k entities, 200 ms at
+  50k). `ann` asks the HNSW index for each entity's nearest rows (`max(3 × 4, 100)` plus the unembedded
+  rows, at most 1,000) and applies the type, id and threshold filters to those: much faster, but it can
+  miss a close pair the index doesn't return, or return a farther one instead. Without the VECTOR KEYs
+  it runs `exact`.
+- **Merge suggestions: time budget (seconds)** (`suggest_merges_time_budget_seconds`, default 30, 1-600).
+  One call stops scanning when it runs out; the MCP answer's `next_move` then starts with "Scan stopped
+  after the time budget: N of M entities checked." and lists the pairs found so far; the REST answer adds
+  `"stopped_by_budget": true`, `"entities_checked": N` and `"entities_total": M` (absent when the scan
+  finished). To check more, raise it, pass an `entity_type`, or use `ann`.
+
+**Before switching to `ann`**, check how much it would miss on your graph:
+
+```bash
+bin/rails graph_mem:vector_recall MERGE=1                    # 50 probes, threshold 0.3, the app's K
+bin/rails graph_mem:vector_recall MERGE=1 PROBES=100 K=100,500 THRESHOLD=0.35
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MERGE` | off | `1`: check `suggest_merges`' ann path instead of the search channels |
+| `PROBES` | 50 | probe entities that have at least one exact candidate (up to 20 × `PROBES` entities are tried) |
+| `THRESHOLD` | 0.3 | `suggest_merges`' threshold (its default) |
+| `K` | the app's | the index's inner LIMIT; the app uses `max(3 × 4, 100)` plus the unembedded entities, at most 1,000 (marked "the app's"); a list compares others |
+| `SEED` | 1 | the random seed |
+
+Per probe it runs the probe's exact candidates (up to 3: same type, higher id, embedded, under the
+threshold) and its ann candidates (the index's `K` nearest, then the same filters), and counts the share of
+the exact ones the ann path found. Same guarantees as above: read-only, counts only, refuses without the
+VECTOR KEYs. **Keep `exact` unless the `K` marked "the app's" shows an average of at least 0.8 and no
+probe below 0.5** (Decision 4's bar, [plan](../plans/mariadb-vector-search-plan.md) "Decisions (Dec 3,
+2026)"). Few probes ("N tried, P had one") make a weak reading: raise `PROBES`, or `THRESHOLD`. Run it again
+after the graph has grown or the indexes were rebuilt.
+
 ## Changing model or dimensions
 
 After changing model or dims in settings or ENV:
@@ -92,5 +135,6 @@ After changing model or dims in settings or ENV:
 | Add indexes | `embeddings:add_indexes` (idempotent — also reinstalls insert triggers) |
 | Drop indexes | `embeddings:drop_indexes` |
 | Check the index's recall (read-only, no UI) | `graph_mem:vector_recall` |
+| Check `suggest_merges`' ann path before `suggest_merges_mode` = `ann` (read-only, no UI) | `graph_mem:vector_recall MERGE=1` |
 
 All rake tasks use the same `EmbeddingConfig` resolution as the UI.

@@ -213,34 +213,34 @@ class SummarizerService
     return unless EmbeddingService.vector_enabled?
 
     ids = selected.map { |entry| entry[:observation].id }
+    vectors = MemoryObservation.with_embedding.where(id: ids).pluck(:id, :embedding).to_h { |id, blob| [ id, blob.to_s.unpack("e*") ] }
     selected.each do |entry|
-      entry[:has_contradiction] = contradiction_partner_ids(entry[:observation], ids).any?
+      entry[:has_contradiction] = contradiction_partner_ids(entry[:observation], ids, vectors[entry[:observation].id]).any?
     end
   end
 
   # The anchor's stamp, not its vector column: an unembedded row holds the zero-vector placeholder,
   # whose distances are NaN (never "near"), so it is not compared at all.
-  def contradiction_partner_ids(observation, candidate_ids)
-    return [] unless observation.embedded_at.present?
+  #
+  # @param observation [MemoryObservation]
+  # @param candidate_ids [Array<Integer>]
+  # @param vector [Array<Float>, nil] the observation's stored vector (nil: not embedded)
+  # @return [Array<Integer>] the partners with the opposite polarity
+  def contradiction_partner_ids(observation, candidate_ids, vector)
+    return [] unless observation.embedded_at.present? && vector
 
-    partners = MemoryObservation
-      .active
-      .where(id: candidate_ids)
-      .where.not(id: observation.id)
-      .with_embedding
-      .select(
-        :id,
-        :content,
-        Arel.sql("VEC_DISTANCE_COSINE(embedding, (SELECT o2.embedding FROM memory_observations o2 WHERE o2.id = #{observation.id})) AS vec_distance")
-      )
-      .having("vec_distance < ?", ContradictionDetector::DEFAULT_MAX_DISTANCE)
-      .limit(5)
-
-    partners.filter_map do |partner|
+    contradiction_partners(observation, candidate_ids, vector).filter_map do |partner|
       next unless polarity_conflict?(observation.content, partner.content)
 
       partner.id
     end
+  end
+
+  # Up to 5 active, embedded candidates within the contradiction distance, in no particular order
+  # (exact, VectorQuery.within; since 1.98.0 the vector is a binary literal, not a subquery per row).
+  def contradiction_partners(observation, candidate_ids, vector)
+    relation = MemoryObservation.active.where(id: candidate_ids).where.not(id: observation.id).with_embedding.select(:id, :content)
+    VectorQuery.within(relation, vector, max_distance: ContradictionDetector::DEFAULT_MAX_DISTANCE).limit(5).to_a
   end
 
   def polarity_conflict?(text1, text2)

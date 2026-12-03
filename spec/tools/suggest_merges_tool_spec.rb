@@ -85,7 +85,53 @@ RSpec.describe SuggestMergesTool, type: :model do
         expect(pairs).to eq([ [ left.id, right.id ] ])
         expect(sql.size).to eq(2)
         expect(sql).to all(match(/embedded_at`? IS NOT NULL/))
-        expect(sql.grep(/WHERE id = #{pending_entity.id}\b/)).to be_empty
+        expect(sql.join).not_to include(VectorQuery.literal(Array.new(768, 0.0))) # never an anchor (a binary literal since 1.98.0)
+      end
+    end
+
+    # 1.98.0 (step 3 of the vector search plan, Decision 6): a scan the time budget stopped says so in
+    # the existing next_move text, with no new field.
+    context 'when the time budget stops the scan' do
+      let!(:entities) do
+        [ 1.0, 0.99, 0.98 ].map.with_index do |x, index|
+          assign_test_embedding!(MemoryEntity.create!(name: "SynthEntity#{index}", entity_type: 'Task'), x, Math.sqrt(1 - (x**2)))
+        end
+      end
+
+      def run_with_ticking_clock(&block)
+        now = 0
+        allow(SuggestMergesScan).to receive(:new).and_wrap_original { |original, **kwargs| original.call(**kwargs, clock: -> { now += 1 }) }
+        block.call
+      end
+
+      after { AppSettings.where(var: 'suggest_merges_time_budget_seconds').delete_all }
+
+      it 'puts the line first in next_move, and keeps the output fields' do
+        AppSettings.suggest_merges_time_budget_seconds = 2
+
+        result, = run_with_ticking_clock { tool.call_with_schema_validation!(threshold: 0.3) }
+
+        expect(result.keys).to match_array(%i[suggestions total threshold_used version next_move context])
+        expect(result[:next_move]).to eq("Scan stopped after the time budget: 1 of 3 entities checked. " \
+                                         "Pass entity_type to scan one type at a time. " \
+                                         "Inspect candidates, then use `graph_delete` with a merge_entities operation.")
+        expect(result[:suggestions].map { |pair| pair[:entity_a][:entity_id] }.uniq).to eq([ entities.first.id ])
+      end
+
+      it 'leaves the entity_type hint out when the call already passed one' do
+        AppSettings.suggest_merges_time_budget_seconds = 2
+
+        result, = run_with_ticking_clock { tool.call_with_schema_validation!(threshold: 0.3, entity_type: entities.first.entity_type) }
+
+        expect(result[:next_move]).to start_with("Scan stopped after the time budget: ")
+        expect(result[:next_move]).not_to include("Pass entity_type")
+      end
+
+      it 'keeps the default next_move when the scan ends in time' do
+        result, = run_with_ticking_clock { tool.call_with_schema_validation!(threshold: 0.3) }
+
+        expect(result[:next_move]).to eq("Inspect candidates, then use `graph_delete` with a merge_entities operation.")
+        expect(result[:total]).to eq(3)
       end
     end
 

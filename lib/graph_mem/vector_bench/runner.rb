@@ -13,7 +13,10 @@ module GraphMem
     # - write cost: single-row inserts and embedding writes (EmbeddingService#store_vector's UPDATE),
     #   rows/s and p50/p95, with the VECTOR KEYs and again after EmbeddingIndexManager.drop_indexes!;
     # - row loading (1.98.0, step 4): typical loads with every column, as 1.97.0 read them, and with the
-    #   default select that leaves the vector out (RowLoad).
+    #   default select that leaves the vector out (RowLoad);
+    # - suggest_merges (1.98.0, step 3): SuggestMergesScan's exact and ann paths, per entity and per call
+    #   (the default limit, and every entity under the time budget), and the ann candidates' share of the
+    #   exact ones.
     # The VECTOR KEYs and triggers are installed by EmbeddingIndexManager (embeddings:add_indexes), at
     # the server's default M, or rebuilt at INDEX_M= to compare.
     #
@@ -43,6 +46,8 @@ module GraphMem
       TABLES = %w[memory_entities memory_observations].freeze
       SEARCH_LIMIT = 40 # HybridSearchStrategy runs each channel at limit * 2 (search's default 20)
       MERGE_THRESHOLD = 0.3 # suggest_merges' default
+      MERGE_BUDGET = 30 # suggest_merges_time_budget_seconds' default
+      MERGE_RECALL_PROBES = 100
       STAMP = "'2026-01-02 00:00:00.000000'"
 
       # @param options [Options]
@@ -64,10 +69,13 @@ module GraphMem
           progress("writes with the VECTOR KEYs")
           @writes = { with: write_cost }
           progress("search latency, recall")
+          @merge_k = SuggestMergesScan.ann_k
           @latency = latency
           @recall = recall
           @path_recall = path_recall
           @hazard = hazard
+          progress("suggest_merges calls, exact and ann (up to #{MERGE_BUDGET} s each)")
+          @merges = merges
           progress("row loading, with every column and with the default select")
           @loads = RowLoad.new(connection, probes: @options.probes).call
           progress("embeddings:drop_indexes, then writes without the VECTOR KEYs")
@@ -81,7 +89,7 @@ module GraphMem
       # @return [Hash] what Report prints (after #call)
       def results
         { options: @options, server: @server, seed_ms: @seed_ms, latency: @latency, recall: @recall, path_recall: @path_recall, hazard: @hazard,
-          loads: @loads, writes: @writes, drop_ms: @drop_ms, elapsed: @elapsed, merge_scan: @fixture.entity_ids.size }
+          loads: @loads, writes: @writes, drop_ms: @drop_ms, elapsed: @elapsed, merge_scan: @fixture.entity_ids.size, merges: @merges }
       end
 
       private
@@ -136,8 +144,8 @@ module GraphMem
           observation_exact: ->(index) { search.call(index).search_observations("SynthQuery", limit: SEARCH_LIMIT) },
           observation_search_ann: ->(index) { VectorAnn.observation_owner_ids(VectorQuery.literal(@probes[index]), SEARCH_LIMIT) },
           observation_ann: ->(index) { connection.select_rows(ann_sql("memory_observations", @probes[index], SEARCH_LIMIT)) },
-          merge_exact: ->(index) { suggest_merges_candidates(anchor(index)) },
-          merge_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", MemoryEntity.stored_vector(anchor(index).id), SEARCH_LIMIT)) },
+          merge_exact: ->(index) { merge_candidates(anchor(index), exact: true) },
+          merge_ann: ->(index) { merge_candidates(anchor(index), exact: false) },
           merge_evidence: ->(index) { EntityMergeEvidence.candidates_for(anchor(index)) }
         }
       end
@@ -145,11 +153,35 @@ module GraphMem
       # An embedded entity, spread over the id range (the per-entity queries scan `id > ?`).
       def anchor(index) = @anchors[index % @anchors.size]
 
-      # suggest_merges' per-entity query, as app/tools/suggest_merges_tool.rb runs it for each entity.
-      def suggest_merges_candidates(entity)
-        MemoryEntity.where.not(id: entity.id).with_embedding.where(entity_type: entity.entity_type).where("id > ?", entity.id)
-                    .select("memory_entities.*, VEC_DISTANCE_COSINE(embedding, (SELECT embedding FROM memory_entities WHERE id = #{entity.id})) AS vec_distance")
-                    .having("vec_distance < ?", MERGE_THRESHOLD).order(Arel.sql("vec_distance ASC")).limit(3).to_a
+      # suggest_merges' per-entity query (SuggestMergesScan.candidates, the MCP tool's same-type shape), as
+      # the scan runs it for each entity: its stored vector read, then the exact or the ann path.
+      def merge_candidates(entity, exact:)
+        SuggestMergesScan.candidates(entity, MemoryEntity.stored_vector(entity.id), threshold: MERGE_THRESHOLD, exact: exact,
+                                                                                    ann_k: (@merge_k unless exact))
+      end
+
+      # Two suggest_merges calls per path: the default limit, and one past every pair, so the scan runs
+      # over every entity or until the time budget stops it. Then the ann candidates' share of the exact
+      # ones, on up to MERGE_RECALL_PROBES entities spread over the id range that have an exact candidate.
+      def merges
+        paths = { exact: true, ann: false }.to_h do |path, exact|
+          calls = { default: SuggestMergesTool::DEFAULT_LIMIT, every: 10_000_000 }.transform_values do |limit|
+            result = nil
+            ms = timed { result = SuggestMergesScan.new(threshold: MERGE_THRESHOLD, limit: limit, exact: exact, budget_seconds: MERGE_BUDGET).call }
+            { ms: ms, pairs: result.suggestions.size, checked: result.checked, total: @fixture.entity_ids.size, stopped: result.stopped }
+          end
+          [ path, calls ]
+        end
+        paths.merge(k: @merge_k, recall: merge_recall)
+      end
+
+      def merge_recall
+        ids = @fixture.entity_ids
+        step = [ ids.size / MERGE_RECALL_PROBES, 1 ].max
+        MemoryEntity.where(id: ids.each_slice(step).map(&:first)).select(:id, :entity_type).filter_map do |entity|
+          exact = merge_candidates(entity, exact: true).map(&:id)
+          (exact & merge_candidates(entity, exact: false).map(&:id)).size / exact.size.to_f if exact.any?
+        end
       end
 
       # The raw index shape, as step 2 plans it: the distance selected as `d`, the vector as the app

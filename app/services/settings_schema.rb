@@ -126,7 +126,9 @@ class SettingsSchema
           define_field("embedding_provider", validator: :embedding_provider, input: :select, choices: EmbeddingConfig::ALLOWED_PROVIDERS,
                                       fallback: :embedding_settings_fallback_hint, hint: :provider),
           define_field("embedding_dims", validator: :embedding_dims, fallback: :embedding_settings_fallback_hint, hint: :dims),
-          "enable_scheduled_embedding_backfill", "embedding_backfill_schedule_cron"
+          "enable_scheduled_embedding_backfill", "embedding_backfill_schedule_cron",
+          define_field("suggest_merges_mode", validator: :vector_lookup_mode, input: :select, choices: AppSettings::VECTOR_LOOKUP_MODES),
+          "suggest_merges_time_budget_seconds"
         ], partial: "system/settings/embeddings_panel"),
         define_group(:summaries, [
           "enable_llm_summarization",

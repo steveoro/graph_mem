@@ -15,8 +15,8 @@ module GraphMem
         observation_exact: [ "Observation search", "`#search_observations`, limit %<limit>d (exact)" ],
         observation_search_ann: [ "Observation search", "deferred ANN path (`GraphMem::VectorAnn`), limit %<limit>d" ],
         observation_ann: [ "Observation search", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
-        merge_exact: [ "`suggest_merges`, one entity", "the tool's per-entity query (exact)" ],
-        merge_ann: [ "`suggest_merges`, one entity", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
+        merge_exact: [ "`suggest_merges`, one entity", "`SuggestMergesScan`, exact (the default)" ],
+        merge_ann: [ "`suggest_merges`, one entity", "`SuggestMergesScan`, ann path (`suggest_merges_mode` ann)" ],
         merge_evidence: [ "Merge evidence, one entity", "`EntityMergeEvidence.candidates_for` (exact)" ]
       }.freeze
       LOADS = {
@@ -35,7 +35,7 @@ module GraphMem
 
       # @return [String]
       def to_markdown
-        [ header, latency, recall, writes, row_loading ].join("\n\n") << "\n"
+        [ header, latency, recall, merges, writes, row_loading ].join("\n\n") << "\n"
       end
 
       private
@@ -93,6 +93,32 @@ module GraphMem
         @results[:path_recall].map do |(method, limit), values|
           "| `##{method}` | #{limit} | #{(values.sum / values.size).round(3)} | #{values.min.round(2)} | #{values.count { |value| value < 0.5 }} of #{values.size} |"
         end
+      end
+
+      # suggest_merges' two paths (1.98.0, step 3), per entity and per call, and the ann path's share.
+      def merges
+        merges = @results[:merges]
+        exact_ms = @results[:latency][:merge_exact][:ms]
+        ann_ms = @results[:latency][:merge_ann][:ms]
+        recall = merges[:recall]
+        <<~MD.chomp
+          ### `suggest_merges` (`SuggestMergesScan`, threshold #{Runner::MERGE_THRESHOLD})
+
+          | | exact (the default) | ann (`suggest_merges_mode` ann, inner `LIMIT #{merges[:k]}`) |
+          |---|---:|---:|
+          | One entity's candidates, p50 / p95 | #{ms(percentile(exact_ms, 0.5))} / #{ms(percentile(exact_ms, 0.95))} ms | #{ms(percentile(ann_ms, 0.5))} / #{ms(percentile(ann_ms, 0.95))} ms |
+          | One call, limit #{SuggestMergesTool::DEFAULT_LIMIT} (the default) | #{merge_call(merges[:exact][:default])} | #{merge_call(merges[:ann][:default])} |
+          | One call past every pair, #{Runner::MERGE_BUDGET} s budget | #{merge_call(merges[:exact][:every])} | #{merge_call(merges[:ann][:every])} |
+          | Every entity, estimated (entities × p50) | #{duration(@results[:merge_scan] * percentile(exact_ms, 0.5) / 1000)} | #{duration(@results[:merge_scan] * percentile(ann_ms, 0.5) / 1000)} |
+
+          The ann path's candidates against the exact path's, on #{recall.size} entities spread over the id range that have an exact candidate (synthetic data: the share of the exact candidates found): average #{recall.empty? ? '–' : (recall.sum / recall.size).round(3)}, lowest #{recall.min&.round(2) || '–'}, #{recall.count { |value| value < 0.5 }} below 0.5, #{recall.count { |value| value == 1.0 }} perfect. On a live graph, `bin/rails graph_mem:vector_recall MERGE=1` gives the reading that decides ann (Decision 4's bar: average >= 0.8, no probe below 0.5).
+        MD
+      end
+
+      def merge_call(call)
+        stop = call[:stopped] ? ", stopped by the budget" : ""
+        time = call[:ms] < 1000 ? "#{ms(call[:ms])} ms" : duration(call[:ms] / 1000)
+        "#{time}: #{number(call[:checked])} of #{number(call[:total])} entities checked, #{number(call[:pairs])} pairs#{stop}"
       end
 
       def writes

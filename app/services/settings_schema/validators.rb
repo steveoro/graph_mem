@@ -79,6 +79,13 @@ class SettingsSchema
       [ (I18n.t("system.settings.summaries.invalid_inline_cloud_tasks") unless [ "", "summary" ].include?(value)), value ]
     end
 
+    # 1.98.0 (suggest_merges_mode): "exact" or "ann"; blank (the select's "use default" option) stores
+    # "exact".
+    def vector_lookup_mode(raw)
+      value = raw.to_s.strip.presence || AppSettings::VECTOR_LOOKUP_MODES.first
+      [ (I18n.t("system.settings.embeddings.invalid_vector_lookup_mode") unless AppSettings::VECTOR_LOOKUP_MODES.include?(value)), value ]
+    end
+
     def http_url_summary(raw)
       [ (I18n.t("system.settings.summaries.invalid_url") unless blank_or_http_url?(raw)), raw ]
     end

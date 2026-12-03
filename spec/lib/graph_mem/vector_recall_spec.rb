@@ -47,7 +47,7 @@ RSpec.describe GraphMem::VectorRecall, :with_test_embeddings do
   end
 
   it "refuses to write while it runs" do
-    allow(GraphMem::VectorAnn).to receive(:nearest_sql).and_wrap_original do |original, *args, **kwargs|
+    allow(VectorQuery).to receive(:nearest_sql).and_wrap_original do |original, *args, **kwargs|
       MemoryEntity.where(id: @fixture.entity_ids.first).update_all(name: "SynthRenamed")
       original.call(*args, **kwargs)
     end
@@ -168,6 +168,105 @@ RSpec.describe GraphMem::VectorRecall, :with_test_embeddings do
 
       row = recall.send(:rows, { "memory_entities" => { 10 => [ 0.5, 0.4, 1.0 ] } }).first
       expect(row).to start_with("| memory_entities | 10 | 3 | 0.633 | 0.4 | 1 | 1 |")
+    end
+  end
+  # MERGE=1 (1.98.0, "Decisions (Dec 3, 2026)"): suggest_merges' ann path against its exact path, the
+  # reading an operator takes before setting suggest_merges_mode to ann.
+  describe "the merge-shape mode (MERGE=1)" do
+    let(:merge_options) { described_class::Options.from_env("MERGE" => "1", "PROBES" => "8", "SEED" => "3") }
+    let(:recall) { described_class.new(merge_options) }
+
+    it "prints the rows, the index M and per K the recall counts of suggest_merges' candidates, read-only" do
+      counts = VectorIndexFixture.row_counts
+      report = nil
+
+      expect(writes_during { report = recall.call }).to be_empty
+
+      expect(VectorIndexFixture.row_counts).to eq(counts)
+      expect(report).to start_with("## suggest_merges' ann path against exact (`graph_mem:vector_recall MERGE=1`)")
+      expect(report).to include("Read-only: ran inside `ActiveRecord::Base.while_preventing_writes`",
+                                "| memory_entities | 1000 | #{MemoryEntity.with_embedding.count} |", "cosine distance below 0.3",
+                                "(the server's default) on both tables", "seed 3", "average >= 0.8 and no probe below 0.5")
+      row = report[/^\| #{SuggestMergesScan.ann_k} \(the app's\) \| (\d+) \| ([\d.]+) \| ([\d.]+) \| (\d+) \| (\d+) \|$/]
+      expect(row).to be_present
+      expect(Regexp.last_match(1)).to eq("8")
+      expect(Regexp.last_match(2).to_f).to be_between(0.0, 1.0)
+      expect(report).to match(/(\d+) tried, 8 had one/)
+      expect(report).not_to match(/Synth(Entity|Fact|Type)/)
+    end
+
+    it "reads MERGE, THRESHOLD and K from ENV: the app's K unless K is given" do
+      expect(merge_options).to have_attributes(merge: true, threshold: 0.3, ks: nil, probes: 8)
+      expect(described_class::Options.from_env("MERGE" => "1", "K" => "50,200", "THRESHOLD" => "0.2"))
+        .to have_attributes(ks: [ 50, 200 ], threshold: 0.2)
+      expect(described_class::Options.from_env({})).to have_attributes(merge: false, ks: [ 100 ])
+      expect { described_class::Options.from_env("MERGE" => "1", "THRESHOLD" => "0") }.to raise_error(ArgumentError, /THRESHOLD/)
+      expect { described_class::Options.from_env("MERGE" => "1", "THRESHOLD" => "near") }.to raise_error(ArgumentError)
+
+      report = described_class.new(described_class::Options.from_env("MERGE" => "1", "PROBES" => "3", "K" => "50,1000")).call
+      expect(report).to match(/^\| 50 \| 3 \|/).and match(/^\| 1000 \| 3 \|/)
+    end
+
+    it "refuses without the VECTOR KEYs" do
+      allow(EmbeddingIndexStatus).to receive(:index_exists?).and_return(false)
+
+      expect { recall.call }.to raise_error(described_class::Refused, /VECTOR KEYs are missing/)
+    end
+
+    # Against a brute-force cosine ranking in Ruby over the same rows (1e-6 slack for near-ties at the 3rd place).
+    describe "what it measures" do
+      def cosine_distance(a, b)
+        1.0 - (a.zip(b).sum { |x, y| x * y } / Math.sqrt(a.sum { _1**2 } * b.sum { _1**2 }))
+      end
+
+      let(:vectors) { MemoryEntity.with_embedding.pluck(:id, :entity_type, :embedding).map { |id, type, blob| [ id, type, blob.to_s.unpack("e*") ] } }
+
+      it "takes as the exact side each probe's 3 nearest same-type, higher-id, embedded entities within the threshold" do
+        probes = recall.send(:merge_probe_order).first(40)
+        compared = probes.sum do |probe|
+          _, type, vector = vectors.find { |id, _, _| id == probe }
+          ranked = vectors.select { |id, other_type, _| other_type == type && id > probe }
+                          .map { |id, _, other| [ id, cosine_distance(vector, other) ] }.select { |_, distance| distance < 0.3 }.sort_by(&:last)
+
+          _, _, exact = recall.send(:merge_exact, probe)
+
+          expect(exact.size).to eq([ ranked.size, 3 ].min), "probe #{probe}"
+          third = ranked.first(3).last&.last
+          expect(exact).to all(satisfy { |id| (distance = ranked.to_h[id]) && distance <= third + 1e-6 })
+          exact.size
+        end
+        expect(compared).to be > 10
+      end
+
+      it "takes as the ann side only same-type, higher-id, embedded entities within the threshold, from the index's K rows" do
+        statements = []
+        callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("VEC_DISTANCE") }
+        ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+          recall.send(:merge_probe_order).first(40).each do |probe|
+            anchor, vector, = recall.send(:merge_exact, probe)
+            _, type, own = vectors.find { |id, _, _| id == probe }
+            recall.send(:merge_ann, anchor, vector, 120).each do |id|
+              _, other_type, other = vectors.find { |row_id, _, _| row_id == id }
+              expect([ other_type, id > probe, cosine_distance(own, other) < 0.3 + 1e-6 ]).to eq([ type, true, true ])
+            end
+          end
+        end
+
+        ann = statements.grep(/INNER JOIN \(SELECT id, VEC_DISTANCE_COSINE/)
+        expect(ann.size).to eq(40)
+        expect(ann).to all(include("ORDER BY vec_distance LIMIT 120) nearest", "`memory_entities`.`embedded_at` IS NOT NULL"))
+      end
+
+      it "keeps only probes with an exact candidate, and stops after PROBES × MERGE_TRIES tries" do
+        recall_values, tried, = recall.send(:measure_merge)
+        expect(recall_values.values.first.size).to eq(8)
+        expect(tried).to be >= 8
+
+        options = described_class::Options.from_env("MERGE" => "1", "PROBES" => "2", "THRESHOLD" => "0.0001")
+        values, tried, = described_class.new(options).send(:measure_merge)
+        expect(values).to be_empty
+        expect(tried).to eq(2 * described_class::MERGE_TRIES)
+      end
     end
   end
 end

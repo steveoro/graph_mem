@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class SuggestMergesTool < ApplicationTool
+  # The budget stop's hint (Steve, 2026-12-03): a scan that stops restarts at the lowest ids.
+  TYPE_HINT = "Pass entity_type to scan one type at a time."
   DEFAULT_THRESHOLD = 0.3
   DEFAULT_LIMIT = 20
 
@@ -34,50 +36,26 @@ class SuggestMergesTool < ApplicationTool
       .description("Filter suggestions to a specific entity type (e.g., 'Project').")
   end
 
+  # Runs SuggestMergesScan (same-type pairs; exact unless `suggest_merges_mode` is "ann"; stops on
+  # `suggest_merges_time_budget_seconds`). A scan the budget stopped says so in `next_move`, an existing
+  # text field (Decision 6 of docs/plans/mariadb-vector-search-plan.md: one line, no new field).
+  #
+  # @param threshold [Float, nil] default DEFAULT_THRESHOLD
+  # @param limit [Integer, nil] default DEFAULT_LIMIT
+  # @param entity_type [String, nil] scan only this type
+  # @return [Hash] suggestions, total, threshold_used (and next_move when the budget stopped the scan)
   def call(threshold: nil, limit: nil, entity_type: nil)
     effective_threshold = threshold || DEFAULT_THRESHOLD
     effective_limit = limit || DEFAULT_LIMIT
 
-    scope = MemoryEntity.with_embedding
-    scope = scope.where(entity_type: entity_type) if entity_type.present?
-
-    entities = scope.to_a
-    suggestions = []
-
-    entities.each_with_index do |entity, i|
-      break if suggestions.length >= effective_limit
-
-      next if entity.embedded_at.blank?
-
-      candidates = MemoryEntity
-        .where.not(id: entity.id)
-        .with_embedding
-        .where(entity_type: entity.entity_type)
-        .where("id > ?", entity.id)
-        .select("memory_entities.*, VEC_DISTANCE_COSINE(embedding, (SELECT embedding FROM memory_entities WHERE id = #{entity.id})) AS vec_distance")
-        .having("vec_distance < ?", effective_threshold)
-        .order(Arel.sql("vec_distance ASC"))
-        .limit(3)
-
-      candidates.each do |candidate|
-        proposal = {
-          entity_a: { entity_id: entity.id, name: entity.name, entity_type: entity.entity_type },
-          entity_b: { entity_id: candidate.id, name: candidate.name, entity_type: candidate.entity_type },
-          cosine_distance: candidate[:vec_distance].to_f.round(4),
-          recommendation: candidate[:vec_distance].to_f < 0.15 ? "high_confidence_merge" : "review_manually"
-        }
-        next if CompactionReviewService.suppressed?("entity_merge", proposal)
-
-        suggestions << proposal
-        break if suggestions.length >= effective_limit
-      end
+    scan = SuggestMergesScan.new(threshold: effective_threshold, limit: effective_limit, entity_type: entity_type).call
+    result = { suggestions: scan.suggestions, total: scan.suggestions.length, threshold_used: effective_threshold }
+    if scan.stopped
+      # There's no cursor, so a repeated call re-checks the same lowest ids: one type at a time makes progress.
+      type_hint = " #{TYPE_HINT}" if entity_type.blank?
+      result[:next_move] = "#{scan.note}#{type_hint} #{ToolSuccessResponse::DEFAULT_HINTS.fetch(self.class.tool_name)}"
     end
-
-    {
-      suggestions: suggestions,
-      total: suggestions.length,
-      threshold_used: effective_threshold
-    }
+    result
   rescue *ToolError::TIMEOUT_CLASSES
     raise
   rescue StandardError => e

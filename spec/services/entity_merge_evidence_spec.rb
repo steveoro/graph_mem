@@ -54,15 +54,14 @@ RSpec.describe EntityMergeEvidence do
     end
 
     # 1.98.0 (step 4 of the vector search plan): default loads leave the vector out (EmbeddingColumn), so
-    # the source's vector is read from its row; the literal is the one the loaded column gave before.
+    # the source's vector is read from its row (since step 3, sent as a binary literal).
     it "reads the source's vector from its row, for an entity loaded without it" do
       left, right = pair_at_distance(0.2, names: %w[SynthEntityLeft SynthEntityRight])
       share([ left, right ], "The importer retries three times with exponential backoff, always.")
       source = MemoryEntity.find(left.id)
-      literal = "[#{([ 1.0 ] + Array.new(767, 0.0)).join(',')}]"
 
       expect(source.has_attribute?(:embedding)).to be(false)
-      expect(described_class.send(:vector_sql_literal, source)).to eq("VEC_FromText(#{ActiveRecord::Base.connection.quote(literal)})")
+      expect(described_class.send(:source_vector, source)).to eq([ 1.0 ] + Array.new(767, 0.0))
       expect(described_class.candidates_for(source).map(&:target)).to eq([ right ])
     end
 
@@ -151,10 +150,10 @@ RSpec.describe EntityMergeEvidence do
       expect(vector_distance_sql { described_class.candidates_for(embedded) }).not_to be_empty
     end
 
-    it "gets no vector literal" do
+    it "gets no source vector" do
       pending_entity = unembedded { MemoryEntity.create!(name: "SynthEntity1", entity_type: "Task") }
 
-      expect(described_class.send(:vector_sql_literal, pending_entity)).to be_nil
+      expect(described_class.send(:source_vector, pending_entity)).to be_nil
     end
   end
 end

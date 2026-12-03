@@ -535,12 +535,13 @@ RSpec.describe SummarizerService do
         expect { result = described_class.call(query: "Alpha Service caching", entity_id: service.id) }.not_to raise_error
       end
 
-      anchored = sql.grep(/o2\.id = #{embedded.id}\b/)
+      # Since 1.98.0 the anchor's stored vector is a binary literal, not a subquery on its id.
+      anchored = sql.select { |statement| statement.include?(VectorQuery.literal(MemoryObservation.stored_vector(embedded.id))) }
       expect(result[:observations].pluck(:id)).to contain_exactly(embedded.id, pending_fact.id)
       expect(result[:observations].pluck(:has_contradiction)).to all(be(false))
       expect(anchored).not_to be_empty
       expect(anchored).to all(match(/embedded_at`? IS NOT NULL/)) # partners: embedded rows only
-      expect(sql.grep(/o2\.id = #{pending_fact.id}\b/)).to be_empty
+      expect(sql.join).not_to include(VectorQuery.literal(Array.new(768, 0.0)))
     end
 
     it "doesn't give an unembedded observation the top vector score" do

@@ -25,21 +25,11 @@ class EntityMergeEvidence
       return [] if entity.embedded_at.blank?
       return [] if entity.entity_type == NodeOperationsStrategy::PROJECT_ENTITY_TYPE
 
-      source_vector_sql = vector_sql_literal(entity)
-      return [] unless source_vector_sql
+      vector = source_vector(entity)
+      return [] unless vector
 
-      MemoryEntity
-        .where.not(id: entity.id)
-        .where.not(entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE)
-        .where(entity_type: entity.entity_type)
-        .with_embedding
-        .where("id > ?", entity.id)
-        .select("memory_entities.*, VEC_DISTANCE_COSINE(embedding, #{source_vector_sql}) AS vec_distance")
-        .having("vec_distance < ?", review_distance)
-        .order(Arel.sql("vec_distance ASC"))
-        .limit(limit * 3)
-        .to_a
-        .map { |candidate| score_pair(entity, candidate, candidate[:vec_distance].to_f) }
+      nearby(entity, vector, count: limit * 3, review_distance: review_distance)
+        .map { |candidate, distance| score_pair(entity, candidate, distance) }
         .select { |match| match.score >= REVIEW_SCORE }
         .sort_by { |match| [ -match.score, match.distance ] }
         .first(limit)
@@ -153,16 +143,28 @@ class EntityMergeEvidence
       ActiveRecord::Base.connection.select_value(sql)&.to_f
     end
 
+    # The +count+ nearest same-type, higher-id, embedded entities (never a Project) within
+    # +review_distance+, exact (VectorQuery.nearest). The distance query reads ids only; the candidates
+    # load afterwards with the default columns (the vector left out), in the query's order.
+    #
+    # @return [Array<Array(MemoryEntity, Float)>] each candidate with its cosine distance, nearest first
+    def nearby(entity, vector, count:, review_distance:)
+      relation = MemoryEntity.where.not(entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE)
+                             .where(entity_type: entity.entity_type).with_embedding
+                             .where(MemoryEntity.arel_table[:id].gt(entity.id)).select(:id)
+      rows = VectorQuery.nearest(relation, vector, k: count, exact: true, max_distance: review_distance)
+                        .map { |row| [ row.id, row[:vec_distance].to_f ] }
+      return [] if rows.empty?
+
+      records = MemoryEntity.where(id: rows.map(&:first)).index_by(&:id)
+      rows.filter_map { |id, distance| [ records[id], distance ] if records[id] }
+    end
+
     # The source's vector, read from its row: default loads leave the column out (EmbeddingColumn).
-    def vector_sql_literal(entity)
+    def source_vector(entity)
       return if entity.embedded_at.blank?
 
-      vector = MemoryEntity.stored_vector(entity.id).to_a
-      return if vector.empty?
-
-      text = QueryTokenizer.vector_literal(vector)
-      quoted = ActiveRecord::Base.connection.quote(text)
-      "VEC_FromText(#{quoted})"
+      MemoryEntity.stored_vector(entity.id).presence
     rescue StandardError
       nil
     end

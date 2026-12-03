@@ -378,7 +378,8 @@ MCP change (tool counts 12 / 9 / 22, `spec/fixtures/mcp/snapshots/` untouched); 
   `exact`**, not an MCP param, no migration. It governs only `suggest_merges`' per-entity inner query,
   for the MCP tool and the REST copy alike. `vector_search_mode` doesn't affect it, and it doesn't
   affect search.
-- **Recall gate for the merge `ann` path (Decision N2):** the step 1 recall spec gains a
+- **Recall gate for the merge `ann` path (Decision N2; replaced by "Decisions (Dec 3, 2026)": an operator
+  check, `graph_mem:vector_recall MERGE=1`, instead of a CI bar):** the step 1 recall spec gains a
   `suggest_merges` probe set: in `ann` mode, the candidate pairs found per probe entity against exact
   must clear the same Decision 4 bar (≥ 0.8 average, no probe below 0.5). If they don't, step 3 raises
   K (the step 2 tuning of `mhnsw_ef_search` and `M` applies too). Step 3 doesn't merge below the bar.
@@ -403,6 +404,88 @@ MCP change (tool counts 12 / 9 / 22, `spec/fixtures/mcp/snapshots/` untouched); 
 - **MCP tool behaviour** (approved, Decision 6): `suggest_merges` can stop early on the budget, with
   the text line above. In `ann` mode (`suggest_merges_mode`) it can also return different candidates
   when ANN misses near-ties. The params, output fields and tool count stay unchanged.
+
+**As built (PR D, for 1.98.0; branch `claude/vector-d-suggest-merges`).** Line references rechecked on `main`
+at `d547ae17` (PRs C and E merged): `suggest_merges_tool.rb:36-77`, `maintenance_controller.rb:7-45`,
+`entity_merge_evidence.rb:24-46` (VEC_FromText of the stored vector since PR E), `contradiction_detector.rb:277-326`,
+`fact_supersede/candidates.rb:150-161`, `summarizer_service.rb:211-241`. No migration, gem or package; no MCP
+parameter, output field or tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical); the
+`suggest_merges` description is unchanged. Steve's kickoff decision is "Decisions (Dec 3, 2026)".
+- **`VectorQuery.nearest(relation, vector, k:, exact:, max_distance:, ann_k:)`** builds both shapes and reads no
+  setting. `exact`: the relation's rows with their distance in an inner query, the threshold in an outer `WHERE`,
+  ordered by `(vec_distance + 0)` (without the `HAVING`, MariaDB merges the inner query and could serve a plain
+  `ORDER BY <distance> LIMIT n` from the index; the `+ 0` keeps it out, as the EXPLAIN spec pins). `ann`: PR C's
+  inner query (`nearest_sql`, promoted from `GraphMem::VectorAnn` with `ann_k`, `capped_count` and `index_ready?`;
+  VectorAnn keeps only the deferred search tooling and delegates), the relation's filters, the threshold and the
+  limit outside. `VectorQuery.within` is the unordered exact form (the summarizer's partners have no `ORDER BY`).
+- **The scoped checks** pass `exact: true` and read the anchor's stored vector once (one `pluck` per call for the
+  contradiction detector's anchors and the summarizer's marks; `stored_vector` for merge evidence and supersede),
+  sent as a binary literal; their `HAVING` moved to the outer query. Merge evidence's distance query reads ids only
+  and loads its few candidates afterwards with the default columns, so callers (the compactor's `pick_survivor`)
+  see full records. **Identity:** `spec/db/vector_scoped_checks_identity_spec.rb` runs the 1.97.0 queries (copied
+  in) next to the new ones on the clustered fixture: merge evidence at the default and a wider review distance
+  and with 150 rows (and the scored matches, with aliases to lift them over the review floor), contradiction
+  candidates over every entity and a subset at two distances, supersede distances on a 300-member project, and the
+  summarizer's partners (`LIMIT 5` without `ORDER BY` included): the same rows, in the same order, at the same
+  distances. A canary (the exact order flipped, the summarizer's limit at 4) fails four of its six examples.
+- **`suggest_merges` and its REST copy** run one `SuggestMergesScan`: the embedded entities in id batches of 500
+  (`find_each`; ids, names and types, never the vector), each one's vector read with `stored_vector`, then
+  `VectorQuery.nearest` for its 3 nearest higher-id, embedded entities of the same type under the threshold (the
+  REST copy too, since Steve's answer 2 of Dec 3; it paired across types before); candidate rows carry id, name
+  and type only. `suggest_merges_mode` and the budget are read once per call;
+  `ann` needs the VECTOR KEY (else exact), with `ann_k` = `VectorQuery.ann_k(3)` plus the unembedded entities (PR
+  C's formula: 100 + unembedded, at most 1,000), counted once per call. Kept at review (2026-12-03): a live graph
+  has no unembedded entities, so `ann_k` is 100 there, and the added count keeps the outer filter fed; **a graph
+  with many unembedded rows pushes `ann_k` to its cap of 1,000** (the bench's 5% placeholders: 619 at 10k, 1,000
+  at 50k), which makes the ann path slower than exact there. In `exact` mode the candidates are the MCP
+  tool's 1.97.0 ones (`spec/db/suggest_merges_ann_spec.rb`: its 1.97.0 per-entity query and the whole scan; the
+  REST copy's cross-type query was checked the same way until answer 2 made it same-type). The `ann` path is pinned for correctness (same type, higher id, embedded, under the threshold,
+  nearest first, never nearer than exact's i-th, the index read with the planned LIMIT, the limit and the budget),
+  not recall (Dec 3).
+- **The budget line.** The MCP tool's text output is the JSON of its result, whose only free-text field is
+  `next_move`; a stopped scan puts "Scan stopped after the time budget: N of M entities checked." before the usual
+  hint there (M = the entities the scan covers, `entity_type` applied). No new MCP field (Steve's answer 1 of
+  Dec 3). The REST answer, which has no text field, adds `stopped_by_budget: true`, `entities_checked` and
+  `entities_total` then (answer 3; absent when the scan finished; Swagger and the REST reference document them),
+  and the log gets the line (`[suggest_merges] …`). The operator UI's Review › import of a live scan runs the tool
+  and ignores `next_move`.
+- **Settings** (Embeddings tab, last, in this order): `suggest_merges_mode` (select, `:vector_lookup_mode`
+  validator, blank stores `exact`; read uncached through `AppSettings.suggest_merges_ann?`) and
+  `suggest_merges_time_budget_seconds` (1-600; uncached and clamped through `AppSettings.suggest_merges_budget_seconds`).
+  The tooltip component is `e1b8cda0` cherry-picked, plus the `info_button` key; its request and system specs moved
+  from `vector_search_mode` to the two fields. Wording changes from the drafted keys: the mode's tooltip adds the
+  recall check (Dec 3) and its description says "check recall before ann"; the budget's tooltip says the MCP
+  tool's answer gives the count (REST has no text) and adds "filter by entity type".
+- **`graph_mem:vector_recall MERGE=1`** (`THRESHOLD`, default 0.3; `K`, default the app's `ann_k`; `PROBES`
+  probe entities that have an exact candidate, at most 20 × `PROBES` tried): per probe, the share of
+  `SuggestMergesScan`'s exact candidates its ann path finds; read-only, counts only. Its spec checks the exact side
+  against a brute-force cosine ranking in Ruby and pins the ann side's filters and inner LIMIT.
+- **Also changed:** `MemoryEntity`'s counter default skips a narrowed select; existing specs edited for the new SQL
+  (the zero-vector examples of the contradiction detector, the summarizer, the tool and the REST copy grepped the
+  subquery's id; merge evidence's private literal helper; the EXPLAIN signatures; `vector_recall_spec`'s stub). The
+  search channels keep their own exact shapes (PR C's identity spec); there is no `vector_search_mode`.
+- **Bench** (one workstation, MariaDB 11.8.9, M=6, `mhnsw_ef_search` 20, 16 MiB cache; **synthetic** rows: 50
+  clusters, 5% zero-vector placeholders, 10 types; p50 / p95 of 20 anchors; "before" is `main` at `d547ae17`):
+
+  | `suggest_merges` | 10k, before | 10k, PR D | 50k, before | 50k, PR D |
+  |---|---:|---:|---:|---:|
+  | one entity, exact (PR D: with its vector read) | 1.13 / 17.1 ms | 1.47 / 22.5 ms | 200 / 516 ms | 199 / 511 ms |
+  | one entity, ann (`ann_k` 619 / 1,000) | — | 3.99 / 13.8 ms | — | 231 / 381 ms |
+  | one call, limit 20, exact / ann | — | 37 / 64 ms (8 / 13 entities) | — | 4.3 / 3.1 s (8 / 13 entities) |
+  | one call past every pair, 30 s budget, exact | every entity, no budget (estimate 10.7 s) | 20.6 s, all 9,481 entities, 18,860 pairs | every entity, no budget (estimate 159 min) | stopped at 30.5 s: 57 of 47,514 entities |
+  | the same, ann | — | stopped at 30.0 s: 8,005 of 9,481 | — | stopped at 30.2 s: 163 of 47,514 |
+  | ann candidates' share of exact's (synthetic) | — | 0.553, 33 of 81 entities below 0.5 | — | 0.455, 52 of 96 below 0.5 |
+  | merge evidence, one entity (exact) | 4.24 / 9.10 ms | 3.69 / 8.18 ms | 204 / 513 ms | 192 / 486 ms |
+
+  The ann path is slower than exact here because the placeholders push `ann_k` to 619 and 1,000: at `K` 100 one
+  entity took 1.02 ms at 10k and 46 ms at 50k (p50, 40 anchors), its share of exact's 0.52 and 0.32. On this
+  fixture's islands (PR C) neither K clears Decision 4's bar; the live graph's entity channel did (0.99 at K
+  100-160), which is why the operator's `MERGE=1` reading decides. **The exact shape's outer `WHERE`**, measured
+  against a `HAVING` on the same binary literal and columns (40 anchors × 3, run in sequence): 1.39 against 1.23
+  ms at 10k (the distance is computed twice), and 26 against 46 ms at 50k, where the buffer pool warmed as the
+  shapes ran, so that one is inconclusive; both beat 1.97.0's shape (1.45 ms, 123 ms). 200k rows was not run (as
+  in B, C and E). Kept at review (2026-12-03): the outer `WHERE` with `(vec_distance + 0)`, as the plan asks and
+  the identity spec covers; a `HAVING` would gain about 0.16 ms an entity at 10k.
 
 ## Settings page fields and tooltips (steps 2 and 3; Decision N3)
 
@@ -664,7 +747,7 @@ releases placed:
 | A | Step 0: specs, then guard fixes (summarizer, ranker, the other guards). **1.93.5** | S, ~250-450 lines | none | decided: bug fix (Decision 2) |
 | B | Step 1: bench rake task (search latency, recall, write cost), EXPLAIN-shape, recall and filter-hazard specs. **1.93.5** (release in this PR) | S/M, ~500-800 lines | A | none (specs and opt-in tooling) |
 | C | Step 2: inner-ANN search channels, exact fallback, `vector_search_mode` setting (default `exact`, **search only**) with its info tooltip, plus the Settings info-tooltip component (`_field`, CSS, Stimulus controller), recall tuning to the bar, operator docs. **1.98.0** **As built (Dec 2): ANN deferred; C ships the exact search's binary literal, `graph_mem:vector_recall` and the bench's ANN tooling; the tooltip component moves to D.** | M, ~800-1,200 lines | B | decided (Decisions 3, 4, N2, N3) |
-| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
+| D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** **As built (Dec 3): the `ann` path stays, gated by the operator's `graph_mem:vector_recall MERGE=1` instead of a CI bar (Decisions, Dec 3); the budget line goes in `next_move`; the REST copy pairs same-type and gains the budget keys (Steve's answers, Dec 3).** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** **As built (Dec 2): `ignored_columns` through `EmbeddingColumn`, with a loud `read_attribute` guard and `stored_vector`; the bench's Row loading section.** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
@@ -688,8 +771,10 @@ approval.
   `embeddings:add_indexes` does it, and dropped afterwards so other specs see the usual schema.
 - Recall thresholds: ANN against exact recall@10 ≥ 0.8 average, with no probe below 0.5, on the
   ~2,000-row CI fixture (Decision 4, a starting bar that step 2 must clear). The same bar applies to
-  `suggest_merges` in `ann` mode (candidate pairs per probe entity against exact, Decision N2). In
-  `exact` mode `suggest_merges` keeps today's results, checked on a fixture small enough to stay below K.
+  `suggest_merges` in `ann` mode (candidate pairs per probe entity against exact, Decision N2), replaced by
+  "Decisions (Dec 3, 2026)": CI pins that path's correctness, and the operator checks its recall with
+  `graph_mem:vector_recall MERGE=1`. In `exact` mode `suggest_merges` keeps today's results (PR D:
+  `spec/db/suggest_merges_ann_spec.rb`).
 - Performance: the bench rake task is opt-in and never runs in CI (CircleCI medium is too noisy).
   Each of B, C, D and E pastes its numbers into the PR body at 10k, 50k and 200k synthetic rows. B
   includes write cost with and without the index.
@@ -769,3 +854,40 @@ Steve's decision on a proposal from Graphy's first review of the Dream State R2 
   operator repeat the reading when the graph has grown, and `GraphMem::VectorAnn` keeps the shape for
   the bench. PR D's `suggest_merges_mode` `ann` path is to be reconfirmed at D's kickoff for the same
   reason, and the Settings info-tooltip component moves to D with its first user.
+
+## Decisions (Dec 3, 2026)
+
+Steve's decision at PR D's kickoff (2026-12-03), on the reconfirmation "Decisions (Dec 2, 2026)" asked for:
+
+- **`suggest_merges_mode` stays an opt-in setting**, as planned (`exact | ann`, default `exact`, merge
+  suggestions only), **but its `ann` path is not gated by the synthetic CI recall bar.** PR C found that at
+  MariaDB's default M=6 the synthetic clustered fixture can't clear Decision 4's bar, while the entity
+  channel on a live graph's real vectors did. Instead:
+  - `bin/rails graph_mem:vector_recall` (PR C's read-only, counts-only check) gains a **merge-shape mode**
+    (`MERGE=1`): per probe entity it compares the `ann` path's candidate pairs (the inner ANN query, then the
+    same-type, `id > ?`, `embedded_at` and threshold filters outside) with the `exact` ones, and reports the
+    same counts (average, lowest, probes below 0.5, perfect probes);
+  - the operator docs (`docs/operator/embeddings.md`, `docs/app_settings_reference.md`, and the setting's
+    tooltip and description) tell the operator to run it and compare it with Decision 4's bar (average ≥ 0.8,
+    no probe below 0.5) before switching to `ann`;
+  - CI pins the `ann` path's **correctness** (same-type candidates within the threshold, the filters, the
+    batching, the budget), not its recall on the synthetic fixture;
+  - the merge-shape mode gets an oracle-based spec like `vector_recall_spec`'s "what it measures" block: a
+    brute-force check of the exact side, and the filters pinned.
+
+  This replaces step 3's "Recall gate for the merge `ann` path" and the "Test burden" line that applies the
+  bar to `suggest_merges` in CI.
+- **The budget stop's `next_move` also says "Pass entity_type to scan one type at a time."** when the call passed
+  no `entity_type` (Steve, 2026-12-03, on Graphy's #222 review): the scan has no cursor, so a repeated call
+  re-checks the same lowest ids, and scanning one type at a time is how an agent makes progress on a big graph.
+
+Steve's answers to the questions PR D's first report raised (2026-12-03):
+
+1. **The budget line stays in `next_move`**, as built: the MCP tool's text output is the JSON of its result,
+   and `next_move` is its one free-text field. No new MCP field.
+2. **The REST copy pairs same-type, like the MCP tool.** `GET /api/v1/maintenance/suggest_merges` paired an
+   entity with its nearest entities of any type (the MCP tool gained the type filter in July 2026; the REST
+   copy never did). It now pairs only entities of the same type: a REST behaviour change, in the CHANGELOG,
+   Swagger and the REST reference.
+3. **The REST copy says when the budget stopped the scan:** its JSON then gains `"stopped_by_budget": true`,
+   `"entities_checked": N` and `"entities_total": M`; the keys are absent when the scan finished.

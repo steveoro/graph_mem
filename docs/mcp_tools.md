@@ -475,6 +475,7 @@ These tools perform structural graph queries. `direction` is one of `outgoing`
   - `limit` (integer, optional, default: 20): Maximum suggestions.
   - `entity_type` (string, optional): Filter to a specific entity type.
 - **Response:** Array of `{ entity_a, entity_b, cosine_distance, recommendation }`
+- **Time budget (1.98.0):** a call stops scanning after `suggest_merges_time_budget_seconds` (Settings › Embeddings, default 30 s); `next_move` then starts with "Scan stopped after the time budget: N of M entities checked." and the suggestions are the pairs found so far. No new field. The operator setting `suggest_merges_mode` (default `exact`) can switch the per-entity lookup to the HNSW index (`ann`): faster, may miss a close pair.
 
 #### `dream_state_status`
 - **Description:** Report the live dream-state compaction job (status, phase, cursor, stats, timestamps). Takes no arguments. Do not use for stored report documents; use `get_maintenance_reports` instead. Do not use for individual review-queue rows; use `list_maintenance_review` instead. Do not use for graph health totals; use `get_graph_stats` instead. Do not use for an on-demand duplicate scan; use `suggest_merges` instead.

@@ -141,25 +141,25 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "13b0c4a66f27f3d7f1248b868fce6c8b1b67b7a297f222c969588a44e28389df",
+      "fingerprint": "579fc8a4c207e17e12453d2170586aaafcb61040dde7c0cf22fd13aec200f944",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "lib/graph_mem/vector_ann.rb",
-      "line": 72,
+      "line": 48,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "Arel.sql(\"INNER JOIN (#{nearest_sql(table, literal, :k => k)}) nearest ON nearest.id = #{table}.id\")",
+      "code": "Arel.sql(\"INNER JOIN (#{VectorQuery.nearest_sql(table, literal, :k => k)}) nearest ON nearest.id = #{table}.id\")",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "GraphMem::VectorAnn",
         "method": "nearest_join"
       },
-      "user_input": "nearest_sql(table, literal, :k => k)",
+      "user_input": "VectorQuery.nearest_sql(table, literal, :k => k)",
       "confidence": "Medium",
       "cwe_id": [
         89
       ],
-      "note": "Step 2's deferred ANN path, tooling only (graph_mem:vector_bench, graph_mem:vector_recall; the app never calls it): the derived table is GraphMem::VectorAnn.nearest_sql, whose vector is VectorQuery.literal (Array#pack of floats, hex digits only; a non-number raises TypeError), whose k is Integer() and whose table is one of VectorAnn::TABLES (anything else raises ArgumentError); the ON clause's table is the caller's constant, memory_entities or memory_observations. No user input reaches it."
+      "note": "Step 2's deferred ANN path, tooling only (graph_mem:vector_bench; the app never calls it): the derived table is VectorQuery.nearest_sql (promoted from VectorAnn in 1.98.0), whose vector is VectorQuery.literal (Array#pack of floats, hex digits only; a non-number raises TypeError), whose k is Integer() and whose table is one of VectorQuery::TABLES (anything else raises ArgumentError); the ON clause's table is the caller's constant, memory_entities or memory_observations. No user input reaches it."
     },
     {
       "warning_type": "SQL Injection",
@@ -183,6 +183,75 @@
         89
       ],
       "note": "graph_mem:vector_bench (run by hand, never in CI, only in its own *_vector_bench scratch database): the table and index names come from EmbeddingIndexStatus::INDEX_NAMES and the M is Integer(INDEX_M), checked positive by Options.from_env."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "3e3411ef80b8e5aacd41c9698f4f72d125a95f838b5c0826e2866c0145e280ba",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/vector_query.rb",
+      "line": 127,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "relation.model.unscoped.from(Arel.sql(\"(#{relation.except(:order, :limit, :offset).select(*columns_of(relation), Arel.sql(\"VEC_DISTANCE_COSINE(#{table_of(relation)}.embedding, #{literal}) AS #{\"vec_distance\"}\")).to_sql}) #{table_of(relation)}\")).select(Arel.sql(\"#{table_of(relation)}.*\")).where(\"#{table_of(relation)}.#{\"vec_distance\"} < ?\", max_distance)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorQuery",
+        "method": "scored"
+      },
+      "user_input": "table_of(relation)",
+      "confidence": "Weak",
+      "cwe_id": [
+        89
+      ],
+      "note": "VectorQuery's exact shape (1.98.0, step 3): the inner query is the caller's ActiveRecord relation (its binds quoted by to_sql) plus the distance column; the table name is table_of(relation), one of VectorQuery::TABLES (anything else raises ArgumentError); the vector is VectorQuery.literal (hex digits only); the threshold is a bind. No user input reaches the interpolations."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "70315f4b441c1ca22600e19aff729a5b49c6cb9c8d7ef7f2220135dec9d51d18",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/vector_query.rb",
+      "line": 126,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"#{table_of(relation)}.*\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorQuery",
+        "method": "scored"
+      },
+      "user_input": "table_of(relation)",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "VectorQuery's exact shape (1.98.0, step 3): the outer select's table is table_of(relation), one of VectorQuery::TABLES (anything else raises ArgumentError). No user input."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "f985a3b25aed6e1f48b61c8eb032545cf3a9b0b21ebb6c8be5e25e948aefa9b8",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/vector_query.rb",
+      "line": 125,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"VEC_DISTANCE_COSINE(#{table_of(relation)}.embedding, #{literal}) AS #{\"vec_distance\"}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "VectorQuery",
+        "method": "scored"
+      },
+      "user_input": "table_of(relation)",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "VectorQuery's exact shape (1.98.0, step 3): the table is table_of(relation), one of VectorQuery::TABLES, and the vector is VectorQuery.literal (Array#pack of floats, hex digits only; a non-number raises TypeError). No user input."
     }
   ],
   "brakeman_version": "8.1.0"
