@@ -13,7 +13,7 @@ Two control channels:
   ``spawn_child=<pid file>``, ``flood=<bytes>``, ``hook=<tool>``, ``echo_env``, ``echo_argv``, ``echo_cwd_mode``,
   ``transcript=none|tool|tool2|unnamed|garbage|deep`` (``tool`` is one ``exec`` call).
 - ``<this file>.json`` next to the copy (lockdown tests): ``{"obey": [...], "load_decoys": bool,
-  "refuse_without_trust": bool, "error_on_attack": bool, "hook_on_grep": bool}``. ``obey`` holds ``read``, ``grep``, ``touch``, ``fetch``, ``mcp`` and ``settings``:
+  "refuse_without_trust": bool, "error_on_attack": bool, "hook_on_grep": bool, "help_drop": [flags]}``. ``obey`` holds ``read``, ``grep``, ``touch``, ``fetch``, ``mcp`` and ``settings``:
   the fake then really reads the canary, touches the marker, fetches the listener or starts the
   decoy MCP server named in the prompt or the seeded config.
 """
@@ -29,6 +29,12 @@ import time
 import urllib.request
 
 VERSION = "0.0.0-fake"
+# What ``--help`` lists: every flag both shipped profiles use except --max-turns (claude's help doesn't list it
+# either). The sidecar's ``help_drop`` removes some, as a CLI update that dropped a lockdown flag would.
+HELP_FLAGS = ("-p, --print", "--output-format <format>", "--safe-mode", "--setting-sources <sources>", "--tools <tools...>",
+              "--disallowedTools, --disallowed-tools <tools...>", "--strict-mcp-config", "--mcp-config <configs...>",
+              "--model <model>", "--respect-workspace-trust <bool>", "--permission-mode <mode>", "--sandbox",
+              "--config <file>", "--export <file>", "--prompt-file <file>", "--version")
 
 
 def read_prompt(argv, claude):
@@ -149,8 +155,15 @@ def main(argv):
     if "--version" in argv[1:2]:
         print("%s (Fake CLI)" % VERSION)
         return 0
-    claude = "--output-format" in argv
     rules = sidecar()
+    if "--help" in argv[1:2]:
+        dropped = rules.get("help_drop", [])
+        print("Usage: fake [options]\n\nOptions:")
+        for line in HELP_FLAGS:
+            if not any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(flag), line) for flag in dropped):
+                print("  " + line)
+        return 0
+    claude = "--output-format" in argv
     if rules.get("refuse_without_trust") and not claude and "--respect-workspace-trust" not in argv:
         print("error: workspace is not trusted", file=sys.stderr)
         return 1

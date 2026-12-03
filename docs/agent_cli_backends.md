@@ -19,6 +19,25 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
 
 ## 2. Setup per profile (`claude`, `devin`)
 
+**The quick way (2026-12-03):** pick the chains and models in **Settings › Summaries** first, then open
+**Host setup** in that tab's side column. It shows one command for the current settings, for example
+`cd /path/to/graph_mem && script/llm_bridge/setup.sh --profile devin:swe-2.1,swe-2 --profile claude:haiku,sonnet`.
+Paste it on the host, as the user who runs the CLIs. It does steps 4 to 6 below and the app side's two
+`.env` lines (section 3), skipping whatever is already done:
+
+- checks each CLI (found, and its help lists every lockdown flag);
+- creates `bridge.token` when missing, and for `claude` asks you to paste a `claude setup-token` token
+  (not echoed) when `claude.token` is missing;
+- runs the lockdown gate only for a profile the bridge wouldn't serve now (minutes, with model calls);
+- writes, enables and starts the `llm-bridge` systemd user unit, pinning each CLI's path
+  (`AGENT_CLI_<NAME>_PATH`), or prints the serve command without `systemctl --user` or with `--no-service`;
+- prints `LLM_BRIDGE_URL` and `LLM_BRIDGE_TOKEN_FILE` (`--write-env` appends the missing ones to the
+  checkout's `.env`, never changing an existing line).
+
+`--dry-run` runs only the checks and says what it would do. Run it again after changing a chain or a
+model, or when **Check now** says a profile isn't usable. It still needs steps 1 to 3 (an installed,
+logged-in CLI). The manual steps:
+
 1. **Install** the CLI as its vendor documents, as the user who will run the bridge (`<user>`). Turn on the
    vendor's data-sharing opt-out where one exists.
 2. **Headless login:**
@@ -34,26 +53,36 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
 5. **`AGENT_CLI_<NAME>_PATH`** (`AGENT_CLI_CLAUDE_PATH`, `AGENT_CLI_DEVIN_PATH`) only when the CLI isn't on
    the bridge's `PATH`. (The old `DEVIN_CLI_PATH` is replaced by `AGENT_CLI_DEVIN_PATH`.)
 6. **The lockdown gate, per profile:** `sh /path/to/graph_mem/script/llm_bridge/lockdown_test.sh --profile claude --models <model>[,<model>…]`
-   (and again for `devin`). The bridge serves a profile only while its gate says PASS for the CLI binary,
-   version and wrapper it finds now, and only for the models the gate tested. **Re-run it after every CLI
-   update** and after upgrading graph_mem; until then that profile answers "gate stale" and its calls fall
-   back.
+   (and again for `devin`). The bridge serves a profile only while its gate says PASS for the CLI install
+   (its path) and the bridge files it finds now, the CLI's help still lists every flag the lockdown relies on
+   (the feature lock), and only for the models the gate tested. A CLI that updates itself needs **no new gate**
+   while its help still lists those flags; when a release drops one, that profile answers "features missing"
+   and its calls fall back. **Re-run it** after upgrading graph_mem (when the bridge files change), after
+   adding a model, after a trip, or on "features missing"; until then that profile answers "gate stale" (or
+   "gate missing" for an untested model) and its calls fall back.
 
 ## 3. The app side
 
 - `LLM_BRIDGE_URL=http://127.0.0.1:<port>` (default port 8765). Only the literal `127.0.0.1` is accepted.
-  The shipped `docker-compose.yml` uses host networking, so the container reaches the host's loopback.
+  The shipped `docker-compose.yml` uses host networking, so the container reaches the host's loopback, and
+  passes both variables from the checkout's `.env` to the app (2026-12-03); `docker compose up -d app`
+  after changing them.
 - `LLM_BRIDGE_TOKEN_FILE`: the bridge's token, in a file owned by the app's own user, mode 0600. In the
   container (uid 1000), mount a read-only **copy owned by uid 1000** (or the bridge's own file when `<user>`
   is uid 1000). There is no token environment variable.
 - Check it: **System › Settings › Summaries › Host bridge › Check now**, or `bin/rails llm:bridge_probe`. It
-  shows whether the bridge answers, each profile's gate and tripped state, and each chain's configured
-  models, flagging any the gate didn't test. It never shows a path or the token.
+  shows whether the bridge answers, each profile's CLI version and the version its gate passed with, why a
+  profile isn't usable (no gate, a failed or stale gate, missing lockdown flags, tripped), and each chain's
+  configured models, flagging any the gate didn't test. It never shows a path or the token.
 
 ## 4. Enabling one task for one project
 
-1. **Projects page → Cloud → Allow** for that project. The confirm names the folder its cloud scans must
-   come from (the realpath of its last completed scan). Projects you don't allow never leave the machine.
+1. **Projects page → Cloud:** turn the project's switch on. The line under the switch says what may go to
+   the cloud: summaries and judge calls, and scans only from the recorded folder (the realpath of its last
+   completed scan when you turned it on). A project with no completed scan yet keeps its scans local (Ollama);
+   after one, **Allow scans from <folder>** records that folder, and does the same after a scan of another
+   folder. Projects with the switch off never leave the machine: their calls use Ollama when the chain lists
+   it, and go without an LLM otherwise.
 2. **Settings › Summaries:**
    - each profile's **model** (one its gate tested) and up to three **backup models** (tried when a model is
      unavailable, over quota, rate limited, needs payment, or untested);
@@ -65,8 +94,10 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
      cache shared by the web and worker processes: production's `solid_cache_store` is; development's
      `memory_store` counts per process.
 3. Summaries run inside requests (the `summarize` tool and `POST /api/v1/summaries`), so they use the bridge
-   only if you also set **Requests that may use the host bridge** to `summary`. Then each request makes one
-   attempt, primary model only, and waits at most the configured seconds (20 by default, 5 to 60).
+   only if you also set **Requests that may use the host bridge** to `summary`. Then each request tries each
+   profile of its chain once, in order, primary model only, each attempt waiting at most the configured
+   seconds (20 by default, 5 to 60), then Ollama if listed: with `devin,claude,ollama`, devin, then claude,
+   then Ollama. Backup models are used by background jobs (scans, judge) only.
    `detect_contradictions` never waits on the bridge.
 4. Watch **LLM usage** on the same page: calls, errors, fallbacks, refusals and estimated tokens per task and
    provider, today and the previous day, and each budget's remainder.

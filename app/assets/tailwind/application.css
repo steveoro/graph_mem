@@ -426,6 +426,61 @@
     background: var(--color-ui-surface);
   }
 
+  /* An on/off switch: a button_to submit drawn as a toggle (role="switch", aria-checked), no JS. */
+  .ui-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.125rem 0.25rem 0.125rem 0;
+    border: 0;
+    border-radius: var(--radius-ui);
+    background: none;
+    color: var(--color-ui-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ui-switch:focus-visible {
+    outline: 2px solid var(--color-ui-focus);
+    outline-offset: 2px;
+  }
+
+  .ui-switch__track {
+    position: relative;
+    flex: none;
+    width: 2.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--color-ui-border);
+    transition: background-color 0.15s;
+  }
+
+  .ui-switch__track::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 999px;
+    background: var(--color-ui-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition: transform 0.15s;
+  }
+
+  .ui-switch:hover .ui-switch__track {
+    background: var(--color-ui-text-muted);
+  }
+
+  .ui-switch[aria-checked="true"] .ui-switch__track {
+    background: var(--color-ui-warn);
+  }
+
+  .ui-switch[aria-checked="true"] .ui-switch__track::after {
+    transform: translateX(1rem);
+  }
+
   /* Review & Fix (UI-5b) */
   .ui-toast--undo {
     border-left-color: var(--color-ui-ok);

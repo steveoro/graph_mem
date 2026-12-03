@@ -51,6 +51,7 @@ class FakeCliCase(unittest.TestCase):
             self.install(name)
         write_private(os.path.join(self.state, "claude.token"), "fake-" + secrets.token_urlsafe(24))
         agent_cli._VERSIONS.clear()
+        agent_cli._HELPS.clear()
 
     def install(self, name, version="0.0.0-fake", sidecar=None):
         """Install the fake CLI as ``bin/<name>`` (a new inode each time) and point the profile at it."""

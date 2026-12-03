@@ -1,6 +1,7 @@
 -# Settings › Summaries: the host bridge (agent-CLI PR4). Nothing but "not configured" while
 -# LLM_BRIDGE_URL is unset; otherwise a "Check now" button (POST, operator only) and, after one,
--# what Llm::BridgeProbe saw. No path or token is ever shown; passed_on is text only.
+-# what Llm::BridgeProbe saw: per profile the CLI version, the version the gate passed with, and why
+-# a profile isn't usable. No path or token is ever shown; passed_on is text only.
 - probe = @bridge_probe
 - reason = probe ? probe[:reason] : Llm::BridgeClient.new.reason
 .system-bridge{ data: { testid: "settings-bridge-probe" } }
@@ -14,11 +15,14 @@
         - probe[:profiles].each do |name, info|
           %li{ data: { testid: "bridge-probe-profile-#{name}" } }
             = t("system.settings.summaries.bridge.profile", name: name,
-              cli: t("system.settings.summaries.bridge.#{info[:cli_ok] ? 'cli_ok' : 'cli_missing'}"),
-              gate: info[:gate_result] ? t("system.settings.summaries.bridge.gate", result: info[:gate_result], on: info[:passed_on] || "?") : t("system.settings.summaries.bridge.no_gate"),
-              usable: t("system.settings.summaries.bridge.#{info[:gate_ok] ? 'gate_ok' : 'gate_not_ok'}"))
+              cli: info[:cli_ok] ? t("system.settings.summaries.bridge.cli_ok", version: info[:cli_version] || "?") : t("system.settings.summaries.bridge.cli_missing"),
+              gate: info[:gate_result] ? t("system.settings.summaries.bridge.gate", result: info[:gate_result], on: info[:passed_on] || "?", version: info[:gate_cli_version] || "?") : t("system.settings.summaries.bridge.no_gate"),
+              usable: info[:gate_ok] ? t("system.settings.summaries.bridge.gate_ok") : t("system.settings.summaries.bridge.not_usable",
+                why: t("system.settings.summaries.bridge.why.#{info[:reason] || 'other'}", flags: info[:missing_flags].to_a.join(", "))))
             - if info[:tripped]
               %strong= t("system.settings.summaries.bridge.tripped")
+            - unless info[:gate_ok]
+              %span{ data: { testid: "bridge-probe-rerun-#{name}" } }= t("system.settings.summaries.bridge.rerun")
     - elsif probe
       %p.system-hint{ data: { testid: "bridge-probe-status" } }= t("system.settings.summaries.bridge.problem", reason: probe[:reason])
     - elsif reason

@@ -136,10 +136,10 @@ class TokenAndRoutesTest(BridgeCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["bridge_version"], bridge.BRIDGE_VERSION)
         devin = body["profiles"]["devin"]
-        self.assertEqual(set(devin), {"cli_ok", "cli_realpath", "cli_version", "gate", "gate_ok", "tripped"})
+        self.assertEqual(set(devin), {"cli_ok", "cli_realpath", "cli_version", "missing_flags", "gate", "gate_ok", "tripped", "reason"})
         self.assertEqual(set(devin["gate"]), {"result", "cli_version", "wrapper_digest", "models", "passed_on"})
-        self.assertEqual((devin["cli_ok"], devin["gate_ok"], devin["tripped"], devin["cli_version"]),
-                         (True, True, False, "0.0.0-fake (Fake CLI)"))
+        self.assertEqual((devin["cli_ok"], devin["gate_ok"], devin["tripped"], devin["cli_version"], devin["reason"], devin["missing_flags"]),
+                         (True, True, False, "0.0.0-fake (Fake CLI)", None, []))
 
 
 class ValidationTest(BridgeCase):
@@ -174,16 +174,26 @@ class GateTest(BridgeCase):
         self.assertEqual(self.outcome(), (503, "gate_missing"))
         self.gate("devin", wrapper_digest="0" * 64)
         self.assertEqual(self.outcome(), (503, "gate_stale"))
-        self.gate("devin", cli_realpath=os.path.join(self.tmp, "old", "devin"))
+        self.gate("devin", cli_path=os.path.join(self.tmp, "elsewhere", "devin"))  # another install of the CLI
         self.assertEqual(self.outcome(), (503, "gate_stale"))
         self.gate("devin", runs_dir=os.path.join(self.state, "runs"))  # the gate checked other parents
         self.assertEqual(self.outcome(), (503, "gate_stale"))
         self.gate("devin")
         self.assertEqual(self.outcome(), (200, None))
+
+    def test_an_auto_updated_cli_is_served_while_its_help_lists_every_lockdown_flag(self):
+        self.gate("devin", cli_realpath=os.path.join(self.tmp, "_versions", "0.0.0-fake", "devin"))  # the build that passed
         self.install("devin", version="0.0.2-fake")  # an auto-update swapped the binary
         status, body = self.complete()
-        self.assertEqual((status, body["failure_class"], body["cli_version"]), (503, "gate_stale", "0.0.2-fake (Fake CLI)"))
-        self.assertEqual(self.client.call("GET", "/v1/health")[1]["profiles"]["devin"]["gate_ok"], False)
+        self.assertEqual((status, body["failure_class"], body["cli_version"]), (200, None, "0.0.2-fake (Fake CLI)"))
+        devin = self.client.call("GET", "/v1/health")[1]["profiles"]["devin"]
+        self.assertEqual((devin["gate_ok"], devin["cli_version"], devin["gate"]["cli_version"]),
+                         (True, "0.0.2-fake (Fake CLI)", "0.0.0-fake (Fake CLI)"))
+        self.install("devin", version="0.0.3-fake", sidecar={"help_drop": ["--sandbox"]})  # a release dropped a flag
+        status, body = self.complete()
+        self.assertEqual((status, body["failure_class"], body["cli_version"]), (503, "features_missing", "0.0.3-fake (Fake CLI)"))
+        devin = self.client.call("GET", "/v1/health")[1]["profiles"]["devin"]
+        self.assertEqual((devin["gate_ok"], devin["reason"], devin["missing_flags"]), (False, "features_missing", ["--sandbox"]))
 
     def test_a_gate_file_others_can_read_counts_as_missing(self):
         os.chmod(os.path.join(self.state, "gates", "devin.json"), 0o644)
@@ -257,3 +267,28 @@ class RunTest(BridgeCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OfflineCheckTest(FakeCliCase):
+    def write_gate(self, name, models):
+        record = dict(agent_cli.check(agent_cli.load_profile(name)), result="PASS", models=models, runs_dir=agent_cli.runs_dir(self.state))
+        os.makedirs(os.path.join(self.state, "gates"), mode=0o700, exist_ok=True)
+        write_private(os.path.join(self.state, "gates", name + ".json"), json.dumps(record))
+
+    def check(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = bridge.main(["check", *argv])
+        return code, json.loads(out.getvalue())
+
+    def test_check_says_whether_each_model_would_be_served(self):
+        code, report = self.check("--profile", "devin", "--models", "fake-model")
+        self.assertEqual((code, report["ok"], report["reason"]), (1, False, "gate_missing"))
+        self.write_gate("devin", ["fake-model"])
+        code, report = self.check("--profile", "devin", "--models", "fake-model,fake-backup")
+        self.assertEqual((code, report["reason"], report["models"]), (1, "gate_missing", {"fake-model": None, "fake-backup": "gate_missing"}))
+        code, report = self.check("--profile", "devin", "--models", "fake-model")
+        self.assertEqual((code, report["ok"], report["reason"], report["gate_cli_version"]), (0, True, None, "0.0.0-fake (Fake CLI)"))
+        os.makedirs(os.path.join(self.state, "tripped"), mode=0o700)
+        write_private(os.path.join(self.state, "tripped", "devin.json"), "{}")
+        self.assertEqual(self.check("--profile", "devin", "--models", "fake-model")[1]["reason"], "tripped")

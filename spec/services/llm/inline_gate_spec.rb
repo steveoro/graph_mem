@@ -3,8 +3,9 @@
 require "rails_helper"
 
 # Agent-CLI PR5, step I: no request (MCP summarize, POST /api/v1/summaries, detect_contradictions)
-# waits on the bridge unless the operator opted the summary task in; then one attempt, primary model
-# only, with a capped timeout. generated_by names the answering model.
+# waits on the bridge unless the operator opted the summary task in; then one attempt per cloud entry
+# of the chain (2026-12-03; it was one attempt in all), primary model only, each with a capped
+# timeout. generated_by names the answering model.
 RSpec.describe "The inline gate" do
   let!(:project) { MemoryEntity.create!(name: "Gadget Project", entity_type: "Project", cloud_allowed: true) }
   let!(:widget) { fs_member!(project, "SynthWidget", "Component") }
@@ -61,20 +62,37 @@ RSpec.describe "The inline gate" do
     expect(stub.requests.map { |request| request.json["model"] }).to eq([ "zq7-claude" ])
   end
 
-  it "with the opt-in, tries one cloud attempt only, then Ollama" do
+  it "with the opt-in, tries each cloud entry once, primary model only, then Ollama" do
     AppSettings.llm_chain_summary = "claude,devin,ollama"
     AppSettings.llm_profile_devin_model = "zq7-devin"
+    AppSettings.llm_profile_devin_backup_models = "zq7-devin-b1"
     AppSettings.llm_inline_cloud_tasks = "summary"
     allow(handler).to receive(:call).and_return([ 503, { ok: false, failure_class: "gate_stale" } ])
     answering = FakeProvider.new(name: "ollama", result: { ok: true, text: "SynthWidget renders frames.", error: nil, latency_ms: 1.0 })
 
-    response = with_llm_provider(answering) { SummarizerService.call(query: "SynthWidget") }
+    lines = llm_usage_lines { @response = with_llm_provider(answering) { SummarizerService.call(query: "SynthWidget") } }
 
-    expect(response).to include(generation_mode: "llm", generated_by: SummarizationConfig.resolved_config[:model])
-    expect(stub.requests.size).to eq(1)
+    expect(@response).to include(generation_mode: "llm", generated_by: SummarizationConfig.resolved_config[:model])
+    expect(stub.requests.map { |request| request.json.values_at("profile", "model") }).to eq([ %w[claude zq7-claude], %w[devin zq7-devin] ])
+    expect(lines.map { |line| line.values_at("provider", "profile", "fallback_step") })
+      .to eq([ [ "agent_cli", "claude", 0 ], [ "agent_cli", "devin", 1 ], [ "ollama", nil, 2 ] ])
   end
 
-  it "keeps the whole wait within the default 20 s, and within 5 s at the floor" do
+  it "with the opt-in, returns the second profile's answer when the first one fails" do
+    AppSettings.llm_chain_summary = "devin,claude,ollama"
+    AppSettings.llm_profile_devin_model = "zq7-devin"
+    AppSettings.llm_inline_cloud_tasks = "summary"
+    allow(handler).to receive(:call) do |request|
+      next [ 200, { ok: false, failure_class: "cli_timeout" } ] if request.json["profile"] == "devin"
+
+      [ 200, { ok: true, text: "SynthWidget renders frames (observation_id=1).", failure_class: nil } ]
+    end
+
+    expect(summarize).to include(generation_mode: "llm", generated_by: "zq7-claude")
+    expect(stub.requests.map { |request| request.json["profile"] }).to eq(%w[devin claude])
+  end
+
+  it "keeps each attempt's wait within the default 20 s, and within 5 s at the floor" do
     AppSettings.llm_chain_summary = "claude"
     AppSettings.llm_inline_cloud_tasks = "summary"
     AppSettings.where(var: "llm_inline_cloud_timeout").delete_all
