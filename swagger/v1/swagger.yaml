@@ -1250,6 +1250,13 @@ paths:
     get:
       operationId: suggestMerges
       summary: Find potential duplicate entities via vector similarity
+      description: >-
+        Pairs each embedded entity with its nearest higher-id entities of the same type within the
+        threshold (since 1.98.0; it paired across types before), as the MCP tool `suggest_merges` does.
+        It follows the operator settings `suggest_merges_mode` (exact by default) and
+        `suggest_merges_time_budget_seconds` (default 30): when the budget stops the scan, the answer holds
+        the pairs found so far and adds `stopped_by_budget`, `entities_checked` and `entities_total`; a scan
+        that finished has none of the three.
       tags: [Maintenance]
       parameters:
       - name: threshold
@@ -1298,6 +1305,17 @@ paths:
                     type: integer
                   threshold_used:
                     type: number
+                  stopped_by_budget:
+                    type: boolean
+                    enum: [true]
+                    description: Present (true) only when the time budget stopped the scan (1.98.0).
+                  entities_checked:
+                    type: integer
+                    description: Present only when the budget stopped the scan; the entities whose candidates were looked up.
+                  entities_total:
+                    type: integer
+                    description: Present only when the budget stopped the scan; the embedded entities the scan covers (of `entity_type` when given).
+                required: [suggestions, total, threshold_used]
 
   "/api/v1/maintenance/stats":
     get:

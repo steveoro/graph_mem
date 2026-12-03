@@ -5,15 +5,18 @@ module Api
     class MaintenanceController < BaseController
       # GET /api/v1/maintenance/suggest_merges
       #
-      # SuggestMergesScan, as the MCP tool runs it but pairing across types (as this endpoint always
-      # has). It stops on the same time budget; the JSON has no text field for the stop line (no new
-      # field, Decision 6), so a stop shows only in the log and as fewer pairs.
+      # SuggestMergesScan, as the MCP tool runs it: same-type pairs (since 1.98.0; it paired across types
+      # before), exact unless suggest_merges_mode is "ann", under suggest_merges_time_budget_seconds. When
+      # the budget stops the scan, the answer adds stopped_by_budget: true, entities_checked and
+      # entities_total; a scan that finished has none of the three.
       def suggest_merges
         threshold = (params[:threshold] || 0.3).to_f
         limit = (params[:limit] || 20).to_i
-        scan = SuggestMergesScan.new(threshold: threshold, limit: limit, entity_type: params[:entity_type], same_type: false).call
+        scan = SuggestMergesScan.new(threshold: threshold, limit: limit, entity_type: params[:entity_type]).call
 
-        render json: { suggestions: scan.suggestions, total: scan.suggestions.length, threshold_used: threshold }
+        body = { suggestions: scan.suggestions, total: scan.suggestions.length, threshold_used: threshold }
+        body.merge!(stopped_by_budget: true, entities_checked: scan.checked, entities_total: scan.total) if scan.stopped
+        render json: body
       end
 
       # GET /api/v1/maintenance/stats

@@ -77,8 +77,8 @@ disk, which slows index searches and index writes.
 ## Merge suggestions: exact or ann
 
 `suggest_merges` (the MCP tool on `/mcp/maintenance`, and `GET /api/v1/maintenance/suggest_merges`) looks,
-for each embedded entity, for its nearest higher-id entities of the same type (any type over REST) within
-the threshold. Two settings on **System › Settings › Embeddings** govern it, and nothing else (searches
+for each embedded entity, for its nearest higher-id entities of the same type within the threshold (the
+REST copy paired across types before 1.98.0). Two settings on **System › Settings › Embeddings** govern it, and nothing else (searches
 stay exact whatever they say):
 
 - **Merge suggestions: vector lookup mode** (`suggest_merges_mode`, default `exact`). `exact` compares
@@ -90,8 +90,9 @@ stay exact whatever they say):
   it runs `exact`.
 - **Merge suggestions: time budget (seconds)** (`suggest_merges_time_budget_seconds`, default 30, 1-600).
   One call stops scanning when it runs out; the MCP answer's `next_move` then starts with "Scan stopped
-  after the time budget: N of M entities checked." and lists the pairs found so far. The REST answer keeps
-  its keys (no new field) and is shorter. To check more, raise it, pass an `entity_type`, or use `ann`.
+  after the time budget: N of M entities checked." and lists the pairs found so far; the REST answer adds
+  `"stopped_by_budget": true`, `"entities_checked": N` and `"entities_total": M` (absent when the scan
+  finished). To check more, raise it, pass an `entity_type`, or use `ann`.
 
 **Before switching to `ann`**, check how much it would miss on your graph:
 

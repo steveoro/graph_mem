@@ -134,7 +134,7 @@ en:
         suggest_merges_time_budget_seconds:
           label: "Merge suggestions: time budget (seconds)"
           description: "Merge suggestions only. Default 30."
-          tooltip: "The most seconds one merge suggestions run (suggest_merges, from MCP or the REST API) may take. When time runs out it stops, and the MCP tool's answer says how many entities it checked. To check more, raise this, filter by entity type, or switch merge suggestions to ann (check its recall first). Affects merge suggestions only, not search."
+          tooltip: "The most seconds one merge suggestions run (suggest_merges, from MCP or the REST API) may take. When time runs out it stops, and its answer (MCP or REST) says how many entities it checked. To check more, raise this, filter by entity type, or switch merge suggestions to ann (check its recall first). Affects merge suggestions only, not search."
         enable_llm_summarization:
           label: "Enable LLM summarization"
           description: "When disabled, summarize returns deterministic extractive evidence only. The summarize endpoint remains available."

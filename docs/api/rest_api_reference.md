@@ -326,7 +326,13 @@ Atomic transaction supporting up to 50 total operations. Rolls back entirely on 
 | limit | integer | 20 | Max suggestions |
 | entity_type | string | (all) | Filter by entity type |
 
-Pairs an entity with its nearest higher-id entities of any type (the MCP tool keeps to the same type). Since 1.98.0 it follows the same two settings as the MCP tool (`suggest_merges_mode`, `suggest_merges_time_budget_seconds`; see [app_settings_reference.md](../app_settings_reference.md#embeddings)): when the time budget runs out the scan stops and the answer, with the same keys, holds the pairs found so far.
+Returns `{ suggestions: [{ entity_a, entity_b, cosine_distance, recommendation }], total, threshold_used }`. It pairs each embedded entity with its nearest higher-id entities **of the same type** within the threshold, as the MCP tool `suggest_merges` does (**changed in 1.98.0**: it paired across types before). It follows the same two settings as the MCP tool (`suggest_merges_mode`, `suggest_merges_time_budget_seconds`; see [app_settings_reference.md](../app_settings_reference.md#embeddings)). When the time budget stops the scan, `suggestions` holds the pairs found so far and the answer adds three keys; a scan that finished has none of them:
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| stopped_by_budget | boolean | `true`: the time budget stopped the scan |
+| entities_checked | integer | the entities whose candidates were looked up |
+| entities_total | integer | the embedded entities the scan covers (of `entity_type` when given) |
 
 ### Graph Stats
 

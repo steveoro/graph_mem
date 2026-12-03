@@ -116,8 +116,8 @@ RSpec.describe "API V1 Maintenance", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    # 1.98.0: the scan is SuggestMergesScan, as for the MCP tool, but pairing across types as this
-    # endpoint always has; on the time budget it stops with the same JSON keys (no new field).
+    # 1.98.0: the scan is SuggestMergesScan, as for the MCP tool: same-type pairs (it paired across types
+    # before; Steve, 2026-12-03), and three more keys when the time budget stopped it.
     context "with embedded entities of two types" do
       let!(:task) { assign_test_embedding!(MemoryEntity.create!(name: "SynthEntity1", entity_type: "Task"), 1.0, 0.0) }
       let!(:component) { assign_test_embedding!(MemoryEntity.create!(name: "SynthEntity2", entity_type: "Component"), 0.99, Math.sqrt(1 - (0.99**2))) }
@@ -127,21 +127,46 @@ RSpec.describe "API V1 Maintenance", type: :request do
 
       def pairs = JSON.parse(response.body)["suggestions"].map { |pair| [ pair.dig("entity_a", "entity_id"), pair.dig("entity_b", "entity_id") ] }
 
-      it "pairs across types" do
-        get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3 }
-
-        expect(pairs).to eq([ [ task.id, component.id ], [ task.id, other_task.id ], [ component.id, other_task.id ] ])
-      end
-
-      it "stops on the time budget with the same keys" do
+      def run_with_ticking_clock
         now = 0
         allow(SuggestMergesScan).to receive(:new).and_wrap_original { |original, **kwargs| original.call(**kwargs, clock: -> { now += 1 }) }
-        AppSettings.suggest_merges_time_budget_seconds = 2
+        get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3 }
+      end
 
+      it "pairs only entities of the same type, like the MCP tool" do
         get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3 }
 
+        expect(pairs).to eq([ [ task.id, other_task.id ] ])
+        expect(pairs.flatten).not_to include(component.id)
+      end
+
+      it "has no budget keys when the scan finished" do
+        run_with_ticking_clock
+
         expect(JSON.parse(response.body).keys).to eq(%w[suggestions total threshold_used])
-        expect(pairs).to eq([ [ task.id, component.id ], [ task.id, other_task.id ] ])
+        expect(pairs).to eq([ [ task.id, other_task.id ] ])
+      end
+
+      it "says when the time budget stopped the scan, and how many entities it checked" do
+        AppSettings.suggest_merges_time_budget_seconds = 2
+
+        run_with_ticking_clock
+
+        body = JSON.parse(response.body)
+        expect(body.keys).to eq(%w[suggestions total threshold_used stopped_by_budget entities_checked entities_total])
+        expect(body.slice("stopped_by_budget", "entities_checked", "entities_total", "total"))
+          .to eq("stopped_by_budget" => true, "entities_checked" => 1, "entities_total" => 3, "total" => 1)
+        expect(pairs).to eq([ [ task.id, other_task.id ] ])
+      end
+
+      it "counts only the entities of entity_type in entities_total" do
+        AppSettings.suggest_merges_time_budget_seconds = 2
+        now = 0
+        allow(SuggestMergesScan).to receive(:new).and_wrap_original { |original, **kwargs| original.call(**kwargs, clock: -> { now += 1 }) }
+
+        get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3, entity_type: "Task" }
+
+        expect(JSON.parse(response.body).slice("entities_checked", "entities_total")).to eq("entities_checked" => 1, "entities_total" => 2)
       end
     end
 

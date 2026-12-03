@@ -4,7 +4,7 @@ require "rails_helper"
 
 # suggest_merges' two paths (SuggestMergesScan, step 3 of docs/plans/mariadb-vector-search-plan.md) on the
 # clustered fixture (spec/support/vector_index_fixture.rb). The exact path (the default) returns the 1.97.0
-# candidates: these examples run the 1.97.0 per-entity queries (copied below) next to it. The ann path
+# candidates: these examples run the MCP tool's 1.97.0 per-entity query (copied below) next to it. The ann path
 # (`suggest_merges_mode` "ann") is pinned for correctness only, not for recall: whatever the index finds,
 # a candidate is a same-type, higher-id, embedded entity within the threshold, nearest first, never nearer
 # than the exact path's, and the inner query reads the index with the planned LIMIT. Its recall is the
@@ -17,11 +17,10 @@ RSpec.describe "suggest_merges' exact and ann paths", :with_test_embeddings do
   let(:entities) { MemoryEntity.with_embedding.select(:id, :name, :entity_type).order(:id).to_a }
   let(:anchors) { entities.each_slice(7).map(&:first) }
 
-  # The per-entity query of 1.97.0: the MCP tool's (same type) and the REST copy's (any type).
-  def candidates_197(entity, threshold, same_type: true)
-    relation = MemoryEntity.where.not(id: entity.id).with_embedding
-    relation = relation.where(entity_type: entity.entity_type) if same_type
-    relation.where("id > ?", entity.id)
+  # The MCP tool's per-entity query of 1.97.0 (same type). The REST copy paired across types until 1.98.0,
+  # which made it same-type too (Steve, 2026-12-03).
+  def candidates_197(entity, threshold)
+    MemoryEntity.where.not(id: entity.id).with_embedding.where(entity_type: entity.entity_type).where("id > ?", entity.id)
             .select("memory_entities.*, VEC_DISTANCE_COSINE(embedding, (SELECT embedding FROM memory_entities WHERE id = #{entity.id})) AS vec_distance")
             .having("vec_distance < ?", threshold).order(Arel.sql("vec_distance ASC")).limit(3)
             .map { |candidate| [ candidate.id, candidate[:vec_distance].to_f ] }
@@ -39,8 +38,8 @@ RSpec.describe "suggest_merges' exact and ann paths", :with_test_embeddings do
     end
   end
 
-  def candidates(entity, exact:, same_type: true)
-    SuggestMergesScan.candidates(entity, MemoryEntity.stored_vector(entity.id), threshold: threshold, exact: exact, same_type: same_type,
+  def candidates(entity, exact:)
+    SuggestMergesScan.candidates(entity, MemoryEntity.stored_vector(entity.id), threshold: threshold, exact: exact,
                                                                                 ann_k: (SuggestMergesScan.ann_k unless exact))
                      .map { |candidate| [ candidate.id, candidate[:vec_distance].to_f ] }
   end
@@ -51,10 +50,9 @@ RSpec.describe "suggest_merges' exact and ann paths", :with_test_embeddings do
   end
 
   describe "the exact path" do
-    it "finds each entity's 1.97.0 candidates, in their order, at their distances (MCP and REST shapes)" do
+    it "finds each entity's 1.97.0 candidates, in their order, at their distances" do
       compared = anchors.sum do |entity|
         expect(candidates(entity, exact: true)).to eq(candidates_197(entity, threshold)), "entity #{entity.id}"
-        expect(candidates(entity, exact: true, same_type: false)).to eq(candidates_197(entity, threshold, same_type: false)), "entity #{entity.id}"
         candidates_197(entity, threshold).size
       end
       expect(compared).to be > 100

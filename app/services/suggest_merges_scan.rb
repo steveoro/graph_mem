@@ -3,9 +3,10 @@
 # The live duplicate scan behind `suggest_merges` (the MCP tool) and GET /api/v1/maintenance/suggest_merges
 # (step 3 of docs/plans/mariadb-vector-search-plan.md, 1.98.0). It walks the embedded entities in id
 # batches (ids, names and types only: never the vector), reads each one's stored vector, and asks
-# VectorQuery.nearest for its 3 nearest higher-id, embedded entities under the threshold: an exact query
-# by default, or the HNSW index's inner query when `suggest_merges_mode` is "ann" (approximate: it can
-# miss a close pair). Pairs a review suppression covers are skipped.
+# VectorQuery.nearest for its 3 nearest higher-id, embedded entities of its own type under the threshold
+# (the REST copy too, since 1.98.0; it paired across types before): an exact query by default, or the
+# HNSW index's inner query when `suggest_merges_mode` is "ann" (approximate: it can miss a close pair).
+# Pairs a review suppression covers are skipped.
 #
 # It stops at `limit` pairs, or when the wall-clock budget (`suggest_merges_time_budget_seconds`) runs
 # out; both settings are read once, when the scan starts. A stop on the budget is reported by #note.
@@ -37,12 +38,12 @@ class SuggestMergesScan
   # @param vector [Array<Float>] its stored vector
   # @param threshold [Float] keep candidates strictly nearer
   # @param exact [Boolean] see VectorQuery.nearest
-  # @param same_type [Boolean] only entities of the anchor's type
   # @param ann_k [Integer, nil] the ann shape's inner LIMIT (default: VectorQuery's)
-  # @return [Array<MemoryEntity>] up to CANDIDATES_PER_ENTITY rows (id, name, entity_type, vec_distance), nearest first
-  def self.candidates(anchor, vector, threshold:, exact:, same_type: true, ann_k: nil)
-    relation = MemoryEntity.with_embedding.where(MemoryEntity.arel_table[:id].gt(anchor.id)).select(:id, :name, :entity_type)
-    relation = relation.where(entity_type: anchor.entity_type) if same_type
+  # @return [Array<MemoryEntity>] up to CANDIDATES_PER_ENTITY rows (id, name, entity_type, vec_distance) of the
+  #   anchor's type, nearest first
+  def self.candidates(anchor, vector, threshold:, exact:, ann_k: nil)
+    relation = MemoryEntity.with_embedding.where(entity_type: anchor.entity_type).where(MemoryEntity.arel_table[:id].gt(anchor.id))
+                           .select(:id, :name, :entity_type)
     VectorQuery.nearest(relation, vector, k: CANDIDATES_PER_ENTITY, exact: exact, max_distance: threshold, ann_k: ann_k).to_a
   end
 
@@ -57,17 +58,14 @@ class SuggestMergesScan
   # @param threshold [Float] the largest cosine distance (exclusive) of a pair
   # @param limit [Integer] the most pairs returned
   # @param entity_type [String, nil] scan only entities of this type
-  # @param same_type [Boolean] pair an entity only with entities of its own type (the MCP tool); the REST
-  #   copy has always paired across types
   # @param exact [Boolean, nil] nil: read `suggest_merges_mode` (exact unless "ann" and the VECTOR KEY exists)
   # @param budget_seconds [Numeric, nil] nil: read `suggest_merges_time_budget_seconds`
   # @param clock [#call] monotonic seconds
-  def initialize(threshold:, limit:, entity_type: nil, same_type: true, exact: nil, budget_seconds: nil,
+  def initialize(threshold:, limit:, entity_type: nil, exact: nil, budget_seconds: nil,
                  clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
     @threshold = threshold
     @limit = limit.to_i
     @entity_type = entity_type.presence
-    @same_type = same_type
     @exact = exact
     @budget_seconds = budget_seconds
     @clock = clock
@@ -94,7 +92,7 @@ class SuggestMergesScan
       vector = MemoryEntity.stored_vector(entity.id)
       next unless vector&.any?(&:nonzero?)
 
-      self.class.candidates(entity, vector, threshold: @threshold, exact: exact, same_type: @same_type, ann_k: ann_k).each do |candidate|
+      self.class.candidates(entity, vector, threshold: @threshold, exact: exact, ann_k: ann_k).each do |candidate|
         proposal = proposal(entity, candidate)
         next if CompactionReviewService.suppressed?("entity_merge", proposal)
 

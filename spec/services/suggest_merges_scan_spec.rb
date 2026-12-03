@@ -45,10 +45,8 @@ RSpec.describe SuggestMergesScan do
     expect(result).to have_attributes(checked: 5, total: nil, stopped: false, mode: :exact, note: nil)
   end
 
-  it "pairs across types when same_type is off (the REST copy), and scans only entity_type when given" do
-    expect(pairs(described_class.new(threshold: 0.3, limit: 20, same_type: false).call))
-      .to eq([ [ first.id, other_type.id ], [ first.id, near.id ], [ first.id, close.id ], [ near.id, other_type.id ],
-               [ near.id, close.id ], [ close.id, other_type.id ] ])
+  it "never pairs across types, and scans only entity_type when given" do
+    expect(pairs(described_class.new(threshold: 0.3, limit: 20).call).flatten).not_to include(other_type.id)
     expect(pairs(described_class.new(threshold: 0.3, limit: 20, entity_type: "Component").call)).to eq([])
   end
 
