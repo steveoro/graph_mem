@@ -769,3 +769,26 @@ Steve's decision on a proposal from Graphy's first review of the Dream State R2 
   operator repeat the reading when the graph has grown, and `GraphMem::VectorAnn` keeps the shape for
   the bench. PR D's `suggest_merges_mode` `ann` path is to be reconfirmed at D's kickoff for the same
   reason, and the Settings info-tooltip component moves to D with its first user.
+
+## Decisions (Dec 3, 2026)
+
+Steve's decision at PR D's kickoff (2026-12-03), on the reconfirmation "Decisions (Dec 2, 2026)" asked for:
+
+- **`suggest_merges_mode` stays an opt-in setting**, as planned (`exact | ann`, default `exact`, merge
+  suggestions only), **but its `ann` path is not gated by the synthetic CI recall bar.** PR C found that at
+  MariaDB's default M=6 the synthetic clustered fixture can't clear Decision 4's bar, while the entity
+  channel on a live graph's real vectors did. Instead:
+  - `bin/rails graph_mem:vector_recall` (PR C's read-only, counts-only check) gains a **merge-shape mode**
+    (`MERGE=1`): per probe entity it compares the `ann` path's candidate pairs (the inner ANN query, then the
+    same-type, `id > ?`, `embedded_at` and threshold filters outside) with the `exact` ones, and reports the
+    same counts (average, lowest, probes below 0.5, perfect probes);
+  - the operator docs (`docs/operator/embeddings.md`, `docs/app_settings_reference.md`, and the setting's
+    tooltip and description) tell the operator to run it and compare it with Decision 4's bar (average ≥ 0.8,
+    no probe below 0.5) before switching to `ann`;
+  - CI pins the `ann` path's **correctness** (same-type candidates within the threshold, the filters, the
+    batching, the budget), not its recall on the synthetic fixture;
+  - the merge-shape mode gets an oracle-based spec like `vector_recall_spec`'s "what it measures" block: a
+    brute-force check of the exact side, and the filters pinned.
+
+  This replaces step 3's "Recall gate for the merge `ann` path" and the "Test burden" line that applies the
+  bar to `suggest_merges` in CI.
