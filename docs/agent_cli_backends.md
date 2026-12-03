@@ -56,8 +56,12 @@ can't answer `claude -p "hi"` (or `devin -p "hi"`) for that user in an empty fol
 
 ## 4. Enabling one task for one project
 
-1. **Projects page → Cloud → Allow** for that project. The confirm names the folder its cloud scans must
-   come from (the realpath of its last completed scan). Projects you don't allow never leave the machine.
+1. **Projects page → Cloud:** turn the project's switch on. The line under the switch says what may go to
+   the cloud: summaries and judge calls, and scans only from the recorded folder (the realpath of its last
+   completed scan when you turned it on). A project with no completed scan yet keeps its scans local (Ollama);
+   after one, **Allow scans from <folder>** records that folder, and does the same after a scan of another
+   folder. Projects with the switch off never leave the machine: their calls use Ollama when the chain lists
+   it, and go without an LLM otherwise.
 2. **Settings › Summaries:**
    - each profile's **model** (one its gate tested) and up to three **backup models** (tried when a model is
      unavailable, over quota, rate limited, needs payment, or untested);

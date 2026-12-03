@@ -8,5 +8,7 @@ class ProjectsController < Projects::BaseController
     @rows = @overview.rows
     # The folder cloud scans would be allowed from, for the Cloud column's confirm (one query).
     @scan_roots = MemoryEntity.last_scan_roots(@rows.map(&:project)).transform_values { |root| Llm::Scope.recorded_folder(root) }
+    # The tasks whose chain names a cloud provider now, for the note under the table (settings only).
+    @cloud_tasks = Llm::Router::TASKS.select { |task| Llm::Router.cloud_chain?(task) }
   end
 end
