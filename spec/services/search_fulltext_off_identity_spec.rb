@@ -1,0 +1,43 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H; Steve, 2026-12-03): the FULLTEXT channel ships
+# off, and while it is off search (summary and subgraph modes) and summarize's entity lookup give exactly
+# what they gave before it existed: the same results, order, scores and matched fields. The golden
+# (spec/fixtures/search/fulltext_off_golden.json) was captured from the code before PR H, on the committed
+# synthetic set of spec/support/fulltext_identity_set.rb.
+RSpec.describe "Search with the FULLTEXT switch off", :fulltext_identity do
+  # InnoDB FULLTEXT sees committed rows only: no wrapping transaction, explicit cleanup.
+  self.use_transactional_tests = false
+
+  let(:golden) { JSON.parse(FulltextIdentitySet::GOLDEN_PATH.read) }
+
+  around do |example|
+    travel_to(FulltextIdentitySet::NOW) do
+      cleanup_fulltext_identity_set!
+      example.run
+    ensure
+      cleanup_fulltext_identity_set!
+      AppSettings.where("var LIKE ?", "search\\_%").delete_all
+      AppSettings.clear_cache
+    end
+  end
+
+  before do
+    seed_fulltext_identity_set!
+    stub_fulltext_identity_vectors!
+  end
+
+  def expect_golden
+    snapshot = fulltext_identity_snapshot
+    aggregate_failures do
+      expect(snapshot.keys).to eq(golden.keys)
+      golden.each { |label, expected| expect(snapshot[label]).to eq(expected), "#{label} differs" }
+    end
+  end
+
+  it "gives the pre-FULLTEXT results with nothing stored" do
+    expect_golden
+  end
+end
