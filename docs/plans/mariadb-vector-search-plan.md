@@ -860,7 +860,7 @@ releases placed:
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** **As built (Dec 2): `ignored_columns` through `EmbeddingColumn`, with a loud `read_attribute` guard and `stored_vector`; the bench's Row loading section.** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** **As built (Dec 3): a new Search tab; a weight of 0 makes its channel count for nothing (it still runs and keeps its candidates; Steve, Dec 3), see "As built (PR G)".** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
-| H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** **As built (Dec 3): off by default behind `search_fulltext_enabled` (Decisions, Dec 3, PR H), with `search_weight_fulltext`; subgraph mode requires every word; see "As built (PR H)".** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
+| H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** **As built (Dec 3): off by default behind `search_fulltext_enabled` (Decisions, Dec 3, PR H), with `search_weight_fulltext` (default 0.25, Steve); subgraph mode requires every word; see "As built (PR H)".** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
 | I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
 
