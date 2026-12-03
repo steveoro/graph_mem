@@ -710,6 +710,30 @@ with `LIKE` (`entity_search_strategy.rb:94-100`, `subgraph_search_service.rb:161
 - **Not MCP-visible as parameters:** settings, not tool arguments. The result order of `search` changes
   only when FULLTEXT channels or non-default weights are on; G's defaults change nothing.
 
+**As built (PR G, for 1.98.0; branch `claude/vector-g-rrf-weights`).** Line references rechecked on `main` at
+`1380e0b8` (PRs C, E and D merged): `build_score_maps` is `hybrid_search_strategy.rb:132-182`, the four
+contributions at `:146`, `:153`, `:166` and `:179`. No migration, gem or package; no MCP parameter, output field or
+tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical).
+- **Settings.** `search_weight_text`, `search_weight_entity_vector`, `search_weight_observation_vector` and
+  `search_weight_temporal`: float fields from `AppSettings::SEARCH_WEIGHT_CHANNELS` (a fifth channel is one more
+  name there plus its locale text), default 1.0, `numericality` 0 to 3 (so the Settings page shows "Accepted range:
+  0-3"), in a new **Search** tab between Embeddings and Summaries (no search group existed; the Embeddings tab
+  holds the embedding service and merge suggestions, and the weights are about ranking). Each has a label, a
+  description and an info tooltip (PR D's component) saying what the channel is, that 0 turns it off and up to 3
+  makes it count more, that it affects search ranking (and the entity lookup `summarize` does first, which calls
+  `HybridSearchStrategy`) and not merge suggestions or subgraph mode, and that at 1.0 the ranking is as before.
+- **Reading.** `AppSettings.search_weights` reads the four in one uncached query, once per `search`, clamps each to
+  0-3, and answers 1.0 for a value that is missing, unreadable or not a number (like PR D's budget).
+- **Applying.** Each channel's contribution is multiplied by its weight in `build_score_maps`, the text channel's
+  `(1.0 + normalized)` term included. A channel at 0 is not run (no vector search, no embedding call, no temporal
+  query) and so adds no candidate and no `matched_fields` label. With the temporal weight at 0, a query that is only
+  a date finds nothing (also `summarize`'s temporal-only fallback). Subgraph mode is untouched.
+- **Identity at 1.0.** `spec/strategies/hybrid_search_strategy_weights_spec.rb` fixes the four channels' results
+  on a synthetic set (every channel contributes to the result) and compares the whole result (order, scores to the
+  last digit, `matched_fields`) with numbers captured from the 1.97.0 code, with nothing stored and with all four
+  stored as 1.0. Per channel, a raised weight gives the hand-computed score and the expected order change, and 0
+  drops the channel's candidates, label and score.
+
 ## Releases (Decision 5)
 
 The train as it reads on `main` (`docs/plans/dream-state-semantics-plan.md`, "Order and size";
@@ -750,7 +774,7 @@ releases placed:
 | D | Step 3: `VectorQuery` helper (`exact:` from each caller's own setting), `suggest_merges` batching, `suggest_merges_time_budget_seconds` (default 30) and text line, separate `suggest_merges_mode` (default `exact`) with ANN in `ann` mode and its recall gate, both fields with info tooltips, subquery → literal in the scoped checks. **1.98.0** **Since Dec 2: also the Settings info-tooltip component (cherry-pick `e1b8cda0`); its `ann` path to be reconfirmed at kickoff.** **As built (Dec 3): the `ann` path stays, gated by the operator's `graph_mem:vector_recall MERGE=1` instead of a CI bar (Decisions, Dec 3); the budget line goes in `next_move`; the REST copy pairs same-type and gains the budget keys (Steve's answers, Dec 3).** | M, ~900-1,400 lines | B, C (inner-ANN shape, tooltip component) | decided (Decisions 6, N1, N2, N3) |
 | E | Step 4: stop loading vectors by default; explicit readers. **1.98.0** **As built (Dec 2): `ignored_columns` through `EmbeddingColumn`, with a loud `read_attribute` guard and `stored_vector`; the bench's Row loading section.** | S/M, ~300-600 lines | A | none (performance only) |
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
-| G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
+| G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** **As built (Dec 3): a new Search tab; a weight of 0 turns its channel off (not run, no candidates), see "As built (PR G)".** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
 | H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
 | I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
