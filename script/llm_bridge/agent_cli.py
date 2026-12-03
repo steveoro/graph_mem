@@ -81,18 +81,19 @@ def _search_path(found):
 
 _VERSIONS: Dict[tuple, str] = {}
 _VERSIONS_LOCK = threading.Lock()
-# The CLI's option list (help_args output), cached like the version: per binary, never by time.
+# The CLI's option list (help_args output), cached like the version: per binary (_binary_key), never expiring.
 _HELPS: Dict[tuple, str] = {}
 DEFAULT_HELP_ARGS = ("--help",)
 
 
 def _binary_key(found: Tuple[str, str], args) -> Optional[tuple]:
-    """``(realpath, inode, size, args)``: a swapped binary (an auto-update) gets a new key; None when gone."""
+    """``(realpath, device, inode, size, mtime, ctime, args)``: a swapped binary (an auto-update) gets a new key,
+    even when the filesystem hands the new file the old one's inode; None when gone."""
     try:
         info = os.stat(found[1])
     except OSError:
         return None
-    return (found[1], info.st_ino, info.st_size, tuple(args))
+    return (found[1], info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, tuple(args))
 
 
 def _scratch_run(found: Tuple[str, str], args) -> Optional[subprocess.CompletedProcess]:
@@ -107,7 +108,7 @@ def _scratch_run(found: Tuple[str, str], args) -> Optional[subprocess.CompletedP
 
 
 def cli_version(profile: Profile, found: Tuple[str, str]) -> Optional[str]:
-    """Return the CLI's version line, cached per (realpath, inode, size) only, never by time."""
+    """Return the CLI's version line, cached per binary (``_binary_key``) only, never expiring."""
     key = _binary_key(found, profile["version_args"])
     if key is None:
         return None

@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from support import FakeCliCase, agent_cli
+from support import FakeCliCase, agent_cli, write_private
 
 # One synthetic failure text per pattern class, for both profiles.
 SAMPLES = {
@@ -190,6 +190,24 @@ class CommandLineTest(FakeCliCase):
         self.assertEqual(agent_cli.cli_version(profile, found), "0.0.0-fake (Fake CLI)")
         self.install("claude", version="0.0.1-fake")
         self.assertEqual(agent_cli.cli_version(profile, agent_cli.resolve_cli(profile)), "0.0.1-fake (Fake CLI)")
+
+    def test_the_caches_see_a_new_build_that_kept_the_old_inode_and_size(self):
+        """A renamed-in update can get the old file's inode back (ext4, tmpfs); its times still make it a new key."""
+        profile = agent_cli.load_profile("claude")
+        found = agent_cli.resolve_cli(profile)
+        self.assertEqual((agent_cli.cli_version(profile, found), agent_cli.missing_flags(profile, found)),
+                         ("0.0.0-fake (Fake CLI)", []))
+        before = os.stat(found[1])
+        with open(found[1], "r+", encoding="utf-8") as handle:
+            text = handle.read().replace('VERSION = "0.0.0-fake"', 'VERSION = "0.0.9-fake"')
+            handle.seek(0)
+            handle.write(text)
+        os.utime(found[1], ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
+        write_private(found[1] + ".json", json.dumps({"help_drop": ["--tools"]}))
+        after = os.stat(found[1])
+        self.assertEqual((after.st_dev, after.st_ino, after.st_size), (before.st_dev, before.st_ino, before.st_size))
+        self.assertEqual((agent_cli.cli_version(profile, found), agent_cli.missing_flags(profile, found)),
+                         ("0.0.9-fake (Fake CLI)", ["--tools"]))
 
     def test_the_required_flags_come_from_the_profile_minus_the_unlisted_ones(self):
         self.assertEqual(agent_cli.required_flags(agent_cli.load_profile("claude")),

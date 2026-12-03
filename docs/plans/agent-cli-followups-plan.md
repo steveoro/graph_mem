@@ -55,7 +55,7 @@ Steve turned Cloud on for the scratch project "LLM Judge Smoke Test" (id 744) fo
   - `help_unlisted_flags`: flags the CLI accepts but `--help` doesn't list. claude: `["--max-turns"]`; verified that `claude --help` doesn't list it.
 - `agent_cli.py`:
   - `required_flags(profile)` takes every `--flag` token from `base_args`, `trust_args`, `max_turns_args`, `lockdown_args`, `model_flag` and the prompt flags, minus `help_unlisted_flags`. A new lockdown flag is then required automatically.
-  - `missing_flags(profile, found)` runs `help_args` in a scratch HOME with a 10 s timeout and checks stdout and stderr. A flag matches only as a whole option (`(?<![\w-])--flag(?![\w-])`). The result is cached exactly like `cli_version` (realpath, inode, size, args; never by time).
+  - `missing_flags(profile, found)` runs `help_args` in a scratch HOME with a 10 s timeout and checks stdout and stderr. A flag matches only as a whole option (`(?<![\w-])--flag(?![\w-])`). The result is cached exactly like `cli_version` (realpath, device, inode, size, mtime, ctime, args; never expiring: the times are part of the binary's identity, because a renamed-in file can reuse the old inode; Graphy #223 round 1).
   - `check` prints the missing flags.
 - `lockdown.py`: the gate FAILs at setup when a flag is missing. The record keeps `cli_version` and `cli_realpath`, now informational, and adds `required_flags`.
 - `bridge.py`:

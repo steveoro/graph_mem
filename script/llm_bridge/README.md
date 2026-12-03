@@ -152,8 +152,8 @@ version or realpath made the gate stale). The bridge serves a profile while:
   (`agent_cli.required_flags`: every token starting with `-` in `base_args`, `trust_args`, `max_turns_args`,
   `lockdown_args`, the model flag and the file prompt flag, except `help_unlisted_flags`, which the CLI accepts
   but doesn't list, such as claude's `--max-turns`); otherwise `features_missing`, naming the flags. The help is
-  read once per binary (realpath, inode, size, never by time), so an auto-update is checked on its first
-  request, without a model call;
+  read once per binary (realpath, device, inode, size, mtime and ctime; it never expires), so an auto-update is
+  checked on its first request, without a model call, even when its new file reuses the old one's inode;
 - the model is one the gate tested; otherwise `gate_missing`;
 - no run used a tool since the last PASS; otherwise `tripped`.
 
