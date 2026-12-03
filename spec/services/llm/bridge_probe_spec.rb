@@ -8,22 +8,28 @@ RSpec.describe Llm::BridgeProbe do
   let(:health) do
     { bridge_version: "1.0.0",
       profiles: {
-        claude: { cli_ok: true, cli_realpath: "/path/to/zq7/claude", cli_version: "0.0.0-fake (Fake CLI)",
-                  gate: { result: "PASS", cli_version: "0.0.0-fake", wrapper_digest: "ab" * 32, models: [ "zq7-model" ], passed_on: "2026-11-04" },
-                  gate_ok: true, tripped: false },
-        devin: { cli_ok: false, cli_realpath: nil, cli_version: nil, gate: { result: "WARN", passed_on: "/path/to/zq7" }, gate_ok: false, tripped: true },
+        claude: { cli_ok: true, cli_realpath: "/path/to/zq7/claude", cli_version: "0.0.2-fake (Fake CLI)", missing_flags: [],
+                  gate: { result: "PASS", cli_version: "0.0.1-fake (Fake CLI)", wrapper_digest: "ab" * 32, models: [ "zq7-model" ], passed_on: "2026-11-04" },
+                  gate_ok: true, tripped: false, reason: nil },
+        devin: { cli_ok: false, cli_realpath: nil, cli_version: nil, gate: { result: "WARN", passed_on: "/path/to/zq7" }, gate_ok: false, tripped: true,
+                 reason: "tripped", missing_flags: [ "--zq7-sandbox", "/path/to/zq7", "--x; rm" ] },
+        zq7cli: { cli_ok: true, cli_version: "/path/to/zq7 (Fake CLI)", gate: { result: "PASS" }, gate_ok: false, reason: "zq7-unknown" },
         "Bad Name" => { cli_ok: true }, "/path/to/zq7" => { cli_ok: true }, zq7list: [ 1 ]
       } }
   end
   let(:handler) { ->(_request) { [ 200, health ] } }
   let!(:stub) { start_bridge_stub { |request| handler.call(request) } }
 
-  it "reports reachability and each profile's CLI, gate and tripped state, and nothing else" do
+  it "reports reachability and each profile's CLI, gate, tripped state, reason and versions, and nothing else" do
     probe = described_class.call
 
     expect(probe).to eq(configured: true, reason: nil, reachable: true, bridge_version: "1.0.0", profiles: {
-                          "claude" => { cli_ok: true, gate_ok: true, gate_result: "PASS", passed_on: "2026-11-04", tripped: false },
-                          "devin" => { cli_ok: false, gate_ok: false, gate_result: "other", passed_on: nil, tripped: true }
+                          "claude" => { cli_ok: true, gate_ok: true, gate_result: "PASS", passed_on: "2026-11-04", tripped: false, reason: nil,
+                                        missing_flags: [], cli_version: "0.0.2-fake (Fake CLI)", gate_cli_version: "0.0.1-fake (Fake CLI)" },
+                          "devin" => { cli_ok: false, gate_ok: false, gate_result: "other", passed_on: nil, tripped: true, reason: "tripped",
+                                       missing_flags: [ "--zq7-sandbox" ], cli_version: nil, gate_cli_version: nil },
+                          "zq7cli" => { cli_ok: true, gate_ok: false, gate_result: "PASS", passed_on: nil, tripped: false, reason: "other",
+                                        missing_flags: [], cli_version: nil, gate_cli_version: nil }
                         })
     expect(probe.inspect).not_to include("/path/to", bridge_token, "wrapper_digest", "zq7-model")
     expect(stub.requests.sole).to have_attributes(method: "GET", path: "/v1/health")

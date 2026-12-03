@@ -38,6 +38,9 @@ TOP = {key: (kind, True) for key, kind in {
     "model_pattern": "str", "prompt": "list", "output": "object", "lockdown_args": "strings", "config_files": "list",
     "trust_args": "strings", "max_turns_args": "strings", "tools_fully_disabled": "bool", "tool_trace": "object",
     "env": "object", "failure_patterns": "object", "exit_codes": "object"}.items()}
+# Optional: how to read the CLI's option list (default ["--help"]), and lockdown flags the CLI accepts but
+# its help doesn't list (the bridge's feature lock skips those; the gate still proves them).
+TOP.update({"help_args": ("strings", False), "help_unlisted_flags": ("strings", False)})
 PROMPT_MODE = {"mode": ("str", True), "max_bytes": ("int?", False), "flag": ("str?", False)}
 OUTPUT = {"format": ("str", True), "text_path": ("str?", False), "error_path": ("str?", False),
           "subtype_path": ("str?", False), "turns_path": ("str?", False)}
@@ -132,6 +135,8 @@ class Profile:
         _check_sections(data)
         if not data["model_flag"].startswith("-"):
             raise ProfileError("model_flag: must be a flag")
+        if not all(flag.startswith("-") for flag in data.get("help_unlisted_flags", [])):
+            raise ProfileError("help_unlisted_flags: flags only")
         self.data, self.path, self.name = data, path, data["name"]
         self.model_re = _regex(data["model_pattern"], "model_pattern")
         self.patterns = [(cls, _regex(data["failure_patterns"][cls], f"failure_patterns.{cls}", re.IGNORECASE))

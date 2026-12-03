@@ -129,10 +129,12 @@ module FactSupersede
       {}
     end
 
-    # JSON mode may wrap the array in an object with one array value.
+    # JSON mode may wrap the array in an object with one array value, or (seen 2026-12-03 on a
+    # one-statement batch) answer with the single verdict object itself.
     def answer_list(parsed)
       return parsed if parsed.is_a?(Array)
       return unless parsed.is_a?(Hash)
+      return [ parsed ] if parsed.key?("id")
 
       arrays = parsed.values.select { |value| value.is_a?(Array) }
       arrays.sole if arrays.size == 1

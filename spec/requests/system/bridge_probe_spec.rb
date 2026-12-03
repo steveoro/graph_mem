@@ -5,8 +5,12 @@ require "rails_helper"
 # Agent-CLI PR4, step T: the "Host bridge" block in Settings › Summaries and its "Check now" button.
 RSpec.describe "System › Settings › Host bridge", type: :request do
   let(:health) do
-    { bridge_version: "1.0.0", profiles: { claude: { cli_ok: true, cli_realpath: "/path/to/zq7/claude", gate: { result: "PASS", passed_on: "2026-11-04" },
-                                                     gate_ok: true, tripped: false } } }
+    { bridge_version: "1.0.0", profiles: { claude: { cli_ok: true, cli_realpath: "/path/to/zq7/claude", cli_version: "0.0.2 (Zq7 CLI)", missing_flags: [],
+                                                     gate: { result: "PASS", passed_on: "2026-11-04", cli_version: "0.0.1 (Zq7 CLI)" },
+                                                     gate_ok: true, tripped: false, reason: nil },
+                                           devin: { cli_ok: true, cli_version: "0.0.9 (Zq7 CLI)", missing_flags: [ "--sandbox" ],
+                                                    gate: { result: "PASS", passed_on: "2026-11-04", cli_version: "0.0.8 (Zq7 CLI)" },
+                                                    gate_ok: false, tripped: false, reason: "features_missing" } } }
   end
 
   def block = Nokogiri::HTML(response.body).at_css("[data-testid='settings-bridge-probe']")
@@ -33,7 +37,12 @@ RSpec.describe "System › Settings › Host bridge", type: :request do
       post system_bridge_probe_path
 
       expect(response).to have_http_status(:ok)
-      expect(block.at_css("[data-testid='bridge-probe-profile-claude']").text.squish).to eq("claude: CLI found, gate PASS (passed on 2026-11-04), usable.")
+      expect(block.at_css("[data-testid='bridge-probe-profile-claude']").text.squish)
+        .to eq("claude: CLI found (0.0.2 (Zq7 CLI)), gate PASS (passed on 2026-11-04 with 0.0.1 (Zq7 CLI)), usable.")
+      expect(block.at_css("[data-testid='bridge-probe-profile-devin']").text.squish)
+        .to eq("devin: CLI found (0.0.9 (Zq7 CLI)), gate PASS (passed on 2026-11-04 with 0.0.8 (Zq7 CLI)), not usable: this CLI build no longer " \
+               "lists --sandbox, which the lockdown relies on. Run the host setup command again (Host setup, below): it re-runs the lockdown gate where needed.")
+      expect(block.at_css("[data-testid='bridge-probe-rerun-claude']")).to be_nil
       expect(response.body).not_to include("/path/to/zq7", bridge_token)
       expect(stub.requests.size).to eq(1)
     end

@@ -81,7 +81,7 @@ class AppSettings < RailsSettings::Base
   field :llm_profile_devin_model, default: "", type: :string
   field :llm_profile_devin_backup_models, default: "", type: :string
   # PR5: the tasks a request (MCP or REST) may send to the bridge ("" or "summary"), and the most
-  # seconds it then waits (one attempt, primary model only).
+  # seconds each attempt then waits (one attempt per cloud entry of the chain, primary model only).
   # PR5: daily cloud budgets per task, calls and estimated tokens (0 = no limit; Llm::Budget).
   %w[summary scan judge].each do |task|
     field :"llm_budget_#{task}_calls", default: 0, type: :integer,

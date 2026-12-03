@@ -3,6 +3,7 @@
 require "rails_helper"
 
 # Agent-CLI PR2, step U: the Projects page "Cloud" column, the only place cloud_allowed is set.
+# 2026-12-03: an on/off switch, a line saying what goes to the cloud, and "Allow scans from <folder>".
 RSpec.describe "Projects › Cloud access", type: :request do
   let!(:project) { MemoryEntity.create!(name: "Gadget Project", entity_type: "Project") }
   let!(:widget) { fs_member!(project, "SynthWidget", "Component") }
@@ -14,22 +15,43 @@ RSpec.describe "Projects › Cloud access", type: :request do
                               details: { "project_root" => root, "project_entity_id" => project.id })
   end
 
+  def page = Nokogiri::HTML(response.body)
+
+  def cell = page.at_css("[data-testid='project-cloud-#{project.id}']")
+
+  def line = cell.at_css("[data-testid='project-cloud-line-#{project.id}']").text.squish
+
+  def allow_scans = cell.at_css("[data-testid='project-cloud-allow-scans-#{project.id}']")
+
   context "as the operator" do
     before { sign_in_operator }
 
-    it "shows the column, off by default, with the confirm and the note" do
+    after { AppSettings.clear_cache }
+
+    it "shows an off switch by default, with what stays local, the confirm, and the note" do
       get projects_path
 
-      cell = Nokogiri::HTML(response.body).at_css("[data-testid='project-cloud-#{project.id}']")
-      expect(cell.text).to include("Off", "Allow")
-      expect(cell.at_css("form")["data-turbo-confirm"]).to start_with("Allow this project's data, anonymized")
-      expect(response.body).to include("No cloud provider is configured yet")
+      switch = cell.at_css("button[role='switch']")
+      expect(switch.attributes.transform_values(&:value)).to include("aria-checked" => "false", "aria-label" => "Cloud for Gadget Project")
+      expect(switch.text.squish).to eq("Off")
+      expect(line).to eq("Nothing from this project goes to a cloud model: its summaries, judge calls and scans use Ollama when their chain lists it.")
+      expect(cell.at_css("form")["data-turbo-confirm"]).to eq(
+        "Turn Cloud on for Gadget Project? Its data, anonymized, may then go to the cloud providers of the Settings › Summaries chains: " \
+        "summaries and judge calls. Scans stay local: it has no completed scan yet. After one, allow its folder here."
+      )
+      expect(page.at_css("[data-testid='projects-cloud-note']").text).to include("No chain in Settings › Summaries names a cloud provider")
+
+      AppSettings.llm_chain_scan = "devin,ollama"
+      AppSettings.llm_chain_judge = "claude"
+      get projects_path
+      expect(page.at_css("[data-testid='projects-cloud-note']").text).to include("Chains naming a cloud provider now: scan, judge.")
     end
 
     it "turns it on and off, each in a project.cloud_access change set with an audit row" do
       expect { toggle(project, "true") }.to change(ChangeSet, :count).by(1).and change { AuditLog.where(auditable: project).count }.by(1)
       expect(response).to redirect_to(projects_path)
-      expect(flash[:notice]).to eq("Cloud access is on for Gadget Project. It has no completed scan yet, so its scans stay local.")
+      expect(flash[:notice]).to eq("Cloud access is on for Gadget Project. Its scans stay local: it has no completed scan yet. " \
+                                   "After one, allow its folder on this page.")
       expect(project.reload.cloud_allowed).to be(true)
       expect(ChangeSet.last).to have_attributes(kind: "project.cloud_access", summary: "allowed cloud access for 'Gadget Project'")
       expect(AuditLog.where(auditable: project).last.changed_fields).to include("cloud_allowed" => { "from" => false, "to" => true })
@@ -45,16 +67,43 @@ RSpec.describe "Projects › Cloud access", type: :request do
 
       get projects_path
       form = Nokogiri::HTML(response.body).at_css("[data-testid='project-cloud-#{project.id}'] form")
-      expect(form["data-turbo-confirm"]).to end_with("Cloud scans will be allowed only from /path/to/gadget.")
+      expect(form["data-turbo-confirm"]).to end_with("summaries and judge calls. Scans too, but only from /path/to/gadget.")
       expect(Rack::Utils.parse_query(URI(form["action"]).query)).to include("allowed" => "true", "root" => "/path/to/gadget")
       toggle(project, "true", root: "/path/to/gadget")
       expect(project.reload.cloud_root).to eq("/path/to/gadget")
       expect(flash[:notice]).to end_with("Cloud scans only from /path/to/gadget.")
       get projects_path
-      expect(response.body).to include("scans from /path/to/gadget")
+      expect(cell.at_css("button[role='switch']")["aria-checked"]).to eq("true")
+      expect(line).to eq("Summaries and judge calls: cloud. Scans: cloud, only from /path/to/gadget.")
+      expect(allow_scans).to be_nil
 
       toggle(project, "false")
       expect(project.reload).to have_attributes(cloud_allowed: false, cloud_root: nil)
+    end
+
+    it "offers to allow the last scan's folder while on, and records it in its own change set" do
+      toggle(project, "true")
+      get projects_path
+      expect(line).to eq("Summaries and judge calls: cloud. Scans: local (Ollama), no scanned folder allowed yet.")
+      expect(allow_scans).to be_nil
+
+      complete_scan("/path/to/gadget")
+      get projects_path
+      expect(allow_scans.text.squish).to eq("Allow scans from /path/to/gadget")
+      form = allow_scans.ancestors("form").first
+      expect(form["data-turbo-confirm"]).to start_with("Let scans of /path/to/gadget send Gadget Project's data, anonymized")
+      expect(Rack::Utils.parse_query(URI(form["action"]).query)).to include("allowed" => "true", "root" => "/path/to/gadget")
+
+      expect { toggle(project, "true", root: "/path/to/gadget") }.to change(ChangeSet, :count).by(1)
+      expect(project.reload).to have_attributes(cloud_allowed: true, cloud_root: "/path/to/gadget")
+      expect(flash[:notice]).to eq("Cloud scans for Gadget Project now come only from /path/to/gadget.")
+      expect(ChangeSet.last.summary).to eq("allowed cloud scans from /path/to/gadget for 'Gadget Project'")
+
+      complete_scan("/path/to/gadget-clone")
+      get projects_path
+      expect(line).to eq("Summaries and judge calls: cloud. Scans: cloud only from /path/to/gadget; the last scan's folder, " \
+                         "/path/to/gadget-clone, stays local.")
+      expect(allow_scans.text.squish).to eq("Allow scans from /path/to/gadget-clone")
     end
 
     it "changes nothing when a scan finished after the confirm showed the folder" do

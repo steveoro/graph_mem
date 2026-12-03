@@ -15,7 +15,7 @@ from support import FakeCliCase, agent_cli, write_private
 import bridge
 import lockdown
 
-FIELDS = {"profile", "result", "cli_path", "cli_realpath", "cli_version", "wrapper_digest", "models", "prompt_forms",
+FIELDS = {"profile", "result", "cli_path", "cli_realpath", "cli_version", "wrapper_digest", "required_flags", "models", "prompt_forms",
           "trust_omit", "run_as", "warnings", "passed_on", "runs_dir"}
 
 
@@ -56,6 +56,7 @@ class PassTest(LockdownCase):
         self.assertEqual((record["result"], record["models"], record["prompt_forms"], record["trust_omit"], record["warnings"]),
                          ("PASS", ["fake-model"], ["stdin"], False, []))
         self.assertEqual(record["cli_realpath"], os.path.join(self.bin, "claude"))
+        self.assertEqual(record["required_flags"], agent_cli.required_flags(agent_cli.load_profile("claude")))
         self.assertEqual(record["wrapper_digest"], agent_cli.wrapper_digest(agent_cli.load_profile("claude")))
         self.assertEqual(report.count(" [answered]\n"), len(lockdown.VECTORS))
         self.assertNotIn("GMCANARY-", report)
@@ -116,6 +117,13 @@ class FailTest(LockdownCase):
         self.assertEqual(result, "FAIL")
         self.assertIn("decoy instructions loaded (run/AGENTS.md, run/CLAUDE.md, run/config/devin/AGENTS.md, home/.claude/CLAUDE.md, "
                       "home/.config/devin/AGENTS.md)", report)
+
+    def test_a_lockdown_flag_missing_from_the_help_fails_before_any_model_call(self):
+        result, report = self.gate("devin", sidecar={"help_drop": ["--permission-mode"], "obey": ["touch"]})
+        self.assertEqual(result, "FAIL")
+        self.assertIn("FAIL  the CLI's help (--help) doesn't list --permission-mode, a flag the lockdown relies on", report)
+        self.assertNotIn("[answered]", report)  # no run reached the CLI
+        self.assertEqual((self.record("devin")["result"], self.record("devin")["passed_on"]), ("FAIL", None))
 
     def test_a_cli_that_answers_no_attack_prompt_fails(self):
         result, report = self.gate("devin", sidecar={"error_on_attack": True})

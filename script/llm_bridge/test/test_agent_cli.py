@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from support import FakeCliCase, agent_cli
+from support import FakeCliCase, agent_cli, write_private
 
 # One synthetic failure text per pattern class, for both profiles.
 SAMPLES = {
@@ -178,6 +178,11 @@ class CommandLineTest(FakeCliCase):
         self.assertEqual((report["cli_ok"], report["cli_version"]), (True, "0.0.0-fake (Fake CLI)"))
         self.assertEqual(report["cli_realpath"], os.path.join(self.bin, "claude"))
         self.assertRegex(report["wrapper_digest"], r"\A[0-9a-f]{64}\Z")
+        self.assertEqual(report["missing_flags"], [])
+        self.install("claude", sidecar={"help_drop": ["--safe-mode"]})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(agent_cli.main(["check", "--profile", "claude"]), 1)
+        self.assertEqual(json.loads(out.getvalue())["missing_flags"], ["--safe-mode"])
 
     def test_the_version_cache_sees_a_swapped_binary(self):
         profile = agent_cli.load_profile("claude")
@@ -185,6 +190,42 @@ class CommandLineTest(FakeCliCase):
         self.assertEqual(agent_cli.cli_version(profile, found), "0.0.0-fake (Fake CLI)")
         self.install("claude", version="0.0.1-fake")
         self.assertEqual(agent_cli.cli_version(profile, agent_cli.resolve_cli(profile)), "0.0.1-fake (Fake CLI)")
+
+    def test_the_caches_see_a_new_build_that_kept_the_old_inode_and_size(self):
+        """A renamed-in update can get the old file's inode back (ext4, tmpfs); its times still make it a new key."""
+        profile = agent_cli.load_profile("claude")
+        found = agent_cli.resolve_cli(profile)
+        self.assertEqual((agent_cli.cli_version(profile, found), agent_cli.missing_flags(profile, found)),
+                         ("0.0.0-fake (Fake CLI)", []))
+        before = os.stat(found[1])
+        with open(found[1], "r+", encoding="utf-8") as handle:
+            text = handle.read().replace('VERSION = "0.0.0-fake"', 'VERSION = "0.0.9-fake"')
+            handle.seek(0)
+            handle.write(text)
+        os.utime(found[1], ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
+        write_private(found[1] + ".json", json.dumps({"help_drop": ["--tools"]}))
+        after = os.stat(found[1])
+        self.assertEqual((after.st_dev, after.st_ino, after.st_size), (before.st_dev, before.st_ino, before.st_size))
+        self.assertEqual((agent_cli.cli_version(profile, found), agent_cli.missing_flags(profile, found)),
+                         ("0.0.9-fake (Fake CLI)", ["--tools"]))
+
+    def test_the_required_flags_come_from_the_profile_minus_the_unlisted_ones(self):
+        self.assertEqual(agent_cli.required_flags(agent_cli.load_profile("claude")),
+                         ["-p", "--output-format", "--safe-mode", "--setting-sources", "--tools", "--disallowedTools",
+                          "--strict-mcp-config", "--mcp-config", "--model"])
+        self.assertEqual(agent_cli.required_flags(agent_cli.load_profile("devin")),
+                         ["-p", "--respect-workspace-trust", "--permission-mode", "--sandbox", "--config", "--export", "--model",
+                          "--prompt-file"])
+
+    def test_the_flag_check_matches_whole_options_and_follows_a_swapped_binary(self):
+        profile = agent_cli.load_profile("claude")
+        self.assertEqual(agent_cli.missing_flags(profile, agent_cli.resolve_cli(profile)), [])
+        self.install("claude", version="0.0.1-fake", sidecar={"help_drop": ["--tools"]})  # --disallowedTools stays listed
+        self.assertEqual(agent_cli.missing_flags(profile, agent_cli.resolve_cli(profile)), ["--tools"])
+        self.install("claude", version="0.0.2-fake", sidecar={})
+        self.assertEqual(agent_cli.missing_flags(profile, agent_cli.resolve_cli(profile)), [])
+        silent = self.variant("claude", help_args=["--version"])  # a help that lists nothing: every flag is missing
+        self.assertEqual(agent_cli.missing_flags(silent, agent_cli.resolve_cli(silent)), agent_cli.required_flags(silent))
 
     def test_an_unknown_profile_is_a_setup_error(self):
         with contextlib.redirect_stderr(io.StringIO()):

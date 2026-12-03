@@ -28,14 +28,19 @@ RSpec.describe "llm:bridge_probe", type: :task do
 
   it "prints one line per profile, no path or token" do
     start_bridge_stub do
-      [ 200, { bridge_version: "1.0.0", profiles: { claude: { cli_ok: true, cli_realpath: "/path/to/zq7/claude", gate: { result: "PASS", passed_on: "2026-11-04" }, gate_ok: true, tripped: false },
-                                                     devin: { cli_ok: true, gate: nil, gate_ok: false, tripped: true } } } ]
+      [ 200, { bridge_version: "1.0.0", profiles: { claude: { cli_ok: true, cli_realpath: "/path/to/zq7/claude", cli_version: "0.0.2 (Zq7 CLI)",
+                                                              gate: { result: "PASS", passed_on: "2026-11-04", cli_version: "0.0.1 (Zq7 CLI)" }, gate_ok: true, tripped: false },
+                                                     devin: { cli_ok: true, gate: nil, gate_ok: false, tripped: true, reason: "tripped" },
+                                                     zq7cli: { cli_ok: true, gate: nil, gate_ok: false, tripped: false, reason: "features_missing",
+                                                               missing_flags: [ "--sandbox", "--config" ] } } } ]
     end
 
     text = probe_output
 
-    expect(text.lines.map(&:chomp)).to eq([ "bridge: reachable (version 1.0.0)", "  claude: cli found, gate PASS (passed on 2026-11-04), usable",
-                                            "  devin: cli found, gate none, not usable, TRIPPED" ])
+    expect(text.lines.map(&:chomp)).to eq([ "bridge: reachable (version 1.0.0)",
+                                            "  claude: cli found (0.0.2 (Zq7 CLI)), gate PASS (passed on 2026-11-04 with 0.0.1 (Zq7 CLI)), usable",
+                                            "  devin: cli found (?), gate none, not usable (tripped), TRIPPED",
+                                            "  zq7cli: cli found (?), gate none, not usable (features_missing: --sandbox --config)" ])
     expect(text).not_to include("/path/to", bridge_token)
   end
 

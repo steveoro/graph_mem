@@ -10,16 +10,19 @@ module Llm
   #   is about the model (BACKUP_TRIGGERS); any other bridge or CLI failure, and a CloudCall refusal,
   #   moves on to the next chain entry;
   # - an unusable cloud answer (CloudCall::UNUSABLE: invalid JSON after the one retry, a failed
-  #   round trip) skips every other cloud attempt, so a chain that lists Ollama ends there;
+  #   round trip) skips the rest of that profile's models and moves on to the next chain entry
+  #   (2026-12-03: it used to skip every other cloud attempt);
   # - a too-long prompt and tool use are returned (BridgeClient::STAYS), never hidden by a fallback;
   # - an Ollama outage (no answer at all) moves on; any other Ollama result is returned;
   # - a refusal (nothing sent) never replaces an earlier failure.
   #
   # A request-bound call (inline, or a summary: the summarize tool, POST /api/v1/summaries, and since
   # 1.83.0 FactKeywords::LlmWords' short JSON batches from FactKeywordsJob and scans) never uses a provider that isn't `inline?` (the host bridge) unless the
-  # operator opted the summary task in (llm_inline_cloud_tasks); then it makes one cloud attempt,
-  # primary model only, with the timeout capped at llm_inline_cloud_timeout. detect_contradictions
-  # (inline judge) never does. The summary keeps its `inline: false` in the [llm] line (1.70.0's).
+  # operator opted the summary task in (llm_inline_cloud_tasks); then it tries each cloud entry of the
+  # chain once, in order, primary model only, each attempt's timeout capped at llm_inline_cloud_timeout
+  # (2026-12-03: "devin,claude,ollama" is three tries; it used to stop at the first cloud attempt, so
+  # the wait is now at most one cap per cloud entry plus Ollama's). detect_contradictions (inline judge)
+  # never does. The summary keeps its `inline: false` in the [llm] line (1.70.0's).
   #
   #   Llm::ChainRun.new(task: :scan, prompt: prompt, style: "concise", options: { format: "json" }, inline: false).call
   class ChainRun
@@ -47,7 +50,6 @@ module Llm
       @step = 0
       @result = nil
       @stop = false
-      @cloud_over = false
       @skipped = nil
     end
 
@@ -68,7 +70,7 @@ module Llm
       return skip(base) if request_bound? && !inline_cloud?
 
       Chain.models(name).each_with_index do |(profile, model), index|
-        break if @cloud_over || (index.positive? && request_bound?)
+        break if index.positive? && request_bound?
 
         provider = base.respond_to?(:for_attempt) ? base.for_attempt(task: @task, profile: profile, model: model, timeout_cap: timeout_cap) : base
         break unless cloud(provider) == :next_model
@@ -80,8 +82,6 @@ module Llm
       return skip(provider) if request_bound? && !provider.inline? && !inline_cloud?
 
       if provider.cloud?
-        return if @cloud_over
-
         cloud(provider.respond_to?(:for_task) ? provider.for_task(@task) : provider)
       else
         local(provider)
@@ -94,7 +94,6 @@ module Llm
                               step: next_step).call
       refused = CloudCall.refusal?(attempt)
       @result = attempt unless @result && refused
-      @cloud_over = true if request_bound? && !refused
       classify(attempt, refused)
     end
 
@@ -102,7 +101,7 @@ module Llm
       error = attempt[:error].to_s
       return :next_entry if refused
       return stop if BridgeClient::STAYS.include?(error)
-      return (@cloud_over = true) && :next_entry if CloudCall::UNUSABLE.include?(error)
+      return :next_entry if CloudCall::UNUSABLE.include?(error)
       return :next_model if BACKUP_TRIGGERS.include?(error)
       return :next_entry if BridgeClient.fall_through?(attempt)
 

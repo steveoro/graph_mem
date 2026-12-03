@@ -164,7 +164,7 @@ RSpec.describe Llm::BridgeClient do
     end
 
     it "503 gate and tripped classes → bridge_<class>; an unknown 503 class → bridge_bad_response" do
-      %w[cli_missing gate_missing gate_failed gate_stale tripped].each do |klass|
+      %w[cli_missing gate_missing gate_failed gate_stale features_missing tripped].each do |klass|
         allow(handler).to receive(:call).and_return([ 503, { ok: false, failure_class: klass } ])
         expect(complete).to include(ok: false, error: "bridge_#{klass}")
       end

@@ -24,7 +24,7 @@ RSpec.describe "Projects › Cloud access records the realpath", type: :request 
   it "shows and stores the realpath of a scan made through a symlink, and the gate allows it" do
     get projects_path
     form = Nokogiri::HTML(response.body).at_css("[data-testid='project-cloud-#{project.id}'] form")
-    expect(form["data-turbo-confirm"]).to end_with("Cloud scans will be allowed only from #{real}.")
+    expect(form["data-turbo-confirm"]).to end_with("Scans too, but only from #{real}.")
 
     patch projects_cloud_access_path(project), params: { allowed: "true", root: real }
 

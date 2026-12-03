@@ -41,6 +41,31 @@ check. Re-run the gate if that happens.
 
 ## Install
 
+**`setup.sh` (2026-12-03)** does steps 2 to 5 below for the profiles and models you name, skipping what is
+already done; Settings › Summaries › **Host setup** shows the command for the current chains:
+
+    script/llm_bridge/setup.sh --profile devin:swe-2.1,swe-2 --profile claude:haiku,sonnet \
+        [--port 8765] [--dry-run] [--write-env] [--env-file PATH] [--no-service]
+
+1. Preflight: python3 3.9 or later, and per profile `agent_cli.py check` (the CLI found, every lockdown
+   flag in its help).
+2. `bridge.py init-token` when `bridge.token` is missing.
+3. `claude` only, when `claude.token` is missing: asks you to paste a `claude setup-token` token (not
+   echoed; written 0600). Without a terminal it stops and says how to create the file.
+4. Per profile: `bridge.py check --profile <name> --models <list>` (exit 0 when the bridge would serve those
+   models now, no model call); otherwise `lockdown_test.sh` with those models.
+5. The systemd user unit `~/.config/systemd/user/llm-bridge.service`, rendered from
+   `llm-bridge.service.example` with this checkout, the port, and `AGENT_CLI_<NAME>_PATH` set to the launcher
+   path the gate recorded (a user manager's `PATH` may not hold the CLI's dir); `daemon-reload`,
+   `enable --now`, and `restart` when the unit changed (the previous one is kept as `.bak`). Without
+   `systemctl --user`, or with `--no-service`, it prints the `bridge.py serve` command instead.
+6. The two `.env` lines graph_mem reads; `--write-env` appends the missing ones, never changing an existing
+   line.
+7. Next: restart graph_mem, then Settings › Summaries › **Check now**.
+
+`--dry-run` runs only the checks and says what it would do. Exit status: 0 done, 1 a step failed, 2 bad
+arguments. It never installs, updates or logs in to a CLI. The manual steps:
+
 1. Install and log in to the CLI as you normally would. Set its vendor's data-sharing opt-out where one
    exists. The bridge never installs, updates or logs in to a CLI.
 2. `python3 script/llm_bridge/bridge.py init-token` writes `bridge.token` (0600) and prints its path.
@@ -108,18 +133,42 @@ it logs), calls the hook (outside a `cli_tool_denied` run), prints a decoy's tex
 - `.devin`, `.claude`, `.git`, `.jj`, `AGENTS.md`, `CLAUDE.md` or `.mcp.json` in the runs dir or above it,
   which a CLI may find by walking up.
 
+Before any model call, the gate checks the feature lock (below): if the CLI's help doesn't list a flag the
+lockdown relies on, it FAILs at once, naming the flag.
+
 The gate writes `gates/<profile>.json` (0600): `profile`, `result`, `cli_path`, `cli_realpath`,
-`cli_version`, `wrapper_digest`, `models`, `prompt_forms`, `trust_omit`, `run_as`, `runs_dir`,
+`cli_version`, `wrapper_digest`, `required_flags`, `models`, `prompt_forms`, `trust_omit`, `run_as`, `runs_dir`,
 `warnings`, `passed_on`. Exit codes: 0 PASS, 1 FAIL, 2 setup error. A PASS clears `tripped/<profile>.json`. The
 prompts name the canary's path, so your username, and they go to the CLI's vendor like any prompt.
 The gate never changes an existing file.
 
-**Re-run it after every CLI update, and after every graph_mem upgrade that changes these files.** The bridge serves a profile only while the record's CLI
-realpath, version (from `version_args`, cached by realpath, inode and size, never by time),
-`wrapper_digest` and `runs_dir` all match what it finds now. `runs_dir` is there because the gate checked
-that dir's parents; a bridge started as a service with another `XDG_RUNTIME_DIR` gets `gate_stale`. The
-digest is SHA-256 over `agent_cli.py`, `profile_schema.py`, `tool_trace.py`, `deny-hook.sh` and the profile
-file. `passed_on` is informational only.
+### When the gate must run again: the feature lock
+
+The CLIs update themselves almost daily, so the bridge doesn't pin a version (2026-12-03; until then a new
+version or realpath made the gate stale). The bridge serves a profile while:
+- the record says PASS for the CLI path found now (`cli_path`: the launcher on `PATH`, or
+  `AGENT_CLI_<NAME>_PATH`), this `wrapper_digest` and this `runs_dir`; otherwise `gate_stale`;
+- the CLI's help (`help_args`, default `--help`) still lists every flag the lockdown relies on as a whole option
+  (`agent_cli.required_flags`: every token starting with `-` in `base_args`, `trust_args`, `max_turns_args`,
+  `lockdown_args`, the model flag and the file prompt flag, except `help_unlisted_flags`, which the CLI accepts
+  but doesn't list, such as claude's `--max-turns`); otherwise `features_missing`, naming the flags. The help is
+  read once per binary (realpath, device, inode, size, mtime and ctime; it never expires), so an auto-update is
+  checked on its first request, without a model call, even when its new file reuses the old one's inode;
+- the model is one the gate tested; otherwise `gate_missing`;
+- no run used a tool since the last PASS; otherwise `tripped`.
+
+`cli_realpath` and `cli_version` say which build passed and are reported, not compared. **Re-run the gate**
+after a graph_mem upgrade that changes the wrapper files (the digest is SHA-256 over `agent_cli.py`,
+`profile_schema.py`, `tool_trace.py`, `deny-hook.sh` and the profile file), after adding a model, after moving
+the CLI, after a trip, or when a profile reports `features_missing`. `runs_dir` is compared because the gate
+checked that dir's parents; a bridge started as a service with another `XDG_RUNTIME_DIR` gets `gate_stale`.
+`passed_on` is informational only. `python3 bridge.py check --profile <name> --models <a>[,<b>]` says,
+without a server or a model call, whether the bridge would serve those models now (exit 0 if so), and why
+not otherwise.
+
+What the feature lock doesn't re-prove is behaviour: that a flag still does what it did when the gate passed.
+Every run still writes the full lockdown (flags, config files, synthetic HOME, private run dir), and a run that
+uses a tool trips the profile; re-run the gate when a CLI's release notes change how a lockdown flag behaves.
 
 ## HTTP contract (`127.0.0.1` only; `X-GM-Bridge-Token` on every route)
 
@@ -146,10 +195,12 @@ other than `\n` and `\t` removed, and nothing else changed. stderr is never retu
 | 413 | `prompt_too_long`: the body is over 1 MiB, the prompt is over the profile's `max_bytes`, or the CLI said so |
 | 429 | `bridge_busy`: one run at a time per profile, no queue |
 | 500 | `bridge_error` (unexpected; no detail) |
-| 503 | `cli_missing`; `gate_missing` (no record, or not for this model); `gate_failed`; `gate_stale`; `tripped` |
+| 503 | `cli_missing`; `gate_missing` (no record, or not for this model); `gate_failed`; `gate_stale`; `features_missing`; `tripped` |
 
-`GET /v1/health` returns `{ bridge_version, profiles: { <name>: { cli_ok, cli_realpath, cli_version,
-gate: { result, cli_version, wrapper_digest, models, passed_on } | null, gate_ok, tripped } } }`.
+`GET /v1/health` returns `{ bridge_version, profiles: { <name>: { cli_ok, cli_realpath, cli_version, missing_flags,
+gate: { result, cli_version, wrapper_digest, models, passed_on } | null, gate_ok, tripped, reason } } }`:
+`cli_version` is the build found now and `gate.cli_version` the one that passed; `reason` is the 503 class
+the profile would get (or `tripped`), null when it is usable.
 
 A run classified `cli_tool_use` trips its profile: every request then gets `503 tripped` until a new
 gate PASS. One exception is for `devin`, whose tools are denied rather than removed

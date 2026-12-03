@@ -50,6 +50,8 @@ class MemoryEntity < ApplicationRecord
   # place of a NULL; see EmbeddingColumn).
   scope :with_embedding, -> { where.not(embedded_at: nil) }
   scope :missing_embedding, -> { where(embedded_at: nil) }
+  # Project roots with Cloud on (Settings › Summaries › Host setup warns when there is none).
+  scope :cloud_projects, -> { where(entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE, project_id: nil, cloud_allowed: true) }
 
   # @param options [Hash] the usual serialization options
   # @return [Hash] the attributes without the embedding and the cloud columns (REST output stays as
