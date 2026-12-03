@@ -58,8 +58,8 @@ module VectorQuery
   # @param max_distance [Float, nil] keep the rows strictly nearer than this (nil: no threshold)
   # @param ann_k [Integer, nil] the inner LIMIT of the ann shape (default: #ann_k of +k+ plus the
   #   table's unembedded rows); ignored when +exact+
-  # @return [ActiveRecord::Relation] rows with a `vec_distance` attribute (Float), nearest first; the
-  #   ann shape's rows carry only the selected columns too
+  # @return [ActiveRecord::Relation] rows of the selected columns plus `vec_distance` (Float), nearest
+  #   first
   # @raise [ArgumentError] a model whose table has no VECTOR KEY
   def nearest(relation, vector, k:, exact:, max_distance: nil, ann_k: nil)
     table = table_of(relation)
