@@ -1,6 +1,7 @@
 services:
   db:
-    image: mariadb:11.8
+    # Pinned to the patch CI runs (.circleci/config.yml): a floating 11.8 tag jumped patches on a re-pull.
+    image: mariadb:11.8.10
     restart: unless-stopped
     volumes:
       - graph_mem_db:/var/lib/mysql

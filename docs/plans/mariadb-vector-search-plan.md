@@ -206,7 +206,7 @@ caller since before `c546109`; its guard is switched anyway, and step 4 can dele
     (Decision 4: ≥ 0.8 average, no single probe below 0.5, as a starting bar).
   - **filter-hazard spec**: documents that ANN with a selective `WHERE` can return fewer rows than
     exact. This is the reason filtered searches stay exact.
-- Gate the EXPLAIN specs on `MariaDB >= 11.8` and keep CI pinned to `cimg/mariadb:11.8.6`. Optimizer
+- Gate the EXPLAIN specs on `MariaDB >= 11.8` and keep CI pinned to `cimg/mariadb:11.8.10` (11.8.6 until 2026-12-02). Optimizer
   output can change between minors.
 
 **As built (PR B, 1.93.5).** `bin/rails graph_mem:vector_bench` (`lib/tasks/vector_bench.rake`,
@@ -681,7 +681,7 @@ approval.
 
 ## Test burden
 
-- CI: keep the single rspec job on **`cimg/mariadb:11.8.6`**. No new matrix. EXPLAIN-shape specs are
+- CI: keep the single rspec job on **`cimg/mariadb:11.8.10`** (11.8.6 until 2026-12-02; see "Decisions (Dec 2, 2026)"). No new matrix. EXPLAIN-shape specs are
   gated on `>= 11.8` and get rechecked whenever the image is bumped.
 - Fixtures: synthetic only (`SynthEntity…` names, seeded random clustered vectors, 5% zero
   placeholders). The index and triggers are installed in the spec setup the way
@@ -749,6 +749,11 @@ Steve's decision on a proposal from Graphy's first review of the Dream State R2 
 
 ## Decisions (Dec 2, 2026)
 
+- **One MariaDB patch everywhere: 11.8.10, pinned** (Steve, 2026-12-02). CI ran `cimg/mariadb:11.8.6`, production
+  the floating `mariadb:11.8` tag (11.8.6 when last pulled, the newest 11.8.x on a re-pull) and the development
+  machine 11.8.9. The minors differ in observable ways: PR C's bench read a VECTOR KEY's M from `SHOW CREATE TABLE`,
+  which 11.8.6 and 11.8.9 print differently. CI and `docker-compose.yml` now pin 11.8.10; production moves when its
+  `db` container is pulled and restarted, and a development machine when its package reaches 11.8.10.
 - **Decision 1 is settled: the HNSW indexes (VECTOR KEYs) stay** (Steve, 2026-12-02, after PR B's write-cost
   numbers). PR B measured a single-row write 2.5-5 times slower with them at 50k rows, still a few ms, and
   step 2's `ann` path needs them. Nothing else changes.

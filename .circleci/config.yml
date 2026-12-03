@@ -48,7 +48,8 @@ jobs:
       # System specs need Chrome, so only this job uses the -browsers image.
       - <<: *ruby
         image: cimg/ruby:3.4.13-browsers
-      - image: cimg/mariadb:11.8.6
+      # Pinned to the patch production runs (docker-compose.yml) and dev installs (Steve, 2026-12-02).
+      - image: cimg/mariadb:11.8.10
         environment:
           MARIADB_ROOT_PASSWORD: Password123!
     steps:
