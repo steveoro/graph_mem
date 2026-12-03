@@ -1,10 +1,17 @@
 # frozen_string_literal: true
 
+# `search`'s subgraph mode: candidates from a whole-phrase `LIKE` on the enabled fields, the vector
+# channel and, while `search_fulltext_enabled` is on, the FULLTEXT channel (FulltextSearchStrategy, step 6b
+# of the vector search plan), ranked by SearchRelevanceBooster. FULLTEXT adds the entities whose name or
+# aliases hold every word of the query, in any order or as a word prefix ("service order" finds
+# "Synth Order Service"); off, it isn't run and the candidates are as before it existed.
 class SubgraphSearchService
   DEFAULT_PAGE = 1
   DEFAULT_PER_PAGE = 20
   MAX_PER_PAGE = 100
   MAX_TEMPORAL_CANDIDATES = 500
+  # The most entities the FULLTEXT channel adds.
+  MAX_FULLTEXT_CANDIDATES = 500
 
   def self.call(**args)
     new(**args).call
@@ -112,7 +119,7 @@ class SubgraphSearchService
       return [ ids, nil ]
     end
 
-    ids = merge_vector_ids(text_matching_ids)
+    ids = merge_vector_ids(fulltext_merged_ids(text_matching_ids))
 
     # Fallback: a windowed query whose residual terms match nothing behaves
     # like a temporal-only query instead of returning an empty subgraph.
@@ -175,6 +182,16 @@ class SubgraphSearchService
     end
 
     base_query.where(conditions.join(" OR "), params).pluck(:id).uniq
+  end
+
+  # The `LIKE` matches, then the FULLTEXT ones they don't hold. Every word must match here (`+tok*`):
+  # the `LIKE` is a whole-phrase match, and the booster's ranking would bury it under entities that hold
+  # only one of the words. FULLTEXT covers name and aliases together, so it runs only when both are on.
+  def fulltext_merged_ids(matching_ids)
+    return matching_ids unless @search_fields[:name] && @search_fields[:aliases] && AppSettings.search_fulltext_enabled?
+
+    fulltext_ids = FulltextSearchStrategy.new.search(@effective_query, limit: MAX_FULLTEXT_CANDIDATES, require_all: true, **scope_option)
+    (matching_ids + fulltext_ids).uniq
   end
 
   def merge_vector_ids(matching_ids)

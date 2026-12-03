@@ -46,10 +46,10 @@ RSpec.describe SettingsSchema do
   end
 
   describe "the search group" do
-    let(:keys) { %w[search_weight_text search_weight_entity_vector search_weight_observation_vector search_weight_temporal] }
+    let(:keys) { %w[search_weight_text search_weight_entity_vector search_weight_observation_vector search_weight_temporal search_weight_fulltext] }
 
-    it "holds the four channel weights, on the Settings page, between Embeddings and Summaries" do
-      expect(described_class.group(:search).writable_keys).to eq(keys)
+    it "holds the five channel weights and the FULLTEXT switch, on the Settings page, between Embeddings and Summaries" do
+      expect(described_class.group(:search).writable_keys).to eq(keys.first(4) + %w[search_fulltext_enabled search_weight_fulltext])
       expect(described_class.group(:search).page).to eq(:settings)
       tabs = described_class.groups(page: :settings).map(&:key)
       expect(tabs.index(:search)).to eq(tabs.index(:embeddings) + 1)

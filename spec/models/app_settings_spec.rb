@@ -161,8 +161,8 @@ RSpec.describe AppSettings, type: :model do
       AppSettings.where(var: "search_weight_#{channel}").update_all(value: value.to_yaml) # as the console could write it
     end
 
-    it "names the four channels, each a float field defaulting to 1.0 with the range 0-3" do
-      expect(AppSettings::SEARCH_WEIGHT_CHANNELS).to eq(%w[text entity_vector observation_vector temporal])
+    it "names the five channels, each a float field defaulting to 1.0 with the range 0-3" do
+      expect(AppSettings::SEARCH_WEIGHT_CHANNELS).to eq(%w[text entity_vector observation_vector temporal fulltext])
       keys.each do |key|
         expect(AppSettings.get_field(key)).to include(type: :float, default: 1.0)
         expect(SettingsSchema.field(key).range).to eq(0..3)
@@ -170,14 +170,15 @@ RSpec.describe AppSettings, type: :model do
     end
 
     it "is 1.0 for every channel when nothing is stored" do
-      expect(AppSettings.search_weights).to eq(text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0)
+      expect(AppSettings.search_weights).to eq(text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 1.0)
     end
 
     it "reads each stored weight, as a Float" do
       store("text", 2)
       store("temporal", 0.25)
+      store("fulltext", 0)
 
-      expect(AppSettings.search_weights).to eq(text: 2.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 0.25)
+      expect(AppSettings.search_weights).to eq(text: 2.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 0.25, fulltext: 0.0)
       expect(AppSettings.search_weights.values).to all(be_a(Float))
     end
 
@@ -186,8 +187,9 @@ RSpec.describe AppSettings, type: :model do
       store("entity_vector", -4.5)
       store("observation_vector", "heavy")
       store("temporal", Float::NAN)
+      store("fulltext", 7)
 
-      expect(AppSettings.search_weights).to eq(text: 3.0, entity_vector: 0.0, observation_vector: 1.0, temporal: 1.0)
+      expect(AppSettings.search_weights).to eq(text: 3.0, entity_vector: 0.0, observation_vector: 1.0, temporal: 1.0, fulltext: 3.0)
     end
 
     it "sees a change written by another process at once (no cache)" do
@@ -205,6 +207,31 @@ RSpec.describe AppSettings, type: :model do
       [ -0.1, 3.5 ].each do |value|
         expect { AppSettings.search_weight_temporal = value }.to raise_error(ActiveRecord::RecordInvalid)
       end
+    end
+  end
+
+  # 1.98.0 (step 6b of the vector search plan): the FULLTEXT channel's switch, off by default, read uncached.
+  describe ".search_fulltext_enabled?" do
+    after { AppSettings.where(var: "search_fulltext_enabled").delete_all }
+
+    it "is a boolean field, off by default" do
+      expect(AppSettings.get_field("search_fulltext_enabled")).to include(type: :boolean, default: false)
+      expect(AppSettings.search_fulltext_enabled?).to be(false)
+    end
+
+    it "reads the stored value at once, with no cache in between" do
+      AppSettings.search_fulltext_enabled = false
+      AppSettings.where(var: "search_fulltext_enabled").update_all(value: true.to_yaml)
+      expect(AppSettings.search_fulltext_enabled?).to be(true)
+
+      AppSettings.where(var: "search_fulltext_enabled").update_all(value: "yes please")
+      expect(AppSettings.search_fulltext_enabled?).to be(false)
+    end
+
+    it "is off when the setting can't be read" do
+      allow(AppSettings.connection).to receive(:select_value).and_raise(ActiveRecord::StatementInvalid)
+
+      expect(AppSettings.search_fulltext_enabled?).to be(false)
     end
   end
 

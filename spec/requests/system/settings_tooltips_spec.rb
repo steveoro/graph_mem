@@ -78,7 +78,8 @@ RSpec.describe "System › Settings info tooltips", type: :request do
     end
     expect(SettingsSchema.groups.flat_map(&:fields).select { |field| tooltip?(field) }.map(&:key))
       .to eq(%w[suggest_merges_mode suggest_merges_time_budget_seconds
-                search_weight_text search_weight_entity_vector search_weight_observation_vector search_weight_temporal])
+                search_weight_text search_weight_entity_vector search_weight_observation_vector search_weight_temporal
+                search_fulltext_enabled search_weight_fulltext])
   end
 
   it "never submits the form from the info button" do
@@ -87,11 +88,13 @@ RSpec.describe "System › Settings info tooltips", type: :request do
     expect(button.ancestors("form")).to be_present
   end
 
-  # 1.98.0, step 6a: one weight per hybrid search channel, in the Search tab.
+  # 1.98.0, step 6a: one weight per hybrid search channel, in the Search tab; step 6b adds the FULLTEXT
+  # channel's switch and weight after the first four.
   describe "the search weights" do
     let(:keys) { AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } }
+    let(:first_four) { keys - %w[search_weight_fulltext] }
 
-    after { AppSettings.where(var: keys).delete_all }
+    after { AppSettings.where(var: keys + %w[search_fulltext_enabled]).delete_all }
 
     def search_tab
       get system_settings_path(tab: "search")
@@ -103,8 +106,9 @@ RSpec.describe "System › Settings info tooltips", type: :request do
       doc = search_tab
 
       expect(doc.at_css("[data-testid='operator-settings-tab-search']")["aria-current"]).to eq("page")
-      expect(doc.css("[data-testid^='field-']").map { |node| node["data-testid"].delete_prefix("field-") }).to eq(keys)
-      keys.each do |key|
+      expect(doc.css("[data-testid^='field-']").map { |node| node["data-testid"].delete_prefix("field-") })
+        .to eq(first_four + %w[search_fulltext_enabled search_weight_fulltext])
+      first_four.each do |key|
         field = doc.at_css("[data-testid='field-#{key}']")
         tip = field.at_css("#setting_#{key}_tip")
 
@@ -131,10 +135,11 @@ RSpec.describe "System › Settings info tooltips", type: :request do
 
     it "saves weights from 0 to 3, read back by search" do
       patch system_settings_path, params: { tab: "search", settings: { search_weight_text: "0", search_weight_entity_vector: "2.5",
-                                                                        search_weight_observation_vector: "3", search_weight_temporal: "0.5" } }
+                                                                        search_weight_observation_vector: "3", search_weight_temporal: "0.5",
+                                                                        search_weight_fulltext: "2" } }
 
       expect(response).to redirect_to(system_settings_path(tab: "search"))
-      expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 2.5, observation_vector: 3.0, temporal: 0.5)
+      expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 2.5, observation_vector: 3.0, temporal: 0.5, fulltext: 2.0)
     end
 
     it "refuses what to_f would read as 0 (blank, words, NaN, Infinity, hex, a comma), with nothing saved" do
@@ -165,7 +170,76 @@ RSpec.describe "System › Settings info tooltips", type: :request do
 
       patch system_settings_path, params: { tab: "search", settings: zeros.merge("search_weight_temporal" => "0.5") }
       expect(response).to redirect_to(system_settings_path(tab: "search"))
-      expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 0.0, observation_vector: 0.0, temporal: 0.5)
+      expect(AppSettings.search_weights).to eq(text: 0.0, entity_vector: 0.0, observation_vector: 0.0, temporal: 0.5, fulltext: 0.0)
+    end
+
+    # The FULLTEXT weight is in force only while its switch is on, so only then does it count.
+    describe "the all-zero check and the FULLTEXT switch" do
+      let(:four_zeros) { first_four.index_with { "0" } }
+
+      it "doesn't count the FULLTEXT weight while the switch is off" do
+        patch system_settings_path, params: { tab: "search", settings: four_zeros.merge("search_weight_fulltext" => "2", "search_fulltext_enabled" => "0") }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.body).to include("the FULLTEXT weight counts only while FULLTEXT matching is on")
+        expect(AppSettings.where(var: keys + %w[search_fulltext_enabled])).to be_empty
+      end
+
+      it "counts it when the same save turns the switch on" do
+        patch system_settings_path, params: { tab: "search", settings: four_zeros.merge("search_weight_fulltext" => "2", "search_fulltext_enabled" => "1") }
+
+        expect(response).to redirect_to(system_settings_path(tab: "search"))
+        expect(AppSettings.search_fulltext_enabled?).to be(true)
+        expect(AppSettings.search_weights).to include(text: 0.0, fulltext: 2.0)
+      end
+
+      it "counts the stored switch when it isn't posted, and refuses five zeros with it on" do
+        AppSettings.search_fulltext_enabled = true
+        patch system_settings_path, params: { tab: "search", settings: four_zeros }
+        expect(response).to redirect_to(system_settings_path(tab: "search"))
+
+        patch system_settings_path, params: { tab: "search", settings: { search_weight_fulltext: "0" } }
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(AppSettings.search_weights[:fulltext]).to eq(1.0)
+      end
+
+      it "refuses turning the switch off when only the FULLTEXT weight is above 0" do
+        AppSettings.search_fulltext_enabled = true
+        first_four.each { |key| AppSettings.public_send("#{key}=", 0.0) }
+
+        patch system_settings_path, params: { tab: "search", settings: { search_fulltext_enabled: "0" } }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(AppSettings.search_fulltext_enabled?).to be(true)
+      end
+    end
+
+    describe "the FULLTEXT switch and weight" do
+      it "render off by default, after the four weights, each with a tip that says what it adds, what it can't do, and that off changes nothing" do
+        doc = search_tab
+        switch = doc.at_css("[data-testid='field-search_fulltext_enabled']")
+        weight = doc.at_css("[data-testid='field-search_weight_fulltext']")
+
+        expect(switch.at_css("input[type='checkbox']#setting_search_fulltext_enabled")["checked"]).to be_nil
+        expect(switch.at_css("button.system-info__button")["aria-describedby"]).to eq("setting_search_fulltext_enabled_tip")
+        expect(switch.at_css("#setting_search_fulltext_enabled_tip").text)
+          .to include("words and word beginnings in any order", "fused with the existing matching", "CamelCase", "_-joined",
+                      "1-2 letters", "Off by default", "search results are exactly as before")
+        expect(weight.at_css("#setting_search_weight_fulltext_tip").text)
+          .to include("Applies only while FULLTEXT matching is on", "results are exactly as before", "1.0 is the default", "up to 3",
+                      "CamelCase", "_-joined", "1-2 letters")
+        expect(weight.at_css("input#setting_search_weight_fulltext").attributes.transform_values(&:value))
+          .to include("type" => "number", "min" => "0", "max" => "3", "value" => "1.0")
+      end
+
+      it "saves the switch on and off, read back by search" do
+        patch system_settings_path, params: { tab: "search", settings: { search_fulltext_enabled: "1" } }
+        expect(AppSettings.search_fulltext_enabled?).to be(true)
+        expect(search_tab.at_css("input#setting_search_fulltext_enabled")["checked"]).to eq("checked")
+
+        patch system_settings_path, params: { tab: "search", settings: { search_fulltext_enabled: "0" } }
+        expect(AppSettings.search_fulltext_enabled?).to be(false)
+      end
     end
 
     it "counts the stored weights when only some are posted" do

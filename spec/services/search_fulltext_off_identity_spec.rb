@@ -40,4 +40,20 @@ RSpec.describe "Search with the FULLTEXT switch off", :fulltext_identity do
   it "gives the pre-FULLTEXT results with nothing stored" do
     expect_golden
   end
+
+  it "gives the same with the switch stored off, whatever the FULLTEXT weight (0 would otherwise change the tie-break)" do
+    AppSettings.search_fulltext_enabled = false
+    [ 0.0, 3.0 ].each do |weight|
+      AppSettings.search_weight_fulltext = weight
+      expect_golden
+    end
+  end
+
+  it "would see the channel if it ran: with the switch on, the same calls differ" do
+    AppSettings.search_fulltext_enabled = true
+    snapshot = fulltext_identity_snapshot
+
+    expect(snapshot["hybrid service order"].map(&:last).flatten).to include("fulltext")
+    expect(snapshot["subgraph service order synth"]).not_to eq(golden["subgraph service order synth"])
+  end
 end

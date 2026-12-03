@@ -130,8 +130,7 @@ class SettingsSchema
           define_field("suggest_merges_mode", validator: :vector_lookup_mode, input: :select, choices: AppSettings::VECTOR_LOOKUP_MODES),
           "suggest_merges_time_budget_seconds"
         ], partial: "system/settings/embeddings_panel"),
-        define_group(:search, AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| define_field("search_weight_#{channel}", validator: :search_weight) },
-                     check: :check_search_weights),
+        define_group(:search, search_fields, check: :check_search_weights),
         define_group(:summaries, [
           "enable_llm_summarization",
           define_field("summary_url", validator: :http_url_summary, fallback: :summarization_settings_fallback_hint, hint: :url),
@@ -166,6 +165,12 @@ class SettingsSchema
         define_group(:access, [ "enable_guest_access", *McpAccessSettings::KEYS.map { |key| define_field(key, partial: "system/access/mcp_field") } ],
                      page: :access, check: :check_mcp_access)
       ]
+    end
+
+    # The weights in channel order, with the FULLTEXT switch just before the FULLTEXT weight it governs.
+    def search_fields
+      weights = AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| define_field("search_weight_#{channel}", validator: :search_weight) }
+      weights.insert(weights.index { |field| field.key == "search_weight_fulltext" }, define_field("search_fulltext_enabled"))
     end
 
     def review_policy_fields

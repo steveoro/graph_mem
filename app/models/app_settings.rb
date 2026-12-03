@@ -52,12 +52,17 @@ class AppSettings < RailsSettings::Base
   # 1.98.0 (step 6a of the vector search plan): how much each channel of the hybrid search counts in its
   # reciprocal rank fusion. One float setting per channel, `search_weight_<channel>`, read together through
   # search_weights. A new channel (the FULLTEXT ones) is one more name here, plus its locale text.
-  SEARCH_WEIGHT_CHANNELS = %w[text entity_vector observation_vector temporal].freeze
+  # 1.98.0 (step 6b): `fulltext`, the FULLTEXT match on entity names and aliases, counts only while
+  # search_fulltext_enabled is on (HybridSearchStrategy drops its weight otherwise).
+  SEARCH_WEIGHT_CHANNELS = %w[text entity_vector observation_vector temporal fulltext].freeze
   SEARCH_WEIGHT = [ 1.0, 0..3 ].freeze
   SEARCH_WEIGHT_CHANNELS.each do |channel|
     field :"search_weight_#{channel}", default: SEARCH_WEIGHT.first, type: :float,
           validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: SEARCH_WEIGHT.last.max } }
   end
+  # 1.98.0 (step 6b): the FULLTEXT channel of entity search (FulltextSearchStrategy), read through
+  # search_fulltext_enabled?. Off by default (Steve, 2026-12-03): while off, search is as before it existed.
+  field :search_fulltext_enabled, default: false, type: :boolean
 
   # Summarization service settings (empty / zero defers to ENV)
   field :summary_url, default: "", type: :string
@@ -364,6 +369,16 @@ class AppSettings < RailsSettings::Base
     end
   rescue StandardError
     SEARCH_WEIGHT_CHANNELS.to_h { |channel| [ channel.to_sym, SEARCH_WEIGHT.first ] }
+  end
+
+  # Whether search runs its FULLTEXT channel (HybridSearchStrategy, SubgraphSearchService), read uncached so
+  # every process sees a change on its next search. A failed read is off: search as before the channel.
+  #
+  # @return [Boolean] false unless turned on in Settings › Search
+  def self.search_fulltext_enabled?
+    read_boolean_setting("search_fulltext_enabled", default: false)
+  rescue StandardError
+    false
   end
 
   def self.dream_state_compactor_enabled?
