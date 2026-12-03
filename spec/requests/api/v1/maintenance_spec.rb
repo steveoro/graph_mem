@@ -116,6 +116,35 @@ RSpec.describe "API V1 Maintenance", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
+    # 1.98.0: the scan is SuggestMergesScan, as for the MCP tool, but pairing across types as this
+    # endpoint always has; on the time budget it stops with the same JSON keys (no new field).
+    context "with embedded entities of two types" do
+      let!(:task) { assign_test_embedding!(MemoryEntity.create!(name: "SynthEntity1", entity_type: "Task"), 1.0, 0.0) }
+      let!(:component) { assign_test_embedding!(MemoryEntity.create!(name: "SynthEntity2", entity_type: "Component"), 0.99, Math.sqrt(1 - (0.99**2))) }
+      let!(:other_task) { assign_test_embedding!(MemoryEntity.create!(name: "SynthEntity3", entity_type: "Task"), 0.98, Math.sqrt(1 - (0.98**2))) }
+
+      after { AppSettings.where(var: "suggest_merges_time_budget_seconds").delete_all }
+
+      def pairs = JSON.parse(response.body)["suggestions"].map { |pair| [ pair.dig("entity_a", "entity_id"), pair.dig("entity_b", "entity_id") ] }
+
+      it "pairs across types" do
+        get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3 }
+
+        expect(pairs).to eq([ [ task.id, component.id ], [ task.id, other_task.id ], [ component.id, other_task.id ] ])
+      end
+
+      it "stops on the time budget with the same keys" do
+        now = 0
+        allow(SuggestMergesScan).to receive(:new).and_wrap_original { |original, **kwargs| original.call(**kwargs, clock: -> { now += 1 }) }
+        AppSettings.suggest_merges_time_budget_seconds = 2
+
+        get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3 }
+
+        expect(JSON.parse(response.body).keys).to eq(%w[suggestions total threshold_used])
+        expect(pairs).to eq([ [ task.id, component.id ], [ task.id, other_task.id ] ])
+      end
+    end
+
     # An unembedded entity holds the zero vector (spec/support/zero_vector_helpers.rb).
     context "with an unembedded entity" do
       include_context "zero-vector placeholders"
@@ -131,7 +160,7 @@ RSpec.describe "API V1 Maintenance", type: :request do
         expect(pairs).to eq([ [ left.id, right.id ] ])
         expect(sql.size).to eq(2)
         expect(sql).to all(match(/embedded_at`? IS NOT NULL/))
-        expect(sql.grep(/WHERE id = #{pending_entity.id}\b/)).to be_empty
+        expect(sql.join).not_to include(VectorQuery.literal(Array.new(768, 0.0))) # never an anchor (a binary literal since 1.98.0)
       end
     end
   end

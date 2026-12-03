@@ -5,10 +5,10 @@ require "rails_helper"
 # Which vector queries can use the HNSW index (`key = idx_*_embedding` in EXPLAIN), on the clustered
 # fixture (spec/support/vector_index_fixture.rb): step 1 of docs/plans/mariadb-vector-search-plan.md
 # ("No vector query can use the index today"). Each example runs the real code, catches the
-# statements that compute a vector distance and EXPLAINs them. None uses the index (since step 3 the
-# scoped checks keep it out with `(vec_distance + 0)` in an outer query instead of a HAVING, the
-# summarizer's partners with no ORDER BY); steps 2 and 3 flip the examples of the queries they move to
-# the index. MariaDB uses the index only for
+# statements that compute a vector distance and EXPLAINs them. Only `suggest_merges` in its `ann` mode
+# (step 3, 1.98.0: VectorQuery's inner query) uses the index; every exact query keeps it out (since
+# step 3 the scoped checks and suggest_merges' exact mode with `(vec_distance + 0)` in an outer query
+# instead of a HAVING, the summarizer's partners with no ORDER BY). MariaDB uses the index only for
 # `ORDER BY VEC_DISTANCE_*(col, <constant>) LIMIT n`: the control example checks that EXPLAIN shows
 # it on this fixture. Optimizer output can change between MariaDB minors (CI runs 11.8.10, the patch production pins).
 RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddings do
@@ -58,19 +58,29 @@ RSpec.describe "Vector queries and the HNSW index (EXPLAIN)", :with_test_embeddi
     expect(index_used_by(/vec_distance \+ 0/) { detector.find_duplicate(entity: fact_owner, content: "SynthFactNew") }).to be_empty
   end
 
-  it "suggest_merges, the MCP tool (subquery vector, HAVING, one query per entity), doesn't use the index" do
-    expect(index_used_by(/SELECT embedding FROM memory_entities WHERE id =/) { SuggestMergesTool.new.call(threshold: 0.3, limit: 1) }).to be_empty
-  end
+  describe "suggest_merges (VectorQuery.nearest, one query per entity)" do
+    after { AppSettings.where(var: "suggest_merges_mode").delete_all }
 
-  describe "suggest_merges, the REST copy", type: :request do
-    before { sign_in_operator } # spec/support/operator_auth_helpers.rb does it only under spec/requests/api/v1
+    it "the MCP tool in exact mode (vec_distance + 0 in an outer query) doesn't use the index" do
+      expect(index_used_by(/vec_distance \+ 0/) { SuggestMergesTool.new.call(threshold: 0.3, limit: 1) }).to be_empty
+    end
 
-    it "doesn't use the index" do
-      keys = index_used_by(/SELECT embedding FROM memory_entities WHERE id =/) do
-        get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3, limit: 1 }
+    it "the MCP tool in ann mode reads the index in its inner query" do
+      AppSettings.suggest_merges_mode = "ann"
+      expect(index_used_by(/INNER JOIN \(SELECT id, VEC_DISTANCE_COSINE/) { SuggestMergesTool.new.call(threshold: 0.3, limit: 1) })
+        .to eq([ "idx_memory_entities_embedding" ])
+    end
+
+    describe "the REST copy", type: :request do
+      before { sign_in_operator } # spec/support/operator_auth_helpers.rb does it only under spec/requests/api/v1
+
+      it "doesn't use the index in exact mode" do
+        keys = index_used_by(/vec_distance \+ 0/) do
+          get "/api/v1/maintenance/suggest_merges", params: { threshold: 0.3, limit: 1 }
+        end
+        expect(response).to have_http_status(:ok)
+        expect(keys).to be_empty
       end
-      expect(response).to have_http_status(:ok)
-      expect(keys).to be_empty
     end
   end
 

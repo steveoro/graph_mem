@@ -4,46 +4,16 @@ module Api
   module V1
     class MaintenanceController < BaseController
       # GET /api/v1/maintenance/suggest_merges
+      #
+      # SuggestMergesScan, as the MCP tool runs it but pairing across types (as this endpoint always
+      # has). It stops on the same time budget; the JSON has no text field for the stop line (no new
+      # field, Decision 6), so a stop shows only in the log and as fewer pairs.
       def suggest_merges
         threshold = (params[:threshold] || 0.3).to_f
         limit = (params[:limit] || 20).to_i
-        entity_type = params[:entity_type]
+        scan = SuggestMergesScan.new(threshold: threshold, limit: limit, entity_type: params[:entity_type], same_type: false).call
 
-        scope = MemoryEntity.with_embedding
-        scope = scope.where(entity_type: entity_type) if entity_type.present?
-
-        entities = scope.to_a
-        suggestions = []
-
-        entities.each do |entity|
-          break if suggestions.length >= limit
-
-          next if entity.embedded_at.blank?
-
-          candidates = MemoryEntity
-            .where.not(id: entity.id)
-            .with_embedding
-            .where("id > ?", entity.id)
-            .select("memory_entities.*, VEC_DISTANCE_COSINE(embedding, (SELECT embedding FROM memory_entities WHERE id = #{entity.id})) AS vec_distance")
-            .having("vec_distance < ?", threshold)
-            .order(Arel.sql("vec_distance ASC"))
-            .limit(3)
-
-          candidates.each do |candidate|
-            proposal = {
-              entity_a: { entity_id: entity.id, name: entity.name, entity_type: entity.entity_type },
-              entity_b: { entity_id: candidate.id, name: candidate.name, entity_type: candidate.entity_type },
-              cosine_distance: candidate[:vec_distance].to_f.round(4),
-              recommendation: candidate[:vec_distance].to_f < 0.15 ? "high_confidence_merge" : "review_manually"
-            }
-            next if CompactionReviewService.suppressed?("entity_merge", proposal)
-
-            suggestions << proposal
-            break if suggestions.length >= limit
-          end
-        end
-
-        render json: { suggestions: suggestions, total: suggestions.length, threshold_used: threshold }
+        render json: { suggestions: scan.suggestions, total: scan.suggestions.length, threshold_used: threshold }
       end
 
       # GET /api/v1/maintenance/stats
