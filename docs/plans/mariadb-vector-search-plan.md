@@ -742,16 +742,21 @@ tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical).
   adds nothing to the channel's results' scores while its own candidates stay (ranked by the other boosts, after what other channels found), including a purely temporal query at temporal 0.
 
 **As built (PR H, for 1.98.0; branch `claude/vector-h-fulltext-entities`).** Line references rechecked on `main` at
-`63f6c616` (PR G merged). No migration, gem or package; no MCP parameter, output field or tool count change (12 / 9 / 22,
-`spec/fixtures/mcp/snapshots/` byte-identical). Off by default behind its own switch ("Decisions (Dec 3, 2026, PR H)").
+`63f6c616` (PR G merged). No migration, gem or package; no MCP parameter or tool count change (12 / 9 / 22,
+`spec/fixtures/mcp/snapshots/` byte-identical); the one output change, only with the switch on, is the `"fulltext"` value
+in `matched_fields` (approved by Steve). Off by default behind its own switch ("Decisions (Dec 3, 2026, PR H)").
 - **Settings.** `search_fulltext_enabled` (boolean, default false) and `search_weight_fulltext` (`fulltext`, a fifth
-  `AppSettings::SEARCH_WEIGHT_CHANNELS` entry: 1.0, 0-3, PR G's validator), in the Search tab after the four weights, the
+  `AppSettings::SEARCH_WEIGHT_CHANNELS` entry: 0-3, PR G's validator, default **0.25**, the one channel whose default
+  isn't 1.0, `AppSettings::SEARCH_WEIGHT_DEFAULTS`; the gate below is why), in the Search tab after the four weights, the
   switch just before its weight, each with an info tooltip: what it adds (words and word beginnings of names and aliases,
   any order, fused with the existing matching), what it can't do (CamelCase, `_`-joined names, 1-2 letter words), off by
-  default and results unchanged while off. `AppSettings.search_fulltext_enabled?` reads it uncached; a failed read is off.
+  default and results unchanged while off; the weight's tip says why it is 0.25 and that it doesn't apply to subgraph
+  mode. `AppSettings.search_fulltext_enabled?` reads the switch uncached; a failed read is off. `search_weights` falls
+  back to each channel's own default (a missing or non-numeric value, a failed read).
 - **The all-zero check** counts the FULLTEXT weight only while the switch is on after the save (as posted, or as stored
   when the save doesn't post it): with the switch off the four can't all be 0; with it on, the FULLTEXT weight alone may
-  carry the ranking. Turning the switch off when only the FULLTEXT weight is above 0 is refused too.
+  carry the ranking (its default, 0.25, counts as above 0). Turning the switch off when only the FULLTEXT weight is above
+  0 is refused too.
 - **The query** (`FulltextSearchStrategy`). `MATCH(memory_entities.name, memory_entities.aliases) AGAINST(? IN BOOLEAN MODE)`
   on the existing index, ids ordered by that relevance, then id. The boolean string is built from the search text: cut
   at 1,000 characters (invalid bytes become spaces), split on non-word characters (so `+ - < > ( ) ~ * " @` and every
@@ -790,25 +795,28 @@ tool count change (12 / 9 / 22, `spec/fixtures/mcp/snapshots/` byte-identical).
 
   | Mode | FULLTEXT | recall@10 | MRR | helps R@10 / MRR | can't help R@10 / MRR | neutral R@10 / MRR | median ms | p95 ms |
   |---|---|---|---|---|---|---|---|---|
-  | summary | off | 0.933 | 0.917 | 0.857 / 0.857 | 1.000 / 0.944 | 1.000 / 1.000 | 3.4 | 9.7 |
-  | summary | on (1.0) | 0.933 | 0.841 | 1.000 / 0.929 | 0.778 / 0.635 | 1.000 / 0.929 | 3.9 | 12.4 |
-  | summary | on (0.5) | 1.000 | 0.864 | 1.000 / 0.929 | 1.000 / 0.713 | 1.000 / 0.929 | 4.1 | 12.3 |
-  | summary | on (0.25) | 1.000 | 0.925 | 1.000 / 0.929 | 1.000 / 0.861 | 1.000 / 1.000 | 4.0 | 12.3 |
-  | subgraph | off | 0.367 | 0.368 | 0.000 / 0.000 | 0.444 / 0.450 | 1.000 / 1.000 | 1.5 | 3.9 |
-  | subgraph | on | 0.800 | 0.735 | 0.929 / 0.821 | 0.444 / 0.450 | 1.000 / 0.929 | 3.3 | 4.6 |
+  | summary | off | 0.933 | 0.917 | 0.857 / 0.857 | 1.000 / 0.944 | 1.000 / 1.000 | 3.5 | 9.5 |
+  | summary | on (default 0.25) | 1.000 | 0.925 | 1.000 / 0.929 | 1.000 / 0.861 | 1.000 / 1.000 | 4.3 | 14.1 |
+  | summary | on (weight 1.0) | 0.933 | 0.841 | 1.000 / 0.929 | 0.778 / 0.635 | 1.000 / 0.929 | 4.3 | 13.4 |
+  | summary | on (weight 0.5) | 1.000 | 0.864 | 1.000 / 0.929 | 1.000 / 0.713 | 1.000 / 0.929 | 4.1 | 13.7 |
+  | subgraph | off | 0.367 | 0.368 | 0.000 / 0.000 | 0.444 / 0.450 | 1.000 / 1.000 | 1.6 | 4.1 |
+  | subgraph | on | 0.800 | 0.735 | 0.929 / 0.821 | 0.444 / 0.450 | 1.000 / 0.929 | 3.9 | 5.0 |
 
   **Reading.** Subgraph mode is where it helps: its `LIKE` needs the whole phrase in order, and FULLTEXT finds 13 of the
   14 "helps" answers (10 at rank 1, 3 at rank 2); it misses "how does the deploy pipeline work", since every word is
   required and `does`/`work` aren't stopwords. It costs one rank on "alert router": a filler holding both words (one in
   its alias) is a Workflow, a type the booster ranks above the answer's Service. In summary mode the existing token `LIKE` already finds the word-order and prefix answers at rank 1, so
   FULLTEXT adds only the hyphen and punctuation ones (`order-service`, `schema/migrator`, not found off, rank 2 on), and at
-  the default weight it pushes names it can't see below entities it can: `parser kit` 1 -> 21, `order cache` 1 -> 23,
-  `backup runner` 1 -> 8, `alert router` 1 -> 2, so the set's MRR drops from 0.917 to 0.841. At 0.25 those come back
-  (1, 4, 1, 1) and the set's MRR is 0.925. Latency: about +0.5 ms median in summary mode and +1.8 ms in subgraph mode
-  (one more query and the switch read), p95 +2.7 / +0.7 ms.
+  weight 1.0 it pushes names it can't see below entities it can: `parser kit` 1 -> 21, `order cache` 1 -> 22,
+  `backup runner` 1 -> 8, `alert router` 1 -> 2, so the set's MRR drops from 0.917 to 0.841. At 0.25, the default since
+  Steve's answers (Decisions), those come back (1, 4, 1, 1): recall@10 0.933 -> 1.000 and MRR 0.917 -> 0.925. Latency
+  (the re-run for the 0.25 default; the earlier run read 3.4 -> 3.9 and 1.5 -> 3.3 ms): about +0.8 ms median in summary
+  mode and +2.3 ms in subgraph mode (one more query and the switch read), p95 +4.6 / +0.9 ms; a development machine's
+  single runs, so read them as "under a few ms", not to the tenth.
 - **Deviations from 6b.** Subgraph mode requires every word (measured above); stopwords are dropped (a required one
   matches nothing); the channel runs only when both name and aliases are searched; its results are labelled
-  `"fulltext"` in `matched_fields` (as each channel labels its own; visible only with the switch on); the gate is a spec
+  `"fulltext"` in `matched_fields` (as each channel labels its own; visible only with the switch on; approved by Steve,
+  see Decisions); the weight defaults to 0.25, not 1.0 (Decisions); the gate is a spec
   and its support module, not a rake task, so it never writes to an operator's database.
 
 ## Releases (Decision 5)
@@ -998,9 +1006,24 @@ Steve's answers to the questions PR D's first report raised (2026-12-03):
 Steve's decision at PR H's kickoff (2026-12-03):
 
 - **The FULLTEXT entity channel ships off by default, behind its own switch**: a boolean setting in Settings › Search,
-  `search_fulltext_enabled`, default **false**, with an info tooltip, plus `search_weight_fulltext` (default 1.0, 0-3,
-  PR G's validator), which applies only while the switch is on.
+  `search_fulltext_enabled`, default **false**, with an info tooltip, plus `search_weight_fulltext` (0-3, PR G's
+  validator; default 1.0 at kickoff, **0.25** since his answers below), which applies only while the switch is on.
 - **With the switch off, search (summary and subgraph modes) and `summarize`'s entity lookup are byte-identical to
   1.97.0**: the same ids, order, scores and `matched_fields`, proved by a golden captured from the code before PR H, for
   both modes.
 - **With the switch on**, the FULLTEXT matches fuse into the ranking (summary mode) and join the subgraph candidates.
+
+Steve's answers on the first build (2026-12-03):
+
+- **`search_weight_fulltext` defaults to 0.25**, not 1.0; the range stays 0-3, with PR G's validator. On the gate's
+  synthetic set, 1.0 lowered summary-mode MRR from 0.917 to 0.841, because FULLTEXT can't see CamelCase or `_`-joined
+  names and its matches on other names push those down; 0.25 kept it at 0.925 (and recall@10 rose from 0.933 to 1.000).
+  The tooltip and `docs/app_settings_reference.md` say so, and that the weight doesn't apply to subgraph mode.
+- **The `"fulltext"` label in `matched_fields` stays**: approved as PR H's one MCP-visible change, and it appears only
+  with the switch on. `matched_fields` reaches MCP clients: the `search` tool's output and its results view
+  (`lib/graph_mem/mcp_apps/view/search_view.js`, which lists the values after "matched"). The CHANGELOG says so;
+  `docs/mcp_tools.md` describes no `matched_fields` values, so it has nothing to add.
+- **PR I's fact (observation) FULLTEXT channel gets its own switch**, not this one.
+- **PR G's text-channel wording is corrected**: the text channel (`EntitySearchStrategy::FIELDS`) matches entity names,
+  types and aliases, not descriptions (the `search_weight_text` description and tooltip, and the settings reference).
+  The entity-vector wording stays: the entity embedding is built from type, name, aliases and description.
