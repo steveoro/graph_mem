@@ -153,10 +153,11 @@ class EntityMergeEvidence
       ActiveRecord::Base.connection.select_value(sql)&.to_f
     end
 
+    # The source's vector, read from its row: default loads leave the column out (EmbeddingColumn).
     def vector_sql_literal(entity)
       return if entity.embedded_at.blank?
 
-      vector = entity.embedding.to_s.unpack("e*")
+      vector = MemoryEntity.stored_vector(entity.id).to_a
       return if vector.empty?
 
       text = QueryTokenizer.vector_literal(vector)

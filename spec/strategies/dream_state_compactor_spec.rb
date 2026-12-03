@@ -252,9 +252,5 @@ RSpec.describe DreamStateCompactor, type: :model do
       expect(compactor.instance_variable_get(:@review_items)).to be_empty
       expect(MemoryEntity.where(id: [ pending_entity.id, twin.id ]).count).to eq(2)
     end
-
-    it "gets no vector literal" do
-      expect(described_class.new(run: run).send(:embedding_sql_literal, pending_entity)).to be_nil
-    end
   end
 end

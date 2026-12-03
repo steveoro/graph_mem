@@ -11,7 +11,9 @@ module GraphMem
     # - recall@k of the raw index shape against exact, recall of the ANN path against the exact
     #   search, and the rows a one-type filter keeps;
     # - write cost: single-row inserts and embedding writes (EmbeddingService#store_vector's UPDATE),
-    #   rows/s and p50/p95, with the VECTOR KEYs and again after EmbeddingIndexManager.drop_indexes!.
+    #   rows/s and p50/p95, with the VECTOR KEYs and again after EmbeddingIndexManager.drop_indexes!;
+    # - row loading (1.98.0, step 4): typical loads with every column, as 1.97.0 read them, and with the
+    #   default select that leaves the vector out (RowLoad).
     # The VECTOR KEYs and triggers are installed by EmbeddingIndexManager (embeddings:add_indexes), at
     # the server's default M, or rebuilt at INDEX_M= to compare.
     #
@@ -66,6 +68,8 @@ module GraphMem
           @recall = recall
           @path_recall = path_recall
           @hazard = hazard
+          progress("row loading, with every column and with the default select")
+          @loads = RowLoad.new(connection, probes: @options.probes).call
           progress("embeddings:drop_indexes, then writes without the VECTOR KEYs")
           @drop_ms = timed { EmbeddingIndexManager.drop_indexes! }
           @writes[:without] = write_cost
@@ -77,7 +81,7 @@ module GraphMem
       # @return [Hash] what Report prints (after #call)
       def results
         { options: @options, server: @server, seed_ms: @seed_ms, latency: @latency, recall: @recall, path_recall: @path_recall, hazard: @hazard,
-          writes: @writes, drop_ms: @drop_ms, elapsed: @elapsed, merge_scan: @fixture.entity_ids.size }
+          loads: @loads, writes: @writes, drop_ms: @drop_ms, elapsed: @elapsed, merge_scan: @fixture.entity_ids.size }
       end
 
       private
@@ -133,7 +137,7 @@ module GraphMem
           observation_search_ann: ->(index) { VectorAnn.observation_owner_ids(VectorQuery.literal(@probes[index]), SEARCH_LIMIT) },
           observation_ann: ->(index) { connection.select_rows(ann_sql("memory_observations", @probes[index], SEARCH_LIMIT)) },
           merge_exact: ->(index) { suggest_merges_candidates(anchor(index)) },
-          merge_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", anchor(index).embedding.to_s.unpack("e*"), SEARCH_LIMIT)) },
+          merge_ann: ->(index) { connection.select_rows(ann_sql("memory_entities", MemoryEntity.stored_vector(anchor(index).id), SEARCH_LIMIT)) },
           merge_evidence: ->(index) { EntityMergeEvidence.candidates_for(anchor(index)) }
         }
       end
@@ -194,8 +198,9 @@ module GraphMem
         end
       end
 
-      # Single-row writes as the app makes them: an INSERT with no vector (the trigger stores the zero
-      # vector; NULL without the index), then store_vector's compare-and-set UPDATE. Removed after.
+      # Single-row writes as the app makes them: an INSERT that leaves the vector column out (since 1.98.0,
+      # EmbeddingColumn; the column's default, the zero vector, or NULL without the index), then
+      # store_vector's compare-and-set UPDATE. Removed after.
       def write_cost
         owner = @fixture.entity_ids.first
         TABLES.to_h do |table|
@@ -215,9 +220,9 @@ module GraphMem
 
       def insert_sql(table, index, owner)
         if table == "memory_entities"
-          "INSERT INTO memory_entities (name, entity_type, created_at, updated_at, embedding) VALUES ('SynthWrite#{index}', 'SynthType0', #{STAMP}, #{STAMP}, NULL)"
+          "INSERT INTO memory_entities (name, entity_type, created_at, updated_at) VALUES ('SynthWrite#{index}', 'SynthType0', #{STAMP}, #{STAMP})"
         else
-          "INSERT INTO memory_observations (content, memory_entity_id, created_at, updated_at, embedding) VALUES ('SynthWrite#{index}', #{owner}, #{STAMP}, #{STAMP}, NULL)"
+          "INSERT INTO memory_observations (content, memory_entity_id, created_at, updated_at) VALUES ('SynthWrite#{index}', #{owner}, #{STAMP}, #{STAMP})"
         end
       end
 

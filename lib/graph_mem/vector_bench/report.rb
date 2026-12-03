@@ -19,6 +19,13 @@ module GraphMem
         merge_ann: [ "`suggest_merges`, one entity", "raw index shape, `ORDER BY d LIMIT %<limit>d`" ],
         merge_evidence: [ "Merge evidence, one entity", "`EntityMergeEvidence.candidates_for` (exact)" ]
       }.freeze
+      LOADS = {
+        project_entities: "One project's entities, `where(project_id:).to_a`",
+        project_with_observations: "The same with their observations, `includes(:memory_observations)`",
+        entity_with_observations: "The entity with the most observations, with them",
+        embedded_entities: "Every embedded entity, `with_embedding.to_a` (`suggest_merges`' scan)"
+      }.freeze
+      SELECTS = { every_column: "every column (1.97.0)", default: "default, no vector (1.98.0)" }.freeze
 
       # @param runner [Runner] a runner after #call
       def initialize(runner)
@@ -28,7 +35,7 @@ module GraphMem
 
       # @return [String]
       def to_markdown
-        [ header, latency, recall, writes ].join("\n\n") << "\n"
+        [ header, latency, recall, writes, row_loading ].join("\n\n") << "\n"
       end
 
       private
@@ -108,6 +115,27 @@ module GraphMem
         MD
       end
 
+      def row_loading
+        rows = LOADS.flat_map do |key, label|
+          load = @results[:loads].fetch(key)
+          SELECTS.map.with_index do |(select, name), index|
+            sample = load.fetch(select)
+            first = index.zero?
+            "| #{label if first} | #{number(load[:rows]) if first} | #{name} | #{ms(percentile(sample[:ms], 0.5))} | #{ms(percentile(sample[:ms], 0.95))} | " \
+              "#{number(sample[:objects])} | #{bytes(sample[:malloced])} | #{bytes(sample[:sent])} |"
+          end
+        end
+        <<~MD.chomp
+          ### Row loading (#{@options.probes} runs per load and select)
+
+          | Load | Rows | Select | p50 ms | p95 ms | Objects allocated | Bytes malloc'd | Sent by MariaDB |
+          |---|---:|---|---:|---:|---:|---:|---:|
+          #{rows.join("\n")}
+
+          Rows: the entities plus observations one load returns. "Every column" is how 1.97.0 loaded them, the 3 KB vector included; the default select leaves `embedding` out since 1.98.0 (`EmbeddingColumn`). For one load: the objects Ruby allocates and the bytes it mallocs for them (GC off during the load; a string short enough to sit in its object slot isn't malloc'd, the vector is), and `Bytes_sent` on the server. One project: the entities of one synthetic type, given to a Project root.
+        MD
+      end
+
       # Nearest-rank percentile.
       def percentile(values, share)
         sorted = values.sort
@@ -115,6 +143,8 @@ module GraphMem
       end
 
       def ms(value) = format("%.2f", value)
+
+      def bytes(value) = ActiveSupport::NumberHelper.number_to_human_size(value)
 
       def number(value) = ActiveSupport::NumberHelper.number_to_delimited(value.round)
 

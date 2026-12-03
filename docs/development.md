@@ -343,7 +343,7 @@ The data (`GraphMem::VectorBench::Fixture`): 768-d unit vectors, each a shared d
 center plus noise, so two members of a cluster sit at a cosine distance of about 0.3 and two clusters at
 about 0.6 (tie-heavy: a probe's top 10 sit within a few hundredths); 5% zero-vector placeholders;
 generic names (`SynthEntity123`, `SynthFact123`); 10 types drawn independently of the cluster. The
-Markdown it prints has three parts:
+Markdown it prints has four parts:
 
 - **Search latency**, p50/p95 per channel: the exact queries (`VectorSearchStrategy#search` with and
   without a type, `#search_observations`, `suggest_merges`' per-entity query,
@@ -353,7 +353,13 @@ Markdown it prints has three parts:
 - **Recall@K** of the raw index shape against exact, the share of the exact search's results the
   deferred ANN path finds (at `K` and at the channels' limit, 40), and the rows a one-type filter keeps;
 - **Write cost**: single-row INSERTs and embedding UPDATEs (`EmbeddingService#store_vector`'s
-  statement), rows/s and p50/p95, with the VECTOR KEYs and again after `EmbeddingIndexManager.drop_indexes!`.
+  statement), rows/s and p50/p95, with the VECTOR KEYs and again after `EmbeddingIndexManager.drop_indexes!`;
+- **Row loading** (1.98.0, `GraphMem::VectorBench::RowLoad`): one project's entities (the bench gives the
+  entities of one synthetic type to a Project root), the same with their observations preloaded, the
+  entity with the most observations, and every embedded entity (`suggest_merges`' scan), each loaded with
+  every column, as 1.97.0 loaded them, and with the default select that leaves the vector out
+  (`EmbeddingColumn`): p50/p95, the objects and malloc'd bytes one load allocates (GC off for the load)
+  and the bytes MariaDB sends (`Bytes_sent`).
 
 It loads the local MariaDB server for the length of the run (on one workstation: 10k rows about 25-45 s,
 50k rows about 5-5.5 min, about three times slower to seed with `INDEX_M=16`; 200k rows would take well

@@ -2,6 +2,7 @@
 
 class MemoryEntity < ApplicationRecord
   include Auditable
+  include EmbeddingColumn
 
   belongs_to :project, class_name: "MemoryEntity", optional: true
   # Members scoped to this Project root. RESTRICT (both the association and
@@ -44,8 +45,9 @@ class MemoryEntity < ApplicationRecord
 
   # `with_embedding`/`missing_embedding` track the `embedded_at` stamp
   # EmbeddingService#store_vector sets when a real vector is written —
-  # NOT the vector itself (the BEFORE INSERT trigger fills placeholder
-  # zero-vectors on this NOT NULL column).
+  # NOT the vector itself (a new row gets the zero-vector placeholder: the
+  # NOT NULL column's default, which the BEFORE INSERT trigger also puts in
+  # place of a NULL; see EmbeddingColumn).
   scope :with_embedding, -> { where.not(embedded_at: nil) }
   scope :missing_embedding, -> { where(embedded_at: nil) }
 

@@ -61,8 +61,11 @@ RSpec.describe GraphMem::VectorBench::Runner do
 
     expect(report).to start_with("## Vector bench: 60 entities, 60 observations")
     expect(report.scan(/^### .+$/)).to eq([ "### Search latency", "### Recall@5 of the raw index shape against exact",
-                                            "### Write cost (2 single-row writes per table)" ])
+                                            "### Write cost (2 single-row writes per table)", "### Row loading (2 runs per load and select)" ])
     expect(report).to include("| Entity search | raw index shape, `ORDER BY d LIMIT 40` | yes |", "| memory_observations | INSERT (no vector) | no |")
+    expect(report.scan(/^\| [^|]* \| [\d,]* \| (every column \(1\.97\.0\)|default, no vector \(1\.98\.0\)) \|/).flatten.tally)
+      .to eq("every column (1.97.0)" => 4, "default, no vector (1.98.0)" => 4)
+    expect([ MemoryEntity, MemoryObservation ]).to all(satisfy { |model| model.ignored_columns.include?("embedding") })
     expect(database?(target)).to be(false)
     expect(ActiveRecord::Base.connection.current_database).to eq(base_config.database)
     expect(VectorIndexFixture.row_counts).to eq(counts)
