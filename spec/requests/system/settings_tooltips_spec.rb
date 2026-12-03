@@ -234,7 +234,7 @@ RSpec.describe "System › Settings info tooltips", type: :request do
                       "1-2 letters", "Off by default", "search results are exactly as before")
         expect(weight.at_css("#setting_search_weight_fulltext_tip").text)
           .to include("Applies only while FULLTEXT matching is on", "results are exactly as before", "0.25 is the default", "up to 3",
-                      "CamelCase", "_-joined", "1-2 letters", "MRR 0.917 to 0.841", "0.25 kept it (0.925)",
+                      "CamelCase", "_-joined", "1-2 letters", "MRR 0.917 to 0.841", "0.25 kept it at about 0.92, still above off (0.917)",
                       "It doesn't apply to subgraph mode")
         expect(weight.at_css("#setting_search_weight_fulltext_help").text).to end_with("Default 0.25.")
         expect(weight.at_css("input#setting_search_weight_fulltext").attributes.transform_values(&:value))

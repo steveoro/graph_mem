@@ -59,7 +59,8 @@ class AppSettings < RailsSettings::Base
   # The default weight of each channel: SEARCH_WEIGHT's 1.0, except fulltext at 0.25 (Steve, 2026-12-03). On the
   # search eval's synthetic query set, FULLTEXT at 1.0 lowered summary-mode MRR (0.917 to 0.841): it can't split
   # CamelCase or `_`-joined names, so where it can't see the right entity its matches on other names push that
-  # entity down; 0.25 kept MRR at 0.925 and still lifted recall@10. Subgraph mode doesn't use the weights.
+  # entity down; 0.25 kept MRR at about 0.92, still above off (0.917), and lifted recall@10. Subgraph mode doesn't
+  # use the weights.
   SEARCH_WEIGHT_DEFAULTS = SEARCH_WEIGHT_CHANNELS.to_h do |channel|
     [ channel, channel == "fulltext" ? 0.25 : SEARCH_WEIGHT.first ]
   end.freeze

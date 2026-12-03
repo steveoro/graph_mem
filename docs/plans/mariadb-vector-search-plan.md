@@ -802,7 +802,7 @@ in `matched_fields` (approved by Steve). Off by default behind its own switch ("
   | Mode | FULLTEXT | recall@10 | MRR | helps R@10 / MRR | can't help R@10 / MRR | neutral R@10 / MRR | median ms | p95 ms |
   |---|---|---|---|---|---|---|---|---|
   | summary | off | 0.933 | 0.917 | 0.857 / 0.857 | 1.000 / 0.944 | 1.000 / 1.000 | 3.5 | 9.5 |
-  | summary | on (default 0.25) | 1.000 | 0.925 | 1.000 / 0.929 | 1.000 / 0.861 | 1.000 / 1.000 | 4.3 | 14.1 |
+  | summary | on (default 0.25) | 1.000 | 0.923-0.925 | 1.000 / 0.929 | 1.000 / 0.856-0.861 | 1.000 / 1.000 | 4.3 | 14.1 |
   | summary | on (weight 1.0) | 0.933 | 0.841 | 1.000 / 0.929 | 0.778 / 0.635 | 1.000 / 0.929 | 4.3 | 13.4 |
   | summary | on (weight 0.5) | 1.000 | 0.864 | 1.000 / 0.929 | 1.000 / 0.713 | 1.000 / 0.929 | 4.1 | 13.7 |
   | subgraph | off | 0.367 | 0.368 | 0.000 / 0.000 | 0.444 / 0.450 | 1.000 / 1.000 | 1.6 | 4.1 |
@@ -815,7 +815,11 @@ in `matched_fields` (approved by Steve). Off by default behind its own switch ("
   FULLTEXT adds only the hyphen and punctuation ones (`order-service`, `schema/migrator`, not found off, rank 2 on), and at
   weight 1.0 it pushes names it can't see below entities it can: `parser kit` 1 -> 21, `order cache` 1 -> 22,
   `backup runner` 1 -> 8, `alert router` 1 -> 2, so the set's MRR drops from 0.917 to 0.841. At 0.25, the default since
-  Steve's answers (Decisions), those come back (1, 4, 1, 1): recall@10 0.933 -> 1.000 and MRR 0.917 -> 0.925. Latency
+  Steve's answers (Decisions), those come back (1, 4 or 5, 1, 1): recall@10 0.933 -> 1.000 and MRR about 0.92, still
+  above off (0.917). FULLTEXT relevance depends on the index's statistics (InnoDB weighs each word by how many indexed
+  rows hold it), so the exact MRR moves by a few thousandths between databases: this development database gave 0.925
+  (can't help 0.861, `order cache` 4th), and Graphy's fresh synthetic database 0.923 (0.856, 5th) on every run; the
+  table shows both. Latency
   (the re-run for the 0.25 default; the earlier run read 3.4 -> 3.9 and 1.5 -> 3.3 ms): about +0.8 ms median in summary
   mode and +2.3 ms in subgraph mode (one more query and the switch read), p95 +4.6 / +0.9 ms; a development machine's
   single runs, so read them as "under a few ms", not to the tenth.
@@ -1023,7 +1027,8 @@ Steve's answers on the first build (2026-12-03):
 
 - **`search_weight_fulltext` defaults to 0.25**, not 1.0; the range stays 0-3, with PR G's validator. On the gate's
   synthetic set, 1.0 lowered summary-mode MRR from 0.917 to 0.841, because FULLTEXT can't see CamelCase or `_`-joined
-  names and its matches on other names push those down; 0.25 kept it at 0.925 (and recall@10 rose from 0.933 to 1.000).
+  names and its matches on other names push those down; 0.25 kept it at about 0.92, still above off (0.917), and
+  recall@10 rose from 0.933 to 1.000 (the exact MRR moves by a few thousandths between databases, see As built).
   The tooltip and `docs/app_settings_reference.md` say so, and that the weight doesn't apply to subgraph mode.
 - **The `"fulltext"` label in `matched_fields` stays**: approved as PR H's one MCP-visible change, and it appears only
   with the switch on. `matched_fields` reaches MCP clients: the `search` tool's output and its results view
