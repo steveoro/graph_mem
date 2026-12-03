@@ -137,8 +137,8 @@ RSpec.describe HybridSearchStrategy, "FULLTEXT channel" do
     expect(search(filter: SearchFilter.build(search_in_type: false, search_in_observations: false)).map { |result| letter(result) }).to include("F")
   end
 
-  it "reads the switch once per search" do
-    expect(AppSettings).to receive(:search_fulltext_enabled?).once.and_call_original
+  it "reads the switch once per search, with the weights (one settings query)" do
+    expect(AppSettings).to receive(:search_settings).once.and_call_original
 
     search
   end

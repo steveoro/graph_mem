@@ -241,9 +241,47 @@ RSpec.describe AppSettings, type: :model do
     end
 
     it "is off when the setting can't be read" do
-      allow(AppSettings.connection).to receive(:select_value).and_raise(ActiveRecord::StatementInvalid)
+      allow(AppSettings.connection).to receive(:select_rows).and_raise(ActiveRecord::StatementInvalid)
 
       expect(AppSettings.search_fulltext_enabled?).to be(false)
+    end
+  end
+
+  # PR H review (Graphy, #225): what one search reads, the switch and the weights, in one statement.
+  describe ".search_settings" do
+    after { AppSettings.where(var: AppSettings::SEARCH_SETTING_VARS).delete_all }
+
+    it "answers the switch off and every default when nothing is stored" do
+      expect(AppSettings.search_settings)
+        .to eq([ false, { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25 } ])
+    end
+
+    # spec/services/search_settings_queries_spec.rb counts the statement.
+    it "reads the stored switch and weights, the values search_fulltext_enabled? and search_weights answer" do
+      AppSettings.search_fulltext_enabled = true
+      AppSettings.search_weight_text = 2.0
+      AppSettings.search_weight_fulltext = 0.5
+
+      weights = { text: 2.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.5 }
+      expect(AppSettings.search_settings).to eq([ true, weights ])
+      expect(AppSettings.search_fulltext_enabled?).to be(true)
+      expect(AppSettings.search_weights).to eq(weights)
+    end
+
+    it "keeps the switch when a weight's row can't be read, and that weight falls back to its default" do
+      AppSettings.search_fulltext_enabled = true
+      AppSettings.search_weight_temporal = 2.0
+      AppSettings.where(var: "search_weight_temporal").update_all(value: "{ broken: [")
+
+      expect(AppSettings.search_settings).to eq([ true, { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25 } ])
+    end
+
+    it "is the switch off and every default when the read fails" do
+      AppSettings.search_fulltext_enabled = true
+      allow(AppSettings.connection).to receive(:select_rows).and_raise(ActiveRecord::StatementInvalid, "read failed")
+
+      expect(AppSettings.search_settings)
+        .to eq([ false, { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25 } ])
     end
   end
 

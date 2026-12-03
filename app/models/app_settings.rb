@@ -68,8 +68,10 @@ class AppSettings < RailsSettings::Base
           validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: SEARCH_WEIGHT.last.max } }
   end
   # 1.98.0 (step 6b): the FULLTEXT channel of entity search (FulltextSearchStrategy), read through
-  # search_fulltext_enabled?. Off by default (Steve, 2026-12-03): while off, search is as before it existed.
+  # search_settings. Off by default (Steve, 2026-12-03): while off, search is as before it existed.
   field :search_fulltext_enabled, default: false, type: :boolean
+  # What one search reads, in one statement (search_settings): the FULLTEXT switch and every channel's weight.
+  SEARCH_SETTING_VARS = ([ "search_fulltext_enabled" ] + SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" }).freeze
 
   # Summarization service settings (empty / zero defers to ENV)
   field :summary_url, default: "", type: :string
@@ -358,36 +360,39 @@ class AppSettings < RailsSettings::Base
     default
   end
 
-  # The weight of each hybrid search channel (HybridSearchStrategy), read uncached in one query so every
-  # process (Puma, the MCP server, Solid Queue) sees a change on its next search. Each weight is clamped to
-  # SEARCH_WEIGHT's range (a value written outside it, e.g. from the console, can't push a channel past it);
-  # a missing, unreadable or non-numeric value is the channel's default (SEARCH_WEIGHT_DEFAULTS: 1.0, which
-  # leaves the ranking as it was, or fulltext's 0.25).
+  # What one search reads (HybridSearchStrategy, SubgraphSearchService): the FULLTEXT switch and the weight of
+  # each hybrid search channel, uncached so every process (Puma, the MCP server, Solid Queue) sees a change on
+  # its next search, and in one statement, so a search costs one settings query, as before the switch existed.
+  # The switch is on only when stored as true. Each weight is clamped to SEARCH_WEIGHT's range (a value written
+  # outside it, e.g. from the console, can't push a channel past it); a missing, unreadable or non-numeric value
+  # is the channel's default (SEARCH_WEIGHT_DEFAULTS: 1.0, which leaves the ranking as it was, or fulltext's
+  # 0.25). A failed read is the switch off and every default: search as before the channel.
   #
-  # @return [Hash{Symbol => Float}] a weight (0.0-3.0) per SEARCH_WEIGHT_CHANNELS entry, e.g. `{ text: 1.0, ... }`
-  def self.search_weights
+  # @return [Array(Boolean, Hash{Symbol => Float})] `[fulltext_enabled, weights]`, the weights a 0.0-3.0 float
+  #   per SEARCH_WEIGHT_CHANNELS entry, e.g. `[false, { text: 1.0, ..., fulltext: 0.25 }]`
+  def self.search_settings
+    stored = connection.select_rows(sanitize_sql([ "SELECT var, value FROM #{table_name} WHERE var IN (?)", SEARCH_SETTING_VARS ]))
+                       .to_h { |var, raw| [ var, stored_setting_value(raw) ] }
     range = SEARCH_WEIGHT.last
-    stored = connection.select_rows(
-      sanitize_sql([ "SELECT var, value FROM #{table_name} WHERE var IN (?)", SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } ])
-    ).to_h
-    SEARCH_WEIGHT_DEFAULTS.to_h do |channel, default|
-      value = stored.key?("search_weight_#{channel}") ? YAML.safe_load(stored["search_weight_#{channel}"].to_s) : default
+    weights = SEARCH_WEIGHT_DEFAULTS.to_h do |channel, default|
+      value = stored.fetch("search_weight_#{channel}", default)
       value = value.is_a?(Numeric) && value.to_f.finite? ? value.to_f : default
       [ channel.to_sym, value.clamp(range.min, range.max).to_f ]
     end
+    [ stored["search_fulltext_enabled"] == true, weights ]
   rescue StandardError
-    SEARCH_WEIGHT_DEFAULTS.transform_keys(&:to_sym)
+    [ false, SEARCH_WEIGHT_DEFAULTS.transform_keys(&:to_sym) ]
   end
 
-  # Whether search runs its FULLTEXT channel (HybridSearchStrategy, SubgraphSearchService), read uncached so
-  # every process sees a change on its next search. A failed read is off: search as before the channel.
+  # The weights of search_settings (one settings query).
+  #
+  # @return [Hash{Symbol => Float}] a weight (0.0-3.0) per SEARCH_WEIGHT_CHANNELS entry, e.g. `{ text: 1.0, ... }`
+  def self.search_weights = search_settings.last
+
+  # The FULLTEXT switch of search_settings (one settings query).
   #
   # @return [Boolean] false unless turned on in Settings › Search
-  def self.search_fulltext_enabled?
-    read_boolean_setting("search_fulltext_enabled", default: false)
-  rescue StandardError
-    false
-  end
+  def self.search_fulltext_enabled? = search_settings.first
 
   def self.dream_state_compactor_enabled?
     read_boolean_setting("enable_dream_state_compactor", default: true)
@@ -478,4 +483,12 @@ class AppSettings < RailsSettings::Base
     YAML.safe_load(raw.to_s) == true
   end
   private_class_method :read_boolean_setting
+
+  # A stored value as YAML reads it, nil when it can't be read (so one bad row costs only its own setting).
+  def self.stored_setting_value(raw)
+    YAML.safe_load(raw.to_s)
+  rescue StandardError
+    nil
+  end
+  private_class_method :stored_setting_value
 end

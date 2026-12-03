@@ -186,9 +186,10 @@ class SubgraphSearchService
 
   # The `LIKE` matches, then the FULLTEXT ones they don't hold. Every word must match here (`+tok*`):
   # the `LIKE` is a whole-phrase match, and the booster's ranking would bury it under entities that hold
-  # only one of the words. FULLTEXT covers name and aliases together, so it runs only when both are on.
+  # only one of the words. FULLTEXT covers name and aliases together, so it runs only when both are on; only
+  # then is the switch read (AppSettings.search_settings, the one settings query of a search).
   def fulltext_merged_ids(matching_ids)
-    return matching_ids unless @search_fields[:name] && @search_fields[:aliases] && AppSettings.search_fulltext_enabled?
+    return matching_ids unless @search_fields[:name] && @search_fields[:aliases] && AppSettings.search_settings.first
 
     fulltext_ids = FulltextSearchStrategy.new.search(@effective_query, limit: MAX_FULLTEXT_CANDIDATES, require_all: true, **scope_option)
     (matching_ids + fulltext_ids).uniq

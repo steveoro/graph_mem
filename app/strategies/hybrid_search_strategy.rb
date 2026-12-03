@@ -6,7 +6,7 @@
 # importance, and graduated context boosting.
 #
 # Each channel's contribution is multiplied by its weight, a Settings field (`search_weight_<channel>`,
-# AppSettings.search_weights, 0 to 3, default 1.0) read once per search. At 1.0 the scores and the order
+# 0 to 3, default 1.0) read once per search, with the FULLTEXT switch, in one query (AppSettings.search_settings). At 1.0 the scores and the order
 # are the unweighted ones; a channel at 0 still runs and still finds its candidates (and labels them),
 # but adds nothing to their score, so those results rank by the other boosts (name match, relations,
 # context) and after the results other channels found (Steve, 2026-12-03). Subgraph mode doesn't use RRF
@@ -131,13 +131,12 @@ class HybridSearchStrategy
     scores.each_with_index.sort_by { |(_id, score), index| [ -score, index ] }.map(&:first)
   end
 
-  # The FULLTEXT switch and the weights in force, read once per search. Off, the FULLTEXT weight isn't in
-  # force: a stored 0 must not switch rank_scores to its tie-break.
+  # The FULLTEXT switch and the weights in force, read once per search in one settings query. Off, the
+  # FULLTEXT weight isn't in force: a stored 0 must not switch rank_scores to its tie-break.
   #
   # @return [Array(Boolean, Hash{Symbol => Float})]
   def ranking_settings
-    fulltext = AppSettings.search_fulltext_enabled?
-    weights = AppSettings.search_weights
+    fulltext, weights = AppSettings.search_settings
     [ fulltext, fulltext ? weights : weights.except(:fulltext) ]
   end
 

@@ -751,8 +751,14 @@ in `matched_fields` (approved by Steve). Off by default behind its own switch ("
   switch just before its weight, each with an info tooltip: what it adds (words and word beginnings of names and aliases,
   any order, fused with the existing matching), what it can't do (CamelCase, `_`-joined names, 1-2 letter words), off by
   default and results unchanged while off; the weight's tip says why it is 0.25 and that it doesn't apply to subgraph
-  mode. `AppSettings.search_fulltext_enabled?` reads the switch uncached; a failed read is off. `search_weights` falls
-  back to each channel's own default (a missing or non-numeric value, a failed read).
+  mode. `AppSettings.search_settings` reads the switch and the five weights in **one** uncached statement (Graphy's
+  review of #225: a separate read of the switch added one settings query to every search, even with the switch
+  off), used by `HybridSearchStrategy`, `SubgraphSearchService` and the all-zero check; `search_fulltext_enabled?` and
+  `search_weights` are its two halves. A failed read is the switch off and every default; a weight that is missing,
+  unreadable or not a number is its own default. Per search, after the process's first (which builds
+  `EmbeddingService`'s instance and reads its settings, as before): summary mode runs one settings query, as on
+  1.97.0 (the weights'); subgraph mode runs one when name and aliases are both searched (to read the switch; 1.97.0
+  read none there) and none otherwise. `spec/services/search_settings_queries_spec.rb` counts them.
 - **The all-zero check** counts the FULLTEXT weight only while the switch is on after the save (as posted, or as stored
   when the save doesn't post it): with the switch off the four can't all be 0; with it on, the FULLTEXT weight alone may
   carry the ranking (its default, 0.25, counts as above 0). Turning the switch off when only the FULLTEXT weight is above
