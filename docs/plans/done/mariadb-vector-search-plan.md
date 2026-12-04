@@ -848,8 +848,8 @@ default behind its own switch.
   migrates in about a second. SQL exchange: v2's `max_schema` moves from `20261201120000` to `20261204120000`, no v3
   (D2); `docs/data_exchange.md` already had the rule and now names the version.
 - **Settings.** `search_fulltext_observations_enabled` (boolean, default false) and `search_weight_observation_fulltext`
-  (`observation_fulltext`, a sixth `SEARCH_WEIGHT_CHANNELS` entry: 0-3, PR G's validator, default **0.05**, proposed
-  from the gate below, for Steve to confirm), in the Search tab after the names' pair, the switch just before its
+  (`observation_fulltext`, a sixth `SEARCH_WEIGHT_CHANNELS` entry: 0-3, PR G's validator, default **0.05**, chosen
+  from the gate below; Steve, 2026-12-04), in the Search tab after the names' pair, the switch just before its
   weight, each with an info tooltip (what it adds, what it can't do, its own switch, off changes nothing; the weight's
   why and that it doesn't apply to subgraph mode). `AppSettings::SEARCH_SWITCHES` maps each switch to its channel; the
   Search tab's order and the all-zero check (each FULLTEXT weight counts only while its own switch is on) come from it.
@@ -952,7 +952,7 @@ default behind its own switch.
   facts is far from that; `docs/app_settings_reference.md` says to check the pool before turning the switch on for a
   large graph.
 - **Deviations from 6c.** Its own switch and a default weight of 0.05, not 1.0 (Steve's kickoff asked for the switch;
-  the weight is from the gate, for him to confirm); the label `"observation_fulltext"` (his choice); the channel follows
+  the weight is from the gate, and he approved it on 2026-12-04); the label `"observation_fulltext"` (his choice); the channel follows
   the text channel, not the semantic one, since it is lexical; subgraph mode requires every word in one fact, as H's
   names; subgraph mode now reads the settings statement whenever facts are searched (PR H's read only when name and
   aliases both were); `search_settings` returns a value object instead of `[switch, weights]`; the golden compares an
@@ -1000,7 +1000,7 @@ releases placed:
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** **As built (Dec 3): a new Search tab; a weight of 0 makes its channel count for nothing (it still runs and keeps its candidates; Steve, Dec 3), see "As built (PR G)".** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
 | H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** **As built (Dec 3): off by default behind `search_fulltext_enabled` (Decisions, Dec 3, PR H), with `search_weight_fulltext` (default 0.25, Steve); subgraph mode requires every word; see "As built (PR H)".** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
-| I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) **As built (Dec 4): off by default behind its own switch, `search_fulltext_observations_enabled` (Decisions, Dec 3, PR I), with `search_weight_observation_fulltext` (default 0.05, from the gate, for Steve to confirm); label `"observation_fulltext"`; subgraph mode requires every word in one fact; see "As built (PR I)".** | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
+| I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) **As built (Dec 4): off by default behind its own switch, `search_fulltext_observations_enabled` (Decisions, Dec 3, PR I), with `search_weight_observation_fulltext` (default 0.05, from the gate; Steve, 2026-12-04); label `"observation_fulltext"`; subgraph mode requires every word in one fact; see "As built (PR I)".** | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
 
 Each PR stays under the ~3,000-line stop. Order: **A → B** (1.93.5, after mcp 1.93.4), then after R2
@@ -1180,7 +1180,7 @@ Steve's decisions at PR I's kickoff (2026-12-03):
 - **With the switch off, search (summary and subgraph modes), `summarize` and everything else are byte-identical to
   before**, proved by extending PR H's golden with calls aimed at facts, captured from the code before PR I.
 - **The channel's results are labelled `"observation_fulltext"` in `matched_fields`** (Steve's choice of label,
-  2026-12-03): a new value MCP clients see, only while the switch is on. The PR asks him to confirm it in review.
+  2026-12-03; he confirmed it on the PR on 2026-12-04): a new value MCP clients see, only while the switch is on.
 
 ## Deferred
 

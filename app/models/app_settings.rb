@@ -62,7 +62,7 @@ class AppSettings < RailsSettings::Base
   # 2026-12-03): on the search eval's synthetic query set, FULLTEXT at 1.0 lowered summary-mode MRR (0.917 to
   # 0.841): it can't split CamelCase or `_`-joined names, so where it can't see the right entity its matches on
   # other names push that entity down; 0.25 kept MRR at about 0.92, still above off (0.917), and lifted
-  # recall@10. observation_fulltext at 0.05 (PR I, from the same set; for Steve to confirm): any word of a query
+  # recall@10. observation_fulltext at 0.05 (PR I, from the same set; Steve, 2026-12-04): any word of a query
   # matches in many facts, and facts name other entities' words, so with the names' FULLTEXT on too its matches push
   # name queries down: at 0.1 `schema/migrator` fell from 2nd to 12th, at 0.25 the CamelCase and `_`-joined ones'
   # MRR fell from 0.86 to 0.73; at 0.05 every name query stayed in the top 10 and the set's MRR was highest, and the
@@ -88,7 +88,7 @@ class AppSettings < RailsSettings::Base
   #   settings = AppSettings.search_settings
   #   settings.fulltext             # => false (search_fulltext_enabled)
   #   settings.observation_fulltext # => false (search_fulltext_observations_enabled)
-  #   settings.weights              # => { text: 1.0, ..., fulltext: 0.25, observation_fulltext: 0.25 }
+  #   settings.weights              # => { text: 1.0, ..., fulltext: 0.25, observation_fulltext: 0.05 }
   #   settings.weights_in_force     # => the weights without those of the FULLTEXT channels that are off
   SearchSettings = Data.define(:fulltext, :observation_fulltext, :weights) do
     # @return [Hash{Symbol => Float}] the weights, less each FULLTEXT channel's while its switch is off (that
