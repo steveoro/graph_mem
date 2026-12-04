@@ -108,6 +108,7 @@ $ bin/up --print
 GRAPH_MEM_MCP_ALLOWED_HOSTS=@lan (detected)
 GRAPH_MEM_MCP_ALLOWED_IPS=127.0.0.0/8,::1,172.16.0.0/12,@lan (detected)
 GRAPH_MEM_MCP_ALLOWED_ORIGINS unset (built-in default: never detected; same-origin pages need no entry)
+GRAPH_MEM_LOG_DRIVER=journald (detected)
 @lan is expanded by graph_mem from its default-route interface (tunnels and bridges give none); bin/up sees: synth-box,synth-box.local,10.9.8.18 · 10.9.8.0/24
 ```
 
@@ -144,6 +145,15 @@ GRAPH_MEM_MCP_ALLOWED_IPS=127.0.0.0/8,::1,172.16.0.0/12,172.20.0.0/16 (detected)
 - Detection runs on the host (Linux: `ip`, for the `bin/up sees:` hint only, which applies none of
   graph_mem's tunnel and bridge checks; macOS, best effort: `route`, `ipconfig`, `ifconfig`). If it fails, `bin/up` prints one line; on macOS it starts with the
   built-in defaults, on Linux still with `@lan`.
+- **The app's log driver (`GRAPH_MEM_LOG_DRIVER`, since this `bin/up` also chooses it):** `journald` on a Linux
+  host whose journald socket exists (`/run/systemd/journal/socket`) when the Docker daemon is that host's
+  own engine: `docker info` answers with the host's name and isn't Docker Desktop. The driver runs in
+  the daemon, so Docker Desktop (Linux or macOS: its VM has no journald) and a `DOCKER_HOST` or context
+  on another machine get `json-file` (Docker's default), as does every other host. A `json-file` log is deleted with its container, so
+  `bin/up --build` wiped the app's log (the `[llm]` lines with it); the journal keeps it. Set
+  `GRAPH_MEM_LOG_DRIVER` in the environment or in `.env` to choose the driver yourself; `--print` shows
+  which one applies. The database container's log driver is not changed. How to read the log:
+  [troubleshooting](troubleshooting.md#why-did-an-llm-call-fall-back).
 - The containers keep the values they were created with: Docker's own restart (after a reboot)
   reuses them. With `@lan` that is fine; with literal values (macOS, or your own `.env` lines),
   run `docker compose down && bin/up` after the address changes.

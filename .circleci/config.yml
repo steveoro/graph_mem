@@ -86,6 +86,11 @@ jobs:
             dockerize -wait tcp://localhost:3306 -timeout 2m
             bin/rails db:create db:schema:load
       - run:
+          name: Build the stylesheet
+          # The system specs measure real layout (the Settings tooltip's placement, the sidebar): the
+          # stylesheet is not committed (app/assets/builds is ignored), so build it as a deploy does.
+          command: RAILS_ENV=test bin/rails tailwindcss:build
+      - run:
           name: RSpec
           command: bundle exec rspec
       - store_artifacts:

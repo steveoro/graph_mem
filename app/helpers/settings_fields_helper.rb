@@ -41,14 +41,27 @@ module SettingsFieldsHelper
     text_key = "system.settings.fields.#{field.key}.tooltip"
     return unless I18n.exists?(text_key)
 
-    tip_id = "setting_#{field.key}_tip"
-    tag.span(class: "system-info", data: { controller: "settings-tip", action: settings_tip_actions(:wrapper) }) do
+    settings_info_tip(id: "setting_#{field.key}_tip", label: t("system.settings.info_button", label: t(field.label)),
+                      testid: field.key) { t(text_key) }
+  end
+
+  # The info button and tip markup shared by a field's tooltip and the usage card's breakdown (see
+  # {#settings_field_tip}): a real button (never submits) described by the tip, which stays in the DOM
+  # with `hidden` toggled by settings_tip_controller.js, so a screen reader reads it either way.
+  #
+  # @param id [String] the tip's DOM id (the button's aria-describedby)
+  # @param label [String] the button's accessible name
+  # @param testid [String] suffix of the `setting-tip-button-` and `setting-tip-` test ids
+  # @param extra_class [String, nil] a modifier class for the wrapper (`system-info--cell`)
+  # @yieldreturn [String, ActiveSupport::SafeBuffer] the tip's content
+  # @return [ActiveSupport::SafeBuffer]
+  def settings_info_tip(id:, label:, testid:, extra_class: nil, &content)
+    tag.span(class: [ "system-info", extra_class ].compact, data: { controller: "settings-tip", action: settings_tip_actions(:wrapper) }) do
       safe_join([
-        tag.button("i", type: "button", class: "system-info__button",
-                        aria: { label: t("system.settings.info_button", label: t(field.label)), describedby: tip_id, expanded: "false" },
-                        data: { settings_tip_target: "button", action: settings_tip_actions(:button), testid: "setting-tip-button-#{field.key}" }),
-        tag.span(t(text_key), id: tip_id, class: "system-info__tip", role: "tooltip", hidden: true,
-                              data: { settings_tip_target: "tip", testid: "setting-tip-#{field.key}" })
+        tag.button("i", type: "button", class: "system-info__button", aria: { label: label, describedby: id, expanded: "false" },
+                        data: { settings_tip_target: "button", action: settings_tip_actions(:button), testid: "setting-tip-button-#{testid}" }),
+        tag.span(capture(&content), id: id, class: "system-info__tip", role: "tooltip", hidden: true,
+                                    data: { settings_tip_target: "tip", testid: "setting-tip-#{testid}" })
       ])
     end
   end

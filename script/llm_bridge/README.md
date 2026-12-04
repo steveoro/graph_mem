@@ -90,6 +90,20 @@ arguments. It never installs, updates or logs in to a CLI. The manual steps:
 `agent_cli.py check --profile <name>` shows the CLI it finds, the CLI's version and the wrapper digest.
 `AGENT_CLI_<NAME>_PATH` (for example `AGENT_CLI_CLAUDE_PATH`) overrides where the CLI is found.
 
+## Updating the bridge
+
+`bridge.py` is not part of the gate's `wrapper_digest` (that covers `agent_cli.py`, `profile_schema.py`,
+`tool_trace.py`, `deny-hook.sh` and the profile file), so a change to it alone needs **no new gate**. After a
+`git pull` that changes `bridge.py` (for example the wait for a busy profile), restart the running bridge, which
+keeps serving the old code until then; graph_mem needs no change or restart for it:
+
+```bash
+systemctl --user restart llm-bridge
+```
+
+Run the host setup command again only when the release notes say a gate file changed (`agent_cli.py`,
+`profile_schema.py`, `tool_trace.py`, `deny-hook.sh` or a profile): Check now then shows `gate_stale`.
+
 ## Is it running?
 
 `llm-bridge` is a systemd **user** unit: every command takes `--user`, and none needs `sudo`.
@@ -235,7 +249,7 @@ other than `\n` and `\t` removed, and nothing else changed. stderr is never retu
 | 400 | `bridge_bad_request` (an unknown key, a wrong type, another value). PR4 must not pass it to a scan as `http_status: 400`, which splits parts |
 | 401 / 404 / 405 | `bridge_unauthorized` / `bridge_not_found` / `bridge_method_not_allowed` |
 | 413 | `prompt_too_long`: the body is over 1 MiB, the prompt is over the profile's `max_bytes`, or the CLI said so |
-| 429 | `bridge_busy`: one run at a time per profile, no queue |
+| 429 | `bridge_busy`: one run at a time per profile; a request that finds the profile busy waits for it briefly (below), otherwise it is refused at once |
 | 500 | `bridge_error` (unexpected; no detail) |
 | 503 | `cli_missing`; `gate_missing` (no record, or not for this model); `gate_failed`; `gate_stale`; `features_missing`; `tripped` |
 
@@ -243,6 +257,19 @@ other than `\n` and `\t` removed, and nothing else changed. stderr is never retu
 gate: { result, cli_version, wrapper_digest, models, passed_on } | null, gate_ok, tripped, reason } } }`:
 `cli_version` is the build found now and `gate.cli_version` the one that passed; `reason` is the 503 class
 the profile would get (or `tripped`), null when it is usable.
+
+**Waiting for a busy profile.** A profile runs one CLI at a time. A request that finds it busy waits for its
+turn instead of failing, for at most `WAIT_MAX_S` (10 s, a constant in `bridge.py`) and only while at least
+`RUN_FLOOR_S` (5 s) of its own `timeout_s` would be left for the run. Five seconds is about what a CLI needs to
+start and answer a short batch; with less, the run would mostly time out while holding the lock, so the
+request is refused at once and graph_mem moves to the next provider. So the wait is
+`min(10 s, timeout_s - 5 s)`, and a request whose `timeout_s` is 5 or less never waits. **The wait comes off
+the CLI's timeout** (the run gets `timeout_s` minus the time waited), so wait plus run never exceeds the
+`timeout_s` the app sent, and graph_mem's read timeout (that value plus a margin) is never the first to run
+out. At most one request waits per profile: a second one gets `429 bridge_busy` immediately, so waiting
+threads don't pile up. Profiles are independent. Waiting delays the start of a run that would have been
+refused before; it changes nothing about the run (the same lockdown, gate and per-run checks apply), and
+`hook.log` rotation still never waits for a lock.
 
 A run classified `cli_tool_use` trips its profile: every request then gets `503 tripped` until a new
 gate PASS. One exception is for `devin`, whose tools are denied rather than removed
@@ -320,8 +347,8 @@ WARN for what it finds there.
 - Return stderr, retry or fall back. A prompt or an answer is kept only in a failed run's dir with
   `AGENT_CLI_KEEP_FAILED=1` (0700, remove it yourself).
 - Log the prompt, the answer, stderr, the token or an env value. The log has one line per request on
-  stderr: `run_id`, `profile`, `model`, `task`, `prompt_bytes`, `status`, `failure_class` and
-  `latency_ms`.
+  stderr: `run_id`, `profile`, `model`, `task`, `prompt_bytes`, `wait_ms` (a number: the milliseconds the
+  request waited for a busy profile, 0 when it didn't), `status`, `failure_class` and `latency_ms`.
 - See an anonymizer mapping. graph_mem masks prompts before they leave the app and restores the answer
   itself.
 

@@ -550,6 +550,32 @@ For troubleshooting complex issues:
    - Over stdio every log goes to stderr (stdout carries JSON-RPC only): read it from the
      client's MCP log view, or redirect stderr when running `bin/mcp_stdio_runner.rb` by hand.
 
+### Why did an LLM call fall back?
+
+A summary, a scan part or a judge call that names a host-bridge profile (`claude`, `devin`) in its chain falls back to the next entry, usually Ollama, when the bridge or the agent CLI fails or the call is refused. To see why, from the nearest to the farthest:
+
+1. **The usage card** (Settings › Summaries › LLM usage): a non-zero **Errors** or **Refused** cell has an info button (`i`) with the breakdown for that day, task and provider, most frequent first, for example "Bridge not reachable `bridge_unreachable` 2, Bridge busy `bridge_busy` 2, CLI timed out `agent_cli_timeout` 1". `bridge_*` codes are the bridge or the app's link to it (`bridge_unreachable`: nothing answered on `LLM_BRIDGE_URL`; `bridge_busy`: too many calls at once; `bridge_gate_*`, `bridge_tripped`, `bridge_features_missing`: the lockdown gate), `agent_cli_*` are the CLI's own failures (`agent_cli_timeout`, `agent_cli_quota`, ...), and the refusal reasons (`cloud_not_allowed`, `budget_exhausted`, ...) mean nothing was sent. `other` is any code outside the fixed list. The counters are kept two days, and errors counted before the release that added the breakdown have none.
+2. **The app's log:** one `[llm]` JSON line per attempt, with `outcome`, and `failure_class` when it failed, `refused` for a refusal, `profile`, `model` and `fallback_step`. It never holds the error message. On Linux with journald (`bin/up` picks it, see [`bin/up`](mcp_access_control.md#starting-with-binup)), the log survives `bin/up --build`:
+
+   ```bash
+   journalctl CONTAINER_NAME=<app container> --since today | grep '\[llm\]'
+   ```
+
+   `<app container>` is the app's name in `docker compose ps` (by default `<project folder>-app-1`); reading it needs `sudo` or a user in the `systemd-journal` (or `adm`) group. The journal's own limits (`SystemMaxUse` in `journald.conf`) bound how much is kept; a json-file log has no size limit. Elsewhere (macOS, or a Linux host without journald) the log is Docker's json-file one, deleted when the container is removed (a rebuild):
+
+   ```bash
+   docker compose logs app | grep '\[llm\]'
+   ```
+
+   Lines written before the host switched to journald are gone with the old container.
+3. **The bridge's own log**, on the host that runs it, with its `failure_class` for each failed run:
+
+   ```bash
+   journalctl --user -u llm-bridge --since today | grep llm_bridge
+   ```
+
+   The bridge's `cli_timeout` is the app's `agent_cli_timeout`; a 503 gate class such as `gate_stale` is the app's `bridge_gate_stale`.
+
 ### Use Interactive Debugging
 
 1. **Rails Console**

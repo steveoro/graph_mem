@@ -6,9 +6,11 @@ module Llm
   #   [llm] {"task":"scan","provider":"ollama","model":"qwen3:8b","inline":false,"prompt_chars":5508,
   #          "est_in_tokens":1377,"out_chars":212,"est_out_tokens":53,"latency_ms":812.4,"outcome":"ok","prompt_tokens":1201}
   #
-  # Sizes and outcome only: never the prompt, the answer, an error or a project or entity name. A
-  # cloud call's line also has CLOUD_KEYS (what was masked, per type; the round trip) and measures
-  # the masked prompt.
+  # Sizes and outcome only: never the prompt, the answer, an error message or a project or entity
+  # name. A line whose outcome isn't "ok" also has `failure_class`: a code from the fixed list
+  # Llm::FailureClass (the error code a provider returned, or "other"), never the message. A cloud
+  # call's line also has CLOUD_KEYS (what was masked, per type; the round trip) and measures the
+  # masked prompt.
   # Token estimates use TokenBudget::CHARS_PER_TOKEN. A logging failure never fails the call. Each
   # line also feeds the per-day counters of the usage card (Llm::Usage, PR5).
   module UsageLog
@@ -44,6 +46,7 @@ module Llm
       line = { task: task.to_s, provider: provider.name.to_s, model: provider.model, inline: inline == true,
                prompt_chars: prompt_chars, est_in_tokens: estimate(prompt_chars), out_chars: out_chars,
                est_out_tokens: estimate(out_chars), latency_ms: result[:latency_ms], outcome: result[:ok] ? "ok" : "error" }
+      line[:failure_class] = FailureClass.for(result[:error]) unless result[:ok]
       result[:prompt_tokens].nil? ? line : line.merge(prompt_tokens: result[:prompt_tokens])
     end
 

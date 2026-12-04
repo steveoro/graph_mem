@@ -20,6 +20,13 @@ services:
     build: .
     restart: unless-stopped
     network_mode: host
+    # json-file (Docker's default) deletes the log with the container, so a rebuild (bin/up --build) wipes
+    # it. bin/up picks journald on a Linux host that has one, which keeps it in the host's journal. `tag` is
+    # the one option both drivers take (journald rejects json-file's max-size). docs/troubleshooting.md.
+    logging:
+      driver: ${GRAPH_MEM_LOG_DRIVER:-json-file}
+      options:
+        tag: "{{.Name}}"
     depends_on:
       db:
         condition: service_healthy
