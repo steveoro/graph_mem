@@ -134,6 +134,8 @@ Per-channel weights of the hybrid search's ranking (1.98.0, step 6a of the [vect
 
 Resolution order for runtime summarization config: **AppSettings → ENV → defaults** (`SummarizationConfig`). Saving the Summaries tab calls `SummaryGenerationClient.reset_instance!`.
 
+The `SUMMARY_*` variables apply to native runs only (`bin/dev` loads `.env`). `docker-compose.yml` doesn't pass them to the container, on purpose, so there it is **AppSettings → defaults**, with `summary_url` falling back to `OLLAMA_URL` (passed). Set the container's values in this tab.
+
 The embedding model and summary model are independent. Retrieval continues to use `EmbeddingConfig`; summarization uses `SummarizationConfig`.
 
 See [summarization guide](summarization.md).
