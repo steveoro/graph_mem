@@ -1,19 +1,24 @@
-# GraphMem main future development ideas:
+# GraphMem main future development ideas
+
+Open and unscheduled. Planned work lives in the plans next to this file; what is already scheduled is listed
+under "Scheduled" and nowhere else.
+
+## Scheduled
+Planned in the R3 train (answer 23 of `docs/plans/relation-discovery-plan.md`, 1.99.0):
+- A number typed on the Search page opens that entity id (the rest of the old "smart search" idea shipped: names, aliases and descriptions rank in `search`). Independent operator-UI PR.
+- Activity feed filters (kind, actor, tool) and an app-wide "?" keyboard help overlay (from UI-8). Same PR.
+- A graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`, `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`. Independent PR.
+- The `FactKeywordsJob` overlap with a scheduled run (`perform_now` skips `limits_concurrency`, so the step can ask the LLM about the same pending facts twice): a database advisory lock in `FactKeywordsJob#perform`, in R3-3.
 
 ## Management UI
-- [Superseded?] A quick report on duplicated observations, so that we can clean them easily with a single click. Duplicated observations have same source and target entities and same relation type. Investigate if the current implementation of the Garbage collector already handles this.
-- Add a statistic report page given by GetGraphStatsTool
-
-## Search UI
-- [Done?] A "smart search" that interprets numbers as entity IDs (rank 1), and generic text strings as entity names (rank 2), aliases (rank 3), or descriptions (rank 4).
+- UI-8 polish still open and unscheduled: a command palette, saved searches, and dark mode (the light/dark theme switch). See `docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7.
+- About 57 `graph.css` classes look unused (`graph-btn*`, `graph-modal*`, `graph-nav*`, `obs-card*`, `search-form__*`, `search-results-*`, `node-action-menu*`, `ctx-*` and others), left in place when the `dm-*` rules were removed in 1.99.0. Verify each by hand (views, helpers, Stimulus controllers, classes built from strings), then remove.
+- The JSON endpoints `GET /data_exchange/duplicate_relations` and `DELETE /data_exchange/delete_duplicate_relations` have no UI caller left (nothing in `app/views` or `app/javascript`), only `spec/requests/data_exchange_spec.rb`; System › Background jobs has "Repair relation duplicates". Decide whether to remove them with their specs.
 
 ## Background jobs
-- A scheduled run can overlap a queued `FactKeywordsJob` (noted in #170, 1.84.0). "Run all scheduled jobs now" runs its steps with `perform_now`, which skips the job's `limits_concurrency`. A `FactKeywordsJob` queued by an agent's write can therefore run at the same time and ask the LLM about the same pending facts twice. That wastes LLM calls but loses no data. The longer uncapped LLM-word walk makes the window wider. Possible fixes: take the same concurrency key inside the scheduled step, or have the queued job skip while a scheduled run is on its Fact keywords step.
+- The `tree_walk` phase rebuilds its whole entity list for every batch, with one query per entity (`CompactionTraversal#tree_walk_ids`, called from `DreamStateCompactor` for each batch), so a run's cost grows with the square of the graph size. Found while measuring R3-0.
+- Compaction phase totals (from the realtime progress TODO): the progress total counts the entities once per entity phase, so if `relationship_discovery` visits a different set than the entity count read at the start, the bar can jump. Cosmetic.
+- A retention policy for old `OperationProgress` rows (completed exports, imports, scans, runs), with a cleanup job. Needs Steve's per-type policy first (what to keep and for how long).
 
-## Carried over from the done plans (open, not scheduled)
-These were still open when their plans moved to `docs/plans/done/`:
-- **Agent memory eval (AR-E)**, and AR-F text fixes only if the eval shows the new texts doing worse: `docs/plans/done/agent-rules-plan.md` §8. Nothing under `eval/` yet.
-- **AR-D4 docs follow-ups:** `docs/plans/done/agent-rules-plan.md` §D.
-- **D-4 dead UI code:** the `dm-*` rules in `app/assets/stylesheets/graph.css` and the other leftovers listed in `docs/plans/done/ui-dashboard-plan.md` §6.D.
-- **D-8 tool description length spec:** a spec capping every registered tool's description (`docs/plans/done/ui-dashboard-plan.md` §6.D).
-- **UI-8 polish:** command palette, saved searches, dark mode (the light/dark theme switch), keyboard help overlay, activity feed filters (`docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7).
+## Documentation
+- User docs on the progress semantics: the operation stream (`OperationProgressChannel`), what the counters and totals mean per operation type, and the fixed denominator. Today only the code and its specs describe them.

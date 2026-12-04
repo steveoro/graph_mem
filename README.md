@@ -101,6 +101,10 @@ GraphMem ships agent-facing rules and a vendor-neutral skill:
   (works in Cursor, Claude Code, Devin, ...; this repo links it from
   `.agents/skills/` and `.claude/skills/`)
 
+Agents keep a project's conventions in an entity named `<Project name> Conventions` (type
+`BestPractice`, part of the project) and the user's preferences in one global `User Preferences`
+entity (type `Preference`).
+
 **Developing GraphMem itself** (editing this repo): see `AGENTS.md` (the one
 rule file for every agent; `CLAUDE.md` imports it) and `docs/development.md`.
 
@@ -624,16 +628,26 @@ Sign in at `/operator/login`. Default operator credentials: `operator` / `change
 | `DB_PASSWORD` | `my_password` | MariaDB root password |
 | `DB_NAME` | `graph_mem` | Database name |
 | `DB_PORT` | `3307` | Host port for MariaDB (Docker) |
+| `GRAPH_MEM_DOCKER_SUBNET` | `172.30.42.0/24` | Subnet of the compose bridge network (only the db container uses it); keep it inside `172.16.0.0/12` and away from your LAN or VPN ranges. Changing it needs `docker compose down` first |
 | `SECRET_KEY_BASE` | generated | Signs sessions and cookies. Unset (and no master key): generated on first boot into the `storage` volume |
 | `RAILS_MASTER_KEY` | -- | Optional: key of your own `config/credentials.yml.enc`, whose `secret_key_base` is then used unless `SECRET_KEY_BASE` is set |
-| `DATABASE_URL` | -- | Full database URL (overrides individual DB settings) |
+| `DATABASE_URL` | -- | Full database URL (overrides individual DB settings). Native runs only: in Docker, `docker-compose.yml` builds the app's own from `DB_PASSWORD`, `DB_PORT` and `DB_NAME` |
 | `DB_BACKUP_HOST_PATH` | `./db/backup` | full path to DB backup(s) folder (default is invalid: docker-compose won't expand special characters) |
 | `OPERATOR_USERNAME` | `operator` | Operator login username for the web dashboard |
 | `OPERATOR_PASSWORD` | `changeme` | Operator login password (production refuses to serve the login form while it is still `changeme`) |
 | `GRAPH_MEM_MCP_TOKEN` | -- | Shared bearer token for `/mcp` and `/api/v1`; without it `/api/v1` accepts operator sessions only |
 | `GRAPH_MEM_MCP_ALLOWED_IPS` | loopback + private ranges | IP allowlist applied to bearer-token requests on `/mcp` and `/api/v1` |
+| `GRAPH_MEM_MCP_ALLOWED_HOSTS` | empty (`localhost`, `127.0.0.1`, `::1` always accepted) | `Host` names or `host:port` values that clients on other machines use to reach `/mcp`; any other `Host` gets 403. `bin/up` can set it (`@lan`). See [MCP access control](docs/mcp_access_control.md) |
+| `GRAPH_MEM_MCP_ALLOWED_ORIGINS` | empty | Exact `scheme://host:port` origins accepted beyond same-origin for browser-based MCP clients (also the only origins granted CORS on `/mcp`). See [MCP access control](docs/mcp_access_control.md) |
 | `GRAPH_MEM_GUEST_USERNAME` | `guest` | Username of the read-only guest account |
 | `GRAPH_MEM_GUEST_PASSWORD` | -- | Guest password; blank = guest login disabled. Must differ from the operator's |
+| `GRAPH_MEM_SCAN_HOME` | your `HOME` | Host folder mounted read-only at the same path in the container and used as the project-scan root. Set it explicitly under systemd or cron, where `HOME` may be unset ([scan mounts](docs/container_scan_mounts.md)) |
+| `GRAPH_MEM_SCANS` | `on` | `off` disables project scans without touching the mount |
+| `GRAPH_MEM_LOG_DRIVER` | `json-file` | Docker log driver of the app container, `json-file` or `journald`. `bin/up` picks `journald` on a Linux host that has one, when the Docker daemon is that host's own (not Docker Desktop or a remote one), so a rebuild keeps the log ([MCP access control](docs/mcp_access_control.md)) |
+| `LLM_BRIDGE_URL` | -- | Loopback URL of the host bridge for the claude and devin chain entries (only `http://127.0.0.1:<port>`, default port 8765); blank keeps every LLM call on Ollama ([Agent-CLI backends](docs/agent_cli_backends.md)) |
+| `LLM_BRIDGE_TOKEN_FILE` | `~/.local/state/agent-cli/bridge.token` (not in the container) | The bridge's token file at its host path, owned by the app's uid, mode 0600. The container reads it through the read-only home mount, so with `GRAPH_MEM_SCAN_HOME` set it must sit inside that folder ([Agent-CLI backends](docs/agent_cli_backends.md)) |
+| `DREAM_STATE_BATCH_SIZE` | `1` | Entities per dream-state compaction batch, 1 to 50 ([dream state](docs/dream_state.md)) |
+| `DREAM_STATE_SLICE_SECONDS` | `2` | Seconds a compaction job runs batches before enqueueing its follow-up, 0 to 30; `0` is one batch per job (the rollback switch). Blank or invalid means the default ([dream state](docs/dream_state.md)) |
 
 
 ## Documentation

@@ -32,7 +32,7 @@ The task is idempotent: it skips columns/indexes/triggers that are already corre
 
 ## 5. Verify search
 
-Use MCP `search_entities` or the web search UI. Hybrid search uses vectors when indexes are active.
+Use the MCP `search` tool or the web search UI. Hybrid search uses vectors when indexes are active.
 
 ## Check the index's recall
 
