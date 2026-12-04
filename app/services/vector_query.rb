@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The vector-distance queries the app runs (steps 2 and 3 of docs/plans/mariadb-vector-search-plan.md).
+# The vector-distance queries the app runs (steps 2 and 3 of docs/plans/done/mariadb-vector-search-plan.md).
 #
 # - #literal: the query vector as a binary literal of the packed float32 vector, as MariaDB stores it. A
 #   `VEC_FromText('<text>')` that no HAVING references is parsed again for every row the query reads

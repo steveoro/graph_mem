@@ -3,7 +3,7 @@
 module GraphMem
   module VectorBench
     # Synthetic rows for the vector-index bench (`graph_mem:vector_bench`) and the vector-index specs
-    # (spec/db/vector_index_*_spec.rb), step 1 of docs/plans/mariadb-vector-search-plan.md: 768-d
+    # (spec/db/vector_index_*_spec.rb), step 1 of docs/plans/done/mariadb-vector-search-plan.md: 768-d
     # unit vectors in clusters, 5% zero-vector placeholders (`embedded_at` NULL, as an unembedded row
     # holds on the index install), generic names (`SynthEntity123`, `SynthFact123`) and 10 synthetic
     # types drawn independently of the cluster, so a one-type filter keeps about a tenth of any

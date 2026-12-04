@@ -3,7 +3,7 @@
 module GraphMem
   # `graph_mem:vector_recall`: a read-only check of how well the HNSW index (the VECTOR KEYs) finds
   # this database's own nearest neighbours, so an operator can judge an ANN search mode on real data
-  # (step 2 of docs/plans/mariadb-vector-search-plan.md, deferred on 2026-12-02 after the same
+  # (step 2 of docs/plans/done/mariadb-vector-search-plan.md, deferred on 2026-12-02 after the same
   # reading on a live graph).
   #
   # For memory_entities and memory_observations it picks PROBES random embedded rows (seeded) and,
@@ -156,7 +156,7 @@ module GraphMem
         |---|---:|---:|---:|---:|---:|---:|
         #{rows(recall).join("\n")}
 
-        Decision 4's bar for an ANN search (docs/plans/mariadb-vector-search-plan.md): average >= 0.8 and no probe below 0.5, per channel.
+        Decision 4's bar for an ANN search (docs/plans/done/mariadb-vector-search-plan.md): average >= 0.8 and no probe below 0.5, per channel.
       MD
     end
 
@@ -236,7 +236,7 @@ module GraphMem
         |---|---:|---:|---:|---:|---:|
         #{rows.join("\n")}
 
-        Decision 4's bar before setting `suggest_merges_mode` to ann (docs/plans/mariadb-vector-search-plan.md, "Decisions (Dec 3, 2026)"): average >= 0.8 and no probe below 0.5. Few probes make a weak reading: raise PROBES, or THRESHOLD.
+        Decision 4's bar before setting `suggest_merges_mode` to ann (docs/plans/done/mariadb-vector-search-plan.md, "Decisions (Dec 3, 2026)"): average >= 0.8 and no probe below 0.5. Few probes make a weak reading: raise PROBES, or THRESHOLD.
       MD
     end
 

@@ -293,6 +293,7 @@ CREATE TABLE `memory_observations` (
   KEY `index_memory_observations_on_outdated_by_id` (`outdated_by_id`),
   KEY `idx_memory_observations_keywords_at_status` (`keywords_at`,`status`),
   KEY `idx_memory_observations_llm_keywords_at_status` (`llm_keywords_at`,`status`),
+  FULLTEXT KEY `index_memory_observations_fulltext` (`content`),
   VECTOR KEY `idx_memory_observations_embedding` (`embedding`) `DISTANCE`='cosine',
   CONSTRAINT `fk_rails_29fad01511` FOREIGN KEY (`outdated_by_id`) REFERENCES `memory_observations` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rails_59348732bc` FOREIGN KEY (`superseded_by_id`) REFERENCES `memory_observations` (`id`) ON DELETE SET NULL,
@@ -440,6 +441,7 @@ CREATE TABLE `tool_invocations` (
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
 INSERT INTO `schema_migrations` (version) VALUES
+('20261204120000'),
 ('20261201120000'),
 ('20261124120000'),
 ('20261112120000'),

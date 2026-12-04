@@ -1,5 +1,9 @@
 # Plan: make MariaDB vector search use its index (plus zero-vector fixes)
 
+**✅ DONE:** steps 0 and 1 shipped as **1.93.5** (PRs A #197 and B #198); steps 2-4 and 6 as **1.98.0** (PRs C #218, E #220,
+D #222, G #224, H #225 and I, which carried the release). Step 5 was taken up by step 6. See the "As built" notes under each
+step, and "Deferred" at the end for what this plan leaves open.
+
 > Status: **in progress. Steve said go on 2026-11-25; steps 0 and 1 are done in PRs A and B, released
 > as 1.93.5** (see "As built (PR A)" under step 0 and "As built (PR B)" under step 1); steps 2-4 (PRs C,
 > E, D, 1.98.0) come after Dream State R2. Decisions taken by Steve on 2026-11-20 and 2026-11-24 (see
@@ -829,6 +833,131 @@ in `matched_fields` (approved by Steve). Off by default behind its own switch ("
   see Decisions); the weight defaults to 0.25, not 1.0 (Decisions); the gate is a spec
   and its support module, not a rake task, so it never writes to an operator's database.
 
+**As built (PR I, for 1.98.0; branch `claude/vector-i-fulltext-observations`).** Line references rechecked on `main` at
+`d56c5c5b` (PR H merged). One migration (the index, D2), no gem or package; no MCP parameter or tool count change (12 / 9 /
+22, `spec/fixtures/mcp/snapshots/` byte-identical); the one output change, only with its switch on, is the
+`"observation_fulltext"` value in `matched_fields` (Steve's choice of label, "Decisions (Dec 3, 2026, PR I)"). Off by
+default behind its own switch.
+- **Migration** `20261204120000_add_fulltext_to_memory_observations`: `index_memory_observations_fulltext (content)`,
+  nothing else. `db/structure.sql` gains that `FULLTEXT KEY` line and the `schema_migrations` row; its two `vector(768)`
+  columns, the VECTOR KEYs and the pragma lines are unchanged (the test database's dump also rewrote two trigger
+  endings, put back by hand). A table's first FULLTEXT index makes InnoDB rebuild it (to add `FTS_DOC_ID`), VECTOR KEY
+  included. Timed on scratch copies of the table in the test database (synthetic facts, each with a random 768-d unit
+  vector; MariaDB 11.8.9): **0.55 s at 5,000 facts and 29 s at 50,000**, nearly all of it the VECTOR KEY's rebuild (0.2 s
+  and 1.5 s on copies without one); the real `db:migrate` on 5,000 facts took 0.51 s. A graph of a few thousand facts
+  migrates in about a second. SQL exchange: v2's `max_schema` moves from `20261201120000` to `20261204120000`, no v3
+  (D2); `docs/data_exchange.md` already had the rule and now names the version.
+- **Settings.** `search_fulltext_observations_enabled` (boolean, default false) and `search_weight_observation_fulltext`
+  (`observation_fulltext`, a sixth `SEARCH_WEIGHT_CHANNELS` entry: 0-3, PR G's validator, default **0.05**, chosen
+  from the gate below; Steve, 2026-12-04), in the Search tab after the names' pair, the switch just before its
+  weight, each with an info tooltip (what it adds, what it can't do, its own switch, off changes nothing; the weight's
+  why and that it doesn't apply to subgraph mode). `AppSettings::SEARCH_SWITCHES` maps each switch to its channel; the
+  Search tab's order and the all-zero check (each FULLTEXT weight counts only while its own switch is on) come from it.
+  `AppSettings.search_settings` reads both switches and the six weights in **one** statement and now returns a
+  `SearchSettings` value (`fulltext`, `observation_fulltext`, `weights`, and `weights_in_force`, which drops the weight
+  of each switch that is off); `search_fulltext_enabled?`, `search_fulltext_observations_enabled?` and `search_weights`
+  read it. Queries per search: summary mode one, as on 1.97.0; subgraph mode one when name and aliases are both searched
+  or facts are, none otherwise (`spec/services/search_settings_queries_spec.rb`).
+- **The query** (`ObservationFulltextSearchStrategy`): `MATCH(memory_observations.content) AGAINST(? IN BOOLEAN MODE)`,
+  active facts only, the perspective and the entity scope the observation-vector channel takes,
+  `GROUP BY memory_entity_id ORDER BY MAX(relevance) DESC, memory_entity_id`, entity ids only (each entity ranked by its
+  best fact). The boolean string comes from `FulltextQuery`, PR H's sanitizer moved out of `FulltextSearchStrategy`
+  unchanged and shared by both channels; the spec runs H's 17 hostile inputs (now `spec/support/fulltext_hostile_inputs.rb`)
+  and finds one SQL text. A failed query logs and answers nothing; a timeout goes through.
+- **Summary mode** (`HybridSearchStrategy`, and so `summarize`'s lookup): a sixth RRF channel right after the
+  observation-vector one, `1 / (60 + rank + 1)` times its weight, any word matching, `limit * 2` ids, label
+  `"observation_fulltext"`; its ids join the hydration batch and the temporal channel's candidates, and are cut to the
+  scope's ids like the observation-vector channel's. It runs with the text channel (so in the Search page's Text mode
+  too, being lexical), not with `text: false`, for a purely temporal query, or when the filter leaves out facts
+  (`search_in_observations: false`). Off, it isn't run and its weight is dropped (`weights_in_force`).
+- **Subgraph mode** (`SubgraphSearchService#fulltext_merged_ids`): when facts are searched and the switch is on, the
+  entities with **one active fact holding every word** (`+tok*`, up to 500, same perspective and filter) join the
+  candidates after the `LIKE` ids, as PR H's names do; the booster ranks them as before.
+- **Identity with the switch off.** PR H's golden gains 15 calls aimed at facts (four entities with five active facts
+  and one obsolete fact; hybrid plain, windowed and text-only, summary mode with facts only, subgraph mode with facts,
+  windowed and facts only, `summarize`), captured from `d56c5c5b` in their own commit. **Finding:** on this database
+  three of H's own subgraph entries failed on unchanged code, because the facts within an entity (and its relations)
+  come from a preload with no `ORDER BY`, so their order follows the plan MariaDB picks; the golden now compares those
+  two lists by id, everything else byte for byte. It passes with nothing stored and with the switch stored off at
+  weight 0 and 3 (all 36 entries); with it on the calls aimed at facts differ and the obsolete fact counts for nothing.
+- **The gate** (`SEARCH_EVAL_REPORT=1 bundle exec rspec spec/services/search_eval_spec.rb`). The synthetic set gains
+  facts (curated ones on ten entities, a generated one on each filler, naming other entities' words) and 15 queries
+  whose answer only a fact holds: 11 where FULLTEXT should help (word order, word prefixes, words apart, noise words;
+  `quart arch` also matches "Search" names by `LIKE`) and 4 where it can't (CamelCase, `_`-joined, 1-2 letter words, the
+  middle of a word). A spec checks that no other lexical channel finds those answers. **Lexical channels only**, as for
+  PR H. Synthetic: 500 entities, 500 facts, 45 queries; one `search` call through `GraphSearch`, 45 queries x 5 passes,
+  development machine (MariaDB 11.8.9), the test tables freshly rebuilt:
+
+  | Mode | Names | Facts | recall@10 | MRR | helps (14) | can't help (9) | neutral (7) | fact helps (11) | fact can't (4) | median ms | p95 ms |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | summary | off | off | 0.644 | 0.633 | 0.857 / 0.857 | 1.000 / 0.944 | 1.000 / 1.000 | 0.091 / 0.091 | 0 / 0 | 3.5 | 8.8 |
+  | summary | on 0.25 | off | 0.689 | 0.638 | 1.000 / 0.929 | 1.000 / 0.856 | 1.000 / 1.000 | 0.091 / 0.091 | 0 / 0 | 4.3 | 11.6 |
+  | summary | on 1.0 | off | 0.644 | 0.583 | 1.000 / 0.929 | 0.778 / 0.635 | 1.000 / 0.929 | 0.091 / 0.091 | 0 / 0 | 4.2 | 11.0 |
+  | summary | on 0.5 | off | 0.689 | 0.598 | 1.000 / 0.929 | 1.000 / 0.713 | 1.000 / 0.929 | 0.091 / 0.091 | 0 / 0 | 4.3 | 13.3 |
+  | summary | off | on 0.05 | 0.867 | 0.742 | 0.929 / 0.866 | 1.000 / 0.944 | 1.000 / 1.000 | 0.909 / 0.526 | 0 / 0 | 6.5 | 12.6 |
+  | summary | off | on 0.1 | 0.867 | 0.742 | 0.929 / 0.866 | 1.000 / 0.944 | 1.000 / 1.000 | 0.909 / 0.526 | 0 / 0 | 6.3 | 11.0 |
+  | summary | off | on 0.25 | 0.867 | 0.742 | 0.929 / 0.866 | 1.000 / 0.944 | 1.000 / 1.000 | 0.909 / 0.526 | 0 / 0 | 5.9 | 10.7 |
+  | summary | off | on 1.0 | 0.800 | 0.526 | 0.857 / 0.485 | 0.778 / 0.646 | 1.000 / 0.753 | 0.909 / 0.526 | 0 / 0 | 6.3 | 11.1 |
+  | summary | on 0.25 | on 0.05 | 0.889 | 0.748 | 1.000 / 0.940 | 1.000 / 0.856 | 1.000 / 1.000 | 0.909 / 0.526 | 0 / 0 | 6.4 | 12.2 |
+  | summary | on 0.25 | on 0.1 | 0.867 | 0.746 | 0.929 / 0.935 | 1.000 / 0.856 | 1.000 / 1.000 | 0.909 / 0.526 | 0 / 0 | 5.8 | 12.8 |
+  | summary | on 0.25 | on 0.25 | 0.867 | 0.719 | 0.929 / 0.933 | 1.000 / 0.726 | 1.000 / 1.000 | 0.909 / 0.526 | 0 / 0 | 6.7 | 13.0 |
+  | summary | on 0.25 | on 1.0 | 0.800 | 0.533 | 0.929 / 0.517 | 0.667 / 0.633 | 1.000 / 0.753 | 0.909 / 0.526 | 0 / 0 | 6.6 | 13.0 |
+  | subgraph | off | off | 0.289 | 0.290 | 0 / 0 | 0.444 / 0.448 | 1.000 / 1.000 | 0.091 / 0.091 | 0.250 / 0.250 | 3.1 | 7.0 |
+  | subgraph | on | off | 0.578 | 0.534 | 0.929 / 0.821 | 0.444 / 0.448 | 1.000 / 0.929 | 0.091 / 0.091 | 0.250 / 0.250 | 5.4 | 7.8 |
+  | subgraph | off | on | 0.467 | 0.445 | 0 / 0 | 0.444 / 0.448 | 1.000 / 1.000 | 0.818 / 0.727 | 0.250 / 0.250 | 4.9 | 8.2 |
+  | subgraph | on | on | 0.756 | 0.690 | 0.929 / 0.821 | 0.444 / 0.448 | 1.000 / 0.929 | 0.818 / 0.727 | 0.250 / 0.250 | 5.7 | 8.3 |
+
+  (Each kind: recall@10 / MRR.) PR H's rows reproduce its table on its 30 queries (0.917 off, 0.923-0.925 at 0.25), except
+  subgraph mode's "can't help" MRR, 0.448 here against 0.450: the filler facts mention "invoice", so `voice`'s `LIKE` on
+  facts finds more entities (28th instead of 21st).
+
+  **Reading.** Facts are where it helps: in ranked search the fact queries go from 1 of 11 in the top 10 (`exporter
+  tax archive`, by its name word) to 10 of 11, the ten fact-only answers at ranks 1, 1, 2, 2, 2, 3, 3, 3, 4 and 32; in
+  subgraph mode from 1 to 9 of 11, 7 at rank 1. Ranked search puts them a little lower than subgraph mode because the post-fusion boosts
+  (type priority, relations) reorder the many entities a fact word finds, and below whatever the text channel's `LIKE`
+  finds in names: `quart arch` is 32nd since `arch` is inside "Search", which several names hold. Subgraph mode misses
+  the two queries whose words no single fact holds all of (`which keys sign tenant cookies`: `which` isn't one of
+  InnoDB's stopwords, so it is required too; `exporter tax archive`: `exporter` is in the name). The four "can't help" queries stay unfound, except `duplicates`,
+  which subgraph mode's `LIKE` finds inside "Deduplicates" with the switch off too. On the 30 name queries the facts'
+  channel costs nothing at its default (MRR 0.917 -> 0.921 alone, 0.924 -> 0.929 with the names' FULLTEXT; recall@10
+  0.933 -> 0.967 alone, `order-service` found 8th through a fact, 1.000 with both). **Why 0.05:** with the names'
+  channel on (where `schema/migrator` is 2nd without facts), a finer sweep put it 4th at 0.025, 6th at 0.05, 8th at
+  0.075, 12th at 0.1, 16th at 0.15 and 18th at 0.25, with the "can't help" MRR at 0.861, 0.856, 0.856, 0.856, 0.800 and
+  0.726; the set's MRR peaked at 0.05 (0.759 in that run, 0.748 in the table's) and 0.05 keeps every name query in the
+  top 10. With the names' channel off, every weight from 0.025 to 0.25 ranked the same; the fact answers ranked the
+  same at any weight above 0 (at 0 they ranked higher, 0.78 MRR, because a 0-scored channel's hits keep its own order
+  instead of being reordered by the boosts; 0 isn't a sensible default, since those hits would then rank after every
+  other channel's). **What the set can't show:** with the embedding service up each vector channel lists up to twice
+  the limit, and an entity only the facts' FULLTEXT finds scores `weight / 61` at best before the boosts, below the last
+  of those (`1 / 80` at limit 10) at any weight under about 0.75. At 0.05 the channel mostly reorders what the other
+  channels found (a fact match is worth about three ranks near the top); it stands alone in Text mode and while
+  embeddings are down. Measuring that needs real embeddings, so on a copy of a real graph.
+
+  **Variance.** FULLTEXT relevance depends on the index's statistics, and InnoDB keeps a deleted row in them until the
+  table is rebuilt (`OPTIMIZE TABLE`, `ALTER TABLE ... FORCE`): the same run after 50,000 synthetic facts had been
+  inserted and deleted gave the fact queries an MRR of 0.412 instead of 0.526 (and +8 ms median), back to 0.526 after a
+  rebuild; across runs on the same rebuilt tables the fact MRR read 0.526-0.571. Obsolete facts stay indexed for good
+  (only active ones are matched), so they count in the statistics too.
+
+  **Latency.** On the 500-fact set: about +2-3 ms median in summary mode and +2 ms in subgraph mode (single runs on a
+  development machine). At larger sizes (synthetic facts, each 12-25 words drawn from 65, so a query word is held by a
+  quarter of the facts: the worst case for an any-word match): at 5,000 facts the any-word query took 4.8 ms median,
+  summary mode 2.8 -> 10.4 ms, subgraph mode 8.9 -> 23.6 ms (more candidates to rank). At 50,000 facts summary mode took
+  **2.1 s** with the switch on (10.6 ms off), and the any-word query alone 1.5-2.7 s; the every-word query of subgraph
+  mode stayed at 13 ms median (subgraph mode itself took 4.1 s off and 4.4 s on: its whole-phrase `LIKE` on facts scans
+  the table). The cause is the buffer pool: the any-word query reads the row of every fact that matches, scattered over
+  the table, and a fact row with its embedding takes 3-5 KB. At 50,000 facts the table was about 200 MB against the
+  default 128 MB `innodb_buffer_pool_size`, and one query read some 13,000 pages from disk; the same 50,000 rows without
+  the embedding column (14 MB) took 43 ms, and 20,000 embedded facts (11,000 matching) 21 ms. A graph of a few thousand
+  facts is far from that; `docs/app_settings_reference.md` says to check the pool before turning the switch on for a
+  large graph.
+- **Deviations from 6c.** Its own switch and a default weight of 0.05, not 1.0 (Steve's kickoff asked for the switch;
+  the weight is from the gate, and he approved it on 2026-12-04); the label `"observation_fulltext"` (his choice); the channel follows
+  the text channel, not the semantic one, since it is lexical; subgraph mode requires every word in one fact, as H's
+  names; subgraph mode now reads the settings statement whenever facts are searched (PR H's read only when name and
+  aliases both were); `search_settings` returns a value object instead of `[switch, weights]`; the golden compares an
+  entity's facts and relations by id, not in order (the finding above).
+
 ## Releases (Decision 5)
 
 The train as it reads on `main` (`docs/plans/dream-state-semantics-plan.md`, "Order and size";
@@ -842,12 +971,12 @@ releases placed:
 | 1.93.2 | `part_of` membership, PR 2 (scans, rake tasks, dream state, integrity sweep; `docs/plans/done/part-of-membership-plan.md`, shipped) |
 | 1.93.3 | Embeddings outside the membership lock (a follow-up of the `part_of` membership PRs, shipped) |
 | 1.93.4 | mcp 1.11.0 bump |
-| **1.93.5** | **This plan: step 0 (zero-vector bug fix) + step 1 (benchmark and specs)**, PRs A and B |
+| **1.93.5** | **This plan: step 0 (zero-vector bug fix) + step 1 (benchmark and specs)**, PRs A and B (shipped) |
 | 1.94.0 | SQL exchange (five PRs incl. the JSON retirement, `docs/plans/done/sql-exchange-plan.md`, shipped) |
 | 1.95.0 | First-run setup (#206, #207, `docs/plans/done/first-run-setup-plan.md`, shipped) |
 | 1.96.0 | Dream State R1b and R1c (R1b-1 #204 and R1b-2, shipped) |
-| 1.97.0 | Dream State R2 |
-| **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I |
+| 1.97.0 | Dream State R2 (shipped) |
+| **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I (shipped; the ANN path deferred) |
 | unnumbered | Dream State R3, R4 (after 1.98.0) |
 
 - **1.93.5 right after the mcp 1.93.4 bump.** It's a bug fix with no migration and no new surface.
@@ -871,7 +1000,7 @@ releases placed:
 | F | Step 5: **deferred** (Decision 7), not scheduled; taken up by G-I | — | — | — |
 | G | Step 6a: per-channel RRF weights as Settings, with tooltips; defaults keep today's order. **1.98.0** **As built (Dec 3): a new Search tab; a weight of 0 makes its channel count for nothing (it still runs and keeps its candidates; Steve, Dec 3), see "As built (PR G)".** | S/M, ~400-600 lines | D (tooltip component, since Dec 2) | decided (Decisions Dec 1) |
 | H | Step 6b: FULLTEXT entity channel (existing index), fused with `LIKE`, before/after numbers. **1.98.0** **As built (Dec 3): off by default behind `search_fulltext_enabled` (Decisions, Dec 3, PR H), with `search_weight_fulltext` (default 0.25, Steve); subgraph mode requires every word; see "As built (PR H)".** | M, ~600-900 lines | G | decided (Decisions Dec 1) |
-| I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
+| I | Step 6c: FULLTEXT index on observations (migration), observation-text channel, before/after numbers. **1.98.0** (release in this PR) **As built (Dec 4): off by default behind its own switch, `search_fulltext_observations_enabled` (Decisions, Dec 3, PR I), with `search_weight_observation_fulltext` (default 0.05, from the gate; Steve, 2026-12-04); label `"observation_fulltext"`; subgraph mode requires every word in one fact; see "As built (PR I)".** | M, ~600-900 lines | G, H | decided (Decisions Dec 1) |
 | Release | Version, CHANGELOG, `sync_skill_version` (in the last PR of each release) | S | — | — |
 
 Each PR stays under the ~3,000-line stop. Order: **A → B** (1.93.5, after mcp 1.93.4), then after R2
@@ -1038,3 +1167,37 @@ Steve's answers on the first build (2026-12-03):
 - **PR G's text-channel wording is corrected**: the text channel (`EntitySearchStrategy::FIELDS`) matches entity names,
   types and aliases, not descriptions (the `search_weight_text` description and tooltip, and the settings reference).
   The entity-vector wording stays: the entity embedding is built from type, name, aliases and description.
+
+## Decisions (Dec 3, 2026, PR I)
+
+Steve's decisions at PR I's kickoff (2026-12-03):
+
+- **The facts' FULLTEXT channel gets its own switch**, `search_fulltext_observations_enabled`, default **false**, with an
+  info tooltip, plus `search_weight_observation_fulltext` (0-3, PR G's validator), which applies only while the switch is
+  on. Both are read in the one `AppSettings.search_settings` statement, and the all-zero check counts the weight only
+  while its switch is on. The weight's default is to be chosen from the gate and confirmed by Steve in the PR's review
+  (PR I proposes 0.05; see "As built (PR I)").
+- **With the switch off, search (summary and subgraph modes), `summarize` and everything else are byte-identical to
+  before**, proved by extending PR H's golden with calls aimed at facts, captured from the code before PR I.
+- **The channel's results are labelled `"observation_fulltext"` in `matched_fields`** (Steve's choice of label,
+  2026-12-03; he confirmed it on the PR on 2026-12-04): a new value MCP clients see, only while the switch is on.
+
+## Deferred
+
+What this plan measured and left for later (1.98.0):
+
+- **The index (ANN) search path** (step 2, PR C; "Decisions (Dec 2, 2026)"). No `vector_search_mode` setting: search
+  stays an exact scan with the binary literal. On a live graph's real vectors the entity channel cleared Decision 4's
+  recall bar and the observation channel didn't (average 0.90-0.91, lowest probe 0.2-0.5). **The recall bar** stays
+  Decision 4's: recall@10 against exact at least 0.8 on average and no probe below 0.5, for each channel, on the
+  database's own vectors. `bin/rails graph_mem:vector_recall` repeats the reading when the graph has grown;
+  `GraphMem::VectorAnn` keeps the query shape for the bench, and `spec/db/vector_index_recall_spec.rb`'s bar is a
+  skipped example.
+- **Its CI recall gate on synthetic vectors**: the clustered fixture can't clear the bar at MariaDB's default M=6, so
+  `suggest_merges_mode`'s `ann` path is checked by the operator (`graph_mem:vector_recall MERGE=1`), not in CI
+  ("Decisions (Dec 3, 2026)").
+- **The FULLTEXT weights' defaults with embeddings running.** The gate's set is lexical only; how the facts' weight
+  (0.05) and the names' (0.25) do next to the vector channels wants a measurement on a copy of a real graph ("As built
+  (PR I)").
+- **FULLTEXT matching of facts on a large graph**: an any-word match reads every matching fact's row, which costs
+  seconds once the table outgrows the InnoDB buffer pool ("As built (PR I)", Latency).

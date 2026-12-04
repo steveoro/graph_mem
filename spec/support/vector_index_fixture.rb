@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The clustered fixture of the vector-index specs (step 1 of docs/plans/mariadb-vector-search-plan.md):
+# The clustered fixture of the vector-index specs (step 1 of docs/plans/done/mariadb-vector-search-plan.md):
 # GraphMem::VectorBench::Fixture's rows, the generator of the `graph_mem:vector_bench` task, at
 # 1,000 entities and 1,000 observations (5% zero-vector placeholders), on the index install the
 # committed schema has (spec/support/zero_vector_helpers.rb).

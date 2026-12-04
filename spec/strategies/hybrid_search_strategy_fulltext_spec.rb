@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H): with `search_fulltext_enabled` on, the FULLTEXT
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H): with `search_fulltext_enabled` on, the FULLTEXT
 # channel is a fifth RRF channel, right after the text one, weighted by `search_weight_fulltext`; off, it
 # isn't run (spec/services/search_fulltext_off_identity_spec.rb pins that nothing changes).
 #

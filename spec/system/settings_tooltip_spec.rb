@@ -50,6 +50,42 @@ RSpec.describe "System › Settings info tooltip", type: :system do
     expect(page).to have_css(tip, visible: :hidden)
   end
 
+  it "opens above the button when it doesn't fit below inside the window, and below when it does" do
+    visit system_settings_path(tab: "search")
+    wait_for_stimulus
+    key = "search_weight_observation_fulltext"
+    last_button = find("[data-testid='setting-tip-button-#{key}']")
+    last_tip = "[data-testid='setting-tip-#{key}']"
+    rect = ->(selector) { page.evaluate_script("(() => { const r = document.querySelector(\"#{selector}\").getBoundingClientRect(); return [r.top, r.bottom, window.innerHeight] })()") }
+    # The placement is measured against the label row, whose `position: relative` comes from the stylesheet,
+    # which CI doesn't build (as navigation_spec notes): there the tip is inline text, with nothing to place.
+    styled = page.evaluate_script("getComputedStyle(document.querySelector(\"#{last_tip}\")).position === 'absolute'")
+    skip "needs the built Tailwind stylesheet (bin/rails tailwindcss:build), which CI doesn't build" unless styled
+
+    # At the bottom of windows of several heights (font metrics differ between machines, so one height
+    # could leave a few pixels to spare by chance), the open tip is above and wholly inside the window.
+    [ 560, 620, 680, 740 ].each do |height|
+      page.current_window.resize_to(1280, height)
+      last_button.execute_script("this.scrollIntoView({ block: 'end' })")
+      last_button.click
+      expect(page).to have_css("#{last_tip}.system-info__tip--above", visible: :visible)
+      top, bottom, inner = rect.call(last_tip)
+      expect(top).to be >= 0, "window #{height}: tip top #{top}"
+      expect(bottom).to be <= inner, "window #{height}: tip bottom #{bottom} of #{inner}"
+      last_button.click
+      expect(page).to have_css(last_tip, visible: :hidden)
+    end
+
+    page.current_window.resize_to(1280, 2400)
+    last_button.click
+    expect(page).to have_css(last_tip, visible: :visible)
+    expect(page).to have_no_css("#{last_tip}.system-info__tip--above")
+    _top, bottom, inner = rect.call(last_tip)
+    expect(bottom).to be <= inner
+  ensure
+    page.current_window.resize_to(1280, 800)
+  end
+
   it "never submits the form" do
     button.click
     expect(page).to have_current_path(system_settings_path(tab: "embeddings"))

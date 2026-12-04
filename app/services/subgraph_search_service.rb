@@ -4,13 +4,15 @@
 # channel and, while `search_fulltext_enabled` is on, the FULLTEXT channel (FulltextSearchStrategy, step 6b
 # of the vector search plan), ranked by SearchRelevanceBooster. FULLTEXT adds the entities whose name or
 # aliases hold every word of the query, in any order or as a word prefix ("service order" finds
-# "Synth Order Service"); off, it isn't run and the candidates are as before it existed.
+# "Synth Order Service"); off, it isn't run and the candidates are as before it existed. While
+# `search_fulltext_observations_enabled` is on, the facts' FULLTEXT channel (ObservationFulltextSearchStrategy,
+# step 6c) likewise adds the entities with an active fact holding every word, next to the facts' `LIKE`.
 class SubgraphSearchService
   DEFAULT_PAGE = 1
   DEFAULT_PER_PAGE = 20
   MAX_PER_PAGE = 100
   MAX_TEMPORAL_CANDIDATES = 500
-  # The most entities the FULLTEXT channel adds.
+  # The most entities each FULLTEXT channel adds.
   MAX_FULLTEXT_CANDIDATES = 500
 
   def self.call(**args)
@@ -184,15 +186,27 @@ class SubgraphSearchService
     base_query.where(conditions.join(" OR "), params).pluck(:id).uniq
   end
 
-  # The `LIKE` matches, then the FULLTEXT ones they don't hold. Every word must match here (`+tok*`):
-  # the `LIKE` is a whole-phrase match, and the booster's ranking would bury it under entities that hold
-  # only one of the words. FULLTEXT covers name and aliases together, so it runs only when both are on; only
-  # then is the switch read (AppSettings.search_settings, the one settings query of a search).
+  # The `LIKE` matches, then the FULLTEXT ones they don't hold: the entities' (name and aliases), then the
+  # facts'. Every word must match here (`+tok*`): the `LIKE` is a whole-phrase match, and the booster's ranking
+  # would bury it under entities that hold only one of the words. The entity index covers name and aliases
+  # together, so that channel runs only when both are on; the facts' channel only when observations are
+  # searched, on active facts of the perspective asked for, as the facts' `LIKE`. Only when one of them could
+  # run are the switches read (AppSettings.search_settings, the one settings query of a search).
   def fulltext_merged_ids(matching_ids)
-    return matching_ids unless @search_fields[:name] && @search_fields[:aliases] && AppSettings.search_settings.first
+    entity_channel = @search_fields[:name] && @search_fields[:aliases]
+    fact_channel = @search_fields[:observations]
+    return matching_ids unless entity_channel || fact_channel
 
-    fulltext_ids = FulltextSearchStrategy.new.search(@effective_query, limit: MAX_FULLTEXT_CANDIDATES, require_all: true, **scope_option)
-    (matching_ids + fulltext_ids).uniq
+    settings = AppSettings.search_settings
+    fulltext_ids = []
+    if entity_channel && settings.fulltext
+      fulltext_ids += FulltextSearchStrategy.new.search(@effective_query, limit: MAX_FULLTEXT_CANDIDATES, require_all: true, **scope_option)
+    end
+    if fact_channel && settings.observation_fulltext
+      fulltext_ids += ObservationFulltextSearchStrategy.new.search(@effective_query, limit: MAX_FULLTEXT_CANDIDATES, perspective: @perspective,
+                                                                                     require_all: true, **scope_option)
+    end
+    fulltext_ids.empty? ? matching_ids : (matching_ids + fulltext_ids).uniq
   end
 
   def merge_vector_ids(matching_ids)

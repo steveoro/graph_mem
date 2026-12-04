@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Which vector queries can use the HNSW index (`key = idx_*_embedding` in EXPLAIN), on the clustered
-# fixture (spec/support/vector_index_fixture.rb): step 1 of docs/plans/mariadb-vector-search-plan.md
+# fixture (spec/support/vector_index_fixture.rb): step 1 of docs/plans/done/mariadb-vector-search-plan.md
 # ("No vector query can use the index today"). Each example runs the real code, catches the
 # statements that compute a vector distance and EXPLAINs them. Only `suggest_merges` in its `ann` mode
 # (step 3, 1.98.0: VectorQuery's inner query) uses the index; every exact query keeps it out (since

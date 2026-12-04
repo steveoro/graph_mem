@@ -67,8 +67,8 @@ The first lines of a script are comments, written by `SqlExport::Writer`. The fi
 
 ```
 -- graph_mem-sql v2
--- app: 1.97.0
--- schema: 20261201120000
+-- app: 1.98.0
+-- schema: 20261204120000
 -- exported_at: 2026-12-10T10:00:00Z
 -- roots: SynthPrj (Project)
 -- counts: entities=84 observations=912 relations=140 refs=3
@@ -131,7 +131,7 @@ An inert `source-fact` tag is left out (1.96.0): an active fact whose entity is 
 
 ### Format and schema versions
 
-A format version is a directory under `lib/graph_mem/sql_exchange/`: `v1` (1.94.0 to 1.96.x) and `v2` (1.97.0, the relation lifecycle). graph_mem writes the newest one and keeps the older directories. Each version declares the newest database schema it supports (`SqlExport::Template::MAX_SCHEMA`; v1's is frozen at `20261124120000`).
+A format version is a directory under `lib/graph_mem/sql_exchange/`: `v1` (1.94.0 to 1.96.x) and `v2` (1.97.0, the relation lifecycle). graph_mem writes the newest one and keeps the older directories. Each version declares the newest database schema it supports (`SqlExport::Template::MAX_SCHEMA`; v1's is frozen at `20261124120000`; v2's was `20261201120000` in 1.97.0 and is `20261204120000` since 1.98.0, the observations' FULLTEXT index).
 
 - **A new format version** comes with a migration that adds, removes or changes a column of `memory_entities`, `memory_observations` or `memory_relations`.
 - **`max_schema` moves** for any other migration, and for an **index-only migration on a graph table** (an index adds no column a script carries, so it needs no new format: a FULLTEXT index on observations in 1.98.0 moves v2's `max_schema`, and a v2 export made on 1.97 still imports on 1.98). A spec fails until one of the two is done.

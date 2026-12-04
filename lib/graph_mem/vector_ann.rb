@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GraphMem
-  # Step 2's ANN search path (docs/plans/mariadb-vector-search-plan.md), deferred by Steve on
+  # Step 2's ANN search path (docs/plans/done/mariadb-vector-search-plan.md), deferred by Steve on
   # 2026-12-02 and kept as tooling only: `graph_mem:vector_bench` times it next to the exact search.
   # The app never calls it: searches stay exact (VectorSearchStrategy).
   #

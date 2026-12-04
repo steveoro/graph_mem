@@ -3,7 +3,7 @@
 module GraphMem
   module VectorBench
     # The scratch database of `graph_mem:vector_bench` (step 1 of
-    # docs/plans/mariadb-vector-search-plan.md). For the block it connects the primary connection
+    # docs/plans/done/mariadb-vector-search-plan.md). For the block it connects the primary connection
     # to a database of its own (default `graph_mem_vector_bench`), created here, loaded from
     # db/structure.sql (ScanProfile::StructureLoader), marked in ar_internal_metadata and dropped at
     # the end (unless keep_db). It refuses production, a non-MariaDB adapter, a name without the

@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6a of docs/plans/mariadb-vector-search-plan.md (1.98.0): each channel's reciprocal rank fusion
+# Step 6a of docs/plans/done/mariadb-vector-search-plan.md (1.98.0): each channel's reciprocal rank fusion
 # contribution is multiplied by its setting (AppSettings.search_weights). At 1.0 the ranking is the
 # unweighted one; a channel at 0 counts for nothing but still runs.
 #

@@ -167,10 +167,14 @@ class SettingsSchema
       ]
     end
 
-    # The weights in channel order, with the FULLTEXT switch just before the FULLTEXT weight it governs.
+    # The weights in channel order, each FULLTEXT switch just before the FULLTEXT weight it governs.
     def search_fields
-      weights = AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| define_field("search_weight_#{channel}", validator: :search_weight) }
-      weights.insert(weights.index { |field| field.key == "search_weight_fulltext" }, define_field("search_fulltext_enabled"))
+      switches = AppSettings::SEARCH_SWITCHES.to_h { |var, channel| [ "search_weight_#{channel}", var ] }
+      AppSettings::SEARCH_WEIGHT_CHANNELS.flat_map do |channel|
+        weight = define_field("search_weight_#{channel}", validator: :search_weight)
+        switch = switches[weight.key]
+        switch ? [ define_field(switch), weight ] : [ weight ]
+      end
     end
 
     def review_policy_fields

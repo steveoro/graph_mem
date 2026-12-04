@@ -152,6 +152,7 @@ RSpec.describe AppSettings, type: :model do
   # 1.98.0 (step 6a of the vector search plan): one weight per hybrid search channel, read uncached.
   describe ".search_weights" do
     let(:keys) { AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } }
+    let(:defaults) { { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25, observation_fulltext: 0.05 } }
 
     after { AppSettings.where(var: keys).delete_all }
 
@@ -161,33 +162,35 @@ RSpec.describe AppSettings, type: :model do
       AppSettings.where(var: "search_weight_#{channel}").update_all(value: value.to_yaml) # as the console could write it
     end
 
-    it "names the five channels, each a float field with the range 0-3, defaulting to 1.0 except fulltext at 0.25" do
-      expect(AppSettings::SEARCH_WEIGHT_CHANNELS).to eq(%w[text entity_vector observation_vector temporal fulltext])
+    it "names the six channels, each a float field with the range 0-3, defaulting to 1.0 except fulltext at 0.25 and observation_fulltext at 0.05" do
+      expect(AppSettings::SEARCH_WEIGHT_CHANNELS).to eq(%w[text entity_vector observation_vector temporal fulltext observation_fulltext])
       expect(AppSettings::SEARCH_WEIGHT_DEFAULTS).to eq("text" => 1.0, "entity_vector" => 1.0, "observation_vector" => 1.0,
-                                                        "temporal" => 1.0, "fulltext" => 0.25)
+                                                        "temporal" => 1.0, "fulltext" => 0.25, "observation_fulltext" => 0.05)
       AppSettings::SEARCH_WEIGHT_DEFAULTS.each do |channel, default|
         expect(AppSettings.get_field("search_weight_#{channel}")).to include(type: :float, default: default)
         expect(SettingsSchema.field("search_weight_#{channel}").range).to eq(0..3)
       end
     end
 
-    it "is each channel's default when nothing is stored: 1.0, and 0.25 for fulltext" do
-      expect(AppSettings.search_weights).to eq(text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25)
+    it "is each channel's default when nothing is stored: 1.0, 0.25 for fulltext and 0.05 for observation_fulltext" do
+      expect(AppSettings.search_weights).to eq(defaults)
       expect(AppSettings.search_weight_fulltext).to eq(0.25)
+      expect(AppSettings.search_weight_observation_fulltext).to eq(0.05)
     end
 
     it "is each channel's default when the read fails" do
       allow(AppSettings.connection).to receive(:select_rows).and_raise(ActiveRecord::StatementInvalid, "read failed")
 
-      expect(AppSettings.search_weights).to eq(text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25)
+      expect(AppSettings.search_weights).to eq(defaults)
     end
 
     it "reads each stored weight, as a Float" do
       store("text", 2)
       store("temporal", 0.25)
       store("fulltext", 0)
+      store("observation_fulltext", 1.5)
 
-      expect(AppSettings.search_weights).to eq(text: 2.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 0.25, fulltext: 0.0)
+      expect(AppSettings.search_weights).to eq(defaults.merge(text: 2.0, temporal: 0.25, fulltext: 0.0, observation_fulltext: 1.5))
       expect(AppSettings.search_weights.values).to all(be_a(Float))
     end
 
@@ -197,11 +200,13 @@ RSpec.describe AppSettings, type: :model do
       store("observation_vector", "heavy")
       store("temporal", Float::NAN)
       store("fulltext", 7)
+      store("observation_fulltext", -1)
 
-      expect(AppSettings.search_weights).to eq(text: 3.0, entity_vector: 0.0, observation_vector: 1.0, temporal: 1.0, fulltext: 3.0)
+      expect(AppSettings.search_weights).to eq(defaults.merge(text: 3.0, entity_vector: 0.0, fulltext: 3.0, observation_fulltext: 0.0))
 
       store("fulltext", "heavy")
-      expect(AppSettings.search_weights[:fulltext]).to eq(0.25)
+      store("observation_fulltext", "heavy")
+      expect(AppSettings.search_weights.values_at(:fulltext, :observation_fulltext)).to eq([ 0.25, 0.05 ])
     end
 
     it "sees a change written by another process at once (no cache)" do
@@ -247,41 +252,83 @@ RSpec.describe AppSettings, type: :model do
     end
   end
 
-  # PR H review (Graphy, #225): what one search reads, the switch and the weights, in one statement.
+  # 1.98.0 (step 6c of the vector search plan): the facts' FULLTEXT channel's own switch, off by default, read uncached.
+  describe ".search_fulltext_observations_enabled?" do
+    after { AppSettings.where(var: "search_fulltext_observations_enabled").delete_all }
+
+    it "is a boolean field, off by default, apart from the names' switch" do
+      expect(AppSettings.get_field("search_fulltext_observations_enabled")).to include(type: :boolean, default: false)
+      expect(AppSettings.search_fulltext_observations_enabled?).to be(false)
+
+      AppSettings.search_fulltext_observations_enabled = true
+      expect(AppSettings.search_fulltext_observations_enabled?).to be(true)
+      expect(AppSettings.search_fulltext_enabled?).to be(false)
+    end
+
+    it "reads the stored value at once, and is off for anything but true or when the read fails" do
+      AppSettings.search_fulltext_observations_enabled = false
+      AppSettings.where(var: "search_fulltext_observations_enabled").update_all(value: true.to_yaml)
+      expect(AppSettings.search_fulltext_observations_enabled?).to be(true)
+
+      AppSettings.where(var: "search_fulltext_observations_enabled").update_all(value: "yes please")
+      expect(AppSettings.search_fulltext_observations_enabled?).to be(false)
+
+      AppSettings.where(var: "search_fulltext_observations_enabled").update_all(value: true.to_yaml)
+      allow(AppSettings.connection).to receive(:select_rows).and_raise(ActiveRecord::StatementInvalid)
+      expect(AppSettings.search_fulltext_observations_enabled?).to be(false)
+    end
+  end
+
+  # PR H review (Graphy, #225): what one search reads, the switches and the weights, in one statement.
   describe ".search_settings" do
+    let(:defaults) { { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25, observation_fulltext: 0.05 } }
+
     after { AppSettings.where(var: AppSettings::SEARCH_SETTING_VARS).delete_all }
 
-    it "answers the switch off and every default when nothing is stored" do
-      expect(AppSettings.search_settings)
-        .to eq([ false, { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25 } ])
+    def settings(fulltext, observation_fulltext, weights)
+      AppSettings::SearchSettings.new(fulltext: fulltext, observation_fulltext: observation_fulltext, weights: weights)
+    end
+
+    it "answers both switches off and every default when nothing is stored" do
+      expect(AppSettings.search_settings).to eq(settings(false, false, defaults))
     end
 
     # spec/services/search_settings_queries_spec.rb counts the statement.
-    it "reads the stored switch and weights, the values search_fulltext_enabled? and search_weights answer" do
+    it "reads the stored switches and weights, the values the switches' readers and search_weights answer" do
       AppSettings.search_fulltext_enabled = true
+      AppSettings.search_fulltext_observations_enabled = true
       AppSettings.search_weight_text = 2.0
       AppSettings.search_weight_fulltext = 0.5
+      AppSettings.search_weight_observation_fulltext = 0.75
 
-      weights = { text: 2.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.5 }
-      expect(AppSettings.search_settings).to eq([ true, weights ])
+      weights = defaults.merge(text: 2.0, fulltext: 0.5, observation_fulltext: 0.75)
+      expect(AppSettings.search_settings).to eq(settings(true, true, weights))
       expect(AppSettings.search_fulltext_enabled?).to be(true)
+      expect(AppSettings.search_fulltext_observations_enabled?).to be(true)
       expect(AppSettings.search_weights).to eq(weights)
     end
 
-    it "keeps the switch when a weight's row can't be read, and that weight falls back to its default" do
+    it "keeps the switches when a weight's row can't be read, and that weight falls back to its default" do
       AppSettings.search_fulltext_enabled = true
       AppSettings.search_weight_temporal = 2.0
       AppSettings.where(var: "search_weight_temporal").update_all(value: "{ broken: [")
 
-      expect(AppSettings.search_settings).to eq([ true, { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25 } ])
+      expect(AppSettings.search_settings).to eq(settings(true, false, defaults))
     end
 
-    it "is the switch off and every default when the read fails" do
+    it "is both switches off and every default when the read fails" do
       AppSettings.search_fulltext_enabled = true
+      AppSettings.search_fulltext_observations_enabled = true
       allow(AppSettings.connection).to receive(:select_rows).and_raise(ActiveRecord::StatementInvalid, "read failed")
 
-      expect(AppSettings.search_settings)
-        .to eq([ false, { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25 } ])
+      expect(AppSettings.search_settings).to eq(settings(false, false, defaults))
+    end
+
+    it "puts in force only the FULLTEXT weights whose switch is on" do
+      expect(settings(false, false, defaults).weights_in_force).to eq(defaults.except(:fulltext, :observation_fulltext))
+      expect(settings(true, false, defaults).weights_in_force).to eq(defaults.except(:observation_fulltext))
+      expect(settings(false, true, defaults).weights_in_force).to eq(defaults.except(:fulltext))
+      expect(settings(true, true, defaults).weights_in_force).to eq(defaults)
     end
   end
 

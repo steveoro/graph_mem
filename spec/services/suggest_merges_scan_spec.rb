@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# SuggestMergesScan (step 3 of docs/plans/mariadb-vector-search-plan.md, 1.98.0): suggest_merges' scan for
+# SuggestMergesScan (step 3 of docs/plans/done/mariadb-vector-search-plan.md, 1.98.0): suggest_merges' scan for
 # the MCP tool and the REST copy. The id batches, the settings read once per call, the time budget and
 # its line, the pairs and their filters, on a few hand-placed vectors. The ann path on the clustered
 # fixture: spec/db/suggest_merges_ann_spec.rb.

@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H): with the FULLTEXT switch off, search (summary
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H): with the FULLTEXT switch off, search (summary
 # and subgraph modes) and summarize's entity lookup must give exactly what they gave before the channel
 # existed. This is a small synthetic graph, committed (InnoDB FULLTEXT only sees committed rows, so the
 # channel would find these names if it ran), and the calls whose whole output is compared with
 # spec/fixtures/search/fulltext_off_golden.json, captured from the code before PR H.
+#
+# Step 6c (PR I) extends it for the facts' FULLTEXT channel: four "Gold" entities whose facts hold words no
+# name holds (and none of the words of PR H's queries, so PR H's entries are unchanged), one fact obsolete, and
+# the calls after "summarize service order", aimed at those facts, captured from the code before PR I.
 #
 # Ids differ on every run, so the snapshot names records instead: an entity by "E:<name>", a fact by
 # "O:<content>", a relation by "R:<from> <type> <to>". The clock is frozen at NOW.
@@ -28,7 +32,12 @@ module FulltextIdentitySet
     [ "Synth Inventory Service", "Service", nil, false ],
     [ "Synth Payment Gateway", "Service", "SynthPay", false ],
     [ "Synth Ordering Guide", "BestPractice", nil, false ],
-    [ "Synth Report Builder", "Feature", nil, false ]
+    [ "Synth Report Builder", "Feature", nil, false ],
+    # PR I: answers only their facts hold.
+    [ "Gold Courier Hub", "Component", nil, false ],
+    [ "Gold Lease Keeper", "Feature", nil, false ],
+    [ "Gold Night Relay", "Workflow", nil, false ],
+    [ "GoldTicketBoard", "Tool", nil, false ]
   ].freeze
   # entity, content, valid_from (nil: undated)
   OBSERVATIONS = [
@@ -37,7 +46,16 @@ module FulltextIdentitySet
     [ "Synth Service for Orders", "Routes synth orders to the right service.", "2026-10-20" ],
     [ "synth_order_cache", "Caches synth order totals for an hour.", "2026-09-01" ],
     [ "Synth Inventory Service", "Synth inventory service reserves stock for an order.", "2026-10-11" ],
-    [ "Synth Report Builder", "Builds the monthly synth order report.", "2026-10-28" ]
+    [ "Synth Report Builder", "Builds the monthly synth order report.", "2026-10-28" ],
+    [ "Gold Courier Hub", "Delivers parcel manifests to the warehouse dock every night.", "2026-10-08" ],
+    [ "Gold Courier Hub", "Courier hub rejects a manifest without a dock code.", nil ],
+    [ "Gold Lease Keeper", "Renews the tenant lease before the deadline.", "2026-10-15" ],
+    [ "Gold Night Relay", "Relays warehouse alerts to the night shift mailbox.", "2026-10-22" ],
+    [ "GoldTicketBoard", "Tracks the ParcelManifestImporter backlog in tickets.", nil ]
+  ].freeze
+  # entity, content: facts made obsolete at NOW (PR I: a FULLTEXT match on them must not count)
+  OBSOLETE_OBSERVATIONS = [
+    [ "Gold Lease Keeper", "Archived parcel manifests for the warehouse dock." ]
   ].freeze
   # from, type, to
   RELATIONS = [
@@ -62,6 +80,9 @@ module FulltextIdentitySet
       end
       OBSERVATIONS.each do |name, content, valid_from|
         @fulltext_identity[name].memory_observations.create!(content: content, valid_from: valid_from)
+      end
+      OBSOLETE_OBSERVATIONS.each do |name, content|
+        @fulltext_identity[name].memory_observations.create!(content: content, status: MemoryObservation::OBSOLETE_STATUS, obsoleted_at: NOW)
       end
       RELATIONS.each do |from, type, to|
         MemoryRelation.create!(from_entity: @fulltext_identity[from], to_entity: @fulltext_identity[to], relation_type: type)
@@ -118,10 +139,53 @@ module FulltextIdentitySet
     [ "synth order service", "service order" ].each do |query|
       snapshot["summarize #{query}"] = normalize_identity(SummarizerService.call(query: query))
     end
+    fact_snapshot(snapshot, window)
     JSON.parse(JSON.generate(snapshot))
   end
 
+  # A value as the golden compares it: the facts of a subgraph entity and the relations of a subgraph come
+  # from queries with no ORDER BY, so their order is the plan's (it changed between runs of one test database
+  # on the same code: the index MariaDB picks for the facts' preload decides it); sorted by label here.
+  #
+  # @param value [Object] a snapshot entry, as parsed from JSON
+  # @return [Object] the same, those lists sorted
+  def golden_comparable(value)
+    case value
+    when Hash
+      value.to_h do |key, item|
+        item = golden_comparable(item)
+        item = item.sort_by { |row| row["observation_id"].to_s } if key == "observations" && item.is_a?(Array) && item.all?(Hash)
+        item = item.sort_by { |row| row["relation_id"].to_s } if key == "relations" && item.is_a?(Array) && item.all?(Hash)
+        [ key, item ]
+      end
+    when Array then value.map { |item| golden_comparable(item) }
+    else value
+    end
+  end
+
   private
+
+  # PR I: the calls aimed at the Gold entities' facts (phrases, word order, word prefixes, a CamelCase word, an
+  # obsolete fact's words), in every mode.
+  def fact_snapshot(snapshot, window)
+    [ "parcel manifests", "manifest parcel warehouse", "ware dock" ].each do |query|
+      snapshot["hybrid fact #{query}"] = hybrid_rows(HybridSearchStrategy.new.search(query, limit: 20))
+    end
+    snapshot["hybrid fact window warehouse"] = hybrid_rows(HybridSearchStrategy.new.search("warehouse", limit: 20, temporal_window: window))
+    snapshot["hybrid fact text only tenant lease"] = hybrid_rows(HybridSearchStrategy.new.search("tenant lease", limit: 20, semantic: false))
+    [ "parcel manifest", "dock warehouse" ].each do |query|
+      snapshot["summary fact #{query}"] = normalize_identity(GraphSearch.call(query: query, context_scope: nil))
+    end
+    snapshot["summary fact facts only"] = normalize_identity(GraphSearch.call(query: "warehouse dock", context_scope: nil, search_in_name: false,
+                                                                             search_in_type: false, search_in_aliases: false))
+    [ "parcel manifests", "manifests parcel", "ware dock", "importer manifest" ].each do |query|
+      snapshot["subgraph fact #{query}"] = normalize_identity(GraphSearch.call(query: query, context_scope: nil, include: %w[observations relations]))
+    end
+    snapshot["subgraph fact facts only"] = normalize_identity(GraphSearch.call(query: "dock manifest", context_scope: nil, include: %w[observations],
+                                                                              search_in_name: false, search_in_aliases: false))
+    snapshot["subgraph fact window"] = normalize_identity(GraphSearch.call(query: "warehouse", context_scope: nil, include: %w[observations], **WINDOW))
+    snapshot["summarize fact warehouse parcel"] = normalize_identity(SummarizerService.call(query: "warehouse parcel"))
+  end
 
   def hybrid_rows(results)
     results.map { |result| [ result.entity.name, result.score, result.matched_fields ] }

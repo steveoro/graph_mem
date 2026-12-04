@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# `graph_mem:vector_bench` (step 1 of docs/plans/mariadb-vector-search-plan.md): the scratch
+# `graph_mem:vector_bench` (step 1 of docs/plans/done/mariadb-vector-search-plan.md): the scratch
 # database's guards, and one tiny run end to end. The run creates and drops a real
 # `<test db>_vector_bench` database on the test server, so these examples run outside a transaction;
 # they write nothing to the test database itself.

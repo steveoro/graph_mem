@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# suggest_merges' two paths (SuggestMergesScan, step 3 of docs/plans/mariadb-vector-search-plan.md) on the
+# suggest_merges' two paths (SuggestMergesScan, step 3 of docs/plans/done/mariadb-vector-search-plan.md) on the
 # clustered fixture (spec/support/vector_index_fixture.rb). The exact path (the default) returns the 1.97.0
 # candidates: these examples run the MCP tool's 1.97.0 per-entity query (copied below) next to it. The ann path
 # (`suggest_merges_mode` "ann") is pinned for correctness only, not for recall: whatever the index finds,

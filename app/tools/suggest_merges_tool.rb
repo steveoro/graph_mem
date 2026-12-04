@@ -38,7 +38,7 @@ class SuggestMergesTool < ApplicationTool
 
   # Runs SuggestMergesScan (same-type pairs; exact unless `suggest_merges_mode` is "ann"; stops on
   # `suggest_merges_time_budget_seconds`). A scan the budget stopped says so in `next_move`, an existing
-  # text field (Decision 6 of docs/plans/mariadb-vector-search-plan.md: one line, no new field).
+  # text field (Decision 6 of docs/plans/done/mariadb-vector-search-plan.md: one line, no new field).
   #
   # @param threshold [Float, nil] default DEFAULT_THRESHOLD
   # @param limit [Integer, nil] default DEFAULT_LIMIT

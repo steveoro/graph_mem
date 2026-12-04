@@ -558,7 +558,7 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
 | Rule | Where it goes | Why |
 |---|---|---|
 | **Co-mention**: two entities named together in facts of a third, several times | later, after the mention rule has run with auto-apply | It reads the same paths, but it says the two share a context, not how they relate: there is no verb between them to learn. |
-| **Embedding-near entities of different types** | later, after 1.98.0 | Nearness across types mostly means one thing typed twice, which is a merge question (dream state merges only the same type), not an edge, and it carries no verb either. It would use the vector plan's `VectorQuery` (step 3, PR D, 1.98.0) with exact queries: the ANN path is deferred, and PR C shipped no `vector_search_mode` ([`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md), step 2, "Decisions (Dec 2, 2026)"), and 506 entities don't need it. |
+| **Embedding-near entities of different types** | later, after 1.98.0 | Nearness across types mostly means one thing typed twice, which is a merge question (dream state merges only the same type), not an edge, and it carries no verb either. It would use the vector plan's `VectorQuery` (step 3, PR D, 1.98.0) with exact queries: the ANN path is deferred, and PR C shipped no `vector_search_mode` ([`mariadb-vector-search-plan.md`](done/mariadb-vector-search-plan.md), step 2, "Decisions (Dec 2, 2026)"), and 506 entities don't need it. |
 | **A two-hop path implying a missing edge** | out | A traversal already finds a two-hop path (`max_depth` 2 by default, `traverse_graph_tool.rb:21`), so a shortcut edge adds a second path, not knowledge; and `part_of`, the one transitive type, is already a tree. |
 
 ## 10. The MCP surface

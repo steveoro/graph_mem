@@ -2,32 +2,9 @@
 
 require "rails_helper"
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H): the FULLTEXT channel's query, built from user
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H): the FULLTEXT channel's query, built from user
 # text, keeps only word characters, and its SQL text never changes with the input.
 RSpec.describe FulltextSearchStrategy do
-  # The only shape a boolean string may have: tokens of word characters, each with `*`, `+` when required.
-  FULLTEXT_SAFE_BOOLEAN = /\A\+?[[:word:]]{3,84}\*( \+?[[:word:]]{3,84}\*){0,7}\z/
-
-  FULLTEXT_HOSTILE_INPUTS = {
-    "operators" => "+synth -order <cache >ledger (gateway) ~report *builder* \"exact phrase\" @8 order** ++--",
-    "operators only" => "+ - < > ( ) ~ * \" @ ++ -- <> () ~* \"\" @@ +-<>()~*\"@",
-    "1-2 letter words only" => "a ui gm to x9 ab",
-    "stopwords only" => "the for with this that from about",
-    "a proximity search" => "\"synth order\" @3",
-    "a distance operator alone" => "@distance @100",
-    "quotes and SQL" => "o'brien\\' \" ; DROP TABLE memory_entities; -- ' OR 1=1 #",
-    "backslashes and NUL" => "synth\\\\order\\0cache\u0000ledger",
-    "a MATCH inside the text" => "') AGAINST('x') OR MATCH(name) AGAINST('",
-    "very long" => Array.new(20_000) { |i| "tok#{i}" }.join(" "),
-    "one huge word" => "x" * 100_000,
-    "non-Latin" => "Città привет 東京駅 مرحبا Ελλάδα",
-    "full-width operators" => "＋synth －order （cache） ＊",
-    "emoji and symbols" => "synth 🚀🚀🚀 order ™®© ∑∏∫",
-    "invalid UTF-8" => (+"synth \xff\xfe order \xc3").force_encoding(Encoding::UTF_8),
-    "binary" => (+"synth\xe9order caf\xe9").force_encoding(Encoding::BINARY),
-    "nil" => nil
-  }.freeze
-
   describe ".boolean_query" do
     it "makes each word of 3 or more characters a prefix match, in query order" do
       expect(described_class.boolean_query("Order serv")).to eq("order* serv*")
@@ -46,7 +23,7 @@ RSpec.describe FulltextSearchStrategy do
 
     it "keeps each word once, downcased, at most #{described_class::MAX_TOKENS}" do
       expect(described_class.boolean_query("Synth SYNTH synth order")).to eq("synth* order*")
-      expect(described_class.tokens(FULLTEXT_HOSTILE_INPUTS["very long"])).to eq(%w[tok0 tok1 tok2 tok3 tok4 tok5 tok6 tok7])
+      expect(described_class.tokens(FulltextHostileInputs::INPUTS["very long"])).to eq(%w[tok0 tok1 tok2 tok3 tok4 tok5 tok6 tok7])
     end
 
     it "drops a word longer than the index keeps (#{described_class::MAX_TOKEN_LENGTH} characters)" do
@@ -55,21 +32,21 @@ RSpec.describe FulltextSearchStrategy do
     end
 
     it "strips every boolean operator, keeping the words around them" do
-      expect(described_class.boolean_query(FULLTEXT_HOSTILE_INPUTS["operators"]))
+      expect(described_class.boolean_query(FulltextHostileInputs::INPUTS["operators"]))
         .to eq("synth* order* cache* ledger* gateway* report* builder* exact*")
-      expect(described_class.boolean_query(FULLTEXT_HOSTILE_INPUTS["a proximity search"])).to eq("synth* order*")
-      expect(described_class.boolean_query(FULLTEXT_HOSTILE_INPUTS["a distance operator alone"])).to eq("distance* 100*")
+      expect(described_class.boolean_query(FulltextHostileInputs::INPUTS["a proximity search"])).to eq("synth* order*")
+      expect(described_class.boolean_query(FulltextHostileInputs::INPUTS["a distance operator alone"])).to eq("distance* 100*")
     end
 
     it "keeps letters of any script" do
-      expect(described_class.boolean_query(FULLTEXT_HOSTILE_INPUTS["non-Latin"])).to eq("città* привет* 東京駅* مرحبا* ελλάδα*")
+      expect(described_class.boolean_query(FulltextHostileInputs::INPUTS["non-Latin"])).to eq("città* привет* 東京駅* مرحبا* ελλάδα*")
     end
 
-    FULLTEXT_HOSTILE_INPUTS.each do |label, text|
+    FulltextHostileInputs::INPUTS.each do |label, text|
       it "never raises, and gives nil or only word tokens with their own operators (#{label})" do
         [ false, true ].each do |require_all|
           query = described_class.boolean_query(text, require_all: require_all)
-          expect(query).to be_nil.or(match(FULLTEXT_SAFE_BOOLEAN)), "#{label}: #{query.inspect}"
+          expect(query).to be_nil.or(match(FulltextHostileInputs::SAFE_BOOLEAN)), "#{label}: #{query.inspect}"
           expect(query.to_s.delete("+*")).not_to match(/[-<>()~"@'\\;]/)
         end
       end
@@ -77,7 +54,7 @@ RSpec.describe FulltextSearchStrategy do
 
     it "is nil for operators only, 1-2 letter words only and stopwords only" do
       [ "operators only", "1-2 letter words only", "stopwords only", "nil" ].each do |label|
-        expect(described_class.boolean_query(FULLTEXT_HOSTILE_INPUTS[label])).to be_nil, label
+        expect(described_class.boolean_query(FulltextHostileInputs::INPUTS[label])).to be_nil, label
       end
     end
   end
@@ -132,7 +109,7 @@ RSpec.describe FulltextSearchStrategy do
     end
 
     it "runs one fixed SQL text, the boolean string bound into it, for any input; none when no word is left" do
-      shapes = FULLTEXT_HOSTILE_INPUTS.filter_map do |label, text|
+      shapes = FulltextHostileInputs::INPUTS.filter_map do |label, text|
         statements = []
         callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("AGAINST") }
         ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do

@@ -3,7 +3,7 @@
 module GraphMem
   module VectorBench
     # What leaving the vector out of default loads saves (step 4 of
-    # docs/plans/mariadb-vector-search-plan.md, 1.98.0, EmbeddingColumn). Each load runs twice on the
+    # docs/plans/done/mariadb-vector-search-plan.md, 1.98.0, EmbeddingColumn). Each load runs twice on the
     # bench's rows: with every column, as 1.97.0 loaded them (for the length of the block the two models
     # don't ignore `embedding`), then with the default select, every column but the vector. Per load:
     # the time of each probe's run, and for one run the Ruby objects it allocates, the bytes Ruby mallocs

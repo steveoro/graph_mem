@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Zero-vector placeholders (step 0 of docs/plans/mariadb-vector-search-plan.md). With the VECTOR KEYs
+# Zero-vector placeholders (step 0 of docs/plans/done/mariadb-vector-search-plan.md). With the VECTOR KEYs
 # installed, the embedding columns are NOT NULL with the zero vector as default (since 1.98.0 a model
 # INSERT leaves the column out, EmbeddingColumn; a BEFORE INSERT trigger replaces an explicit NULL), so
 # a row nobody has embedded yet holds a vector while `embedded_at` stays NULL. MariaDB's

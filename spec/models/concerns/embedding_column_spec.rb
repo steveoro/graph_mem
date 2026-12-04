@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# 1.98.0, step 4 of docs/plans/mariadb-vector-search-plan.md: default loads leave the 3 KB vector out,
+# 1.98.0, step 4 of docs/plans/done/mariadb-vector-search-plan.md: default loads leave the 3 KB vector out,
 # a reader that forgets fails loudly instead of reading nil, the explicit reads return the stored
 # bytes, an INSERT still gets the zero-vector placeholder, and the JSON doesn't change.
 RSpec.describe EmbeddingColumn do

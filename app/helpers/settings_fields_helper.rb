@@ -30,7 +30,7 @@ module SettingsFieldsHelper
     end
   end
 
-  # The info tooltip of a field (Decision N3 of docs/plans/mariadb-vector-search-plan.md): a real
+  # The info tooltip of a field (Decision N3 of docs/plans/done/mariadb-vector-search-plan.md): a real
   # button after the label ("i"; it never submits) and the tip, linked by aria-describedby. The tip
   # stays in the DOM with `hidden` toggled by settings_tip_controller.js: shown on hover and keyboard
   # focus, pinned by a click or tap, hidden by Escape, on blur and by a click elsewhere.

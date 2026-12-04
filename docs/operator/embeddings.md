@@ -38,7 +38,7 @@ Use MCP `search_entities` or the web search UI. Hybrid search uses vectors when 
 
 Semantic search compares every vector (an exact scan), so its results never depend on the ANN
 indexes. An index (ANN) search mode would be faster on a big graph, but it can miss close matches; it
-was measured and deferred in 1.98.0 ([plan](../plans/mariadb-vector-search-plan.md), step 2 and
+was measured and deferred in 1.98.0 ([plan](../plans/done/mariadb-vector-search-plan.md), step 2 and
 "Decisions (Dec 2, 2026)"). `graph_mem:vector_recall` measures, on your own vectors, how much an index
 search would miss, so you can decide whether to ask for that mode. Run it when exact searches get slow
 on a grown graph, and again after rebuilding the indexes (for example with another M).
@@ -113,7 +113,7 @@ Per probe it runs the probe's exact candidates (up to 3: same type, higher id, e
 threshold) and its ann candidates (the index's `K` nearest, then the same filters), and counts the share of
 the exact ones the ann path found. Same guarantees as above: read-only, counts only, refuses without the
 VECTOR KEYs. **Keep `exact` unless the `K` marked "the app's" shows an average of at least 0.8 and no
-probe below 0.5** (Decision 4's bar, [plan](../plans/mariadb-vector-search-plan.md) "Decisions (Dec 3,
+probe below 0.5** (Decision 4's bar, [plan](../plans/done/mariadb-vector-search-plan.md) "Decisions (Dec 3,
 2026)"). Few probes ("N tried, P had one") make a weak reading: raise `PROBES`, or `THRESHOLD`. Run it again
 after the graph has grown or the indexes were rebuilt.
 

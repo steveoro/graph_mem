@@ -66,18 +66,21 @@ module SettingsGroupUpdate
   end
 
   # SettingsSchema check of the search group: the weights that would be in force after this save can't
-  # all be 0 (a search with every channel counting for nothing ranks by the boosts alone). The FULLTEXT
-  # weight is in force only while its switch is on (as saved, or as stored when not posted), so it counts
-  # only then: with the switch off the other four can't all be 0, with it on any of the five may carry.
+  # all be 0 (a search with every channel counting for nothing ranks by the boosts alone). Each FULLTEXT
+  # weight (the entities', the facts') is in force only while its own switch is on (as saved, or as stored
+  # when not posted), so it counts only then: with both switches off the other four can't all be 0, with a
+  # switch on its weight may carry the ranking too.
   def check_search_weights(posted)
-    stored_fulltext, stored_weights = AppSettings.search_settings
+    stored = AppSettings.search_settings
     posted_weights = posted.select { |key, _raw| key.start_with?("search_weight_") }
-    weights = stored_weights.merge(
+    weights = stored.weights.merge(
       posted_weights.to_h { |key, raw| [ key.delete_prefix("search_weight_").to_sym, SettingsSchema.cast(SettingsSchema.field(key), raw) ] }
     )
-    switch = posted["search_fulltext_enabled"]
-    fulltext = switch.nil? ? stored_fulltext : SettingsSchema.cast(SettingsSchema.field("search_fulltext_enabled"), switch)
-    weights.delete(:fulltext) unless fulltext
+    AppSettings::SEARCH_SWITCHES.each do |var, channel|
+      switch = posted[var]
+      on = switch.nil? ? stored.public_send(channel) : SettingsSchema.cast(SettingsSchema.field(var), switch)
+      weights.delete(channel) unless on
+    end
     t("system.settings.search.all_zero") unless weights.values.any?(&:positive?)
   end
 
