@@ -67,9 +67,11 @@ class DryRunTest(SetupCase):
                          "  LLM_BRIDGE_URL=http://127.0.0.1:8765",
                          "  LLM_BRIDGE_TOKEN_FILE=%s/bridge.token" % fresh,
                          "would append to %s: LLM_BRIDGE_URL=http://127.0.0.1:8765" % self.env_file,
+                         "Recreate graph_mem so it reads them: bin/up app",
                          "Dry run: nothing was changed."):
             self.assertIn(expected, out)
         self.assertNotIn("/path/to/", out)
+        self.assertNotIn("docker compose up -d app", out)  # falls back to the built-in MCP allowlists; bin/up sets the LAN ones
         for path in (fresh, self.unit, self.env_file):
             self.assertFalse(os.path.lexists(path), path)
         self.assertEqual(self.systemctl_calls(), ["--user show-environment"])

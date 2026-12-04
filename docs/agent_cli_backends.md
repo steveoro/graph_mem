@@ -65,8 +65,9 @@ logged-in CLI). The manual steps:
 
 - `LLM_BRIDGE_URL=http://127.0.0.1:<port>` (default port 8765). Only the literal `127.0.0.1` is accepted.
   The shipped `docker-compose.yml` uses host networking, so the container reaches the host's loopback, and
-  passes both variables from the checkout's `.env` to the app (2026-12-03); `docker compose up -d app`
-  after changing them.
+  passes both variables from the checkout's `.env` to the app (2026-12-03). After changing them, recreate
+  the app with `bin/up app`: a plain `docker compose up -d app` falls back to the built-in MCP allowlists,
+  which refuse LAN clients by host name ([MCP access control](mcp_access_control.md#starting-with-binup)).
 - `LLM_BRIDGE_TOKEN_FILE`: the bridge's token, in a file owned by the app's own user, mode 0600. In the
   container (uid 1000), mount a read-only **copy owned by uid 1000** (or the bridge's own file when `<user>`
   is uid 1000). There is no token environment variable.

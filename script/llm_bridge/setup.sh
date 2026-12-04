@@ -275,7 +275,7 @@ fi
 step "6. graph_mem settings"
 URL_LINE="LLM_BRIDGE_URL=http://127.0.0.1:$PORT"
 TOKEN_LINE="LLM_BRIDGE_TOKEN_FILE=$STATE/bridge.token"
-say "graph_mem reads these two lines from the .env of the checkout docker compose runs from:"
+say "graph_mem reads these two lines from the .env of the checkout you start it from:"
 say "  $URL_LINE"
 say "  $TOKEN_LINE"
 if [ $WRITE_ENV = 1 ]; then
@@ -305,7 +305,8 @@ fi
   say "Note: in the Docker image graph_mem runs as uid 1000, and the token file must be owned by that uid (script/llm_bridge/README.md)."
 
 step "7. Next"
-say "Restart graph_mem so it reads them: docker compose up -d app (or export them before bin/dev)."
+say "Recreate graph_mem so it reads them: bin/up app, from that checkout (or export them before bin/dev)."
+say "Not a plain docker compose up: it falls back to the built-in MCP allowlists, which refuse LAN clients by host name."
 say "Then open Settings › Summaries and click Check now: each profile should say usable."
 [ $DRY = 1 ] && say "Dry run: nothing was changed."
 exit 0
