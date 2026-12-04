@@ -7,6 +7,10 @@
 > verb, edges written automatically during idle time and suspended by their reverts, and an idle trigger for the
 > scheduled run. Three PRs, released together as **1.99.0**, after the vector search plan's 1.98.0 train. Every
 > question is answered (see "Answers", 1-20; 19 and 20 came during this plan's review, #219). File:line references are to `8da09929`; each kickoff rechecks them.
+> **Amended 2026-12-04 with answers 21-23** (Steve), on `main` at 1.98.0 (`62e40e7c`): R3-0, compaction in time
+> slices, opens the train ("R3-0"); R3-3 drops production's 3:00-5:30 schedule entries (item 8); the run starts after
+> an idle hour, never at boot; a housekeeping PR and two independent PRs join the 1.99.0 train ("Order, size and
+> version").
 
 ## Context
 
@@ -531,25 +535,41 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
   - **a resume isn't a new start.** A run paused for activity blocks a new one until it finishes: the next idle
     period resumes it at its step instead of starting another. The 6-hour gap (answer 16) counts from the run's
     first start;
+  - **no compaction run starts at a fixed time any more** (answer 21), so the gap counts the scheduled run's starts
+    only; the catch-up's reading of compaction runs (`scheduled_run_catch_up_job.rb:154-157`) goes with its start rule;
   - **a run the operator paused stays paused and blocks new idle starts** until the operator resumes or cancels it,
     as the catch-up keeps "a run the operator paused stays paused" today (Graphy #219, round 2). A spec row: "an
     operator-paused run, then an idle hour: nothing starts, nothing resumes";
-  - **a compaction run started by its fixed time counts as a start** for the gap, as the catch-up rule reads one
-    today (`scheduled_run_catch_up_job.rb:154-157`);
   - **the 24-hour fallback run** (answer 17) is a scheduled run like an idle one: it yields the same way, stopping
     between steps, and is resumed the way it started: after the next idle hour or, while no run has finished for 24
     hours, after 15 idle minutes;
-  - **the fixed-time jobs** are single jobs, not a run with steps. A compaction run started at 3:00 pauses on
-    activity like a run's compaction step (`CompactionRun#request_pause!`, as `scheduled_run_job.rb:104` asks), and
-    the next run's compaction step resumes it (`CompactionRunner`); the other fixed-time jobs (the backups, garbage
-    collection) run as today.
+  - **the fixed-time jobs left** (answer 21: the backups, garbage collection, the export cleanup) are single jobs,
+    not a run with steps, and run as today. Compaction has no fixed time any more: it runs as a run's step, which
+    yields through its own pause (`CompactionRun#request_pause!`, as `scheduled_run_job.rb:104` asks), or from the
+    operator's **Start**.
   - *Specs:* paused for activity at 9:30 and idle again from 10:00: at 11:00 the paused run resumes and no new run
     starts; a run first started at 13:00, paused at 13:40 and resumed at 15:00 leaves the next new start at 19:00;
-    the 24-hour fallback run stops between steps when a tool call arrives; a 3:00 compaction run is paused by a tool
-    call and resumed by the next run's compaction step; a run the operator paused is never resumed by itself.
-- **The fixed times and the catch-up rule** (answer 17): the plan keeps the production times of
-  `config/recurring.yml` as a fallback for a host that is on at night, and adds a fallback for a day with no idle
-  hour.
+    the 24-hour fallback run stops between steps when a tool call arrives; a run the operator paused is never resumed
+    by itself.
+- **The fixed times and the catch-up rule** (answers 17 and 21): **R3-3 drops production's 3:00-5:30 entries** from
+  `config/recurring.yml` (`:42-45`, `:46-49`, `:59-78`): dream-state compaction, the embedding backfill, keyword
+  paths, the stale scan, the review policy, the maintenance report row cleanup and the change-set prune. The idle
+  trigger also covers a host left on at night, so the fixed night times are redundant. It keeps the backups at 13:00
+  and 17:00, garbage collection at 14:00, the hourly export cleanup and the starter, and adds the fallback for a day
+  with no idle hour (answer 17). What reads the dropped entries:
+  - **the run's steps** become `ScheduledRun::ORDER` itself, each behind its setting (`SETTINGS`), instead of every
+    entry of this environment's `recurring.yml` section (`scheduled_run.rb:84-92`), so the dropped jobs stay steps. A
+    step shows its `recurring.yml` schedule while it has one (the backups, garbage collection, the export cleanup),
+    none otherwise. Development's section has no backup and no garbage collection, so its run gains those two steps,
+    each behind its own setting;
+  - **`ScheduledRunCatchUpJob#due_since`** (`scheduled_run_catch_up_job.rb:115-117`) is the previous fire time of the
+    compaction entry, the catch-up's "slot missed" rule; with no entry it would fall back to 20 hours ago
+    (`OVERDUE_AFTER`). R3-3 removes it with that rule (`overdue_blocker`, `previous_slot`, `OVERDUE_AFTER`, `:34-35`,
+    `:72-79`, `:109-133`): the idle hour, the 6-hour gap and the 24-hour fallback replace it;
+  - **the review digest** reads the compaction entry for Review's inbox-zero line "Next compaction run …"
+    (`ReviewDigest#next_compaction_at`, `review_digest.rb:77-84`; `review/_inbox_zero.html.haml:2`, `:12-13`). With no
+    entry it is nil and production hides the line; an idle start has no next time to show, so R3-3 removes the method
+    and its line.
 - **The setting:** `scheduled_run_catch_up_enabled` (`app_settings.rb:20`) keeps switching the automatic start on
   and off; its label and help say "Start the scheduled jobs when the machine is idle".
 
@@ -630,15 +650,61 @@ agent text, not served over MCP.
   - `docs/data_exchange.md`: the two `max_schema` moves, and learned types travelling as plain types;
   - the skill reference (above), and the CHANGELOG.
 
+## R3-0. Compaction in time slices
+
+Added by answer 23, first in the train. File:line references here are to `62e40e7c` (1.98.0).
+
+- **The problem.** Production's daily maintenance run fans out into about 1,030 `DreamStateCompactionJob` jobs a
+  day, all enqueued within about 55 seconds:
+
+  | UTC day | Jobs |
+  |---|---|
+  | 2026-12-01 | 1,030 |
+  | 2026-12-02 | 1,032 |
+  | 2026-12-03 | 1,032 |
+  | 2026-12-04 | 1,033 |
+
+  That is one compaction run a day, about 1,027 `entities_processed` and no errors, on a graph of 509 entities. The
+  cause is `DreamStateCompactor::BATCH_SIZE` (`DREAM_STATE_BATCH_SIZE`, default 1, clamped 1..50,
+  `dream_state_compactor.rb:23`): each job processes one entity of one phase, then enqueues the next
+  (`dream_state_compaction_job.rb:46-51`). The count grows with the graph: at 50k entities, about 100k Solid Queue
+  rows and over an hour of per-job overhead.
+- **Why not a larger batch.** A batch runs inside `run.with_lock`, whose transaction wraps the whole batch, and
+  takes the membership lock first in `orphans` and `tree_walk` (`DreamStateCompactor.with_membership_lock`). One
+  entity per batch keeps that transaction, the run row's lock and the membership lock short, and a pause request
+  (`CompactionValve`, the operator's **Pause**, `ScheduledRunJob.stop!`) is honoured after every entity. A larger
+  batch would hold all three for the whole batch.
+- **The slice.** `DreamStateCompactionJob#perform` loops. Each iteration is today's unit of work: the membership lock
+  when the phase needs it, `run.with_lock`, one `process_batch!`, the locked-phase re-check. Then the job reads the
+  clock. It loops while the result is `:continued` and the slice isn't used up; a slice that ends with work left
+  enqueues one follow-up job, as today. The slice is `DreamStateCompactionJob::SLICE_SECONDS`, 2 seconds by default,
+  `DREAM_STATE_SLICE_SECONDS` in the same style as the batch size (whole seconds, clamped 0..30).
+- **No lock lasts longer.** Each iteration takes and releases its locks, so no transaction and no hold of the run
+  row or the membership lock lasts longer than one of today's batches, and a pause request waits for the run row no
+  longer than today. Pause and stop are honoured between entities and between iterations; the phase is read fresh
+  at every iteration, so a run that moves into a membership phase takes the membership lock at its next iteration.
+- **Everything else as today:** the preflight integrity sweep once per run; a `ProjectMembership::LockTimeout`
+  retried after `LOCK_RETRY_WAIT`; a failure marking the run failed and failing its OperationProgress; the review
+  policies enqueued once on completion; the per-entity progress broadcasts; the `relation_types` and
+  `dependency_edges` batches; and how `ScheduledRunJob` and `CompactionRunner` see a live compaction job
+  (`unfinished("DreamStateCompactionJob")`, `compaction_job_live?`), which fewer, longer jobs keep true for the
+  whole run.
+- **The rollback switch:** `DREAM_STATE_SLICE_SECONDS=0` is one batch per job, today's behaviour, with no code
+  change.
+- **Measured** on the test database with a synthetic graph of about 500 entities: the jobs per full run and its wall
+  time, at slice 0 and at the default slice (R3-0's PR).
+
 ## Order, size and version
 
-Three PRs; only the last carries a version.
+R3-0, then three PRs; only R3-3 carries a version. Answer 23 puts a housekeeping PR after R3-0 and two
+independent PRs after R3-3 in the same release; they aren't R3 and have no row here.
 
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
+| **R3-0** | Compaction in time slices ("R3-0"): `DreamStateCompactionJob` runs batches for about 2 seconds per job, `DREAM_STATE_SLICE_SECONDS`, 0 the rollback switch; its specs; `docs/dream_state.md` | about 400 | none, CHANGELOG under `[Unreleased]` |
 | **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge or an edge into a knowledge entity; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference. Its review checks it ships the approved MCP entry 5 but its last clause (item 10) | about 700 | none, CHANGELOG under `[Unreleased]` |
 | **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review checks it ships the approved MCP entries 2 and 3 | about 2,650 | none |
-| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; `docs/guides/ui-guide.md`; the 1.99.0 release. Its review checks it ships the approved MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
+| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; production's night entries dropped and the steps read from `ScheduledRun::ORDER` (answer 21); the advisory lock in `FactKeywordsJob#perform` (answer 23); `docs/guides/ui-guide.md`; the 1.99.0 release. Its review checks it ships the approved MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
   and confirmation come before anything writes edges, so the first release's runs already show the verbs Steve will
@@ -646,7 +712,8 @@ Three PRs; only the last carries a version.
   change what an unattended run does.
 - **If R3-2 passes the ~3,000-line stop,** the new-type path moves to R3-3 (learned verbs then map only to existing
   types until the release).
-- **Against the vector search train:** **C → E → D → G → H → I** (1.98.0), then **R3-1 → R3-2 → R3-3** (1.99.0).
+- **Against the vector search train:** **C → E → D → G → H → I** (1.98.0), then **R3-0 → housekeeping → R3-1 → R3-2
+  → R3-3 → the two independent PRs** (1.99.0, answer 23).
   R3 runs no vector query, so it needs nothing from 1.98.0; its embeddings are a handful of short phrases through
   `EmbeddingService`, compared in Ruby. Two contacts: PR I moves v2's `max_schema` before R3's migrations do, and
   the embedding-near rule (item 9) would use D's `VectorQuery`. The vector plan's release table lists R3 as
@@ -764,7 +831,8 @@ the redesign below, which supersedes the first four questions, and took the reco
 16. **The idle hour starts a run once per idle period, at most once every 6 hours** (as recommended; item 8). A new run
     needs new activity, then another idle hour, and 6 hours since the last start.
 17. **The idle rule replaces the catch-up's start rule:**
-    - the fixed times of production's `config/recurring.yml` stay as a fallback;
+    - the fixed times of production's `config/recurring.yml` stay as a fallback (**amended by answer 21**: the
+      3:00-5:30 entries go);
     - after 24 hours with no run, the first 15 idle minutes start one;
     - the idle hour counts from the boot too (as recommended; item 8).
 18. **Activity is MCP tool calls, operator-UI requests except its live polls, and REST API requests** (as recommended;
@@ -775,11 +843,43 @@ the redesign below, which supersedes the first four questions, and took the reco
 20. **Steve approved all six MCP-visible entries of item 10 on 2026-12-02** (#219), ahead of the PRs that ship them;
     each PR's review checks that it ships what was approved.
 
+Answers 21 to 23 came on 2026-12-04, after the plan merged (#219):
+
+21. **R3-3 drops the 3:00-5:30 entries of production's `config/recurring.yml`** (Steve, 2026-12-04; item 8). The
+    production host is never on at night, and the idle trigger also covers a host left on at night, so the fixed night
+    times are redundant:
+    - dropped: dream-state compaction, the embedding backfill, keyword paths, the stale scan, the review policy, the
+      maintenance report row cleanup and the change-set prune;
+    - kept: the backups at 13:00 and 17:00, garbage collection at 14:00, the hourly export cleanup and the starter;
+    - the run's step list moves from every entry of `recurring.yml` to `ScheduledRun::ORDER` itself, with `SETTINGS`;
+    - this amends answer 17's "fixed times stay as a fallback". Item 8 says what R3-3 does with the catch-up's
+      `due_since` and the review digest's next compaction time, which read the compaction entry.
+22. **The run starts after an idle hour, not at boot** (Steve, 2026-12-04; answer 17, confirmed again). On 2026-12-04
+    the boot-time run's judge calls held the host bridge's devin profile while inline summaries arrived, which got
+    `bridge_busy`. The boot catch-up's start rule goes, as planned; its resume of an interrupted run stays.
+23. **The train, in this order** (Steve, 2026-12-04); all of it ships as 1.99.0 unless Steve splits it:
+    1. R3-0, compaction in time slices ("R3-0");
+    2. a housekeeping PR:
+       - a spec capping every tool description at 2,048 characters;
+       - the stale `search_entities` line in `docs/operator/embeddings.md`;
+       - removing the unused `dm-*` rules in `app/assets/stylesheets/graph.css` and the unused `test/` folder;
+       - pruning `docs/plans/ideas/further_development_ideas.md`;
+       - moving `docs/plans/ideas/realtime_operation_progress_todo.md` to done, its three open items carried to the
+         backlog;
+    3. R3-1 → R3-2 → R3-3, where R3-3 also gets a database advisory lock in `FactKeywordsJob#perform`: the scheduled
+       run's `perform_now` skips `limits_concurrency` (`fact_keywords_job.rb:12`), so the step can overlap a queued
+       job; whichever path doesn't get the lock skips;
+    4. two independent PRs:
+       - operator UI: a number typed on the Search page opens that entity id; Activity feed filters (kind, actor,
+         tool); an app-wide "?" keyboard help overlay;
+       - a graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`,
+         `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`, with the tool's output
+         byte-identical.
 
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19).
+one Graphy's first review of this plan raised (19). Answers 21 to 23 amend the merged plan.
 
 ## What stays out
 
@@ -800,5 +900,6 @@ one Graphy's first review of this plan raised (19).
 - **The issue/solution and named-dependency rules** are unchanged.
 - **The rule ends or deletes nothing;** only people revert, and the rule learns from it.
 - **The scheduled run's steps, their order and their settings** don't change, nor does development's schedule;
-  only when the run starts and that it yields.
+  only when the run starts and that it yields, plus answer 21: production's night entries go, and the steps are read
+  from `ScheduledRun::ORDER` (so development's run gains the backup and garbage collection steps, item 8).
 - Nothing here weakens the `/mcp` lockdown, the anonymizer or the cloud gate.
