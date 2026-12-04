@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The boolean-mode string of a FULLTEXT search, built from user text: shared by the entity channel
-# (FulltextSearchStrategy, step 6b of docs/plans/mariadb-vector-search-plan.md) and the facts' channel
+# (FulltextSearchStrategy, step 6b of docs/plans/done/mariadb-vector-search-plan.md) and the facts' channel
 # (ObservationFulltextSearchStrategy, step 6c).
 #
 # Only word characters survive: the text is cut at MAX_INPUT_LENGTH (invalid bytes become spaces) and split on

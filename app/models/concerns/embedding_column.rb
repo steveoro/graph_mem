@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The `embedding` column (a `vector(768)`, 3 KB a row) stays out of every default load (1.98.0, step 4
-# of docs/plans/mariadb-vector-search-plan.md): the column is in `ignored_columns`, so `find`,
+# of docs/plans/done/mariadb-vector-search-plan.md): the column is in `ignored_columns`, so `find`,
 # `where(...).to_a`, `find_each`, associations and preloads select every column but it. The few
 # places that need the vector read it explicitly:
 #

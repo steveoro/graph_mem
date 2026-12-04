@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Step 2 of docs/plans/mariadb-vector-search-plan.md (the ANN path, deferred on 2026-12-02): a
+# Step 2 of docs/plans/done/mariadb-vector-search-plan.md (the ANN path, deferred on 2026-12-02): a
 # read-only check of the HNSW index's recall on this database's own vectors, so an operator can
 # decide on an ANN search mode with real data. Prints counts only (GraphMem::VectorRecall). With
 # MERGE=1 (step 3, 1.98.0) it checks suggest_merges' ann path instead, before suggest_merges_mode is

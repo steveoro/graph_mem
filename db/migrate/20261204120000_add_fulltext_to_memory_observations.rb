@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Step 6c of docs/plans/mariadb-vector-search-plan.md (1.98.0, PR I): a FULLTEXT index on the facts' text, for
+# Step 6c of docs/plans/done/mariadb-vector-search-plan.md (1.98.0, PR I): a FULLTEXT index on the facts' text, for
 # the facts' FULLTEXT search channel (ObservationFulltextSearchStrategy, off by default behind
 # `search_fulltext_observations_enabled`). Index only: no column changes, so the SQL exchange's format v2 only
 # moves its max_schema (Steve, 2026-12-01, D2).

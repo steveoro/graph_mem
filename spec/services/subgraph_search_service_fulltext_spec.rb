@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H): with `search_fulltext_enabled` on, subgraph mode
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H): with `search_fulltext_enabled` on, subgraph mode
 # takes the entities whose name or aliases hold every word of the query (any order, word prefixes) as extra
 # candidates next to its whole-phrase LIKE; off, nothing changes (spec/services/search_fulltext_off_identity_spec.rb).
 RSpec.describe SubgraphSearchService, "FULLTEXT candidates" do

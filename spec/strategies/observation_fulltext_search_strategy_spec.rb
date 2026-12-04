@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6c of docs/plans/mariadb-vector-search-plan.md (PR I): the facts' FULLTEXT query finds the entities whose
+# Step 6c of docs/plans/done/mariadb-vector-search-plan.md (PR I): the facts' FULLTEXT query finds the entities whose
 # active facts hold the query's words, ranks each by its best fact, keeps to the observation-vector channel's
 # filters, and runs one fixed SQL text whatever the input (the boolean string comes from FulltextQuery).
 RSpec.describe ObservationFulltextSearchStrategy do

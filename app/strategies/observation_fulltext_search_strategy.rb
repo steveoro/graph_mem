@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The facts' FULLTEXT channel (step 6c of docs/plans/mariadb-vector-search-plan.md, 1.98.0): a boolean-mode
+# The facts' FULLTEXT channel (step 6c of docs/plans/done/mariadb-vector-search-plan.md, 1.98.0): a boolean-mode
 # prefix match on `index_memory_observations_fulltext (content)`, run only while the
 # `search_fulltext_observations_enabled` setting is on. It finds the entities whose active facts hold the
 # query's words or word prefixes, in any order ("manifest parcel" finds a fact about "parcel manifests"), and

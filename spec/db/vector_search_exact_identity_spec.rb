@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 2 of docs/plans/mariadb-vector-search-plan.md (PR C, 1.98.0) moved VectorSearchStrategy's query
+# Step 2 of docs/plans/done/mariadb-vector-search-plan.md (PR C, 1.98.0) moved VectorSearchStrategy's query
 # vector from `VEC_FromText('<text>')` to a binary literal (VectorQuery.literal): the text is parsed
 # again for every row a query reads unless a HAVING references it. The results must stay the 1.97.0
 # ones: the same rows, in the same order, at the same distances. These examples run the 1.97.0 queries

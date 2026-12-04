@@ -705,7 +705,7 @@ format version supports it: **graph_mem-sql v2**.
    a status line `**✅ DONE:** shipped as 1.95.0 (#207, for issue #206)` under its title, as
    `done/sql-exchange-plan.md:3` has; a row in `docs/plans/done/README.md` after `sql-exchange-plan.md`
    ("First-run setup: a fresh clone boots without a shared master key or a hand-made `database.yml`" |
-   1.95.0); and the link in `docs/plans/mariadb-vector-search-plan.md:451` points to `done/`.
+   1.95.0); and the link in `docs/plans/done/mariadb-vector-search-plan.md:451` points to `done/`.
 2. **`spec/system/navigation_spec.rb:54`, locally flaky** (the sign-in toast; "Unable to find field
    username" in the `before` block's `sign_in_through_form`, `spec/support/system.rb:28-34`).
    - *The likely cause:* the login page redirects a signed-in browser to Home
@@ -902,7 +902,7 @@ Its five findings and its `retriable` point are fixed in place: items 4, 5, 6 an
     entity, with `relations_truncated` / `relations_total` on an entity past it, in R2-2 (item 6).
 15. **Search ranking goes to the vector plan, not R2** (Graphy's proposal, #211; accepted 2026-12-01):
     per-channel RRF weights as Settings and FULLTEXT channels, a 1.98.0 step in
-    [`mariadb-vector-search-plan.md`](../mariadb-vector-search-plan.md) (Step 6).
+    [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md) (Step 6).
 16. **An index-only migration on a graph table adds no graph_mem-sql version** (as recommended; 2026-12-01).
     Step 6c's FULLTEXT index on observations moves v2's `max_schema` (free since answer 10), with no v3, so a
     v2 export made on 1.97 imports on 1.98. R2-1 writes the rule into `docs/data_exchange.md`.

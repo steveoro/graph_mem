@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H): the FULLTEXT channel's query, built from user
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H): the FULLTEXT channel's query, built from user
 # text, keeps only word characters, and its SQL text never changes with the input.
 RSpec.describe FulltextSearchStrategy do
   describe ".boolean_query" do

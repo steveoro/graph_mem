@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The before/after gate of docs/plans/mariadb-vector-search-plan.md, Step 6 ("The gate"): recall@10, MRR and
+# The before/after gate of docs/plans/done/mariadb-vector-search-plan.md, Step 6 ("The gate"): recall@10, MRR and
 # the latency of one search, in summary and subgraph mode, with the FULLTEXT switches off and on, on the fixed
 # synthetic query set of spec/fixtures/search/eval_query_set.yml. PR H measures its entity channel with it
 # (`fulltext:`), PR I the facts' channel (`facts:`, and the facts in the fixture).

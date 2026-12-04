@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Hostile search text for the FULLTEXT channels (steps 6b and 6c of docs/plans/mariadb-vector-search-plan.md):
+# Hostile search text for the FULLTEXT channels (steps 6b and 6c of docs/plans/done/mariadb-vector-search-plan.md):
 # both build their boolean string with FulltextQuery, and each spec runs every input through its own query.
 #
 #   FulltextHostileInputs::INPUTS.each { |label, text| FulltextQuery.boolean_query(text) }

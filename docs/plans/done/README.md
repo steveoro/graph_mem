@@ -44,6 +44,7 @@ Active plans and the backlog live in [`docs/plans/`](../).
 | [`sql-exchange-plan.md`](sql-exchange-plan.md) | graph_mem-sql: a self-contained SQL script that syncs a project between machines (export, validated import in one transaction, follow-up job, Projects › Exports and Imports, the sync endpoint's `format`), with its "As built" | 1.94.0 |
 | [`first-run-setup-plan.md`](first-run-setup-plan.md) | First-run setup: a fresh clone boots without a shared master key or a hand-made `database.yml` | 1.95.0 |
 | [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md) | Dream State R2: a lifecycle for relations (ended, dated, linked to their replacement), over MCP, REST and the operator UI, graph_mem-sql v2, the `relation_review` apply and its policy, write provenance, with its "As built" notes | 1.97.0 |
+| [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md) | MariaDB vector search: zero-vector guards and the bench (A, B), the exact search's binary literal and the recall check, with the ANN path deferred (C), no vector on default loads (E), `suggest_merges` batches, budget and `ann` mode (D), per-channel search weights (G), FULLTEXT channels for names (H) and facts (I), with its "As built" notes and "Deferred" list | 1.93.5, 1.98.0 |
 
 Removed as noise (still in git history): the chores D-1–D-3 step list (1.55.3) and the F2a, F2b and F2c
 task-by-task implementation plans (their designs above keep the decisions).

@@ -2,7 +2,7 @@
 
 module GraphMem
   module VectorBench
-    # `graph_mem:vector_bench`, step 1 of docs/plans/mariadb-vector-search-plan.md: seeds the
+    # `graph_mem:vector_bench`, step 1 of docs/plans/done/mariadb-vector-search-plan.md: seeds the
     # synthetic Fixture into the scratch database (Sandbox) and measures, as Markdown for a PR body:
     # - search latency, p50/p95 per channel: the exact queries (the real VectorSearchStrategy and
     #   EntityMergeEvidence calls, and suggest_merges' per-entity query), step 2's deferred ANN path

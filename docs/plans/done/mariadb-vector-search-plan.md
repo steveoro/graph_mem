@@ -1,5 +1,9 @@
 # Plan: make MariaDB vector search use its index (plus zero-vector fixes)
 
+**✅ DONE:** steps 0 and 1 shipped as **1.93.5** (PRs A #197 and B #198); steps 2-4 and 6 as **1.98.0** (PRs C #218, E #220,
+D #222, G #224, H #225 and I, which carried the release). Step 5 was taken up by step 6. See the "As built" notes under each
+step, and "Deferred" at the end for what this plan leaves open.
+
 > Status: **in progress. Steve said go on 2026-11-25; steps 0 and 1 are done in PRs A and B, released
 > as 1.93.5** (see "As built (PR A)" under step 0 and "As built (PR B)" under step 1); steps 2-4 (PRs C,
 > E, D, 1.98.0) come after Dream State R2. Decisions taken by Steve on 2026-11-20 and 2026-11-24 (see
@@ -967,12 +971,12 @@ releases placed:
 | 1.93.2 | `part_of` membership, PR 2 (scans, rake tasks, dream state, integrity sweep; `docs/plans/done/part-of-membership-plan.md`, shipped) |
 | 1.93.3 | Embeddings outside the membership lock (a follow-up of the `part_of` membership PRs, shipped) |
 | 1.93.4 | mcp 1.11.0 bump |
-| **1.93.5** | **This plan: step 0 (zero-vector bug fix) + step 1 (benchmark and specs)**, PRs A and B |
+| **1.93.5** | **This plan: step 0 (zero-vector bug fix) + step 1 (benchmark and specs)**, PRs A and B (shipped) |
 | 1.94.0 | SQL exchange (five PRs incl. the JSON retirement, `docs/plans/done/sql-exchange-plan.md`, shipped) |
 | 1.95.0 | First-run setup (#206, #207, `docs/plans/done/first-run-setup-plan.md`, shipped) |
 | 1.96.0 | Dream State R1b and R1c (R1b-1 #204 and R1b-2, shipped) |
-| 1.97.0 | Dream State R2 |
-| **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I |
+| 1.97.0 | Dream State R2 (shipped) |
+| **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I (shipped; the ANN path deferred) |
 | unnumbered | Dream State R3, R4 (after 1.98.0) |
 
 - **1.93.5 right after the mcp 1.93.4 bump.** It's a bug fix with no migration and no new surface.
@@ -1177,3 +1181,23 @@ Steve's decisions at PR I's kickoff (2026-12-03):
   before**, proved by extending PR H's golden with calls aimed at facts, captured from the code before PR I.
 - **The channel's results are labelled `"observation_fulltext"` in `matched_fields`** (Steve's choice of label,
   2026-12-03): a new value MCP clients see, only while the switch is on. The PR asks him to confirm it in review.
+
+## Deferred
+
+What this plan measured and left for later (1.98.0):
+
+- **The index (ANN) search path** (step 2, PR C; "Decisions (Dec 2, 2026)"). No `vector_search_mode` setting: search
+  stays an exact scan with the binary literal. On a live graph's real vectors the entity channel cleared Decision 4's
+  recall bar and the observation channel didn't (average 0.90-0.91, lowest probe 0.2-0.5). **The recall bar** stays
+  Decision 4's: recall@10 against exact at least 0.8 on average and no probe below 0.5, for each channel, on the
+  database's own vectors. `bin/rails graph_mem:vector_recall` repeats the reading when the graph has grown;
+  `GraphMem::VectorAnn` keeps the query shape for the bench, and `spec/db/vector_index_recall_spec.rb`'s bar is a
+  skipped example.
+- **Its CI recall gate on synthetic vectors**: the clustered fixture can't clear the bar at MariaDB's default M=6, so
+  `suggest_merges_mode`'s `ann` path is checked by the operator (`graph_mem:vector_recall MERGE=1`), not in CI
+  ("Decisions (Dec 3, 2026)").
+- **The FULLTEXT weights' defaults with embeddings running.** The gate's set is lexical only; how the facts' weight
+  (0.05) and the names' (0.25) do next to the vector channels wants a measurement on a copy of a real graph ("As built
+  (PR I)").
+- **FULLTEXT matching of facts on a large graph**: an any-word match reads every matching fact's row, which costs
+  seconds once the table outgrows the InnoDB buffer pool ("As built (PR I)", Latency).

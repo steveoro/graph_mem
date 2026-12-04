@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The FULLTEXT channel of entity search (step 6b of docs/plans/mariadb-vector-search-plan.md, 1.98.0): a
+# The FULLTEXT channel of entity search (step 6b of docs/plans/done/mariadb-vector-search-plan.md, 1.98.0): a
 # boolean-mode prefix match on the existing `index_memory_entities_fulltext (name, aliases)`, run only when
 # the `search_fulltext_enabled` setting is on. It finds words and word prefixes in any order ("order serv"
 # finds "Synth Order Service"); it can't split CamelCase or `_`-joined names (one token each to the index)

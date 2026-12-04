@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H): with the FULLTEXT switch off, search (summary
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H): with the FULLTEXT switch off, search (summary
 # and subgraph modes) and summarize's entity lookup must give exactly what they gave before the channel
 # existed. This is a small synthetic graph, committed (InnoDB FULLTEXT only sees committed rows, so the
 # channel would find these names if it ran), and the calls whose whole output is compared with

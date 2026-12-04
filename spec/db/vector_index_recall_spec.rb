@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # ANN against exact on the clustered fixture (spec/support/vector_index_fixture.rb), step 1 of
-# docs/plans/mariadb-vector-search-plan.md, with the server's index settings (default M=6,
+# docs/plans/done/mariadb-vector-search-plan.md, with the server's index settings (default M=6,
 # mhnsw_ef_search=20). One probe per cluster and table: a fresh vector near the cluster's center.
 # ANN is the raw index shape (`ORDER BY VEC_DISTANCE_COSINE(...) LIMIT 10`), exact the top 10 of the
 # embedded rows. The index's graph is built in insert order with its own randomness, so recall

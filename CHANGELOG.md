@@ -5,9 +5,17 @@ All notable changes to GraphMem will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.98.0] - 2026-12-04
 
-**Vector search, step 2: a faster exact search, and a recall check for the index** (PR C of the [MariaDB vector search plan](docs/plans/mariadb-vector-search-plan.md), for 1.98.0). Searches return what they returned in 1.97.0, in the same order, only faster; no MCP parameter, output or tool count changes (12 / 9 / 22), no setting, no migration. The index (ANN) search path the plan proposed was measured and is deferred (Steve, 2026-12-02): on a live graph the observation channel missed too much, and at today's sizes the exact search is fast enough.
+**The MariaDB vector search train, and search ranking you can tune.** Six PRs of the [vector search plan](docs/plans/done/mariadb-vector-search-plan.md): the exact vector search is faster and loads no vector it doesn't read (C #218, E #220), `suggest_merges` scans in batches under a time budget with an optional index mode (D #222), the hybrid search's channels get a weight each (G #224), and two FULLTEXT channels, for entity names (H #225) and for facts (I), join the ranking, each off by default behind its own switch. With the defaults, search returns what 1.97.0 returned, in the same order (golden specs pin it); the index (ANN) search path was measured and deferred. Tool counts stay 12 / 9 / 22 and the `tools/list` snapshots are unchanged; the MCP-visible changes are the `matched_fields` labels `"fulltext"` and `"observation_fulltext"`, each only while its switch is on. One migration (I's index). The Agent-CLI follow-ups (#223) ship in this release too.
+
+**Upgrade.**
+- Run the migration (the container runs `db:prepare` at boot): it adds a FULLTEXT index on the facts' text. InnoDB rebuilds the table to add it, VECTOR KEY included: about a second for a few thousand facts, about 30 s at 50,000 on a development machine.
+- graph_mem-sql: a v2 script exported on 1.97.0 still imports here; a script exported on 1.98.0 needs a target on 1.98.0 (upgrade the target first).
+- The two FULLTEXT switches (Settings › Search) are off. Before turning on FULLTEXT matching of facts for a large graph, check that the `memory_observations` table fits in InnoDB's buffer pool ([why](docs/app_settings_reference.md#fulltext-matching-of-facts)).
+- After upgrading, run the agent-CLI host setup command once if you use the host bridge (below).
+
+**Vector search, step 2: a faster exact search, and a recall check for the index** (PR C of the [MariaDB vector search plan](docs/plans/done/mariadb-vector-search-plan.md), for 1.98.0). Searches return what they returned in 1.97.0, in the same order, only faster; no MCP parameter, output or tool count changes (12 / 9 / 22), no setting, no migration. The index (ANN) search path the plan proposed was measured and is deferred (Steve, 2026-12-02): on a live graph the observation channel missed too much, and at today's sizes the exact search is fast enough.
 
 **Vector search, step 4: entities and observations load without their vector** (PR E of the same plan, for 1.98.0). Every load of an entity or an observation used to carry its 768-d vector, 3 KB a row, which almost nothing read; now only the code that asks for it reads it. A pure performance change: no MCP parameter, output or tool count changes (12 / 9 / 22), and the REST API and the UI answer as before; no setting, no migration.
 

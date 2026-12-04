@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 3 of docs/plans/mariadb-vector-search-plan.md (PR D, 1.98.0): the scoped similarity checks read
+# Step 3 of docs/plans/done/mariadb-vector-search-plan.md (PR D, 1.98.0): the scoped similarity checks read
 # the anchor's stored vector once and send it as a binary literal (VectorQuery.literal) instead of a
 # scalar subquery per row (or, for merge evidence, a `VEC_FromText('<text>')`), and their threshold
 # moved from a HAVING to an outer query (VectorQuery.nearest / .within, exact). They stay exact: these

@@ -294,7 +294,7 @@ under it can't pass the suite.
 ### Vector index specs
 
 `spec/db/vector_index_explain_spec.rb` and `spec/db/vector_index_recall_spec.rb` (step 1 of the
-[MariaDB vector search plan](plans/mariadb-vector-search-plan.md)) run on a clustered fixture of 1,000
+[MariaDB vector search plan](plans/done/mariadb-vector-search-plan.md)) run on a clustered fixture of 1,000
 entities and 1,000 observations, from the bench's generator (`GraphMem::VectorBench::Fixture`, below).
 The shared context `vector index fixture` (`spec/support/vector_index_fixture.rb`) seeds it once per
 group inside a group-level transaction (`pin_connection!`, the call the fixture transactions use), so
@@ -314,7 +314,7 @@ included; it then checks the memory tables are empty again. The group is skipped
 ## Vector index bench
 
 `bin/rails graph_mem:vector_bench` measures vector search and write cost on synthetic rows, for the
-PR bodies of the [MariaDB vector search plan](plans/mariadb-vector-search-plan.md). It's opt-in and run
+PR bodies of the [MariaDB vector search plan](plans/done/mariadb-vector-search-plan.md). It's opt-in and run
 by hand, never in CI. It creates its own scratch database (`graph_mem_vector_bench`), loads
 `db/structure.sql` into it, installs the VECTOR KEYs and triggers through `EmbeddingIndexManager` (as
 `embeddings:add_indexes` does) and drops it at the end. It refuses production, any database named in

@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# The Settings info tooltip (Decision N3 of docs/plans/mariadb-vector-search-plan.md): a field with a
+# The Settings info tooltip (Decision N3 of docs/plans/done/mariadb-vector-search-plan.md): a field with a
 # `system.settings.fields.<key>.tooltip` text gets an info button after its label, linked to the tip
 # by aria-describedby; every other field renders as before. And the first fields that have one,
 # suggest_merges_mode and suggest_merges_time_budget_seconds (1.98.0, merge suggestions only).

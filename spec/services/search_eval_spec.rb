@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6 of docs/plans/mariadb-vector-search-plan.md, "The gate": the fixed synthetic query set each FULLTEXT
+# Step 6 of docs/plans/done/mariadb-vector-search-plan.md, "The gate": the fixed synthetic query set each FULLTEXT
 # PR measures its before/after on (spec/support/search_eval.rb). These examples pin what the set relies on;
 # `SEARCH_EVAL_REPORT=1` prints the numbers (recall@10, MRR, latency; each switch off and on; both modes).
 RSpec.describe "Search eval: the fixed synthetic query set" do

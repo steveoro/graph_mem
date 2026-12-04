@@ -1,4 +1,4 @@
-# The fixed synthetic query set of docs/plans/mariadb-vector-search-plan.md, Step 6 ("The gate"): the
+# The fixed synthetic query set of docs/plans/done/mariadb-vector-search-plan.md, Step 6 ("The gate"): the
 # before/after of each FULLTEXT PR (H: entities, I: observations) is measured on it with
 # spec/services/search_eval_spec.rb (SEARCH_EVAL_REPORT=1 prints the table). Synthetic only.
 #

@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6c of docs/plans/mariadb-vector-search-plan.md (PR I): with `search_fulltext_observations_enabled` on,
+# Step 6c of docs/plans/done/mariadb-vector-search-plan.md (PR I): with `search_fulltext_observations_enabled` on,
 # subgraph mode takes the entities with an active fact holding every word of the query (any order, word
 # prefixes) as extra candidates next to its whole-phrase LIKE on facts; off, nothing changes
 # (spec/services/search_fulltext_off_identity_spec.rb).

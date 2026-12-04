@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Step 6b of docs/plans/mariadb-vector-search-plan.md (PR H; Steve, 2026-12-03): the FULLTEXT channel ships
+# Step 6b of docs/plans/done/mariadb-vector-search-plan.md (PR H; Steve, 2026-12-03): the FULLTEXT channel ships
 # off, and while it is off search (summary and subgraph modes) and summarize's entity lookup give exactly
 # what they gave before it existed: the same results, order, scores and matched fields. The golden
 # (spec/fixtures/search/fulltext_off_golden.json) was captured from the code before PR H, on the committed

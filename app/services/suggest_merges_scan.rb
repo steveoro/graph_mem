@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The live duplicate scan behind `suggest_merges` (the MCP tool) and GET /api/v1/maintenance/suggest_merges
-# (step 3 of docs/plans/mariadb-vector-search-plan.md, 1.98.0). It walks the embedded entities in id
+# (step 3 of docs/plans/done/mariadb-vector-search-plan.md, 1.98.0). It walks the embedded entities in id
 # batches (ids, names and types only: never the vector), reads each one's stored vector, and asks
 # VectorQuery.nearest for its 3 nearest higher-id, embedded entities of its own type under the threshold
 # (the REST copy too, since 1.98.0; it paired across types before): an exact query by default, or the
