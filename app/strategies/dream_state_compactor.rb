@@ -20,6 +20,9 @@ class DreamStateCompactor
   AUTO_MERGE_DISTANCE = 0.10
   REVIEW_MERGE_DISTANCE = 0.30
   AUTO_ORPHAN_SCORE = OrphanMatchingStrategy::AUTO_PARENT_SCORE
+  # Entities per batch, the span of one transaction and one hold of the run row and the membership
+  # lock. A job runs batches for DreamStateCompactionJob::SLICE_SECONDS (R3-0), so fewer jobs need
+  # no larger batch.
   BATCH_SIZE = ENV.fetch("DREAM_STATE_BATCH_SIZE", "1").to_i.clamp(1, 50)
   # The phases whose per-entity work can move an entity (an orphan's auto-parent) or merge one
   # (tree_walk's auto-merge): both take the membership lock.
