@@ -305,7 +305,7 @@ fi
   say "Note: in the Docker image graph_mem runs as uid 1000, and the token file must be owned by that uid (script/llm_bridge/README.md)."
 
 step "7. Next"
-say "Recreate graph_mem so it reads them: bin/up app, from that checkout (or export them before bin/dev)."
+say "Recreate graph_mem so it reads them: $CHECKOUT/bin/up app (or export them before bin/dev)."
 say "Not a plain docker compose up: it falls back to the built-in MCP allowlists, which refuse LAN clients by host name."
 say "Then open Settings › Summaries and click Check now: each profile should say usable."
 [ $DRY = 1 ] && say "Dry run: nothing was changed."

@@ -138,6 +138,29 @@ The embedding model and summary model are independent. Retrieval continues to us
 
 See [summarization guide](summarization.md).
 
+### Provider chains and the host bridge
+
+Which provider each LLM task tries: Ollama (the default) or an agent CLI on the host, through the loopback bridge ([agent-CLI backends](agent_cli_backends.md)). A bridge entry is used only for projects with Cloud on (Projects page) and only while the app has the two environment variables below; otherwise the chain moves on. Shown in **Settings › Summaries**, with the **Host bridge** block (**Check now**) and **Host setup** (the host command for the current chains).
+
+| Setting | Default | Effect |
+|---|---|---|
+| `llm_chain_summary`, `llm_chain_scan`, `llm_chain_judge` | `ollama` | The providers the task tries, in order. One of a fixed list (`Llm::Chain::VALUES`): `ollama`, `agent_cli`, `agent_cli,ollama`, `ollama,agent_cli`, and `claude`, `devin`, `claude,devin`, `devin,claude`, each also followed by `ollama`. `ollama` alone behaves as before the bridge existed. |
+| `llm_profile_claude_model`, `llm_profile_devin_model` | `""` | The model a `claude` or `devin` entry tries first, one its lockdown gate passed. Blank: the entry answers "not configured" and the chain moves on. |
+| `llm_profile_claude_backup_models`, `llm_profile_devin_backup_models` | `""` | Up to three more models, comma-separated, tried in order when a model is unavailable, over quota, rate limited, needs payment or wasn't tested by the gate. Background jobs only: a request tries each entry's primary model once. |
+| `llm_agent_cli_profile` | `""` | The profile an `agent_cli` entry uses (`claude` or `devin`). Blank: `agent_cli` is skipped. |
+| `llm_agent_cli_model` | `""` | The model an `agent_cli` entry runs when its profile has no `llm_profile_<name>_model` (that field wins when set). |
+| `llm_inline_cloud_tasks` | `""` | Blank: no `summarize` request (MCP or REST) waits on the bridge. `summary`: it tries each bridge entry of its chain once, primary model only, then Ollama if listed. `detect_contradictions` never uses the bridge. |
+| `llm_inline_cloud_timeout` | `20` | The most seconds each such request attempt waits (5-60). With two profiles in the chain a request can wait twice this, plus the summary timeout for Ollama. |
+| `llm_budget_<task>_calls` | `0` | Bridge calls the task (`summary`, `scan`, `judge`) may make per calendar day, retries and backup models included. `0`: no limit. Over it, the call goes to the next chain entry. |
+| `llm_budget_<task>_tokens` | `0` | Estimated tokens (prompt plus answer) the task may send to the bridge per calendar day. `0`: no limit. |
+
+Environment only (no setting; see `.env.example`):
+
+- `LLM_BRIDGE_URL`: exactly `http://127.0.0.1:<port>` (default port 8765). Unset or any other form: every bridge entry is skipped.
+- `LLM_BRIDGE_TOKEN_FILE`: the bridge's token file, owned by the app's uid and mode 0600. Default `~/.local/state/agent-cli/bridge.token` in the app user's home, which in the container (`HOME=/home/rails`) doesn't exist, so set it to the host path.
+
+`script/llm_bridge/setup.sh` prints both (`--write-env` appends them to `.env`). In Docker the app reads them when it is created: recreate it with `bin/up app` after a change.
+
 ## Imports
 
 | Setting | Default | Effect |

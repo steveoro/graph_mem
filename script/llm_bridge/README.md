@@ -61,7 +61,9 @@ already done; Settings › Summaries › **Host setup** shows the command for th
    `systemctl --user`, or with `--no-service`, it prints the `bridge.py serve` command instead.
 6. The two `.env` lines graph_mem reads; `--write-env` appends the missing ones, never changing an existing
    line.
-7. Next: restart graph_mem, then Settings › Summaries › **Check now**.
+7. Next: recreate graph_mem with `bin/up app`, from the checkout (setup.sh prints its full path), then
+   Settings › Summaries › **Check now**. A plain `docker compose up` falls back to the built-in MCP
+   allowlists, and `docker compose restart` doesn't read `.env` again.
 
 `--dry-run` runs only the checks and says what it would do. Exit status: 0 done, 1 a step failed, 2 bad
 arguments. It never installs, updates or logs in to a CLI. The manual steps:
@@ -71,8 +73,9 @@ arguments. It never installs, updates or logs in to a CLI. The manual steps:
 2. `python3 script/llm_bridge/bridge.py init-token` writes `bridge.token` (0600) and prints its path.
    graph_mem reads it from the file `LLM_BRIDGE_TOKEN_FILE` names (default this one), which must be
    owned by the app's own uid and 0600; in the container (uid 1000) mount a copy owned by uid 1000. Set
-   `LLM_BRIDGE_URL=http://127.0.0.1:<port>` too, and check with Settings › Summaries › **Check now** or
-   `bin/rails llm:bridge_probe`.
+   `LLM_BRIDGE_URL=http://127.0.0.1:<port>` too: both go in graph_mem's `.env` (see `.env.example`), read
+   when the app is recreated with `bin/up app` (or when `bin/dev` starts). Check with Settings › Summaries ›
+   **Check now** or `bin/rails llm:bridge_probe`.
 3. `claude` only: create a long-lived token with `claude setup-token` and save it as
    `~/.local/state/agent-cli/claude.token`, mode 0600. The bridge passes it as `CLAUDE_CODE_OAUTH_TOKEN`
    to a run with an empty, synthetic HOME. `devin` keeps its login in the owner's data dir

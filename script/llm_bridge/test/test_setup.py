@@ -67,7 +67,7 @@ class DryRunTest(SetupCase):
                          "  LLM_BRIDGE_URL=http://127.0.0.1:8765",
                          "  LLM_BRIDGE_TOKEN_FILE=%s/bridge.token" % fresh,
                          "would append to %s: LLM_BRIDGE_URL=http://127.0.0.1:8765" % self.env_file,
-                         "Recreate graph_mem so it reads them: bin/up app",
+                         "Recreate graph_mem so it reads them: %s/bin/up app (" % os.path.realpath(os.path.join(BRIDGE_DIR, "..", "..")),
                          "Dry run: nothing was changed."):
             self.assertIn(expected, out)
         self.assertNotIn("/path/to/", out)
