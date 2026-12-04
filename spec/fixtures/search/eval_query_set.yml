@@ -8,27 +8,36 @@
 #   entities and fillers are created in one order shuffled with `seed`, so no id order favours either.
 # queries: `relevant` are the names a good answer lists; `kind` says what FULLTEXT is expected to do:
 #   helps (word order, word prefixes, hyphens and noise words), cant_help (CamelCase, _-joined, 1-2 letter
-#   words, a word's middle) or neutral (the existing matching already does it).
+#   words, a word's middle) or neutral (the existing matching already does it); fact_helps and fact_cant_help
+#   are the same for the facts' channel (PR I).
+#
+# PR I adds facts (observations, all active): `facts` of some curated entities, holding `fact_words` no name,
+# type or alias holds, so their answers are found only through the facts; and one fact per filler, a `verbs`
+# word, three `fact_words` and two name words (the filler's own and another, never two words of one curated
+# name or alias), so the facts' channel meets the name queries too.
 entities:
   - { name: "Synth Order Service", type: "Service", aliases: "order-svc" }
   - { name: "Synth Payment Hub", type: "Service", aliases: "Billing Gateway, PayHub" }
-  - { name: "Synth Invoice Reconciler", type: "Component" }
-  - { name: "Synth Notification Dispatcher", type: "Component", aliases: "notifier" }
-  - { name: "Synth Retry Queue Worker", type: "Component" }
-  - { name: "Synth Ledger Exporter", type: "Feature" }
-  - { name: "Synth Session Token Store", type: "Component", aliases: "token vault" }
-  - { name: "Synth Search Index Builder", type: "Feature" }
+  - { name: "Synth Invoice Reconciler", type: "Component", facts: [ "Deduplicates refund requests from the bank feed." ] }
+  - { name: "Synth Notification Dispatcher", type: "Component", aliases: "notifier",
+      facts: [ "Sends a reminder when a parcel manifest is overdue." ] }
+  - { name: "Synth Retry Queue Worker", type: "Component", facts: [ "Gives up after a warehouse timeout of ninety seconds." ] }
+  - { name: "Synth Ledger Exporter", type: "Feature", facts: [ "Uploads the quarterly tax archive to cold storage every Sunday." ] }
+  - { name: "Synth Session Token Store", type: "Component", aliases: "token vault",
+      facts: [ "Rotates the signing keys for tenant cookies at midnight." ] }
+  - { name: "Synth Search Index Builder", type: "Feature", facts: [ "Shards the catalog_snapshot_job output by region." ] }
   - { name: "Synth Città Mappa", type: "Feature" }
-  - { name: "Synth Deploy Pipeline", type: "Workflow", aliases: "release train" }
-  - { name: "Synth Audit Trail", type: "Feature", aliases: "audit-log" }
-  - { name: "Synth Schema Migrator", type: "Component" }
+  - { name: "Synth Deploy Pipeline", type: "Workflow", aliases: "release train", facts: [ "Pushes container images to the EU S3 bucket." ] }
+  - { name: "Synth Audit Trail", type: "Feature", aliases: "audit-log",
+      facts: [ "Keeps a signed copy of every contract amendment for seven years." ] }
+  - { name: "Synth Schema Migrator", type: "Component", facts: [ "Runs the TenantBackfillJob before each column rename." ] }
   - { name: "SynthParserKit", type: "Component" }
   - { name: "SynthMetricsCollector", type: "Service" }
   - { name: "synth_order_cache", type: "Component" }
   - { name: "synth_backup_runner", type: "Workflow", aliases: "nightly dump" }
   - { name: "Synth UI UX Panel", type: "Feature" }
   - { name: "Synth Go Ci Lint", type: "Tool" }
-  - { name: "Synth Account Importer", type: "Component", aliases: "user import" }
+  - { name: "Synth Account Importer", type: "Component", aliases: "user import", facts: [ "Maps legacy CRM columns onto contact records." ] }
   - { name: "Synth Alert Router", type: "Service" }
 fillers:
   count: 480
@@ -39,6 +48,10 @@ fillers:
            "session", "token", "search", "index", "deploy", "pipeline", "audit", "schema", "metric", "alert",
            "account", "import", "export", "backup", "runner", "parser", "panel", "router", "store", "builder",
            "payment", "notice", "retry", "trail", "mapper", "sync", "config", "profile", "upload", "batch" ]
+  verbs: [ "Checks", "Writes", "Reads", "Tracks", "Cleans", "Moves" ]
+  fact_words: [ "quarterly", "tax", "archive", "parcel", "manifest", "overdue", "reminder", "tenant", "cookie", "signing",
+                "keys", "warehouse", "timeout", "contract", "amendment", "copy", "region", "bucket", "container",
+                "images", "refund", "legacy", "crm", "contact", "midnight", "column", "rename", "storage", "catalog" ]
 queries:
   # FULLTEXT should help: word order, word prefixes, hyphens, words among noise.
   - { query: "service order synth", relevant: [ "Synth Order Service" ], kind: helps, note: "word order" }
@@ -73,3 +86,21 @@ queries:
   - { query: "token vault", relevant: [ "Synth Session Token Store" ], kind: neutral, note: "alias phrase" }
   - { query: "payhub", relevant: [ "Synth Payment Hub" ], kind: neutral, note: "alias word" }
   - { query: "nightly dump", relevant: [ "synth_backup_runner" ], kind: neutral, note: "alias phrase" }
+  # PR I. The facts' FULLTEXT should help: a fact's phrase (only subgraph mode's LIKE on facts finds it today),
+  # word order, word prefixes, words apart in the fact, noise words, a name word with fact words.
+  - { query: "quarterly tax archive", relevant: [ "Synth Ledger Exporter" ], kind: fact_helps, note: "fact phrase" }
+  - { query: "archive tax quarterly", relevant: [ "Synth Ledger Exporter" ], kind: fact_helps, note: "fact, word order" }
+  - { query: "quart arch", relevant: [ "Synth Ledger Exporter" ], kind: fact_helps, note: "fact, word prefixes; arch is inside Search" }
+  - { query: "manifest parcel overdue", relevant: [ "Synth Notification Dispatcher" ], kind: fact_helps, note: "fact, word order" }
+  - { query: "parc mani", relevant: [ "Synth Notification Dispatcher" ], kind: fact_helps, note: "fact, word prefixes" }
+  - { query: "cookies tenant keys", relevant: [ "Synth Session Token Store" ], kind: fact_helps, note: "fact, word order" }
+  - { query: "contract amendment copy", relevant: [ "Synth Audit Trail" ], kind: fact_helps, note: "fact, words apart" }
+  - { query: "legacy crm contact", relevant: [ "Synth Account Importer" ], kind: fact_helps, note: "fact, words apart" }
+  - { query: "where is the warehouse timeout", relevant: [ "Synth Retry Queue Worker" ], kind: fact_helps, note: "fact, noise words" }
+  - { query: "which keys sign tenant cookies", relevant: [ "Synth Session Token Store" ], kind: fact_helps, note: "fact, noise words" }
+  - { query: "exporter tax archive", relevant: [ "Synth Ledger Exporter" ], kind: fact_helps, note: "name word and fact words" }
+  # The facts' FULLTEXT can't help: CamelCase, _-joined, 1-2 letter words, the middle of a word.
+  - { query: "backfill job", relevant: [ "Synth Schema Migrator" ], kind: fact_cant_help, note: "fact, CamelCase" }
+  - { query: "snapshot job", relevant: [ "Synth Search Index Builder" ], kind: fact_cant_help, note: "fact, _-joined" }
+  - { query: "s3 eu", relevant: [ "Synth Deploy Pipeline" ], kind: fact_cant_help, note: "fact, 1-2 letter words" }
+  - { query: "duplicates", relevant: [ "Synth Invoice Reconciler" ], kind: fact_cant_help, note: "fact, middle of a word" }
