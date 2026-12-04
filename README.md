@@ -643,7 +643,7 @@ Sign in at `/operator/login`. Default operator credentials: `operator` / `change
 | `GRAPH_MEM_GUEST_PASSWORD` | -- | Guest password; blank = guest login disabled. Must differ from the operator's |
 | `GRAPH_MEM_SCAN_HOME` | your `HOME` | Host folder mounted read-only at the same path in the container and used as the project-scan root. Set it explicitly under systemd or cron, where `HOME` may be unset ([scan mounts](docs/container_scan_mounts.md)) |
 | `GRAPH_MEM_SCANS` | `on` | `off` disables project scans without touching the mount |
-| `GRAPH_MEM_LOG_DRIVER` | `json-file` | Docker log driver of the app container, `json-file` or `journald`. `bin/up` picks `journald` on a Linux host that has one, so a rebuild keeps the log ([MCP access control](docs/mcp_access_control.md)) |
+| `GRAPH_MEM_LOG_DRIVER` | `json-file` | Docker log driver of the app container, `json-file` or `journald`. `bin/up` picks `journald` on a Linux host that has one, when the Docker daemon is that host's own (not Docker Desktop or a remote one), so a rebuild keeps the log ([MCP access control](docs/mcp_access_control.md)) |
 | `LLM_BRIDGE_URL` | -- | Loopback URL of the host bridge for the claude and devin chain entries (only `http://127.0.0.1:<port>`, default port 8765); blank keeps every LLM call on Ollama ([Agent-CLI backends](docs/agent_cli_backends.md)) |
 | `LLM_BRIDGE_TOKEN_FILE` | -- | The bridge's token file, owned by the app's uid, mode 0600, read through the home mount ([Agent-CLI backends](docs/agent_cli_backends.md)) |
 | `DREAM_STATE_BATCH_SIZE` | `1` | Entities per dream-state compaction batch, 1 to 50 ([dream state](docs/dream_state.md)) |
