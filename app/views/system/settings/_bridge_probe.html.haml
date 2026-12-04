@@ -4,7 +4,7 @@
 -# a profile isn't usable. No path or token is ever shown; passed_on is text only.
 - probe = @bridge_probe
 - reason = probe ? probe[:reason] : Llm::BridgeClient.new.reason
-.system-bridge{ data: { testid: "settings-bridge-probe" } }
+.system-bridge{ id: System::SettingsController::BRIDGE_PROBE_ID, data: { testid: "settings-bridge-probe" } }
   %h3.ui-label= t("system.settings.summaries.bridge.title")
   - if reason == "url_unset"
     %p.system-hint{ data: { testid: "bridge-probe-status" } }= t("system.settings.summaries.bridge.not_configured")
