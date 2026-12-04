@@ -27,10 +27,12 @@ On macOS (Docker Desktop's VM can't see the Mac's interfaces), the detected valu
 GRAPH_MEM_MCP_ALLOWED_ORIGINS is never set: a browser client's origin can't be guessed.
 
 The app container's log driver (docker-compose.yml, GRAPH_MEM_LOG_DRIVER):
-  Linux with the host's journald (/run/systemd/journal/socket exists): journald, so the app's log
-  (the [llm] lines included) stays in the host's journal when a rebuild removes the container.
-  Elsewhere (macOS: Docker Desktop has no journald; a Linux host without it): json-file, Docker's
-  default, whose log is deleted with the container.
+  Linux with the host's journald (/run/systemd/journal/socket exists), when the Docker daemon is
+  this host's own engine (it answers with this host's name; not Docker Desktop, not a DOCKER_HOST or
+  context on another machine): journald, so the app's log (the [llm] lines included) stays in the
+  host's journal when a rebuild removes the container.
+  Elsewhere (macOS: Docker Desktop has no journald; a Linux host without it; a daemon elsewhere):
+  json-file, Docker's default, whose log is deleted with the container.
 Set GRAPH_MEM_LOG_DRIVER (json-file or journald) in the environment or in .env to choose it yourself.
 
 A non-empty value in the environment, or a KEY=value line in .env, is passed through
@@ -146,14 +148,27 @@ if [[ $(uname -s 2>/dev/null || true) == Linux ]]; then
 fi
 
 # The app container's log driver: journald keeps the log across rebuilds (a removed container's json-file
-# log is deleted with it), but only a Linux host with journald has it. GRAPH_MEM_JOURNAL_SOCKET only
-# moves the socket path the check looks at (the specs use it).
+# log is deleted with it). The driver runs in the Docker daemon, not here, so journald is chosen only when
+# this Linux host has journald and the daemon is this host's own engine: it answers with this host's name and
+# isn't Docker Desktop (whose VM has no journald). A DOCKER_HOST or a context pointing at another machine
+# answers with that machine's name. Otherwise the daemon would refuse to create the container (Graphy, #229).
+# GRAPH_MEM_JOURNAL_SOCKET only moves the socket path the check looks at (the specs use it).
+docker_info() {
+  if command -v timeout >/dev/null 2>&1; then timeout 10 docker info "$@"; else docker info "$@"; fi
+}
 detected_log_driver="" log_driver_reason="json-file; journald is Linux only"
 if [[ $(uname -s 2>/dev/null || true) == Linux ]]; then
-  if [[ -S ${GRAPH_MEM_JOURNAL_SOCKET:-/run/systemd/journal/socket} ]]; then
-    detected_log_driver="journald"
-  else
+  if [[ ! -S ${GRAPH_MEM_JOURNAL_SOCKET:-/run/systemd/journal/socket} ]]; then
     log_driver_reason="json-file; no journald socket on this host"
+  else
+    daemon=$(docker_info --format '{{.Name}}|{{.OperatingSystem}}' 2>/dev/null || true)
+    if [[ -z $daemon ]]; then
+      log_driver_reason="json-file; the Docker daemon didn't answer"
+    elif [[ $daemon == *"Docker Desktop"* || ${daemon%%|*} != "$(hostname 2>/dev/null || true)" ]]; then
+      log_driver_reason="json-file; the Docker daemon isn't this host's own engine"
+    else
+      detected_log_driver="journald"
+    fi
   fi
 fi
 

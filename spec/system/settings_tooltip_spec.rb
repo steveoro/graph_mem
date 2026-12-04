@@ -60,7 +60,9 @@ RSpec.describe "System › Settings info tooltip", type: :system do
     # The placement is measured against the label row, whose `position: relative` comes from the built
     # stylesheet (CI builds it before rspec): without it the tip is inline text, with nothing to place.
     styled = page.evaluate_script("getComputedStyle(document.querySelector(\"#{last_tip}\")).position === 'absolute'")
-    # A local safety net: CI builds the stylesheet, but a checkout that never ran the build would fail here.
+    # A local safety net: a checkout that never ran the build skips here; CI builds it, so there it is a
+    # failure, and the example can't go back to skipping with a green build (Graphy, #229).
+    expect(styled).to be(true), "the built Tailwind stylesheet didn't apply (CI builds it before rspec)" if ENV["CI"]
     skip "needs the built Tailwind stylesheet (RAILS_ENV=test bin/rails tailwindcss:build)" unless styled
 
     # At the bottom of windows of several heights (font metrics differ between machines, so one height

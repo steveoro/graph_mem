@@ -153,6 +153,9 @@ RSpec.describe "bin/up" do
   end
 
   describe "the app container's log driver" do
+    # `docker info --format '{{.Name}}|{{.OperatingSystem}}'`: the daemon's own name and OS. The linux fakes'
+    # hostname is Synth-Box, so this daemon is the host's own engine; any other docker call prints nothing.
+    local_docker = 'if [ "$1" = info ]; then echo "Synth-Box|Ubuntu 24.04 LTS"; exit 0; fi'
     # A real unix socket stands in for the host's journald (bin/up only tests that the path is a socket).
     def with_journal_socket
       path = File.join(@root, "journal.sock")
@@ -162,13 +165,29 @@ RSpec.describe "bin/up" do
       server&.close
     end
 
-    it "picks journald on Linux when the host's journald socket exists" do
+    it "picks journald on Linux when the host's journald socket exists and the daemon is the host's own" do
       with_journal_socket do |socket|
-        stdout, stderr, status = run_up(linux, env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket })
+        stdout, stderr, status = run_up(linux.merge("docker" => local_docker), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket })
 
         expect(status).to be_success
         expect(stderr).to be_empty
         expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=journald (detected)")
+      end
+    end
+
+    # The driver runs in the daemon: Docker Desktop's VM has no journald, and a DOCKER_HOST or a context on
+    # another machine answers with that machine's name (Graphy, #229).
+    {
+      "Docker Desktop" => [ 'echo "docker-desktop|Docker Desktop"', "the Docker daemon isn't this host's own engine" ],
+      "a daemon on another machine" => [ 'echo "Synth-Other|Ubuntu 24.04 LTS"', "the Docker daemon isn't this host's own engine" ],
+      "a daemon that doesn't answer" => [ "exit 1", "the Docker daemon didn't answer" ]
+    }.each do |daemon, (info, reason)|
+      it "keeps json-file on Linux with a journald socket when the daemon is #{daemon}" do
+        with_journal_socket do |socket|
+          stdout, = run_up(linux.merge("docker" => "if [ \"$1\" = info ]; then #{info}; fi"), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket })
+
+          expect(stdout).to include("GRAPH_MEM_LOG_DRIVER unset (built-in default: json-file; #{reason})")
+        end
       end
     end
 
@@ -204,7 +223,7 @@ RSpec.describe "bin/up" do
 
     it "exports the detected driver to compose" do
       with_journal_socket do |socket|
-        stdout, = run_up(linux.merge("docker" => 'echo "driver=${GRAPH_MEM_LOG_DRIVER-<unset>}"'), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket }, args: [])
+        stdout, = run_up(linux.merge("docker" => "#{local_docker}\necho \"driver=${GRAPH_MEM_LOG_DRIVER-<unset>}\""), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket }, args: [])
 
         expect(stdout.lines.map(&:chomp)).to eq([ "driver=journald" ])
       end

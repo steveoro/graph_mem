@@ -561,7 +561,7 @@ A summary, a scan part or a judge call that names a host-bridge profile (`claude
    journalctl CONTAINER_NAME=<app container> --since today | grep '\[llm\]'
    ```
 
-   `<app container>` is the app's name in `docker compose ps` (by default `<project folder>-app-1`). Elsewhere (macOS, or a Linux host without journald) the log is Docker's json-file one, deleted when the container is removed (a rebuild):
+   `<app container>` is the app's name in `docker compose ps` (by default `<project folder>-app-1`); reading it needs `sudo` or a user in the `systemd-journal` (or `adm`) group. The journal's own limits (`SystemMaxUse` in `journald.conf`) bound how much is kept; a json-file log has no size limit. Elsewhere (macOS, or a Linux host without journald) the log is Docker's json-file one, deleted when the container is removed (a rebuild):
 
    ```bash
    docker compose logs app | grep '\[llm\]'
