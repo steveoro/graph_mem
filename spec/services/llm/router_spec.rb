@@ -60,7 +60,8 @@ RSpec.describe Llm::Router do
           "est_in_tokens" => (prompt.length / 4.0).ceil, "out_chars" => 26, "est_out_tokens" => 7, "latency_ms" => 12.5,
           "outcome" => "ok", "prompt_tokens" => 40 },
         { "task" => "summary", "provider" => "ollama", "model" => "synth-model", "inline" => false, "prompt_chars" => prompt.length,
-          "est_in_tokens" => (prompt.length / 4.0).ceil, "out_chars" => 0, "est_out_tokens" => 0, "latency_ms" => nil, "outcome" => "error" }
+          "est_in_tokens" => (prompt.length / 4.0).ceil, "out_chars" => 0, "est_out_tokens" => 0, "latency_ms" => nil, "outcome" => "error",
+          "failure_class" => "prompt_blank" }
       ])
       expect(lines.join).not_to include("SynthWidget", "Gadget Project", "secret", "Alpha Service", "prompt is blank")
     ensure

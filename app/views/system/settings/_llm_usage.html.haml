@@ -1,10 +1,13 @@
 -# Settings › Summaries: LLM usage today and the day before, per task and provider, and each task's
--# daily cloud budget (agent-CLI PR5, Llm::Usage and Llm::Budget). Counts only: no text, name or path.
+-# daily cloud budget (agent-CLI PR5, Llm::Usage and Llm::Budget). Counts only: no text, name or path. A
+-# non-zero Errors or Refused cell has an info button with the breakdown by failure class or refusal reason
+-# (Llm::FailureClass; the labels are system.settings.summaries.usage.reasons), most frequent first.
+- reasons = { errors: :error_classes, refused: :refusals }
 - today = Llm::Budget.today
 .system-usage{ data: { testid: "settings-llm-usage" } }
   %h3.ui-label= t("system.settings.summaries.usage.title")
   - [ today, today - 1 ].each do |day|
-    - table = Llm::Usage.day(day)
+    - table = Llm::Usage.day(day, breakdown: true)
     %p.system-hint= t("system.settings.summaries.usage.day", day: day.iso8601)
     - if table.empty?
       %p.system-hint{ data: { testid: "llm-usage-empty-#{day.iso8601}" } }= t("system.settings.summaries.usage.none")
@@ -23,7 +26,18 @@
                 %td= task
                 %td= provider
                 - Llm::Usage::FIELDS.each do |field|
-                  %td= counts[field]
+                  - breakdown = counts[reasons[field]].presence if reasons.key?(field) && counts[field].positive?
+                  %td
+                    %span{ data: { testid: "llm-usage-#{day.iso8601}-#{task}-#{provider}-#{field}" } }= counts[field]
+                    - if breakdown
+                      = settings_info_tip(id: "llm-usage-tip-#{day.iso8601}-#{task}-#{provider}-#{field}", extra_class: "system-info--cell",
+                        label: t("system.settings.summaries.usage.reasons_button", field: t("system.settings.summaries.usage.fields.#{field}")),
+                        testid: "llm-usage-#{day.iso8601}-#{task}-#{provider}-#{field}") do
+                        - breakdown.sort_by.with_index { |(_, amount), index| [ -amount, index ] }.each do |code, amount|
+                          %span.system-info__item
+                            = t("system.settings.summaries.usage.reasons.#{code}", default: code)
+                            %code= code
+                            %strong= amount
   %ul.system-hint{ data: { testid: "llm-budgets" } }
     - Llm::Router::TASKS.each do |task|
       - limits = Llm::Budget.limits(task)

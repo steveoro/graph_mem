@@ -122,7 +122,9 @@ wait their turn. A chain change applies to jobs enqueued after it.
   listed in [`docs/summarization.md`](summarization.md) under "What still leaks". This is pseudonymization,
   not anonymity: allow Cloud only for projects whose remaining text you are willing to share.
 - **Logged:** one `[llm]` line per attempt with sizes, estimated tokens, latency, outcome, profile, model and
-  fallback step, and the usage counters. Never the prompt, the answer, a name, a path or the token.
+  fallback step, the failure class of a call that failed (a code from a fixed list, such as `bridge_unreachable` or
+  `agent_cli_timeout`) and the usage counters. Never the prompt, the answer, an error message, a name, a path or
+  the token.
 
 ## 6. Turning it off
 

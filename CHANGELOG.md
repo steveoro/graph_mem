@@ -5,6 +5,11 @@ All notable changes to GraphMem will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Why an LLM call failed, on the usage card and in the `[llm]` line.** A line whose outcome isn't `ok` now has `failure_class`, a code from a fixed list (`bridge_unreachable`, `bridge_busy`, `agent_cli_timeout`, `agent_cli_quota`, `provider_unavailable`, the refusal reasons, ...; anything else is `other`), never the error message. The **LLM usage** card (Settings › Summaries) counts them per day, task and provider: a non-zero Errors or Refused cell has an info button with the breakdown ("Bridge not reachable `bridge_unreachable` 2"), reachable by keyboard and read by screen readers. No migration; the counters live in the cache like the others (at most 5 increments per call, was 4). No MCP or REST change.
+
 ## [1.98.0] - 2026-12-04
 
 **The MariaDB vector search train, and search ranking you can tune.** Six PRs of the [vector search plan](docs/plans/done/mariadb-vector-search-plan.md): the exact vector search is faster and loads no vector it doesn't read (C #218, E #220), `suggest_merges` scans in batches under a time budget with an optional index mode (D #222), the hybrid search's channels get a weight each (G #224), and two FULLTEXT channels, for entity names (H #225) and for facts (I), join the ranking, each off by default behind its own switch. With the defaults, search returns what 1.97.0 returned, in the same order (golden specs pin it); the index (ANN) search path was measured and deferred. Tool counts stay 12 / 9 / 22 and the `tools/list` snapshots are unchanged; the MCP-visible changes are the `matched_fields` labels `"fulltext"` and `"observation_fulltext"`, each only while its switch is on. One migration (I's index). The Agent-CLI follow-ups (#223), the host bridge's `bin/up` advice and docs (#226) and its working Check now button (#227) ship in this release too.
