@@ -11,7 +11,7 @@ require "tmpdir"
 # standard tools. Synthetic addresses and names only; the real .env is never read.
 RSpec.describe "bin/up" do
   script = File.expand_path("../../bin/up", __dir__)
-  standard_tools = %w[bash sed awk grep tr head tail dirname cat]
+  standard_tools = %w[bash sed awk grep tr head tail dirname cat sleep]
 
   linux = {
     "uname" => "echo Linux",
@@ -45,13 +45,13 @@ RSpec.describe "bin/up" do
 
   # Copies bin/up into the temp root and runs `bin/up --print` there with only +fakes+ and the
   # standard tools on PATH, and only +env+ in the environment.
-  define_method(:run_up) do |fakes, env: {}, dotenv: nil, args: [ "--print" ]|
+  define_method(:run_up) do |fakes, env: {}, dotenv: nil, args: [ "--print" ], without: []|
     FileUtils.mkdir_p(File.join(@root, "bin"))
     FileUtils.cp(script, File.join(@root, "bin", "up"))
     File.write(File.join(@root, ".env"), dotenv) if dotenv
     path = File.join(@root, "path")
     FileUtils.mkdir_p(path)
-    standard_tools.each { |tool| File.symlink(which(tool), File.join(path, tool)) }
+    (standard_tools - without).each { |tool| File.symlink(which(tool), File.join(path, tool)) }
     fakes.each do |name, body|
       File.write(File.join(path, name), "#!/bin/bash\n#{body}\n")
       File.chmod(0o755, File.join(path, name))
@@ -188,6 +188,51 @@ RSpec.describe "bin/up" do
 
           expect(stdout).to include("GRAPH_MEM_LOG_DRIVER unset (built-in default: json-file; #{reason})")
         end
+      end
+    end
+
+    # An explicit choice never waits on docker (Graphy, #229 round 2): a fake docker that records its calls.
+    { "the environment" => [ { "GRAPH_MEM_LOG_DRIVER" => "json-file" }, nil, "ENV" ],
+      ".env" => [ {}, "GRAPH_MEM_LOG_DRIVER=json-file\n", ".env" ] }.each do |source, (env, dotenv, label)|
+      it "never asks docker when #{source} sets the driver" do
+        with_journal_socket do |socket|
+          calls = File.join(@root, "docker_calls")
+          stdout, = run_up(linux.merge("docker" => "echo \"$*\" >> #{calls}; exit 1"), env: env.merge("GRAPH_MEM_JOURNAL_SOCKET" => socket), dotenv: dotenv)
+
+          expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=json-file (#{label})")
+          expect(File).not_to exist(calls)
+        end
+      end
+    end
+
+    it "gives up on a docker that doesn't answer after GRAPH_MEM_DOCKER_WAIT seconds, with no timeout(1)" do
+      with_journal_socket do |socket|
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        stdout, = run_up(linux.merge("docker" => 'if [ "$1" = info ]; then exec sleep 30; fi'),
+                         env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket, "GRAPH_MEM_DOCKER_WAIT" => "1" })
+
+        expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+        expect(stdout).to include("GRAPH_MEM_LOG_DRIVER unset (built-in default: json-file; the Docker daemon didn't answer)")
+      end
+    end
+
+    # A typo in this spec knob falls back to 10 s instead of aborting bin/up under set -eu (Graphy, #230).
+    %w[abc 1.5 -1 08].each do |wait|
+      it "falls back to 10 s when GRAPH_MEM_DOCKER_WAIT is #{wait.inspect}, instead of aborting" do
+        with_journal_socket do |socket|
+          stdout, stderr, status = run_up(linux.merge("docker" => local_docker), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket, "GRAPH_MEM_DOCKER_WAIT" => wait })
+
+          expect(status).to be_success, stderr
+          expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=journald (detected)")
+        end
+      end
+    end
+
+    it "still asks docker, unbounded, when sleep is missing" do
+      with_journal_socket do |socket|
+        stdout, = run_up(linux.merge("docker" => local_docker), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket }, without: %w[sleep])
+
+        expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=journald (detected)")
       end
     end
 

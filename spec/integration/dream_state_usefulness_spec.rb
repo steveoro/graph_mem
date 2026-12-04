@@ -153,6 +153,7 @@ RSpec.describe "Dream-state usefulness acceptance benchmark", :with_test_embeddi
     let(:graph) { build_acceptance_graph! }
 
     it "pauses cooperatively, flushes review items, and resumes from the cursor without reprocessing" do
+      stub_const("DreamStateCompactionJob::SLICE_SECONDS", 0) # one batch per job, so the walk stops between batches
       graph
 
       run = CompactionRunner.start_or_resume!

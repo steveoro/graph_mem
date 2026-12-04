@@ -149,28 +149,56 @@ fi
 
 # The app container's log driver: journald keeps the log across rebuilds (a removed container's json-file
 # log is deleted with it). The driver runs in the Docker daemon, not here, so journald is chosen only when
-# this Linux host has journald and the daemon is this host's own engine: it answers with this host's name and
-# isn't Docker Desktop (whose VM has no journald). A DOCKER_HOST or a context pointing at another machine
-# answers with that machine's name. Otherwise the daemon would refuse to create the container (Graphy, #229).
-# GRAPH_MEM_JOURNAL_SOCKET only moves the socket path the check looks at (the specs use it).
-docker_info() {
-  if command -v timeout >/dev/null 2>&1; then timeout 10 docker info "$@"; else docker info "$@"; fi
+# this Linux host has journald and the daemon is this host's own engine (Graphy, #229): it answers with this
+# host's name and isn't Docker Desktop (whose VM has no journald). A DOCKER_HOST or context on another machine
+# answers with that machine's name; one that shares this host's name would still get journald (accepted).
+# Otherwise the daemon would refuse to create the container. Only run when neither the environment nor .env
+# sets GRAPH_MEM_LOG_DRIVER (see below), so an explicit choice never waits on docker.
+# GRAPH_MEM_JOURNAL_SOCKET moves the socket path the check looks at, GRAPH_MEM_DOCKER_WAIT the seconds a
+# docker query may take (default 10); the specs use both.
+
+# Runs "$@" for at most GRAPH_MEM_DOCKER_WAIT seconds, so a daemon or a remote host that doesn't answer
+# can't hang bin/up. Bash builtins and sleep only: no timeout(1), which macOS lacks (and bash 3.2 has no
+# `wait -n`), so it polls every 0.1 s. Without sleep it runs "$@" unbounded rather than kill it at once.
+bounded() {
+  local seconds=${GRAPH_MEM_DOCKER_WAIT:-10} limit ticks=0 pid
+  [[ $seconds =~ ^[0-9]+$ ]] || seconds=10 # a typo can't abort bin/up under set -eu (Graphy, #230)
+  limit=$(( 10#$seconds * 10 ))
+  if ! command -v sleep >/dev/null 2>&1; then
+    "$@"
+    return
+  fi
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( ticks >= limit )); then
+      kill "$pid" 2>/dev/null
+      break
+    fi
+    sleep 0.1
+    ticks=$(( ticks + 1 ))
+  done
+  wait "$pid"
 }
-detected_log_driver="" log_driver_reason="json-file; journald is Linux only"
-if [[ $(uname -s 2>/dev/null || true) == Linux ]]; then
+
+# Sets detected_log_driver ("journald" or empty) and log_driver_reason (why not).
+detect_log_driver() {
+  local daemon
+  detected_log_driver="" log_driver_reason="json-file; journald is Linux only"
+  [[ $(uname -s 2>/dev/null || true) == Linux ]] || return 0
   if [[ ! -S ${GRAPH_MEM_JOURNAL_SOCKET:-/run/systemd/journal/socket} ]]; then
     log_driver_reason="json-file; no journald socket on this host"
-  else
-    daemon=$(docker_info --format '{{.Name}}|{{.OperatingSystem}}' 2>/dev/null || true)
-    if [[ -z $daemon ]]; then
-      log_driver_reason="json-file; the Docker daemon didn't answer"
-    elif [[ $daemon == *"Docker Desktop"* || ${daemon%%|*} != "$(hostname 2>/dev/null || true)" ]]; then
-      log_driver_reason="json-file; the Docker daemon isn't this host's own engine"
-    else
-      detected_log_driver="journald"
-    fi
+    return 0
   fi
-fi
+  daemon=$(bounded docker info --format '{{.Name}}|{{.OperatingSystem}}' 2>/dev/null || true)
+  if [[ -z $daemon ]]; then
+    log_driver_reason="json-file; the Docker daemon didn't answer"
+  elif [[ $daemon == *"Docker Desktop"* || ${daemon%%|*} != "$(hostname 2>/dev/null || true)" ]]; then
+    log_driver_reason="json-file; the Docker daemon isn't this host's own engine"
+  else
+    detected_log_driver="journald"
+  fi
+}
 
 # --- Per variable: ENV, then .env, then detection ---------------------------------------------
 
@@ -208,6 +236,12 @@ report() {
     printf '%s unset (built-in default: %s)\n' "$1" "$3"
   fi
 }
+
+# The log driver is detected only when nothing sets it: an explicit choice never waits on docker.
+detected_log_driver="" log_driver_reason=""
+if [[ -z ${GRAPH_MEM_LOG_DRIVER:-} ]] && ! env_file_value GRAPH_MEM_LOG_DRIVER >/dev/null; then
+  detect_log_driver
+fi
 
 # --print reports on stdout; a real start reports on stderr, beside compose's own output.
 out=2

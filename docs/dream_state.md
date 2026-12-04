@@ -22,7 +22,7 @@ Dream-state compaction reduces search noise, keeps project hierarchies coherent,
 Solid Queue (recurring.yml)
         │
         ▼
-DreamStateCompactionJob ──(re-enqueue while :continued)──┐
+DreamStateCompactionJob ──(next slice while :continued)──┐
         │                                                │
         ▼                                                │
 DreamStateCompactor.process_batch!  ◄────────────────────┘
@@ -41,7 +41,7 @@ CompactionValve     ←── cooperative pause from MCP tools
 
 | Component                 | Location                                  | Role                                                                      |
 | ------------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
-| `DreamStateCompactionJob` | `app/jobs/dream_state_compaction_job.rb`  | Processes one batch per invocation; re-enqueues itself while work remains |
+| `DreamStateCompactionJob` | `app/jobs/dream_state_compaction_job.rb`  | Runs batches for a time slice per invocation (about 2 s, R3-0); re-enqueues itself once while work remains |
 | `DreamStateCompactor`     | `app/strategies/dream_state_compactor.rb` | Core compaction logic for each phase (`DreamStateCompactor::RelationTypesPhase` for `relation_types`, `DreamStateCompactor::DependencyEdgesPhase` for `dependency_edges` and the orphans' `add` rows, `DreamStateCompactor::RemovalEvidencePass` for the second pass of `dependency_edges`) |
 | `RelationTypeSweep`       | `app/services/relation_type_sweep.rb`     | Canonicalizes the stored relation types; also run by a rake task and a job |
 | `CompactionRunner`        | `app/services/compaction_runner.rb`       | Starts/resumes runs; exposes `status_snapshot` for MCP, Home and Background jobs      |
@@ -170,7 +170,8 @@ To accept a proposal: inspect `get_maintenance_reports(report_type: "compaction_
 
 Compaction is **incremental**, not monolithic:
 
-- `BATCH_SIZE` entities per job invocation (`DREAM_STATE_BATCH_SIZE`, default 1, at most 50); in `relation_types`, 200 relations
+- A **batch** is `BATCH_SIZE` entities (`DREAM_STATE_BATCH_SIZE`, default 1, at most 50); in `relation_types` and `dependency_edges`, 200 relations. Each batch runs in its own transaction (`run.with_lock`, which locks the run row), after the membership lock in `orphans` and `tree_walk`
+- A **job runs batches for a time slice** (R3-0): `DreamStateCompactionJob::SLICE_SECONDS`, 2 seconds by default (`DREAM_STATE_SLICE_SECONDS`, whole seconds, 0 to 30). After each batch it reads the clock; while the run continues and the slice lasts, it runs the next batch, under fresh locks. A slice that ends with work left enqueues one follow-up job. `DREAM_STATE_SLICE_SECONDS=0` is one batch per job, the behaviour before R3-0, with no code change: in Docker, put it in `.env` and run `bin/up` (`docker-compose.yml` passes it and `DREAM_STATE_BATCH_SIZE` to the app, with their defaults). A blank or non-numeric value means the default, not 0. Keep the slice under Solid Queue's shutdown timeout (5 s by default), so a restart lets the slice under way finish
 - `CompactionRun#cursor_entity_id` records the last processed entity; the next batch resumes after it. The `relation_types` phase keeps its cursor, a relation id, in `stats["relation_cursor_id"]`, so `cursor_entity_id` stays empty while it runs
 - When a phase's list is exhausted, the run advances to the next phase (or marks `completed`)
 - Progress totals count the entities once per entity phase (`orphans`, `tree_walk`, `relationship_discovery`) plus the relations the first phase walks (`total_relations`, read when the run starts); `dependency_edges` adds nothing to them
@@ -180,15 +181,17 @@ Compaction is **incremental**, not monolithic:
 
 | Result       | Job behavior                                           |
 | ------------ | ------------------------------------------------------ |
-| `:continued` | Re-enqueue immediately with the same `run_id`          |
+| `:continued` | Run the next batch while the slice lasts; then re-enqueue once, immediately, with the same `run_id` |
 | `:paused`    | Stop; resume on next scheduled trigger or manual start |
-| `:completed` | Stop; run marked finished                              |
+| `:completed` | Stop; run marked finished; the review policies are enqueued when the run seeded review rows |
+
+The slice changes how many jobs a run takes, not what a batch holds. A run on a graph of about 500 entities processes about 1,040 batches: one job each at slice 0, as before R3-0, and about 36 jobs at the default slice (measured on the test database with a synthetic graph, 74 s of batches either way, not counting Solid Queue's per-job overhead).
 
 ## The membership lock
 
 An orphan's auto-parent (`orphans`) and an auto-merge (`tree_walk`) change a `part_of` edge, so they take the membership lock (`ProjectMembership.with_membership_lock`, see [architecture](architecture.md#project-membership-1931-1932-1933)). The lock must come **before** any transaction, and a batch runs inside two: the compactor's per-entity transaction, and `run.with_lock` in `DreamStateCompactionJob`, which wraps the whole batch. Since 1.93.2 both are covered. `DreamStateCompactor.with_membership_lock(phase)` takes the lock for the phases in `MEMBERSHIP_PHASES` (`orphans` and `tree_walk`) around each entity's transaction, and the job takes it around `run.with_lock`, so the first `GET_LOCK` of a batch has no transaction open and the inner ones just re-enter it. The other phases (`relation_types`, `dependency_edges`, `relationship_discovery`) don't take it: none writes a `part_of` edge (the relation sweep queues a `part_of` variant as a review row, `dependency_edges` queues swaps, and discovery only proposes). Cursor and pause handling are unchanged.
 
-- **Hold time.** A batch is one entity by default (`DREAM_STATE_BATCH_SIZE`), so the lock is held for one entity's work: 23 to 52 ms per batch on the test database. Neither phase makes an LLM call (the orphan and merge evidence come from the database), so no network call runs inside it. A larger batch size holds it longer, for the whole batch.
+- **Hold time.** A batch is one entity by default (`DREAM_STATE_BATCH_SIZE`), so the lock is held for one entity's work: 23 to 52 ms per batch on the test database. Neither phase makes an LLM call (the orphan and merge evidence come from the database), so no network call runs inside it. A larger batch size holds it longer, for the whole batch. A time slice (R3-0) doesn't: the job releases the lock and the run row after every batch and takes them again for the next one, reading the phase afresh, so a run that moves into `orphans` mid-slice takes the lock from its next batch on.
 - **A busy lock retries.** When an import, the backfill or a merge holds the lock for the full wait (`ProjectMembership::LOCK_TIMEOUT_SECONDS`), the job logs a warning and enqueues itself again after `DreamStateCompactionJob::LOCK_RETRY_WAIT` (1 minute) with the same run. The run isn't failed and its cursor hasn't moved, so the batch is simply tried again.
 - **The merge survivor is re-embedded later.** The lock is never held across an embedding call. An interactive merge (REST, MCP, Explore, a review row) defers the survivor's inline embedding to the exit of the outermost lock block (1.93.3, `EmbeddingService::InlineDeferral`), so it is embedded before the call returns. Dream state is unattended batch work, so it suppresses inline embeddings inside its lock instead of deferring them, and the embedding backfill embeds the survivor. A merge changes the survivor's aliases, which clears its embedding stamp. After each auto-merge the compactor enqueues the embedding backfill once the merge has committed (`EmbeddingsMaintenanceEnqueuer`; the queue can live in its own database, so an earlier enqueue could start a backfill that doesn't see the survivor yet; a failed enqueue is logged and never undoes the merge). If a backfill is already running and has passed the survivor, the nightly backfill picks it up. Until the backfill runs, the survivor has no embedding and drops out of vector search.
 
@@ -211,7 +214,7 @@ is the source of truth.
 When a compaction run is `running`:
 
 1. The valve sets `pause_requested` on the active `CompactionRun`.
-2. The compactor checks the flag after each entity in the current batch (after each batch of 200 relations in `relation_types`); if set, it flushes pending review items, pauses the run, and yields.
+2. The compactor checks the flag after each entity in the current batch (after each batch of 200 relations in `relation_types`); if set, it flushes pending review items, pauses the run, and yields. A paused run ends the job's slice, and no follow-up job is enqueued. A batch holds the run row's lock, so the request waits for the batch under way: the job releases the row between the batches of its slice, as it did between two jobs.
 3. The valve polls up to **3 seconds** for the run to reach `paused` status.
 
 Operators can also pause manually from **System › Background jobs** (`/system/jobs`, which posts to `POST /system/jobs/compaction/pause`).
