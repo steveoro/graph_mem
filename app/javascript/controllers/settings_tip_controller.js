@@ -34,15 +34,17 @@ export default class extends Controller {
     if (open) this.#place()
   }
 
-  // Measured below first, so a tip that fits there always opens there.
+  // Measured below first, so a tip that fits there always opens there. The tip is placed against its
+  // containing block (the field's label row, `position: relative`), which can be taller than the button,
+  // so the room is measured from that row.
   #place() {
     const tip = this.tipTarget
     tip.classList.remove("system-info__tip--above")
-    const button = this.buttonTarget.getBoundingClientRect()
+    const anchor = (tip.offsetParent || this.buttonTarget).getBoundingClientRect()
     const height = tip.getBoundingClientRect().height
     const gap = 8
-    const fitsBelow = button.bottom + gap + height <= window.innerHeight
-    const fitsAbove = button.top - gap - height >= 0
+    const fitsBelow = anchor.bottom + gap + height <= window.innerHeight
+    const fitsAbove = anchor.top - gap - height >= 0
     if (!fitsBelow && fitsAbove) tip.classList.add("system-info__tip--above")
   }
 }
