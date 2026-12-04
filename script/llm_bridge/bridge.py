@@ -12,7 +12,7 @@ Every route needs ``X-GM-Bridge-Token``. A profile is served only while its lock
 for the CLI path and wrapper found now, the CLI's help still lists every lockdown flag (the feature
 lock: an auto-updated CLI needs no new gate), and not after a run used a tool (tripped). The
 bridge never takes a path, flag or URL from a request, never returns stderr, never retries, and
-logs one line per request without the prompt, the answer, stderr, the token or any env value.
+logs one line per request (with the milliseconds it waited for a busy profile) without the prompt, the answer, stderr, the token or any env value.
 Python 3.9+ standard library only; the Rails app never loads this file.
 """
 
@@ -37,6 +37,13 @@ LISTEN = "127.0.0.1"
 DEFAULT_PORT = 8765
 MAX_BODY = 1024 * 1024
 ROTATE_BYTES = 1024 * 1024  # hook.log moves to hook.log.1 (one generation) past this
+# A request that finds its profile busy waits for the lock at most this long, and only while at least
+# RUN_FLOOR_S of its own timeout would be left for the run. The wait comes off the CLI's timeout, so wait
+# plus run never exceeds what the app allowed (its read timeout is that timeout plus a margin). Five seconds
+# is about what a CLI needs to start and answer a short batch: with less, the run would mostly time out,
+# holding the lock for nothing, so the request is refused at once (bridge_busy) and the app falls back.
+WAIT_MAX_S = 10
+RUN_FLOOR_S = 5
 TOKEN_MIN_BYTES = 32
 KEYS = {"profile", "model", "prompt", "timeout_s", "task", "run_id"}
 TASKS = ("summary", "scan", "judge")
@@ -133,11 +140,14 @@ def offline_check(state: str, profile: agent_cli.Profile, models) -> dict:
 
 
 class Bridge:
-    """The bridge's state: the token, the validated profiles, a non-blocking lock per profile."""
+    """The bridge's state: the token, the validated profiles, a lock per profile (one run at a time, and at most
+    one request waiting for it)."""
 
     def __init__(self, token: str, state: str, profiles: Dict[str, agent_cli.Profile], log=None):
         self.token, self.state, self.profiles = token, state, profiles
         self.locks = {name: threading.Lock() for name in profiles}
+        self.waiting = {name: False for name in profiles}
+        self.waiting_guard = threading.Lock()
         self.log_stream = log or sys.stderr
 
     def authorized(self, header: Optional[str]) -> bool:
@@ -197,26 +207,53 @@ class Bridge:
         ]
         return request if all(checks) else None
 
-    def complete(self, request: dict) -> Tuple[str, dict]:
-        """Run one validated request under its profile's lock: ``(class, response body)``."""
-        name = request["profile"]
+    def acquire(self, name: str, timeout_s: int) -> Tuple[bool, int]:
+        """Take the profile's lock: ``(got it, milliseconds waited)``. A free lock is taken at once. A busy one
+        is waited for, at most WAIT_MAX_S and never so long that less than RUN_FLOOR_S of ``timeout_s`` is left,
+        and by one request at a time: a second waiter, or a request with no time to spare, is refused at once."""
         lock = self.locks[name]
-        if not lock.acquire(blocking=False):
-            return "bridge_busy", {}
+        if lock.acquire(blocking=False):
+            return True, 0
+        bound = min(WAIT_MAX_S, timeout_s - RUN_FLOOR_S)
+        if bound <= 0:
+            return False, 0
+        with self.waiting_guard:
+            if self.waiting[name]:
+                return False, 0
+            self.waiting[name] = True
+        started = time.monotonic()
         try:
+            got = lock.acquire(timeout=bound)
+        finally:
+            with self.waiting_guard:
+                self.waiting[name] = False
+        return got, int((time.monotonic() - started) * 1000)
+
+    def complete(self, request: dict) -> Tuple[str, dict]:
+        """Run one validated request under its profile's lock: ``(class, response body)``. The body also has
+        ``wait_ms`` (an int: the time waited for the lock), which the log line takes and the response never
+        carries. The CLI's timeout is the request's, less the wait."""
+        name = request["profile"]
+        got, wait_ms = self.acquire(name, request["timeout_s"])
+        if not got:
+            return "bridge_busy", {"wait_ms": wait_ms}
+        try:
+            run_timeout = int(request["timeout_s"] - wait_ms / 1000.0)
+            if wait_ms and run_timeout < RUN_FLOOR_S:  # the lock came too late for a useful run
+                return "bridge_busy", {"wait_ms": wait_ms}
             self.rotate_hook_log(name)
             if self.tripped(name):
-                return "tripped", {}
+                return "tripped", {"wait_ms": wait_ms}
             problem, info = self.gate_check(name, request["model"])
             if problem:
-                return problem, {"cli_version": info["cli_version"]}
+                return problem, {"cli_version": info["cli_version"], "wait_ms": wait_ms}
             result, _raw = agent_cli.run_cli(self.profiles[name], request["prompt"], request["model"],
-                                             request["timeout_s"], request["run_id"])
+                                             run_timeout, request["run_id"])
             if result["failure_class"] == "cli_tool_use":
                 self.trip(name, request["run_id"])
-            return result["failure_class"] or "ok", dict(result, cli_version=info["cli_version"])
+            return result["failure_class"] or "ok", dict(result, cli_version=info["cli_version"], wait_ms=wait_ms)
         finally:
-            lock.release()
+            self.locks[name].release()
 
     def rotate_hook_log(self, held: str) -> bool:
         """Move ``hook.log`` past ROTATE_BYTES to ``hook.log.1`` (one generation, 0600), only when every other
@@ -297,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
     def _route(self, method: str):
         started = time.monotonic()
         bridge = self.server.bridge
-        fields = {"run_id": None, "profile": None, "model": None, "task": None, "prompt_bytes": None}
+        fields = {"run_id": None, "profile": None, "model": None, "task": None, "prompt_bytes": None, "wait_ms": None}
         if not bridge.authorized(self.headers.get("X-GM-Bridge-Token")):
             cls, payload = "bridge_unauthorized", response_body("bridge_unauthorized", {})
         elif self.path not in ROUTES:
@@ -335,6 +372,8 @@ class Handler(BaseHTTPRequestHandler):
             cls, extra = bridge.complete(request)
         except Exception:  # noqa: BLE001: never a traceback, an exception text or a path in the answer or the log
             cls, extra = "bridge_error", {}
+        wait_ms = extra.get("wait_ms")
+        fields["wait_ms"] = wait_ms if isinstance(wait_ms, int) and not isinstance(wait_ms, bool) else None
         return cls, response_body(cls, dict(extra, model_used=extra.get("model_used", request["model"])))
 
     def do_GET(self):  # noqa: N802 (http.server's naming)

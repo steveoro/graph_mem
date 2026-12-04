@@ -69,7 +69,7 @@ RSpec.describe "Navigation", type: :system do
       expect(toggle["aria-expanded"]).to eq("false")
       toggle.click
       expect(toggle["aria-expanded"]).to eq("true")
-      # The class, not visibility: CI doesn't build the Tailwind stylesheet.
+      # The class, not visibility: the example then holds with or without the built Tailwind stylesheet.
       expect(page).to have_css("nav.ui-sidebar.ui-sidebar--open")
       find("body").send_keys(:escape)
       expect(toggle["aria-expanded"]).to eq("false")

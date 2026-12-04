@@ -195,7 +195,7 @@ class RotationTest(FakeCliCase):
     def test_a_request_rotates_before_its_run(self):
         self.fill(bridge.ROTATE_BYTES + 1)
         with mock.patch.object(self.bridge, "gate_check", return_value=("gate_missing", {"cli_version": None})):
-            self.assertEqual(self.bridge.complete({"profile": "devin", "model": "fake-model"})[0], "gate_missing")
+            self.assertEqual(self.bridge.complete({"profile": "devin", "model": "fake-model", "timeout_s": 30})[0], "gate_missing")
         self.assertTrue(os.path.exists(self.log + ".1"))
         self.assertFalse(self.bridge.locks["devin"].locked())
 

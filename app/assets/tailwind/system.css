@@ -146,6 +146,36 @@
     bottom: auto;
   }
 
+  /* The same button and tip in a usage table cell (_llm_usage.html.haml): the tip hangs from the button
+     and opens leftwards, as wide as its content up to 20rem or the window, one reason per line. */
+  .system-info--cell {
+    position: relative;
+    display: inline-block;
+    margin-left: 0.375rem;
+    vertical-align: middle;
+  }
+
+  .system-info--cell .system-info__tip {
+    right: 0;
+    left: auto;
+    max-width: min(20rem, calc(100vw - 2rem));
+    text-align: left;
+  }
+
+  .system-info__item {
+    display: block;
+  }
+
+  .system-info__item + .system-info__item {
+    margin-top: 0.25rem;
+  }
+
+  .system-info__item code {
+    margin: 0 0.25rem;
+    color: var(--color-ui-text-muted);
+    font-size: 0.75rem;
+  }
+
   .system-slider {
     display: flex;
     gap: 0.75rem;

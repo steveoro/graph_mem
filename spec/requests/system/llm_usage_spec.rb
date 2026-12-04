@@ -49,7 +49,7 @@ RSpec.describe "System › Settings › LLM usage", type: :request do
         get system_settings_path(tab: "summaries")
       end
 
-      cells = ->(testid) { card.at_css("[data-testid='#{testid}']").css("td").map(&:text) }
+      cells = ->(testid) { card.at_css("[data-testid='#{testid}']").css("td").map { |td| (td.at_xpath("./span[@data-testid]") || td).text } }
       # Calls, ok, errors, fallbacks, refused; then the estimated tokens.
       expect(cells.call("llm-usage-2026-11-04-judge-agent_cli").first(7)).to eq(%w[judge agent_cli 2 0 2 0 1])
       expect(cells.call("llm-usage-2026-11-04-judge-ollama").first(7)).to eq(%w[judge ollama 3 3 0 3 0])
@@ -58,6 +58,39 @@ RSpec.describe "System › Settings › LLM usage", type: :request do
       expect(card.at_css("[data-testid='llm-budget-judge']").text.squish).to eq("judge: calls 0 of 2 left, tokens - today.")
       expect(card.text).not_to include("Zq7Canary", "zq7canary", "/srv/", "Judge:")
     end
+
+    it "labels each non-zero Errors and Refused cell with its breakdown, and leaves the zero cells alone" do
+      line = { task: "scan", provider: "agent_cli", outcome: "error", est_in_tokens: 10, est_out_tokens: 0 }
+      2.times { Llm::Usage.count(line.merge(failure_class: "bridge_unreachable")) }
+      2.times { Llm::Usage.count(line.merge(failure_class: "bridge_busy")) }
+      Llm::Usage.count(line.merge(failure_class: "agent_cli_timeout"))
+      Llm::Usage.count(line.merge(failure_class: "budget_exhausted", refused: "budget_exhausted"))
+      Llm::Usage.count(line.merge(task: "judge", provider: "ollama", outcome: "ok"))
+      day = Llm::Budget.today.iso8601
+
+      get system_settings_path(tab: "summaries")
+
+      errors = card.at_css("[data-testid='setting-tip-llm-usage-#{day}-scan-agent_cli-errors']")
+      button = card.at_css("[data-testid='setting-tip-button-llm-usage-#{day}-scan-agent_cli-errors']")
+      expect(errors.text.squish).to eq("Bridge busy (too many calls at once) bridge_busy 2 Bridge not reachable bridge_unreachable 2 CLI timed out agent_cli_timeout 1")
+      expect(errors.css(".system-info__item").map { |item| item.at_css("code").text }).to eq(%w[bridge_busy bridge_unreachable agent_cli_timeout])
+      expect(errors["role"]).to eq("tooltip")
+      expect(errors.key?("hidden")).to be(true)
+      expect(button["aria-describedby"]).to eq(errors["id"])
+      expect(button["aria-label"]).to eq("Errors: breakdown by reason")
+      expect(button["type"]).to eq("button")
+      expect(card.at_css("[data-testid='setting-tip-llm-usage-#{day}-scan-agent_cli-refused']").text.squish).to eq("Daily cloud budget used up budget_exhausted 1")
+      # The fallbacks, the ok and the zero cells have no button, and a pair without failures has none at all.
+      expect(card.css("button.system-info__button").size).to eq(2)
+      expect(card.at_css("[data-testid='llm-usage-#{day}-judge-ollama']").css("button")).to be_empty
+    end
+  end
+
+  it "has a label for every failure class and refusal reason" do
+    labels = I18n.t("system.settings.summaries.usage.reasons")
+
+    expect(Llm::FailureClass::ALL - labels.keys.map(&:to_s)).to be_empty
+    expect(labels.keys.map(&:to_s) - Llm::FailureClass::ALL).to be_empty
   end
 
   it "refuses a guest (403)" do
