@@ -13,6 +13,7 @@ import threading
 import time
 import unittest
 import uuid
+from unittest import mock
 
 from support import FakeCliCase, agent_cli, write_private
 
@@ -237,20 +238,98 @@ class RunTest(BridgeCase):
         self.assertFalse(self.server.bridge.tripped("devin"))
         self.assertEqual(self.outcome(prompt="@fake answer=ok\n"), (200, None))
 
-    def test_one_run_at_a_time_per_profile(self):
-        results = {}
-        slow = threading.Thread(target=lambda: results.update(slow=self.complete(prompt="@fake sleep=2\n@fake answer=slow\n")))
-        slow.start()
-        deadline = time.monotonic() + 5
-        while not self.server.bridge.locks["devin"].locked() and time.monotonic() < deadline:
+    def hold(self, seconds, profile="devin"):
+        """Start a run that holds the profile's lock for ``seconds``; returns the thread (results in ``self.held``)."""
+        self.held = {}
+        thread = threading.Thread(target=lambda: self.held.update(slow=self.complete(profile=profile,
+                                                                                    prompt="@fake sleep=%s\n@fake answer=slow\n" % seconds)))
+        thread.start()
+        self.wait_until(lambda: self.server.bridge.locks[profile].locked())
+        return thread
+
+    def wait_until(self, condition, seconds=5):
+        deadline = time.monotonic() + seconds
+        while not condition() and time.monotonic() < deadline:
             time.sleep(0.01)
+        self.assertTrue(condition())
+
+    def timed(self, **changes):
         started = time.monotonic()
-        busy = self.complete(prompt="@fake answer=second\n")
-        self.assertLess(time.monotonic() - started, 1.5)
+        answer = self.complete(**changes)
+        return answer, time.monotonic() - started
+
+    def test_one_run_at_a_time_per_profile(self):
+        slow = self.hold(2)
+        # Too little time left to wait (timeout_s 4 is under RUN_FLOOR_S plus one): busy at once.
+        busy, took = self.timed(prompt="@fake answer=second\n", timeout_s=4)
+        self.assertLess(took, 1.5)
         side = self.complete(profile="claude", prompt="@fake answer=side by side\n")
         slow.join()
         self.assertEqual((busy[0], busy[1]["failure_class"]), (429, "bridge_busy"))
-        self.assertEqual((side[0], results["slow"][0]), (200, 200))
+        self.assertEqual((side[0], self.held["slow"][0]), (200, 200))
+
+    def test_a_request_that_finds_the_profile_busy_waits_for_it_and_runs_with_the_time_left(self):
+        slow = self.hold(2)
+        with mock.patch.object(bridge.agent_cli, "run_cli", wraps=bridge.agent_cli.run_cli) as run_cli:
+            answer, took = self.timed(prompt="@fake answer=second\n", timeout_s=30)
+        slow.join()
+        self.assertEqual((answer[0], answer[1]["text"].strip()), (200, "second"))
+        self.assertGreater(took, 0.8)
+        waited = [line for line in self.log_lines() if line["status"] == 200][-1]["wait_ms"]
+        self.assertTrue(500 <= waited <= 5000, waited)
+        # The wait comes off the CLI's timeout: the run got the request's 30 s less what it waited.
+        run_timeout = run_cli.call_args.args[3]
+        self.assertEqual(run_timeout, int(30 - waited / 1000.0))
+        self.assertLess(run_timeout, 30)
+
+    def test_the_wait_gives_up_at_the_bound_and_answers_bridge_busy(self):
+        slow = self.hold(4)
+        with mock.patch.object(bridge, "WAIT_MAX_S", 1):
+            answer, took = self.timed(prompt="@fake answer=second\n", timeout_s=30)
+        self.assertEqual((answer[0], answer[1]["failure_class"]), (429, "bridge_busy"))
+        self.assertTrue(0.8 < took < 3, took)
+        self.assertTrue(900 <= self.log_lines()[-1]["wait_ms"] <= 3000)
+        slow.join()
+
+    def test_the_wait_never_leaves_less_than_the_floor_for_the_run(self):
+        slow = self.hold(5)
+        # timeout_s 7 and a 5 s floor: at most 2 s of waiting, whatever WAIT_MAX_S says.
+        answer, took = self.timed(prompt="@fake answer=second\n", timeout_s=7)
+        self.assertEqual((answer[0], answer[1]["failure_class"]), (429, "bridge_busy"))
+        self.assertTrue(1.5 < took < 3.5, took)
+        # And a timeout at or under the floor doesn't wait at all.
+        answer, took = self.timed(prompt="@fake answer=third\n", timeout_s=bridge.RUN_FLOOR_S)
+        self.assertEqual(answer[0], 429)
+        self.assertLess(took, 1)
+        self.assertEqual(self.log_lines()[-1]["wait_ms"], 0)
+        slow.join()
+
+    def test_a_second_waiter_gets_bridge_busy_at_once(self):
+        slow = self.hold(4)
+        first = {}
+        with mock.patch.object(bridge, "WAIT_MAX_S", 3):
+            waiter = threading.Thread(target=lambda: first.update(answer=self.complete(prompt="@fake answer=waiter\n", timeout_s=30)))
+            waiter.start()
+            self.wait_until(lambda: self.server.bridge.waiting["devin"])
+            answer, took = self.timed(prompt="@fake answer=third\n", timeout_s=30)
+            self.assertEqual((answer[0], answer[1]["failure_class"]), (429, "bridge_busy"))
+            self.assertLess(took, 1)
+            waiter.join()
+        slow.join()
+        # The first waiter gave up at its 3 s bound (the holder runs 4 s); nobody is left waiting.
+        self.assertEqual(first["answer"][0], 429)
+        self.assertFalse(self.server.bridge.waiting["devin"])
+
+    def test_a_lock_that_comes_too_late_for_a_useful_run_is_bridge_busy_and_released(self):
+        bridge_state = self.server.bridge
+        lock = bridge_state.locks["devin"]
+        lock.acquire()
+        threading.Timer(1.2, lock.release).start()
+        # timeout_s 6: it may wait 1 s, so it gives up before the lock frees; the lock is not left held by it.
+        answer, _took = self.timed(prompt="@fake answer=late\n", timeout_s=6)
+        self.assertEqual(answer[0], 429)
+        self.wait_until(lambda: not lock.locked(), seconds=3)
+        self.assertEqual(self.complete(prompt="@fake answer=after\n")[0], 200)
 
     def test_the_log_line_has_no_prompt_answer_stderr_or_token(self):
         run_id = str(uuid.uuid4())
@@ -260,7 +339,11 @@ class RunTest(BridgeCase):
         self.assertEqual(len(lines), 2)
         self.assertEqual(lines[0], dict(lines[0], run_id=run_id, profile="devin", model="fake-model", task="judge",
                                         status=200, failure_class=None))
-        self.assertEqual(set(lines[0]), {"run_id", "profile", "model", "task", "prompt_bytes", "status", "failure_class", "latency_ms"})
+        self.assertEqual(set(lines[0]), {"run_id", "profile", "model", "task", "prompt_bytes", "wait_ms", "status", "failure_class", "latency_ms"})
+        # The time waited for a busy profile: a number (0 here), on a request that reached the profile only.
+        self.assertEqual((lines[0]["wait_ms"], type(lines[0]["wait_ms"])), (0, int))
+        self.assertIsNone(lines[1]["wait_ms"])
+        self.assertNotIn("wait_ms", self.complete()[1])
         self.assertNotIn(CANARY, self.log.getvalue())
         self.assertNotIn(self.token, self.log.getvalue())
 

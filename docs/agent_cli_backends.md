@@ -79,6 +79,13 @@ logged-in CLI). The manual steps:
 - `LLM_BRIDGE_TOKEN_FILE`: the bridge's token, in a file owned by the app's own user, mode 0600. In the
   container (uid 1000), mount a read-only **copy owned by uid 1000** (or the bridge's own file when `<user>`
   is uid 1000). There is no token environment variable.
+- A profile runs one CLI at a time. A call that finds it busy (a background judge call holding it, say) waits
+  up to 10 s for its turn, as long as at least 5 s of its own timeout would be left for the run: the wait comes
+  off the CLI's timeout, so the call never takes longer than before. Otherwise, or when another call already
+  waits, the bridge answers `bridge_busy` at once and the chain moves on (Ollama). The bridge's log line has
+  `wait_ms`. After updating graph_mem on the host, restart the bridge to pick the change up
+  (`systemctl --user restart llm-bridge`); the lockdown gate stays valid, since `bridge.py` is not part of it,
+  so there is no need to run the host setup command again.
 - Check it: **System › Settings › Summaries › Host bridge › Check now**, or `bin/rails llm:bridge_probe`. It
   shows whether the bridge answers, each profile's CLI version and the version its gate passed with, why a
   profile isn't usable (no gate, a failed or stale gate, missing lockdown flags, tripped), and each chain's
