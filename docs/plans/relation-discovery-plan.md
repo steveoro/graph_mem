@@ -7,7 +7,7 @@
 > verb, edges written automatically during idle time and suspended by their reverts, and an idle trigger for the
 > scheduled run. Three PRs, released together as **1.99.0**, after the vector search plan's 1.98.0 train. Every
 > question is answered (see "Answers", 1-20; 19 and 20 came during this plan's review, #219). File:line references are to `8da09929`; each kickoff rechecks them.
-> **Amended 2026-12-04 with answers 21-23** (Steve), on `main` at 1.98.0 (`62e40e7c`): R3-0, compaction in time
+> **Amended 2026-12-04 with answers 21-26** (Steve), on `main` at 1.98.0 (`62e40e7c`): R3-0, compaction in time
 > slices, opens the train ("R3-0"); R3-3 drops production's 3:00-5:30 schedule entries (item 8); the run starts after
 > an idle hour, never at boot; a housekeeping PR and two independent PRs join the 1.99.0 train ("Order, size and
 > version").
@@ -536,7 +536,7 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
     period resumes it at its step instead of starting another. The 6-hour gap (answer 16) counts from the run's
     first start;
   - **no compaction run starts at a fixed time any more** (answer 21), so the gap counts the scheduled run's starts
-    only; the catch-up's reading of compaction runs (`scheduled_run_catch_up_job.rb:154-157`) goes with its start rule;
+    only (answer 24: a compaction run the operator starts doesn't count); the catch-up's reading of compaction runs (`scheduled_run_catch_up_job.rb:154-157`) goes with its start rule;
   - **a run the operator paused stays paused and blocks new idle starts** until the operator resumes or cancels it,
     as the catch-up keeps "a run the operator paused stays paused" today (Graphy #219, round 2). A spec row: "an
     operator-paused run, then an idle hour: nothing starts, nothing resumes";
@@ -561,15 +561,17 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
     entry of this environment's `recurring.yml` section (`scheduled_run.rb:84-92`), so the dropped jobs stay steps. A
     step shows its `recurring.yml` schedule while it has one (the backups, garbage collection, the export cleanup),
     none otherwise. Development's section has no backup and no garbage collection, so its run gains those two steps,
-    each behind its own setting;
+    each behind its own setting (answer 26);
   - **`ScheduledRunCatchUpJob#due_since`** (`scheduled_run_catch_up_job.rb:115-117`) is the previous fire time of the
     compaction entry, the catch-up's "slot missed" rule; with no entry it would fall back to 20 hours ago
     (`OVERDUE_AFTER`). R3-3 removes it with that rule (`overdue_blocker`, `previous_slot`, `OVERDUE_AFTER`, `:34-35`,
     `:72-79`, `:109-133`): the idle hour, the 6-hour gap and the 24-hour fallback replace it;
   - **the review digest** reads the compaction entry for Review's inbox-zero line "Next compaction run …"
     (`ReviewDigest#next_compaction_at`, `review_digest.rb:77-84`; `review/_inbox_zero.html.haml:2`, `:12-13`). With no
-    entry it is nil and production hides the line; an idle start has no next time to show, so R3-3 removes the method
-    and its line.
+    entry it is nil and production hides the line; an idle start has no next time to show, so R3-3 replaces the
+    method and its line with the last maintenance run (answer 25): "Last maintenance run <finished at>, <done> of
+    <total> steps done", read from the scheduled run's own row (`ScheduledRunJob.current`, its OperationProgress),
+    shown only when a run has finished.
 - **The setting:** `scheduled_run_catch_up_enabled` (`app_settings.rb:20`) keeps switching the automatic start on
   and off; its label and help say "Start the scheduled jobs when the machine is idle".
 
@@ -843,7 +845,7 @@ the redesign below, which supersedes the first four questions, and took the reco
 20. **Steve approved all six MCP-visible entries of item 10 on 2026-12-02** (#219), ahead of the PRs that ship them;
     each PR's review checks that it ships what was approved.
 
-Answers 21 to 23 came on 2026-12-04, after the plan merged (#219):
+Answers 21 to 26 came on 2026-12-04, after the plan merged (#219):
 
 21. **R3-3 drops the 3:00-5:30 entries of production's `config/recurring.yml`** (Steve, 2026-12-04; item 8). The
     production host is never on at night, and the idle trigger also covers a host left on at night, so the fixed night
@@ -875,11 +877,18 @@ Answers 21 to 23 came on 2026-12-04, after the plan merged (#219):
        - a graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`,
          `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`, with the tool's output
          byte-identical.
+24. **Only the scheduled run's starts count toward the 6-hour gap** (Steve, 2026-12-04; item 8): a compaction run the
+    operator starts from the Dream state card doesn't block the next idle run, whose compaction step then runs again
+    (about a minute at production's size since R3-0), and its other steps run too.
+25. **Review's inbox-zero line shows the last maintenance run** instead of the next 3:00 compaction (Steve,
+    2026-12-04; item 8): when it finished and how many of its steps were done, from the scheduled run's own row.
+26. **One step list in every environment** (Steve, 2026-12-04; item 8): `ScheduledRun::ORDER`, each step behind its
+    own setting, so development's run gains the backup and garbage collection steps.
 
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19). Answers 21 to 23 amend the merged plan.
+one Graphy's first review of this plan raised (19). Answers 21 to 26 amend the merged plan.
 
 ## What stays out
 
