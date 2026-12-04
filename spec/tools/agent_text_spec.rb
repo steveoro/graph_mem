@@ -63,6 +63,14 @@ RSpec.describe "agent-facing text" do
     end
   end
 
+  # Every registered tool counts, whatever its profile or whether it is advertised.
+  it "keeps every tool description within 2,048 characters" do
+    limit = 2048
+    too_long = all_tools.select { |tool| tool.description.to_s.length > limit }
+    detail = too_long.map { |tool| "#{tool.tool_name} (#{tool.description.to_s.length})" }.join(", ")
+    expect(too_long).to be_empty, "tool descriptions over #{limit} characters: #{detail}"
+  end
+
   it "names only reachable tools in prompt descriptions and texts" do
     registry.prompt_classes.each do |prompt|
       instance = prompt.new
