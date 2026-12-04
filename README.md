@@ -631,7 +631,7 @@ Sign in at `/operator/login`. Default operator credentials: `operator` / `change
 | `GRAPH_MEM_DOCKER_SUBNET` | `172.30.42.0/24` | Subnet of the compose bridge network (only the db container uses it); keep it inside `172.16.0.0/12` and away from your LAN or VPN ranges. Changing it needs `docker compose down` first |
 | `SECRET_KEY_BASE` | generated | Signs sessions and cookies. Unset (and no master key): generated on first boot into the `storage` volume |
 | `RAILS_MASTER_KEY` | -- | Optional: key of your own `config/credentials.yml.enc`, whose `secret_key_base` is then used unless `SECRET_KEY_BASE` is set |
-| `DATABASE_URL` | -- | Full database URL (overrides individual DB settings) |
+| `DATABASE_URL` | -- | Full database URL (overrides individual DB settings). Native runs only: in Docker, `docker-compose.yml` builds the app's own from `DB_PASSWORD`, `DB_PORT` and `DB_NAME` |
 | `DB_BACKUP_HOST_PATH` | `./db/backup` | full path to DB backup(s) folder (default is invalid: docker-compose won't expand special characters) |
 | `OPERATOR_USERNAME` | `operator` | Operator login username for the web dashboard |
 | `OPERATOR_PASSWORD` | `changeme` | Operator login password (production refuses to serve the login form while it is still `changeme`) |
@@ -645,7 +645,7 @@ Sign in at `/operator/login`. Default operator credentials: `operator` / `change
 | `GRAPH_MEM_SCANS` | `on` | `off` disables project scans without touching the mount |
 | `GRAPH_MEM_LOG_DRIVER` | `json-file` | Docker log driver of the app container, `json-file` or `journald`. `bin/up` picks `journald` on a Linux host that has one, when the Docker daemon is that host's own (not Docker Desktop or a remote one), so a rebuild keeps the log ([MCP access control](docs/mcp_access_control.md)) |
 | `LLM_BRIDGE_URL` | -- | Loopback URL of the host bridge for the claude and devin chain entries (only `http://127.0.0.1:<port>`, default port 8765); blank keeps every LLM call on Ollama ([Agent-CLI backends](docs/agent_cli_backends.md)) |
-| `LLM_BRIDGE_TOKEN_FILE` | -- | The bridge's token file, owned by the app's uid, mode 0600, read through the home mount ([Agent-CLI backends](docs/agent_cli_backends.md)) |
+| `LLM_BRIDGE_TOKEN_FILE` | `~/.local/state/agent-cli/bridge.token` (not in the container) | The bridge's token file at its host path, owned by the app's uid, mode 0600. The container reads it through the read-only home mount, so with `GRAPH_MEM_SCAN_HOME` set it must sit inside that folder ([Agent-CLI backends](docs/agent_cli_backends.md)) |
 | `DREAM_STATE_BATCH_SIZE` | `1` | Entities per dream-state compaction batch, 1 to 50 ([dream state](docs/dream_state.md)) |
 | `DREAM_STATE_SLICE_SECONDS` | `2` | Seconds a compaction job runs batches before enqueueing its follow-up, 0 to 30; `0` is one batch per job (the rollback switch). Blank or invalid means the default ([dream state](docs/dream_state.md)) |
 
