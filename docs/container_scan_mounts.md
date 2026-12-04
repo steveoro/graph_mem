@@ -128,7 +128,9 @@ Desktop. Windows paths need a path map, which graph_mem doesn't have yet.
 ## Changing what's scannable
 
 - The **subfolder filter** is runtime: edit it in Settings › Project scans.
-- The **mount** (`GRAPH_MEM_SCAN_HOME`) needs `docker compose up -d`, which recreates `app`.
+- The **mount** (`GRAPH_MEM_SCAN_HOME`) needs the app recreated: `bin/up app`, from the checkout. A plain
+  `docker compose up -d` also recreates it, but falls back to the built-in MCP allowlists, which refuse LAN
+  clients by host name ([MCP access control](mcp_access_control.md#starting-with-binup)).
 
 ## Symlinks
 

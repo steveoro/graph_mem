@@ -34,6 +34,8 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
       EMBEDDING_DIMS: ${EMBEDDING_DIMS:-768}
+      # SUMMARY_* aren't passed, on purpose: in the container Settings › Summaries applies, then the
+      # built-in defaults (the summary URL falls back to OLLAMA_URL). They are for bin/dev only.
       # Optional: the host bridge for the claude and devin chains (script/llm_bridge/setup.sh prints both;
       # docs/agent_cli_backends.md). Blank keeps every call off the bridge. The token file is read at its
       # host path through the home mount below.

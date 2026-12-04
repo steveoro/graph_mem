@@ -2,6 +2,7 @@
 private XDG_RUNTIME_DIR exists) a full run twice. No real CLI, gate, unit, .env or home is touched: the state dir,
 the unit dir and the .env are temp paths, and the gate record comes from lockdown.run_gate in this process."""
 
+import pwd
 import io
 import os
 import shutil
@@ -29,6 +30,7 @@ class SetupCase(FakeCliCase):
         os.mkdir(self.sysbin, 0o700)
         self.calls = os.path.join(self.tmp, "systemctl.log")
         write_private(os.path.join(self.sysbin, "systemctl"), "#!/bin/sh\nprintf '%%s\\n' \"$*\" >>'%s'\nexit 0\n" % self.calls, 0o755)
+        self.linger("yes")
         self.unit = os.path.join(self.config, "systemd", "user", "llm-bridge.service")
         self.env_file = os.path.join(self.tmp, "dot-env")
 
@@ -36,6 +38,11 @@ class SetupCase(FakeCliCase):
         env = dict(os.environ, PATH=self.sysbin + os.pathsep + os.environ["PATH"], XDG_CONFIG_HOME=self.config,
                    AGENT_CLI_STATE=state or self.state)
         return subprocess.run(["sh", SETUP, *args], env=env, stdin=stdin, capture_output=True, text=True, timeout=120)
+
+    def linger(self, value):
+        """A fake ``loginctl``: ``show-user <name> -p Linger`` prints ``Linger=<value>``; None fails like a missing logind."""
+        script = "#!/bin/sh\nexit 1\n" if value is None else "#!/bin/sh\nprintf 'Linger=%s\\n'\n" % value
+        write_private(os.path.join(self.sysbin, "loginctl"), script, 0o755)
 
     def systemctl_calls(self):
         if not os.path.exists(self.calls):
@@ -67,12 +74,29 @@ class DryRunTest(SetupCase):
                          "  LLM_BRIDGE_URL=http://127.0.0.1:8765",
                          "  LLM_BRIDGE_TOKEN_FILE=%s/bridge.token" % fresh,
                          "would append to %s: LLM_BRIDGE_URL=http://127.0.0.1:8765" % self.env_file,
+                         "Recreate graph_mem so it reads them: %s/bin/up app (" % os.path.realpath(os.path.join(BRIDGE_DIR, "..", "..")),
                          "Dry run: nothing was changed."):
             self.assertIn(expected, out)
         self.assertNotIn("/path/to/", out)
+        self.assertNotIn("docker compose up -d app", out)  # falls back to the built-in MCP allowlists; bin/up sets the LAN ones
         for path in (fresh, self.unit, self.env_file):
             self.assertFalse(os.path.lexists(path), path)
         self.assertEqual(self.systemctl_calls(), ["--user show-environment"])
+
+    def test_it_says_whether_the_service_outlives_a_logout_and_never_changes_lingering(self):
+        fresh = os.path.join(self.tmp, "fresh-state")
+        user = pwd.getpwuid(os.getuid()).pw_name  # what `id -un` prints
+        for value, expected in (
+                ("yes", "lingering is on for %s: llm-bridge starts at boot, without a login" % user),
+                ("no", "lingering is off for %s: llm-bridge runs only while you are logged in. To start it at boot, "
+                       "without a login: loginctl enable-linger" % user),
+                (None, "couldn't read lingering for %s (loginctl show-user %s -p Linger): without it, llm-bridge runs "
+                       "only while you are logged in" % (user, user))):
+            self.linger(value)
+            done = self.setup("--dry-run", "--profile", "claude:fake-model", state=fresh)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn(expected, done.stdout)
+        self.assertEqual(self.systemctl_calls(), ["--user show-environment"] * 3)
 
     def test_without_a_systemd_user_session_it_prints_the_serve_command(self):
         os.remove(os.path.join(self.sysbin, "systemctl"))
