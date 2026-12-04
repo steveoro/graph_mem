@@ -101,6 +101,10 @@ GraphMem ships agent-facing rules and a vendor-neutral skill:
   (works in Cursor, Claude Code, Devin, ...; this repo links it from
   `.agents/skills/` and `.claude/skills/`)
 
+Agents keep a project's conventions in an entity named `<Project name> Conventions` (type
+`BestPractice`, part of the project) and the user's preferences in one global `User Preferences`
+entity (type `Preference`).
+
 **Developing GraphMem itself** (editing this repo): see `AGENTS.md` (the one
 rule file for every agent; `CLAUDE.md` imports it) and `docs/development.md`.
 

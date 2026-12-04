@@ -45,6 +45,7 @@ Active plans and the backlog live in [`docs/plans/`](../).
 | [`first-run-setup-plan.md`](first-run-setup-plan.md) | First-run setup: a fresh clone boots without a shared master key or a hand-made `database.yml` | 1.95.0 |
 | [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md) | Dream State R2: a lifecycle for relations (ended, dated, linked to their replacement), over MCP, REST and the operator UI, graph_mem-sql v2, the `relation_review` apply and its policy, write provenance, with its "As built" notes | 1.97.0 |
 | [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md) | MariaDB vector search: zero-vector guards and the bench (A, B), the exact search's binary literal and the recall check, with the ANN path deferred (C), no vector on default loads (E), `suggest_merges` batches, budget and `ann` mode (D), per-channel search weights (G), FULLTEXT channels for names (H) and facts (I), with its "As built" notes and "Deferred" list | 1.93.5, 1.98.0 |
+| [`entity_search_improvements.md`](entity_search_improvements.md) | The old design of the entity search behind the removed `SearchEntitiesTool` (tokens, fields, relevance scoring); the `search` tool replaced it | tool removed in 1.55.0 |
 
 Removed as noise (still in git history): the chores D-1–D-3 step list (1.55.3) and the F2a, F2b and F2c
 task-by-task implementation plans (their designs above keep the decisions).
