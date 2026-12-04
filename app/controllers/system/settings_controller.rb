@@ -9,6 +9,9 @@ module System
 
     self.nav_section = :settings
 
+    # The Host bridge block's DOM id (_bridge_probe.html.haml), which bridge_probe's Turbo Stream replaces.
+    BRIDGE_PROBE_ID = "settings-bridge-probe"
+
     # GET /system/settings?tab=<group>
     def show
       AppSettings.clear_cache
@@ -38,12 +41,19 @@ module System
     end
 
     # POST /system/settings/bridge_probe: asks the host bridge for its health once (agent-CLI PR4)
-    # and shows Settings › Summaries with the answer. Operator only (BaseController); no state kept.
+    # and shows the answer. Operator only (BaseController); no state kept. Turbo (the Check now button)
+    # gets a stream replacing the Host bridge block in place, because it refuses a 200 page in answer to
+    # a form ("Form responses must redirect to another location"); a plain form post gets Settings › Summaries.
+    # HTML is listed first because a bare `Accept: */*` (curl, a script) gets the first format; Turbo's
+    # Accept names the stream first, so it still gets the stream.
     def bridge_probe
       AppSettings.clear_cache
       @group = SettingsSchema.group(:summaries)
       @bridge_probe = Llm::BridgeProbe.call(chains: true)
-      render :show
+      respond_to do |format|
+        format.html { render :show }
+        format.turbo_stream { render turbo_stream: turbo_stream.replace(BRIDGE_PROBE_ID, partial: "system/settings/bridge_probe") }
+      end
     end
 
     private
