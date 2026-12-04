@@ -161,7 +161,9 @@ fi
 # can't hang bin/up. Bash builtins and sleep only: no timeout(1), which macOS lacks (and bash 3.2 has no
 # `wait -n`), so it polls every 0.1 s. Without sleep it runs "$@" unbounded rather than kill it at once.
 bounded() {
-  local limit=$(( ${GRAPH_MEM_DOCKER_WAIT:-10} * 10 )) ticks=0 pid
+  local seconds=${GRAPH_MEM_DOCKER_WAIT:-10} limit ticks=0 pid
+  [[ $seconds =~ ^[0-9]+$ ]] || seconds=10 # a typo can't abort bin/up under set -eu (Graphy, #230)
+  limit=$(( 10#$seconds * 10 ))
   if ! command -v sleep >/dev/null 2>&1; then
     "$@"
     return

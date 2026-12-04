@@ -692,7 +692,8 @@ Added by answer 23, first in the train. File:line references here are to `62e40e
   (`unfinished("DreamStateCompactionJob")`, `compaction_job_live?`), which fewer, longer jobs keep true for the
   whole run.
 - **The rollback switch:** `DREAM_STATE_SLICE_SECONDS=0` is one batch per job, today's behaviour, with no code
-  change.
+  change: `docker-compose.yml` passes it to the app with its default, so `.env` and `bin/up` apply it; a blank or
+  non-numeric value means the default (Graphy, #230).
 - **Measured** on the test database with a synthetic graph of about 500 entities: the jobs per full run and its wall
   time, at slice 0 and at the default slice (R3-0's PR).
 

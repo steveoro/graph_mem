@@ -216,6 +216,18 @@ RSpec.describe "bin/up" do
       end
     end
 
+    # A typo in this spec knob falls back to 10 s instead of aborting bin/up under set -eu (Graphy, #230).
+    %w[abc 1.5 -1 08].each do |wait|
+      it "falls back to 10 s when GRAPH_MEM_DOCKER_WAIT is #{wait.inspect}, instead of aborting" do
+        with_journal_socket do |socket|
+          stdout, stderr, status = run_up(linux.merge("docker" => local_docker), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket, "GRAPH_MEM_DOCKER_WAIT" => wait })
+
+          expect(status).to be_success, stderr
+          expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=journald (detected)")
+        end
+      end
+    end
+
     it "still asks docker, unbounded, when sleep is missing" do
       with_journal_socket do |socket|
         stdout, = run_up(linux.merge("docker" => local_docker), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket }, without: %w[sleep])

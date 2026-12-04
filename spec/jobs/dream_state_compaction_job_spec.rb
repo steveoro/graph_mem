@@ -196,6 +196,19 @@ RSpec.describe DreamStateCompactionJob, type: :job do
   # R3-0: a job runs batches for up to SLICE_SECONDS, each batch under its own locks, then enqueues
   # one follow-up while work remains. A ticking clock (one second a read) makes SLICE_SECONDS n
   # allow n batches; the clock is read once at the start and after each batch, between the locks.
+  describe ".slice_seconds" do
+    # DREAM_STATE_SLICE_SECONDS reaches the app blank when docker-compose passes an unset one, or as a typo:
+    # neither may switch slicing off (0) (Graphy, #230).
+    {
+      nil => 2, "" => 2, "abc" => 2, "2.5" => 2,
+      "0" => 0, "5" => 5, "010" => 10, "-5" => 0, "45" => 30
+    }.each do |value, seconds|
+      it "reads #{value.inspect} as #{seconds}" do
+        expect(described_class.slice_seconds(value)).to eq(seconds)
+      end
+    end
+  end
+
   describe "time slices" do
     include ActiveSupport::Testing::TimeHelpers
 

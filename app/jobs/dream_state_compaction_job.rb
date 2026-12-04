@@ -15,9 +15,18 @@ class DreamStateCompactionJob < ApplicationJob
 
   # How long a batch waits to run again when the membership lock stayed busy.
   LOCK_RETRY_WAIT = 1.minute
+  DEFAULT_SLICE_SECONDS = 2
+
+  # @param value [String, nil] DREAM_STATE_SLICE_SECONDS
+  # @return [Integer] whole seconds, clamped to 0..30; blank or not a whole number gives the default (a
+  #   blank value from docker-compose or a typo must not switch slicing off, as 0 does) (Graphy, #230)
+  def self.slice_seconds(value)
+    (Integer(value.presence || DEFAULT_SLICE_SECONDS.to_s, 10, exception: false) || DEFAULT_SLICE_SECONDS).clamp(0, 30)
+  end
+
   # How long one job keeps running batches before it hands the run to a follow-up job, in whole
   # seconds (DREAM_STATE_SLICE_SECONDS, 0 to 30). 0 is one batch per job, the behaviour before R3-0.
-  SLICE_SECONDS = ENV.fetch("DREAM_STATE_SLICE_SECONDS", "2").to_i.clamp(0, 30)
+  SLICE_SECONDS = slice_seconds(ENV["DREAM_STATE_SLICE_SECONDS"])
   # A run in one of these has nothing left to do.
   ENDED = %w[completed failed].freeze
   # Batch results after which the run has work left (#run_batch).

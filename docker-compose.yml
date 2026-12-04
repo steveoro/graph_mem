@@ -41,6 +41,11 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
       EMBEDDING_DIMS: ${EMBEDDING_DIMS:-768}
+      # Dream-state compaction (docs/dream_state.md): entities per batch, and the seconds a job runs batches
+      # (0 = one batch per job, R3-0's rollback switch). The defaults are spelled out, so an unset one
+      # doesn't arrive blank.
+      DREAM_STATE_BATCH_SIZE: ${DREAM_STATE_BATCH_SIZE:-1}
+      DREAM_STATE_SLICE_SECONDS: ${DREAM_STATE_SLICE_SECONDS:-2}
       # SUMMARY_* aren't passed, on purpose: in the container Settings › Summaries applies, then the
       # built-in defaults (the summary URL falls back to OLLAMA_URL). They are for bin/dev only.
       # Optional: the host bridge for the claude and devin chains (script/llm_bridge/setup.sh prints both;
