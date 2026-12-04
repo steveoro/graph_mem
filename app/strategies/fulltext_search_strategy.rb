@@ -6,11 +6,9 @@
 # finds "Synth Order Service"); it can't split CamelCase or `_`-joined names (one token each to the index)
 # and never sees words of 1-2 letters, so it is fused with the `LIKE` matching, never in its place.
 #
-# The query string is built from user text, so only word characters survive: the text is cut at
-# MAX_INPUT_LENGTH (invalid bytes become spaces) and split on anything that isn't a word character, which
-# drops every boolean operator (`+ - < > ( ) ~ * " @`). The tokens of MIN_TOKEN_LENGTH to MAX_TOKEN_LENGTH
-# characters that aren't stopwords are kept, at most MAX_TOKENS of them, each followed by `*`. The string is
-# a bound parameter of a fixed SQL text. No token left, no query.
+# The query string is built from user text by FulltextQuery (shared with the facts' channel,
+# ObservationFulltextSearchStrategy): only word characters survive, and it is a bound parameter of a fixed SQL
+# text. No token left, no query.
 #
 #   FulltextSearchStrategy.boolean_query("order serv")                  # => "order* serv*"
 #   FulltextSearchStrategy.boolean_query("order serv", require_all: true) # => "+order* +serv*"
@@ -19,32 +17,12 @@
 class FulltextSearchStrategy
   # The match, its columns those of the index. `?` is the boolean string, bound.
   MATCH_SQL = "MATCH(memory_entities.name, memory_entities.aliases) AGAINST(? IN BOOLEAN MODE)"
-  # InnoDB's innodb_ft_min_token_size and innodb_ft_max_token_size defaults: shorter or longer words
-  # are not in the index.
-  MIN_TOKEN_LENGTH = 3
-  MAX_TOKEN_LENGTH = 84
-  MAX_TOKENS = 8
-  MAX_INPUT_LENGTH = 1_000
-  # InnoDB's default stopword list (INFORMATION_SCHEMA.INNODB_FT_DEFAULT_STOPWORD), the words of 3 or more
-  # letters. They are not indexed, so a required one (`+the*`) would match nothing.
-  STOPWORDS = %w[about are com for from how that the this und was what when where who will with www].to_set.freeze
+  # FulltextQuery's limits and stopwords, as FulltextSearchStrategy::MAX_TOKENS and so on.
+  include FulltextQuery
 
-  # @param query [String, nil] user text
-  # @return [Array<String>] the kept tokens, downcased, unique, in query order (at most MAX_TOKENS)
-  def self.tokens(query)
-    query.to_s[0, MAX_INPUT_LENGTH].scrub(" ").downcase.scan(/[[:word:]]+/).select do |token|
-      token.length.between?(MIN_TOKEN_LENGTH, MAX_TOKEN_LENGTH) && token.match?(/[[:alnum:]]/) && !STOPWORDS.include?(token)
-    end.uniq.first(MAX_TOKENS)
-  end
-
-  # @param query [String, nil] user text
-  # @param require_all [Boolean] true: every token must match (`+tok*`); false: any (ranked by how many)
-  # @return [String, nil] the boolean-mode string, nil when no token is left
-  def self.boolean_query(query, require_all: false)
-    tokens = tokens(query)
-    return if tokens.empty?
-
-    tokens.map { |token| "#{'+' if require_all}#{token}*" }.join(" ")
+  class << self
+    # @see FulltextQuery.tokens
+    delegate :tokens, :boolean_query, to: FulltextQuery
   end
 
   def initialize
