@@ -19,8 +19,9 @@ module SqlExport
     # A migration that touches memory_entities, memory_observations or memory_relations (an index-only
     # one aside) adds a new version directory; any other migration moves the newest version's
     # max_schema (a spec fails until one of the two is done). v1 stays frozen: a 1.97 target is past
-    # its ceiling, so its own guard refuses a v1 script with "upgrade graph_mem on the source machine".
-    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261201120000" }.freeze
+    # its ceiling, so its own guard refuses a v1 script with "upgrade graph_mem on the source machine". v2 moved
+    # from 20261201120000 (1.97.0) to 20261204120000 in 1.98.0: the facts' FULLTEXT index, index only.
+    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261204120000" }.freeze
     CURRENT_VERSION = MAX_SCHEMA.keys.max
     # From this version on the validator doesn't compare the ceiling a script carries (#after_data?): the
     # import runs this app's template, so moving max_schema doesn't invalidate the scripts made before.
