@@ -135,6 +135,17 @@
     content: "";
   }
 
+  /* Opened above the button when it doesn't fit below (settings_tip_controller.js); the bridge moves under it. */
+  .system-info__tip--above {
+    top: auto;
+    bottom: calc(100% + 0.375rem);
+  }
+
+  .system-info__tip--above::before {
+    top: 100%;
+    bottom: auto;
+  }
+
   .system-slider {
     display: flex;
     gap: 0.75rem;

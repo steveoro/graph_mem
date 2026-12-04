@@ -50,6 +50,30 @@ RSpec.describe "System › Settings info tooltip", type: :system do
     expect(page).to have_css(tip, visible: :hidden)
   end
 
+  it "opens above the button when it doesn't fit below inside the window, and below when it does" do
+    visit system_settings_path(tab: "search")
+    wait_for_stimulus
+    key = "search_weight_observation_fulltext"
+    last_button = find("[data-testid='setting-tip-button-#{key}']")
+    last_tip = "[data-testid='setting-tip-#{key}']"
+    fits = ->(selector) { page.evaluate_script("(() => { const r = document.querySelector(\"#{selector}\").getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight })()") }
+
+    page.current_window.resize_to(1280, 700)
+    last_button.execute_script("this.scrollIntoView({ block: 'end' })")
+    last_button.click
+    expect(page).to have_css("#{last_tip}.system-info__tip--above", visible: :visible)
+    expect(fits.call(last_tip)).to be(true)
+
+    last_button.click
+    page.current_window.resize_to(1280, 2400)
+    last_button.click
+    expect(page).to have_css(last_tip, visible: :visible)
+    expect(page).to have_no_css("#{last_tip}.system-info__tip--above")
+    expect(fits.call(last_tip)).to be(true)
+  ensure
+    page.current_window.resize_to(1280, 800)
+  end
+
   it "never submits the form" do
     button.click
     expect(page).to have_current_path(system_settings_path(tab: "embeddings"))
