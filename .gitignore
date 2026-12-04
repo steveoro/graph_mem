@@ -53,3 +53,6 @@
 .windsurfrules
 graphify-out/
 graph_mem_import*.json
+
+# Claude Code worktrees (one per agent session) are local checkouts, never content.
+.claude/worktrees/
