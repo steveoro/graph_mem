@@ -236,7 +236,7 @@ RSpec.describe "System › Settings info tooltips", type: :request do
         expect(AppSettings.where(var: keys + switches)).to be_empty
       end
 
-      it "counts it when the same save turns its switch on, and the stored switch when it isn't posted (its default, 0.1, keeps four zeros)" do
+      it "counts it when the same save turns its switch on, and the stored switch when it isn't posted (its default, 0.05, keeps four zeros)" do
         patch system_settings_path, params: { tab: "search", settings: four_zeros.merge("search_weight_observation_fulltext" => "2",
                                                                                          "search_fulltext_observations_enabled" => "1") }
         expect(response).to redirect_to(system_settings_path(tab: "search"))
@@ -246,7 +246,7 @@ RSpec.describe "System › Settings info tooltips", type: :request do
         AppSettings.where(var: "search_weight_observation_fulltext").delete_all
         patch system_settings_path, params: { tab: "search", settings: four_zeros }
         expect(response).to redirect_to(system_settings_path(tab: "search"))
-        expect(AppSettings.search_weights[:observation_fulltext]).to eq(0.1)
+        expect(AppSettings.search_weights[:observation_fulltext]).to eq(0.05)
       end
 
       it "refuses turning its switch off when only the facts' weight is above 0" do
@@ -272,11 +272,12 @@ RSpec.describe "System › Settings info tooltips", type: :request do
           .to include("active facts", "words and word beginnings in any order", "best-matching fact", "one fact must hold every word",
                       "CamelCase", "_-joined", "1-2 letters", "its own switch", "Off by default", "search results are exactly as before")
         expect(weight.at_css("#setting_search_weight_observation_fulltext_tip").text)
-          .to include("Applies only while FULLTEXT matching of facts is on", "results are exactly as before", "0.1 is the default",
-                      "up to 3", "MRR 0.86 to 0.73", "0.1 kept it at about 0.86", "It doesn't apply to subgraph mode")
-        expect(weight.at_css("#setting_search_weight_observation_fulltext_help").text).to end_with("Default 0.1.")
+          .to include("Applies only while FULLTEXT matching of facts is on", "results are exactly as before", "0.05 is the default",
+                      "up to 3", "from 2nd to 12th place", "MRR 0.86 to 0.73", "0.05 kept every name query in the top 10",
+                      "It doesn't apply to subgraph mode")
+        expect(weight.at_css("#setting_search_weight_observation_fulltext_help").text).to end_with("Default 0.05.")
         expect(weight.at_css("input#setting_search_weight_observation_fulltext").attributes.transform_values(&:value))
-          .to include("type" => "number", "min" => "0", "max" => "3", "value" => "0.1")
+          .to include("type" => "number", "min" => "0", "max" => "3", "value" => "0.05")
       end
 
       it "saves the switch on and off, read back by search, apart from the names' switch" do

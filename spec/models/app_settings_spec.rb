@@ -152,7 +152,7 @@ RSpec.describe AppSettings, type: :model do
   # 1.98.0 (step 6a of the vector search plan): one weight per hybrid search channel, read uncached.
   describe ".search_weights" do
     let(:keys) { AppSettings::SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" } }
-    let(:defaults) { { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25, observation_fulltext: 0.1 } }
+    let(:defaults) { { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25, observation_fulltext: 0.05 } }
 
     after { AppSettings.where(var: keys).delete_all }
 
@@ -162,20 +162,20 @@ RSpec.describe AppSettings, type: :model do
       AppSettings.where(var: "search_weight_#{channel}").update_all(value: value.to_yaml) # as the console could write it
     end
 
-    it "names the six channels, each a float field with the range 0-3, defaulting to 1.0 except fulltext at 0.25 and observation_fulltext at 0.1" do
+    it "names the six channels, each a float field with the range 0-3, defaulting to 1.0 except fulltext at 0.25 and observation_fulltext at 0.05" do
       expect(AppSettings::SEARCH_WEIGHT_CHANNELS).to eq(%w[text entity_vector observation_vector temporal fulltext observation_fulltext])
       expect(AppSettings::SEARCH_WEIGHT_DEFAULTS).to eq("text" => 1.0, "entity_vector" => 1.0, "observation_vector" => 1.0,
-                                                        "temporal" => 1.0, "fulltext" => 0.25, "observation_fulltext" => 0.1)
+                                                        "temporal" => 1.0, "fulltext" => 0.25, "observation_fulltext" => 0.05)
       AppSettings::SEARCH_WEIGHT_DEFAULTS.each do |channel, default|
         expect(AppSettings.get_field("search_weight_#{channel}")).to include(type: :float, default: default)
         expect(SettingsSchema.field("search_weight_#{channel}").range).to eq(0..3)
       end
     end
 
-    it "is each channel's default when nothing is stored: 1.0, 0.25 for fulltext and 0.1 for observation_fulltext" do
+    it "is each channel's default when nothing is stored: 1.0, 0.25 for fulltext and 0.05 for observation_fulltext" do
       expect(AppSettings.search_weights).to eq(defaults)
       expect(AppSettings.search_weight_fulltext).to eq(0.25)
-      expect(AppSettings.search_weight_observation_fulltext).to eq(0.1)
+      expect(AppSettings.search_weight_observation_fulltext).to eq(0.05)
     end
 
     it "is each channel's default when the read fails" do
@@ -206,7 +206,7 @@ RSpec.describe AppSettings, type: :model do
 
       store("fulltext", "heavy")
       store("observation_fulltext", "heavy")
-      expect(AppSettings.search_weights.values_at(:fulltext, :observation_fulltext)).to eq([ 0.25, 0.1 ])
+      expect(AppSettings.search_weights.values_at(:fulltext, :observation_fulltext)).to eq([ 0.25, 0.05 ])
     end
 
     it "sees a change written by another process at once (no cache)" do
@@ -281,7 +281,7 @@ RSpec.describe AppSettings, type: :model do
 
   # PR H review (Graphy, #225): what one search reads, the switches and the weights, in one statement.
   describe ".search_settings" do
-    let(:defaults) { { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25, observation_fulltext: 0.1 } }
+    let(:defaults) { { text: 1.0, entity_vector: 1.0, observation_vector: 1.0, temporal: 1.0, fulltext: 0.25, observation_fulltext: 0.05 } }
 
     after { AppSettings.where(var: AppSettings::SEARCH_SETTING_VARS).delete_all }
 

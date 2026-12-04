@@ -62,12 +62,13 @@ class AppSettings < RailsSettings::Base
   # 2026-12-03): on the search eval's synthetic query set, FULLTEXT at 1.0 lowered summary-mode MRR (0.917 to
   # 0.841): it can't split CamelCase or `_`-joined names, so where it can't see the right entity its matches on
   # other names push that entity down; 0.25 kept MRR at about 0.92, still above off (0.917), and lifted
-  # recall@10. observation_fulltext at 0.1 (PR I, from the same set): any word of a query matches in many facts,
-  # and facts name other entities' words, so with the names' FULLTEXT on too, 0.25 lowered the name queries' MRR
-  # (CamelCase and `_`-joined ones 0.86 to 0.73) where 0.1 kept them about where the names' channel left them; the
-  # fact queries' answers ranked the same at any weight there. Subgraph mode doesn't use the weights.
+  # recall@10. observation_fulltext at 0.05 (PR I, from the same set; for Steve to confirm): any word of a query
+  # matches in many facts, and facts name other entities' words, so with the names' FULLTEXT on too its matches push
+  # name queries down: at 0.1 `schema/migrator` fell from 2nd to 12th, at 0.25 the CamelCase and `_`-joined ones'
+  # MRR fell from 0.86 to 0.73; at 0.05 every name query stayed in the top 10 and the set's MRR was highest, and the
+  # fact queries' answers ranked the same at any weight above 0. Subgraph mode doesn't use the weights.
   SEARCH_WEIGHT_DEFAULTS = SEARCH_WEIGHT_CHANNELS.to_h { |channel| [ channel, SEARCH_WEIGHT.first ] }
-                                                 .merge("fulltext" => 0.25, "observation_fulltext" => 0.1).freeze
+                                                 .merge("fulltext" => 0.25, "observation_fulltext" => 0.05).freeze
   SEARCH_WEIGHT_CHANNELS.each do |channel|
     field :"search_weight_#{channel}", default: SEARCH_WEIGHT_DEFAULTS[channel], type: :float,
           validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: SEARCH_WEIGHT.last.max } }

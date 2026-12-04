@@ -56,8 +56,8 @@ RSpec.describe HybridSearchStrategy, "facts' FULLTEXT channel" do
   def labels = search.to_h { |result| [ letter(result), result.matched_fields ] }
 
   # The fused scores computed by hand (the rank-0 term is 1/61, rank 1 1/62, rank 2 1/63), at the facts' FULLTEXT
-  # weight's default, 0.1, unless given.
-  def fused(facts: 0.1)
+  # weight's default, 0.05, unless given.
+  def fused(facts: 0.05)
     {
       "W" => 2 * (1.0 / 62) + (1.0 / 61) + facts * (1.0 / 62) + (1.0 / 61),
       "T" => 2 * (1.0 / 61) + (1.0 / 62),
@@ -75,10 +75,10 @@ RSpec.describe HybridSearchStrategy, "facts' FULLTEXT channel" do
     expect(scores).to eq(fused(facts: 0.0).except("X"))
   end
 
-  it "adds its RRF term after the observation-vector channel's when on, at its default weight 0.1, labelled observation_fulltext" do
+  it "adds its RRF term after the observation-vector channel's when on, at its default weight 0.05, labelled observation_fulltext" do
     switch_on
 
-    expect(AppSettings.search_weights[:observation_fulltext]).to eq(0.1)
+    expect(AppSettings.search_weights[:observation_fulltext]).to eq(0.05)
     expect(scores).to eq(fused)
     expect(names).to eq(%w[W T V O X])
     expect(labels).to include("W" => %w[name observation_semantic observation_fulltext temporal],
@@ -111,7 +111,7 @@ RSpec.describe HybridSearchStrategy, "facts' FULLTEXT channel" do
     allow_any_instance_of(FulltextSearchStrategy).to receive(:search).and_return([ x.id ])
 
     expect(labels["X"]).to eq(%w[fulltext observation_fulltext])
-    expect(scores["X"]).to eq(0.25 * (1.0 / 61) + 0.1 * (1.0 / 63))
+    expect(scores["X"]).to eq(0.25 * (1.0 / 61) + 0.05 * (1.0 / 63))
   end
 
   it "passes its hits to the temporal channel as candidates, like the other channels' hits" do

@@ -21,14 +21,14 @@ module SearchEval
   # The report's runs: mode, then each FULLTEXT channel's switch and weight (nil: its default,
   # AppSettings::SEARCH_WEIGHT_DEFAULTS), the entities' (PR H) then the facts' (PR I). The weights only apply to
   # summary mode (subgraph mode doesn't fuse with RRF), so the others are measured there only: PR H's 1.0 and
-  # 0.5, and the facts' 0.25, 0.5 and 1.0, with the entities' channel off and on.
+  # 0.5, and the facts' 0.1, 0.25 and 1.0, with the entities' channel off and on.
   Run = Data.define(:mode, :fulltext, :weight, :facts, :fact_weight)
   RUNS = [
     [ :summary, false, nil, false, nil ], [ :summary, true, nil, false, nil ], [ :summary, true, 1.0, false, nil ],
     [ :summary, true, 0.5, false, nil ],
-    [ :summary, false, nil, true, nil ], [ :summary, false, nil, true, 0.25 ], [ :summary, false, nil, true, 0.5 ],
+    [ :summary, false, nil, true, nil ], [ :summary, false, nil, true, 0.1 ], [ :summary, false, nil, true, 0.25 ],
     [ :summary, false, nil, true, 1.0 ],
-    [ :summary, true, nil, true, nil ], [ :summary, true, nil, true, 0.25 ], [ :summary, true, nil, true, 0.5 ],
+    [ :summary, true, nil, true, nil ], [ :summary, true, nil, true, 0.1 ], [ :summary, true, nil, true, 0.25 ],
     [ :summary, true, nil, true, 1.0 ],
     [ :subgraph, false, nil, false, nil ], [ :subgraph, true, nil, false, nil ], [ :subgraph, false, nil, true, nil ],
     [ :subgraph, true, nil, true, nil ]
@@ -176,7 +176,8 @@ module SearchEval
                "#{format('%.1f', result[:median_ms])} | #{format('%.1f', result[:p95_ms])} |"
     end
     columns = { "Summary off" => RUNS[0], "Summary names on" => RUNS[1], "Summary facts on" => RUNS[4],
-                "Summary both on" => RUNS[8], "Summary both on (facts 0.25)" => RUNS[9], "Summary both on (facts 1.0)" => RUNS[11],
+                "Summary both on" => RUNS[8], "Summary both on (facts 0.1)" => RUNS[9], "Summary both on (facts 0.25)" => RUNS[10],
+                "Summary both on (facts 1.0)" => RUNS[11],
                 "Subgraph off" => RUNS[12], "Subgraph names on" => RUNS[13], "Subgraph facts on" => RUNS[14], "Subgraph both on" => RUNS[15] }
     lines += [ "", "Rank of the first relevant entity (- : not in the first #{DEPTH}):", "",
                "| Query | Kind | #{columns.keys.join(' | ')} |", "|---|---|#{'---|' * columns.size}" ]
