@@ -63,6 +63,16 @@ RSpec.describe "System › Settings › Host bridge", type: :request do
       expect(stub.requests.size).to eq(1)
     end
 
+    it "answers a bare */* (curl, a script) with the Summaries page, not the stream" do
+      start_bridge_stub { [ 200, health ] }
+      post system_bridge_probe_path, headers: { "Accept" => "*/*" }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq("text/html")
+      expect(response.body).to include("settings-form-summaries")
+      expect(block.at_css("[data-testid='bridge-probe-profile-claude']").text.squish).to start_with("claude: CLI found (0.0.2 (Zq7 CLI))")
+    end
+
     it "says why the bridge isn't usable" do
       start_bridge_stub { [ 401, "" ] }
       post system_bridge_probe_path
