@@ -57,10 +57,11 @@ RSpec.describe "System › Settings info tooltip", type: :system do
     last_button = find("[data-testid='setting-tip-button-#{key}']")
     last_tip = "[data-testid='setting-tip-#{key}']"
     rect = ->(selector) { page.evaluate_script("(() => { const r = document.querySelector(\"#{selector}\").getBoundingClientRect(); return [r.top, r.bottom, window.innerHeight] })()") }
-    # The placement is measured against the label row, whose `position: relative` comes from the stylesheet,
-    # which CI doesn't build (as navigation_spec notes): there the tip is inline text, with nothing to place.
+    # The placement is measured against the label row, whose `position: relative` comes from the built
+    # stylesheet (CI builds it before rspec): without it the tip is inline text, with nothing to place.
     styled = page.evaluate_script("getComputedStyle(document.querySelector(\"#{last_tip}\")).position === 'absolute'")
-    skip "needs the built Tailwind stylesheet (bin/rails tailwindcss:build), which CI doesn't build" unless styled
+    # A local safety net: CI builds the stylesheet, but a checkout that never ran the build would fail here.
+    skip "needs the built Tailwind stylesheet (RAILS_ENV=test bin/rails tailwindcss:build)" unless styled
 
     # At the bottom of windows of several heights (font metrics differ between machines, so one height
     # could leave a few pixels to spare by chance), the open tip is above and wholly inside the window.

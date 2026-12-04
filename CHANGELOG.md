@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The app's log survives `bin/up --build`.** The app service's log driver is now `${GRAPH_MEM_LOG_DRIVER:-json-file}` (with a `tag` option, the one option json-file and journald share); `bin/up` sets it to `journald` on a Linux host whose journald socket exists, and keeps json-file elsewhere (macOS, a Linux host without journald), or what you put in the environment or `.env`. A json-file log is deleted with its container, so a rebuild used to wipe the `[llm]` lines. `bin/up --print` shows the choice. The database service is unchanged (a rebuild doesn't recreate it, and changing it would). New troubleshooting section: [Why did an LLM call fall back?](docs/troubleshooting.md#why-did-an-llm-call-fall-back). Rebuild with `bin/up --build` to apply it.
+- **CI builds the stylesheet.** The rspec job runs `RAILS_ENV=test bin/rails tailwindcss:build` before the suite, so the system specs that measure layout run on CI instead of skipping (the Settings tooltip's placement example did). No app change.
 
 ## [1.98.0] - 2026-12-04
 
