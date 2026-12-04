@@ -3,6 +3,7 @@
 require "spec_helper"
 require "fileutils"
 require "open3"
+require "socket"
 require "tmpdir"
 
 # UI-2a A5: bin/up's LAN detection, run as `bin/up --print` from a temp copy with fake ip/route/
@@ -130,8 +131,8 @@ RSpec.describe "bin/up" do
     expect(status).to be_success
     expect(stderr.lines.size).to eq(1)
     expect(stderr).to start_with("bin/up: LAN detection failed:").and include("using the built-in defaults")
-    expect(stdout.lines.size).to eq(3)
-    expect(stdout.lines).to all(match(/\AGRAPH_MEM_MCP_ALLOWED_\w+ unset \(built-in default: /))
+    expect(stdout.lines.size).to eq(4)
+    expect(stdout.lines).to all(match(/\AGRAPH_MEM_(MCP_ALLOWED|LOG_DRIVER)\w* unset \(built-in default: /))
   end
 
   it "falls back when the ip output can't be parsed" do
@@ -151,11 +152,80 @@ RSpec.describe "bin/up" do
     expect(stderr).to include("GRAPH_MEM_MCP_ALLOWED_IPS=10.9.0.0/16 (.env)")
   end
 
+  describe "the app container's log driver" do
+    # A real unix socket stands in for the host's journald (bin/up only tests that the path is a socket).
+    def with_journal_socket
+      path = File.join(@root, "journal.sock")
+      server = UNIXServer.new(path)
+      yield path
+    ensure
+      server&.close
+    end
+
+    it "picks journald on Linux when the host's journald socket exists" do
+      with_journal_socket do |socket|
+        stdout, stderr, status = run_up(linux, env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket })
+
+        expect(status).to be_success
+        expect(stderr).to be_empty
+        expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=journald (detected)")
+      end
+    end
+
+    it "keeps json-file on Linux without a journald socket" do
+      stdout, = run_up(linux, env: { "GRAPH_MEM_JOURNAL_SOCKET" => File.join(@root, "absent.sock") })
+
+      expect(stdout).to include("GRAPH_MEM_LOG_DRIVER unset (built-in default: json-file; no journald socket on this host)")
+    end
+
+    it "keeps json-file on macOS, journald socket or not" do
+      with_journal_socket do |socket|
+        stdout, = run_up(macos, env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket })
+
+        expect(stdout).to include("GRAPH_MEM_LOG_DRIVER unset (built-in default: json-file; journald is Linux only)")
+      end
+    end
+
+    it "lets the environment choose the driver over .env and detection" do
+      with_journal_socket do |socket|
+        stdout, = run_up(linux, env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket, "GRAPH_MEM_LOG_DRIVER" => "json-file" }, dotenv: "GRAPH_MEM_LOG_DRIVER=journald\n")
+
+        expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=json-file (ENV)")
+      end
+    end
+
+    it "lets .env choose the driver over detection" do
+      with_journal_socket do |socket|
+        stdout, = run_up(linux, env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket }, dotenv: "GRAPH_MEM_LOG_DRIVER=\"json-file\"\n")
+
+        expect(stdout).to include("GRAPH_MEM_LOG_DRIVER=json-file (.env)")
+      end
+    end
+
+    it "exports the detected driver to compose" do
+      with_journal_socket do |socket|
+        stdout, = run_up(linux.merge("docker" => 'echo "driver=${GRAPH_MEM_LOG_DRIVER-<unset>}"'), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket }, args: [])
+
+        expect(stdout.lines.map(&:chomp)).to eq([ "driver=journald" ])
+      end
+    end
+
+    it "leaves a driver from .env to compose itself (unset in its environment)" do
+      with_journal_socket do |socket|
+        stdout, = run_up(linux.merge("docker" => 'echo "driver=${GRAPH_MEM_LOG_DRIVER-<unset>}"'), env: { "GRAPH_MEM_JOURNAL_SOCKET" => socket },
+                                                                                                       dotenv: "GRAPH_MEM_LOG_DRIVER=json-file\n", args: [])
+
+        expect(stdout.lines.map(&:chomp)).to eq([ "driver=<unset>" ])
+      end
+    end
+  end
+
   it "documents --print in --help" do
     stdout, _stderr, status = run_up({}, args: [ "--help" ])
 
     expect(status).to be_success
     expect(stdout).to include("Usage: bin/up [--print] [compose args...]")
+    expect(stdout).to include("GRAPH_MEM_LOG_DRIVER", "journald", "json-file")
   end
 
   it "is valid bash, and shellcheck-clean when shellcheck is installed" do
