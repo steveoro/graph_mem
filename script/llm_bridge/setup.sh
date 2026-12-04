@@ -13,10 +13,12 @@
 #   4. per profile: the lockdown gate (lockdown_test.sh) unless `bridge.py check` says the bridge would serve
 #      those models now. The gate takes minutes and makes model calls;
 #   5. the systemd user unit llm-bridge.service (from llm-bridge.service.example), enabled and started, and
-#      restarted when it changed. Without `systemctl --user`, or with --no-service, it prints the serve command;
+#      restarted when it changed, and whether your user lingers (without it the service stops at logout and
+#      starts only at your next login; reported, not changed). Without `systemctl --user`, or with
+#      --no-service, it prints the serve command;
 #   6. the two .env lines graph_mem needs; --write-env appends the missing ones to the checkout's .env (or
 #      --env-file), never changing a line that is already there;
-#   7. what to do next: restart graph_mem, then Settings › Summaries › Check now.
+#   7. what to do next: recreate graph_mem with bin/up app, then Settings › Summaries › Check now.
 #
 # --dry-run runs only the checks (steps 1 and 4's `bridge.py check`) and says what it would do.
 # It never installs, updates or logs in to a CLI. Exit status: 0 done, 1 a step failed, 2 bad arguments.
@@ -270,6 +272,15 @@ else
     fi
     say "llm-bridge is enabled and running (systemctl --user status llm-bridge; journalctl --user -u llm-bridge)"
   fi
+  # A user service runs only while the user's own systemd instance does: without lingering, that is from
+  # the first login to the last logout. Reported, never changed.
+  me=$(id -un)
+  linger=$(loginctl show-user "$me" -p Linger 2>/dev/null) || linger=
+  case ${linger#Linger=} in
+    yes) say "lingering is on for $me: llm-bridge starts at boot, without a login" ;;
+    no) say "lingering is off for $me: llm-bridge runs only while you are logged in. To start it at boot, without a login: loginctl enable-linger" ;;
+    *) say "couldn't read lingering for $me (loginctl show-user $me -p Linger): without it, llm-bridge runs only while you are logged in" ;;
+  esac
 fi
 
 step "6. graph_mem settings"

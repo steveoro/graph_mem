@@ -57,7 +57,8 @@ already done; Settings › Summaries › **Host setup** shows the command for th
 5. The systemd user unit `~/.config/systemd/user/llm-bridge.service`, rendered from
    `llm-bridge.service.example` with this checkout, the port, and `AGENT_CLI_<NAME>_PATH` set to the launcher
    path the gate recorded (a user manager's `PATH` may not hold the CLI's dir); `daemon-reload`,
-   `enable --now`, and `restart` when the unit changed (the previous one is kept as `.bak`). Without
+   `enable --now`, and `restart` when the unit changed (the previous one is kept as `.bak`). It then says
+   whether your user lingers, without changing it ([Is it running?](#is-it-running)). Without
    `systemctl --user`, or with `--no-service`, it prints the `bridge.py serve` command instead.
 6. The two `.env` lines graph_mem reads; `--write-env` appends the missing ones, never changing an existing
    line.
@@ -82,10 +83,48 @@ arguments. It never installs, updates or logs in to a CLI. The manual steps:
    (`XDG_DATA_HOME`, default `~/.local/share`).
 4. Run the gate for each profile and model (below) until it says PASS.
 5. Start the bridge: `python3 script/llm_bridge/bridge.py serve`, or use the systemd unit
-   (`llm-bridge.service.example`, with `/path/to/graph_mem` fixed).
+   (`llm-bridge.service.example`, with `/path/to/graph_mem` fixed, in `~/.config/systemd/user/`; then
+   `systemctl --user daemon-reload` and `systemctl --user enable --now llm-bridge`). For it to start at
+   boot, turn on lingering ([Is it running?](#is-it-running)).
 
 `agent_cli.py check --profile <name>` shows the CLI it finds, the CLI's version and the wrapper digest.
 `AGENT_CLI_<NAME>_PATH` (for example `AGENT_CLI_CLAUDE_PATH`) overrides where the CLI is found.
+
+## Is it running?
+
+`llm-bridge` is a systemd **user** unit: every command takes `--user`, and none needs `sudo`.
+
+```bash
+systemctl --user status llm-bridge        # state, PID, start time, last log lines
+systemctl --user is-active llm-bridge     # active, inactive or failed
+systemctl --user is-enabled llm-bridge    # enabled: it starts with your user's systemd instance
+journalctl --user -u llm-bridge -f        # follow its log
+ss -ltnp | grep 8765                      # something listens on the bridge's port (127.0.0.1 only)
+```
+
+**Lingering.** A user unit runs only while your user's own systemd instance does. Without lingering,
+that is from your first login to your last logout: the bridge stops when you log out and starts again
+only at your next login, not at boot. `setup.sh` reports it in step 5 and never changes it.
+
+```bash
+loginctl show-user "$(id -un)" -p Linger  # Linger=yes: it starts at boot, without a login
+loginctl enable-linger                    # turn it on for your own user (may ask for your password)
+loginctl disable-linger                   # turn it off again
+```
+
+**Does it answer?** `GET /v1/health` needs the token like every route (401 without it). Pass the header
+on stdin, so the token isn't in `curl`'s argv, where other local users could read it through `ps`
+(`AGENT_CLI_STATE` moves the state dir from its default):
+
+```bash
+printf 'X-GM-Bridge-Token: %s\n' "$(cat ~/.local/state/agent-cli/bridge.token)" |
+  curl -s -H @- http://127.0.0.1:8765/v1/health | python3 -m json.tool
+```
+
+Per profile it shows the CLI found and its version, the gate record, and `reason` (null when the profile
+can serve; otherwise `gate_stale`, `gate_failed`, `gate_missing`, `features_missing`, `tripped` or
+`cli_missing`). From graph_mem's side, the same check is Settings › Summaries › **Check now**, or
+`bin/rails llm:bridge_probe` (`docker exec graph_mem-app-1 bin/rails llm:bridge_probe` in Docker).
 
 ## The lockdown gate
 
