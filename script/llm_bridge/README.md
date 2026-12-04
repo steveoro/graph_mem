@@ -124,7 +124,7 @@ printf 'X-GM-Bridge-Token: %s\n' "$(cat ~/.local/state/agent-cli/bridge.token)" 
 Per profile it shows the CLI found and its version, the gate record, and `reason` (null when the profile
 can serve; otherwise `gate_stale`, `gate_failed`, `gate_missing`, `features_missing`, `tripped` or
 `cli_missing`). From graph_mem's side, the same check is Settings › Summaries › **Check now**, or
-`bin/rails llm:bridge_probe` (`docker exec graph_mem-app-1 bin/rails llm:bridge_probe` in Docker).
+`bin/rails llm:bridge_probe` (`docker compose exec app bin/rails llm:bridge_probe`, from the checkout, in Docker).
 
 ## The lockdown gate
 

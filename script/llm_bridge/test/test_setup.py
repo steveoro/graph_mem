@@ -2,9 +2,9 @@
 private XDG_RUNTIME_DIR exists) a full run twice. No real CLI, gate, unit, .env or home is touched: the state dir,
 the unit dir and the .env are temp paths, and the gate record comes from lockdown.run_gate in this process."""
 
-import pwd
 import io
 import os
+import pwd
 import shutil
 import subprocess
 import tempfile
@@ -40,9 +40,18 @@ class SetupCase(FakeCliCase):
         return subprocess.run(["sh", SETUP, *args], env=env, stdin=stdin, capture_output=True, text=True, timeout=120)
 
     def linger(self, value):
-        """A fake ``loginctl``: ``show-user <name> -p Linger`` prints ``Linger=<value>``; None fails like a missing logind."""
-        script = "#!/bin/sh\nexit 1\n" if value is None else "#!/bin/sh\nprintf 'Linger=%s\\n'\n" % value
+        """A fake ``loginctl`` that logs its arguments (``loginctl_calls``): ``show-user <name> -p Linger`` prints
+        ``Linger=<value>``; None fails like a missing logind."""
+        log = "printf '%%s\\n' \"$*\" >>'%s'\n" % os.path.join(self.tmp, "loginctl.log")
+        script = "#!/bin/sh\n" + log + ("exit 1\n" if value is None else "printf 'Linger=%s\\n'\n" % value)
         write_private(os.path.join(self.sysbin, "loginctl"), script, 0o755)
+
+    def loginctl_calls(self):
+        path = os.path.join(self.tmp, "loginctl.log")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().splitlines()
 
     def systemctl_calls(self):
         if not os.path.exists(self.calls):
@@ -97,6 +106,7 @@ class DryRunTest(SetupCase):
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertIn(expected, done.stdout)
         self.assertEqual(self.systemctl_calls(), ["--user show-environment"] * 3)
+        self.assertEqual(self.loginctl_calls(), ["show-user %s -p Linger" % user] * 3)  # read only, never enable-linger
 
     def test_without_a_systemd_user_session_it_prints_the_serve_command(self):
         os.remove(os.path.join(self.sysbin, "systemctl"))
@@ -181,6 +191,8 @@ class FullRunTest(SetupCase):
                          "already in %s: LLM_BRIDGE_TOKEN_FILE" % self.env_file):
             self.assertIn(expected, again.stdout)
         self.assertEqual(self.systemctl_calls(), ["--user show-environment", "--user daemon-reload", "--user enable --now llm-bridge"])
+        user = pwd.getpwuid(os.getuid()).pw_name
+        self.assertEqual(self.loginctl_calls(), ["show-user %s -p Linger" % user] * 2)  # both real runs only read it
         with open(self.env_file, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), expected_env)
 

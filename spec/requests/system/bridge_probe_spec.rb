@@ -47,6 +47,32 @@ RSpec.describe "System › Settings › Host bridge", type: :request do
       expect(stub.requests.size).to eq(1)
     end
 
+    it "answers Turbo (the Check now button) with a stream that replaces only the Host bridge block" do
+      stub = start_bridge_stub { [ 200, health ] }
+      post system_bridge_probe_path, headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq("text/vnd.turbo-stream.html")
+      streams = Nokogiri::HTML(response.body).css("turbo-stream")
+      expect(streams.map { |stream| [ stream["action"], stream["target"] ] }).to eq([ [ "replace", "settings-bridge-probe" ] ])
+      replaced = Nokogiri::HTML(streams.first.at_css("template").inner_html).at_css("#settings-bridge-probe")
+      expect(replaced["data-testid"]).to eq("settings-bridge-probe")
+      expect(replaced.at_css("[data-testid='bridge-probe-profile-claude']").text.squish).to start_with("claude: CLI found (0.0.2 (Zq7 CLI))")
+      expect(replaced.at_css("[data-testid='bridge-probe-check']")).to be_present
+      expect(response.body).not_to include("/path/to/zq7", bridge_token, "settings-form-summaries") # the block only, not the page
+      expect(stub.requests.size).to eq(1)
+    end
+
+    it "answers a bare */* (curl, a script) with the Summaries page, not the stream" do
+      start_bridge_stub { [ 200, health ] }
+      post system_bridge_probe_path, headers: { "Accept" => "*/*" }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq("text/html")
+      expect(response.body).to include("settings-form-summaries")
+      expect(block.at_css("[data-testid='bridge-probe-profile-claude']").text.squish).to start_with("claude: CLI found (0.0.2 (Zq7 CLI))")
+    end
+
     it "says why the bridge isn't usable" do
       start_bridge_stub { [ 401, "" ] }
       post system_bridge_probe_path
