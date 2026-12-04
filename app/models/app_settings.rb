@@ -54,16 +54,20 @@ class AppSettings < RailsSettings::Base
   # search_weights. A new channel (the FULLTEXT ones) is one more name here, plus its locale text.
   # 1.98.0 (step 6b): `fulltext`, the FULLTEXT match on entity names and aliases, counts only while
   # search_fulltext_enabled is on (HybridSearchStrategy drops its weight otherwise).
-  SEARCH_WEIGHT_CHANNELS = %w[text entity_vector observation_vector temporal fulltext].freeze
+  # 1.98.0 (step 6c): `observation_fulltext`, the FULLTEXT match on the facts' text, counts only while
+  # search_fulltext_observations_enabled is on.
+  SEARCH_WEIGHT_CHANNELS = %w[text entity_vector observation_vector temporal fulltext observation_fulltext].freeze
   SEARCH_WEIGHT = [ 1.0, 0..3 ].freeze
-  # The default weight of each channel: SEARCH_WEIGHT's 1.0, except fulltext at 0.25 (Steve, 2026-12-03). On the
-  # search eval's synthetic query set, FULLTEXT at 1.0 lowered summary-mode MRR (0.917 to 0.841): it can't split
-  # CamelCase or `_`-joined names, so where it can't see the right entity its matches on other names push that
-  # entity down; 0.25 kept MRR at about 0.92, still above off (0.917), and lifted recall@10. Subgraph mode doesn't
-  # use the weights.
-  SEARCH_WEIGHT_DEFAULTS = SEARCH_WEIGHT_CHANNELS.to_h do |channel|
-    [ channel, channel == "fulltext" ? 0.25 : SEARCH_WEIGHT.first ]
-  end.freeze
+  # The default weight of each channel: SEARCH_WEIGHT's 1.0, except the FULLTEXT ones. fulltext at 0.25 (Steve,
+  # 2026-12-03): on the search eval's synthetic query set, FULLTEXT at 1.0 lowered summary-mode MRR (0.917 to
+  # 0.841): it can't split CamelCase or `_`-joined names, so where it can't see the right entity its matches on
+  # other names push that entity down; 0.25 kept MRR at about 0.92, still above off (0.917), and lifted
+  # recall@10. observation_fulltext at 0.1 (PR I, from the same set): any word of a query matches in many facts,
+  # and facts name other entities' words, so with the names' FULLTEXT on too, 0.25 lowered the name queries' MRR
+  # (CamelCase and `_`-joined ones 0.86 to 0.73) where 0.1 kept them about where the names' channel left them; the
+  # fact queries' answers ranked the same at any weight there. Subgraph mode doesn't use the weights.
+  SEARCH_WEIGHT_DEFAULTS = SEARCH_WEIGHT_CHANNELS.to_h { |channel| [ channel, SEARCH_WEIGHT.first ] }
+                                                 .merge("fulltext" => 0.25, "observation_fulltext" => 0.1).freeze
   SEARCH_WEIGHT_CHANNELS.each do |channel|
     field :"search_weight_#{channel}", default: SEARCH_WEIGHT_DEFAULTS[channel], type: :float,
           validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: SEARCH_WEIGHT.last.max } }
@@ -71,8 +75,28 @@ class AppSettings < RailsSettings::Base
   # 1.98.0 (step 6b): the FULLTEXT channel of entity search (FulltextSearchStrategy), read through
   # search_settings. Off by default (Steve, 2026-12-03): while off, search is as before it existed.
   field :search_fulltext_enabled, default: false, type: :boolean
-  # What one search reads, in one statement (search_settings): the FULLTEXT switch and every channel's weight.
-  SEARCH_SETTING_VARS = ([ "search_fulltext_enabled" ] + SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" }).freeze
+  # 1.98.0 (step 6c): the facts' FULLTEXT channel (ObservationFulltextSearchStrategy), a switch of its own
+  # (Steve, 2026-12-03), read through search_settings. Off by default: while off, search is as before it existed.
+  field :search_fulltext_observations_enabled, default: false, type: :boolean
+  # Each FULLTEXT switch and the channel whose weight counts only while it is on.
+  SEARCH_SWITCHES = { "search_fulltext_enabled" => :fulltext, "search_fulltext_observations_enabled" => :observation_fulltext }.freeze
+  # What one search reads, in one statement (search_settings): the FULLTEXT switches and every channel's weight.
+  SEARCH_SETTING_VARS = (SEARCH_SWITCHES.keys + SEARCH_WEIGHT_CHANNELS.map { |channel| "search_weight_#{channel}" }).freeze
+  # One search's settings (search_settings): the two FULLTEXT switches and every channel's weight.
+  #
+  #   settings = AppSettings.search_settings
+  #   settings.fulltext             # => false (search_fulltext_enabled)
+  #   settings.observation_fulltext # => false (search_fulltext_observations_enabled)
+  #   settings.weights              # => { text: 1.0, ..., fulltext: 0.25, observation_fulltext: 0.25 }
+  #   settings.weights_in_force     # => the weights without those of the FULLTEXT channels that are off
+  SearchSettings = Data.define(:fulltext, :observation_fulltext, :weights) do
+    # @return [Hash{Symbol => Float}] the weights, less each FULLTEXT channel's while its switch is off (that
+    #   channel doesn't run then, and a stored 0 must not count: HybridSearchStrategy#rank_scores, the all-zero check)
+    def weights_in_force
+      off = SEARCH_SWITCHES.values.reject { |channel| public_send(channel) }
+      weights.except(*off)
+    end
+  end
 
   # Summarization service settings (empty / zero defers to ENV)
   field :summary_url, default: "", type: :string
@@ -361,16 +385,15 @@ class AppSettings < RailsSettings::Base
     default
   end
 
-  # What one search reads (HybridSearchStrategy, SubgraphSearchService): the FULLTEXT switch and the weight of
-  # each hybrid search channel, uncached so every process (Puma, the MCP server, Solid Queue) sees a change on
-  # its next search, and in one statement, so a search costs one settings query, as before the switch existed.
-  # The switch is on only when stored as true. Each weight is clamped to SEARCH_WEIGHT's range (a value written
+  # What one search reads (HybridSearchStrategy, SubgraphSearchService): the two FULLTEXT switches and the weight
+  # of each hybrid search channel, uncached so every process (Puma, the MCP server, Solid Queue) sees a change on
+  # its next search, and in one statement, so a search costs one settings query, as before the switches existed.
+  # A switch is on only when stored as true. Each weight is clamped to SEARCH_WEIGHT's range (a value written
   # outside it, e.g. from the console, can't push a channel past it); a missing, unreadable or non-numeric value
-  # is the channel's default (SEARCH_WEIGHT_DEFAULTS: 1.0, which leaves the ranking as it was, or fulltext's
-  # 0.25). A failed read is the switch off and every default: search as before the channel.
+  # is the channel's default (SEARCH_WEIGHT_DEFAULTS: 1.0, which leaves the ranking as it was, or a FULLTEXT
+  # channel's). A failed read is both switches off and every default: search as before the channels.
   #
-  # @return [Array(Boolean, Hash{Symbol => Float})] `[fulltext_enabled, weights]`, the weights a 0.0-3.0 float
-  #   per SEARCH_WEIGHT_CHANNELS entry, e.g. `[false, { text: 1.0, ..., fulltext: 0.25 }]`
+  # @return [SearchSettings] the switches and a weight (a 0.0-3.0 float) per SEARCH_WEIGHT_CHANNELS entry
   def self.search_settings
     stored = connection.select_rows(sanitize_sql([ "SELECT var, value FROM #{table_name} WHERE var IN (?)", SEARCH_SETTING_VARS ]))
                        .to_h { |var, raw| [ var, stored_setting_value(raw) ] }
@@ -380,20 +403,25 @@ class AppSettings < RailsSettings::Base
       value = value.is_a?(Numeric) && value.to_f.finite? ? value.to_f : default
       [ channel.to_sym, value.clamp(range.min, range.max).to_f ]
     end
-    [ stored["search_fulltext_enabled"] == true, weights ]
+    SearchSettings.new(**SEARCH_SWITCHES.to_h { |var, channel| [ channel, stored[var] == true ] }, weights: weights)
   rescue StandardError
-    [ false, SEARCH_WEIGHT_DEFAULTS.transform_keys(&:to_sym) ]
+    SearchSettings.new(fulltext: false, observation_fulltext: false, weights: SEARCH_WEIGHT_DEFAULTS.transform_keys(&:to_sym))
   end
 
   # The weights of search_settings (one settings query).
   #
   # @return [Hash{Symbol => Float}] a weight (0.0-3.0) per SEARCH_WEIGHT_CHANNELS entry, e.g. `{ text: 1.0, ... }`
-  def self.search_weights = search_settings.last
+  def self.search_weights = search_settings.weights
 
-  # The FULLTEXT switch of search_settings (one settings query).
+  # The entity FULLTEXT switch of search_settings (one settings query).
   #
   # @return [Boolean] false unless turned on in Settings › Search
-  def self.search_fulltext_enabled? = search_settings.first
+  def self.search_fulltext_enabled? = search_settings.fulltext
+
+  # The facts' FULLTEXT switch of search_settings (one settings query).
+  #
+  # @return [Boolean] false unless turned on in Settings › Search
+  def self.search_fulltext_observations_enabled? = search_settings.observation_fulltext
 
   def self.dream_state_compactor_enabled?
     read_boolean_setting("enable_dream_state_compactor", default: true)

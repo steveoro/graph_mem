@@ -57,4 +57,25 @@ RSpec.describe "Search with the FULLTEXT switch off", :fulltext_identity do
     expect(snapshot["hybrid service order"].map(&:last).flatten).to include("fulltext")
     expect(snapshot["subgraph service order synth"]).not_to eq(golden["subgraph service order synth"])
   end
+
+  # PR I (step 6c): the facts' FULLTEXT channel has its own switch, off here too.
+  it "gives the same with the facts' switch stored off, whatever the facts' FULLTEXT weight" do
+    AppSettings.search_fulltext_observations_enabled = false
+    [ 0.0, 3.0 ].each do |weight|
+      AppSettings.search_weight_observation_fulltext = weight
+      expect_golden
+    end
+  end
+
+  it "would see the facts' channel if it ran: with its switch on, the calls aimed at facts differ, and an obsolete fact counts for nothing" do
+    AppSettings.search_fulltext_observations_enabled = true
+    snapshot = fulltext_identity_snapshot
+
+    hits = snapshot["hybrid fact parcel manifests"].to_h { |name, _score, fields| [ name, fields ] }
+    expect(hits["Gold Courier Hub"]).to eq(%w[observation_fulltext])
+    expect(hits).not_to have_key("Gold Lease Keeper") # its only parcel manifests fact is obsolete
+    expect(snapshot["subgraph fact manifests parcel"]).not_to eq(golden["subgraph fact manifests parcel"])
+    expect(snapshot["subgraph fact manifests parcel"]["entities"].pluck("name")).to include("Gold Courier Hub")
+    expect(golden_comparable(snapshot["subgraph fact importer manifest"])).to eq(golden_comparable(golden["subgraph fact importer manifest"])) # CamelCase
+  end
 end
