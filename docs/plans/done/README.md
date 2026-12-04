@@ -9,7 +9,7 @@ Active plans and the backlog live in [`docs/plans/`](../).
 | File | What it records | Shipped |
 |---|---|---|
 | [`mcp-update-plan.md`](mcp-update-plan.md) | MCP hardening and the move from fast-mcp to the official `mcp` gem; the `D-nn` decisions other plans and code comments cite | 1.54.0–1.55.2 |
-| [`agent-rules-plan.md`](agent-rules-plan.md) | Agent-facing text: rules, skill, prompts, tool descriptions, server instructions (AR-E/AR-F/AR-D4 never scheduled; see the backlog) | 1.53.0 |
+| [`agent-rules-plan.md`](agent-rules-plan.md) | Agent-facing text: rules, skill, prompts, tool descriptions, server instructions (AR-D4 done in 1.99.0; AR-E and AR-F dropped as stale, the adoption eval in `auto-adoption-tests.md` replaced them) | 1.53.0 |
 | [`claude-mcp-client-check.md`](claude-mcp-client-check.md) | The manual Claude Code client check that `script/mcp_compat/claude_client_check.rb` automates | 1.54.1–1.55.0 |
 | [`ui-dashboard-plan.md`](ui-dashboard-plan.md) | The operator UI master plan: sections, roles, guardrails, change sets, release order | 1.53.0–1.73.0 |
 | [`ui-1-plan.md`](ui-1-plan.md) | UI-1: app shell, design system, guest role, CSP enforced | 1.56.0 |
@@ -46,6 +46,7 @@ Active plans and the backlog live in [`docs/plans/`](../).
 | [`relation-lifecycle-plan.md`](relation-lifecycle-plan.md) | Dream State R2: a lifecycle for relations (ended, dated, linked to their replacement), over MCP, REST and the operator UI, graph_mem-sql v2, the `relation_review` apply and its policy, write provenance, with its "As built" notes | 1.97.0 |
 | [`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md) | MariaDB vector search: zero-vector guards and the bench (A, B), the exact search's binary literal and the recall check, with the ANN path deferred (C), no vector on default loads (E), `suggest_merges` batches, budget and `ann` mode (D), per-channel search weights (G), FULLTEXT channels for names (H) and facts (I), with its "As built" notes and "Deferred" list | 1.93.5, 1.98.0 |
 | [`entity_search_improvements.md`](entity_search_improvements.md) | The old design of the entity search behind the removed `SearchEntitiesTool` (tokens, fields, relevance scoring); the `search` tool replaced it | tool removed in 1.55.0 |
+| [`realtime_operation_progress_todo.md`](realtime_operation_progress_todo.md) | The checklist for live operation progress (`OperationProgress`, `OperationProgressChannel`, the Stimulus subscriber), with a note on each item; three items carried to the backlog | 1.84.0 and earlier |
 
 Removed as noise (still in git history): the chores D-1–D-3 step list (1.55.3) and the F2a, F2b and F2c
 task-by-task implementation plans (their designs above keep the decisions).
