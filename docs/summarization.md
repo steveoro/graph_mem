@@ -29,6 +29,8 @@ Configure under **System › Settings › Summaries** (`/system/settings?tab=sum
 | `summary_max_tokens` | `SUMMARY_MAX_TOKENS` | Output token cap |
 | `summary_num_ctx` | `SUMMARY_NUM_CTX` | Ollama context window (`options.num_ctx`), default `8192`, 2048-131072; ignored by `openai_compatible` |
 
+The `SUMMARY_*` variables are for native runs only (`bin/dev`, which loads `.env`): `docker-compose.yml` doesn't pass them to the container, on purpose. There a blank setting goes straight to the built-in default (`qwen3:8b`, `ollama`, 30 s, 256 tokens, 8192), and `summary_url` to `OLLAMA_URL`, which the container does get. Set any other value in **Settings › Summaries**.
+
 The embedding model used for retrieval is **separate** from the summary model. Do not reuse `nomic-embed-text` or other embedding-only models for synthesis.
 
 ### Recommended local models

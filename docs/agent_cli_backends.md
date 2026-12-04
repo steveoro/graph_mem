@@ -31,6 +31,7 @@ Paste it on the host, as the user who runs the CLIs. It does steps 4 to 6 below 
 - runs the lockdown gate only for a profile the bridge wouldn't serve now (minutes, with model calls);
 - writes, enables and starts the `llm-bridge` systemd user unit, pinning each CLI's path
   (`AGENT_CLI_<NAME>_PATH`), or prints the serve command without `systemctl --user` or with `--no-service`;
+  then says whether your user lingers (below), without changing it;
 - prints `LLM_BRIDGE_URL` and `LLM_BRIDGE_TOKEN_FILE` (`--write-env` appends the missing ones to the
   checkout's `.env`, never changing an existing line).
 
@@ -50,6 +51,13 @@ logged-in CLI). The manual steps:
    `~/.local/state/agent-cli/bridge.token`, 0600), then `python3 /path/to/graph_mem/script/llm_bridge/bridge.py serve`,
    or as a systemd **user** unit from `script/llm_bridge/llm-bridge.service.example` (edit `/path/to/graph_mem`;
    `systemctl --user enable --now llm-bridge`).
+
+   **Lingering:** a user unit runs only while your user's own systemd instance does. Without lingering that is
+   from your first login to your last logout, so the bridge stops when you log out and doesn't start at boot,
+   and graph_mem's bridge entries fall back (to Ollama when the chain lists it) until you log in again.
+   Check with `loginctl show-user "$(id -un)" -p Linger`; turn it on with `loginctl enable-linger`.
+   `systemctl --user status llm-bridge` shows whether it runs; the bridge README's
+   [Is it running?](../script/llm_bridge/README.md#is-it-running) has the other checks, including the health route.
 5. **`AGENT_CLI_<NAME>_PATH`** (`AGENT_CLI_CLAUDE_PATH`, `AGENT_CLI_DEVIN_PATH`) only when the CLI isn't on
    the bridge's `PATH`. (The old `DEVIN_CLI_PATH` is replaced by `AGENT_CLI_DEVIN_PATH`.)
 6. **The lockdown gate, per profile:** `sh /path/to/graph_mem/script/llm_bridge/lockdown_test.sh --profile claude --models <model>[,<model>…]`
@@ -65,8 +73,9 @@ logged-in CLI). The manual steps:
 
 - `LLM_BRIDGE_URL=http://127.0.0.1:<port>` (default port 8765). Only the literal `127.0.0.1` is accepted.
   The shipped `docker-compose.yml` uses host networking, so the container reaches the host's loopback, and
-  passes both variables from the checkout's `.env` to the app (2026-12-03); `docker compose up -d app`
-  after changing them.
+  passes both variables from the checkout's `.env` to the app (2026-12-03). After changing them, recreate
+  the app with `bin/up app`: a plain `docker compose up -d app` falls back to the built-in MCP allowlists,
+  which refuse LAN clients by host name ([MCP access control](mcp_access_control.md#starting-with-binup)).
 - `LLM_BRIDGE_TOKEN_FILE`: the bridge's token, in a file owned by the app's own user, mode 0600. In the
   container (uid 1000), mount a read-only **copy owned by uid 1000** (or the bridge's own file when `<user>`
   is uid 1000). There is no token environment variable.

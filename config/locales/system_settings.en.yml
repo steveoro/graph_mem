@@ -403,7 +403,7 @@ en:
           copy: "Copy"
           copied: "Command copied."
           copy_failed: "Couldn't copy automatically: the command is selected, press Ctrl+C."
-          env: "graph_mem reads these from the .env of the checkout docker compose runs from (add --write-env to append the missing ones), after a restart (docker compose up -d app):"
+          env: "Recreate graph_mem with bin/up app, run in the checkout you start it from: a plain docker compose up falls back to the built-in MCP allowlists and refuses LAN clients by host name. It then reads these from that checkout's .env (add --write-env to append the missing ones):"
           warnings:
             blank_model: "%{profile} has no model set here: the chain skips it until one is."
             inline_off: "The summary chain uses the bridge, but Requests that may use the host bridge is blank: summarize calls skip it."
