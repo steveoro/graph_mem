@@ -11,6 +11,9 @@
 > slices, opens the train ("R3-0"); R3-3 drops production's 3:00-5:30 schedule entries (item 8); the run starts after
 > an idle hour, never at boot; a housekeeping PR and two independent PRs join the 1.99.0 train ("Order, size and
 > version").
+> **Amended at R3-1's kickoff, 2026-12-04, with answers 27-30** (Steve), on `main` at `c7bcee84`, after the
+> measurements ("Kickoff measurements"): Documentation joins the knowledge types, R3-2's candidate bar drops to 3
+> uses, the change verbs are seeded as a new `modifies`, and a `tree_walk` fix follows R3-1.
 
 ## Context
 
@@ -176,7 +179,8 @@ A third rule of phase 5, `RelationshipDiscoveryStrategy::MentionLinks`, in its o
    is skipped and counted as `stale_path`.
 3. The pair (A, B) qualifies when all of these hold; each failed check has its count:
    - **A knowledge end.** A or B is of a *knowledge type* (setting `discovery_knowledge_types`, item 11, default
-     `Task, Step, Issue, PossibleSolution, Feature, TaskList, ProjectPlan, BestPractice, Workflow, Error`). Code
+     `Task, Step, Issue, PossibleSolution, Feature, TaskList, ProjectPlan, BestPractice, Workflow, Error`, and
+     `Documentation` since answer 27). Code
      to code is left to the code map and the named-dependency rule (`skipped_code_pair`).
    - **No Project root** at either end, as for the other rules.
    - **No row in `memory_relations` between A and B**, either direction, any type, active or ended
@@ -266,8 +270,8 @@ Examples (A is the fact's holder):
 - **A verb becomes a candidate** when its main shape has at least `relation_verb_min_count` of its uses (Steve's
   "bias", a setting) from at least `relation_verb_min_holders` distinct holders, both counted in that shape, and that
   shape holds at least `relation_verb_min_consistency` of the verb's uses (the measure of "consistent"; answer 14
-  sets 10, 3 and 70%). The edges of the bar:
-  - **every bound is inclusive:** 10 uses, 3 holders, and 7 uses of 10 make a candidate;
+  set 10, 3 and 70%, answer 28 lowers the count to 3). The edges of the bar:
+  - **every bound is inclusive:** 3 uses, 3 holders, and 7 uses of 10 make a candidate;
   - **the denominator** is the verb's counted uses across every shape, which are qualifying uses only: pairs that
     passed item 1's checks. A use whose pair failed one (`skipped_related` and the rest), `other_subject` and `none`
     aren't in it, so "70%" isn't "every time the word appears";
@@ -340,9 +344,14 @@ Examples (A is the fact's holder):
   | `rely on` | relies on | the four between work items* | `depends_on` | from the holder |
   | `block by` | blocked by | the four between work items* | `depends_on` | from the holder |
   | `wait for` | waits for | the four between work items* | `depends_on` | from the holder |
+  | `refactor` | refactor (answer 29) | knowledge → code | `modifies` | from the holder: `SynthStep modifies SynthService` |
+  | `update` | update (answer 29) | knowledge → code | `modifies` | from the holder |
+  | `touch` | touch (answer 29) | knowledge → code | `modifies` | from the holder |
+  | `change` | change (answer 29) | knowledge → code | `modifies` | from the holder |
 
-  \* knowledge → knowledge, knowledge → issue, issue → knowledge, issue → issue. That is 20 keys and 44 rows (12
-  build, 4 fix, 4 cause, 24 need). The `MentionWording` spec (item 2) pins each phrase to its key.
+  \* knowledge → knowledge, knowledge → issue, issue → knowledge, issue → issue. That is 24 keys and 48 rows (12
+  build, 4 fix, 4 cause, 24 need, 4 change). The `MentionWording` spec (item 2) pins each phrase to its key.
+  `modifies` is a learned type (item 4), which R3-2 creates before it writes the change rows.
 
 ## 4. New relation types
 
@@ -352,6 +361,8 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
 - **`relation_type_mappings`:** the new type is an accepted type, a row mapping it to itself, exactly as R1a's
   **accept** stores one (`relation_type_decision.rb:6-8`), plus its gloss in a new `description` column (item 11).
   The code constant `GraphVocabulary::RELATION_TYPES` doesn't change at runtime.
+- **`modifies` is the first** (answer 29): R3-2 creates it this way, with its gloss, so the seed's change verbs
+  (item 3) map to it.
 - **One reader of the runtime vocabulary,** `RelationVocabulary.types`: the code types plus the accepted rows.
   It replaces the direct checks of item 6 of Context: `RelationTypeDecision.map`'s target (`:39`, so an unmapped
   variant can be mapped onto a learned type), the review applier's (`compaction_review_applier.rb:143`), Explore's
@@ -624,9 +635,10 @@ agent text, not served over MCP.
 - **Settings** (rails-settings-cached, no migration; `docs/app_settings_reference.md`):
   - `discovery_knowledge_types` (R3-1): comma-separated, matched by canonical type, case-insensitively, as
     `dependency_like_types` is (`app_settings.rb:151`; `DependencyLikeTypes`, whose list handling the kickoff reuses
-    rather than copies). Its default is checked against production's types at the kickoff. A blank list turns the
-    rule off and has validation check every entity, as today;
-  - `relation_verb_min_count`, `relation_verb_min_holders`, `relation_verb_min_consistency` (R3-2; answer 14);
+    rather than copies). Its default is answer 27's, checked against production's types at the kickoff. A blank
+    list turns the rule off and has validation check every entity, as today;
+  - `relation_verb_min_count`, `relation_verb_min_holders`, `relation_verb_min_consistency` (R3-2; answers 14 and 28:
+    3, 3 and 70%);
   - `relation_links_auto_apply` (default off), `relation_links_per_run`, `relation_verb_max_revert_rate` (R3-3;
     answer 15); the per-verb and per-entity caps and the minimum of applied edges are constants;
   - `scheduled_run_idle_minutes` (default 60) and the minimum gap (R3-3; answer 16).
@@ -700,13 +712,15 @@ Added by answer 23, first in the train. File:line references here are to `62e40e
 ## Order, size and version
 
 R3-0, then three PRs; only R3-3 carries a version. Answer 23 puts a housekeeping PR after R3-0 and two
-independent PRs after R3-3 in the same release; they aren't R3 and have no row here.
+independent PRs after R3-3 in the same release; they aren't R3 and have no row here. Answer 30 puts the `tree_walk`
+fix right after R3-1; it isn't R3 either, but its row says why it comes there.
 
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
 | **R3-0** | Compaction in time slices ("R3-0"): `DreamStateCompactionJob` runs batches for about 2 seconds per job, `DREAM_STATE_SLICE_SECONDS`, 0 the rollback switch; its specs; `docs/dream_state.md` | about 400 | none, CHANGELOG under `[Unreleased]` |
 | **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge or an edge into a knowledge entity; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference. Its review checks it ships the approved MCP entry 5 but its last clause (item 10) | about 700 | none, CHANGELOG under `[Unreleased]` |
-| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answer 13), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review checks it ships the approved MCP entries 2 and 3 | about 2,650 | none |
+| **`tree_walk` fix** | Answer 30: the `tree_walk` phase stops rebuilding its whole entity list for every batch (`CompactionTraversal#tree_walk_ids`); after the copy's scan it took 190 s instead of 4.56 s ("Kickoff measurements", 9), so it lands before R3-2 adds work to every run | small | none, CHANGELOG under `[Unreleased]` |
+| **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answers 13 and 29), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, `modifies` (answer 29), the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review checks it ships the approved MCP entries 2 and 3 | about 2,650 | none |
 | **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; production's night entries dropped and the steps read from `ScheduledRun::ORDER` (answer 21); the advisory lock in `FactKeywordsJob#perform` (answer 23); `docs/guides/ui-guide.md`; the 1.99.0 release. Its review checks it ships the approved MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
@@ -714,13 +728,13 @@ independent PRs after R3-3 in the same release; they aren't R3 and have no row h
   confirm; auto-apply ships off and needs only a Settings change. The trigger lands with auto-apply, since both
   change what an unattended run does.
 - **If R3-2 passes the ~3,000-line stop,** the new-type path moves to R3-3 (learned verbs then map only to existing
-  types until the release).
-- **Against the vector search train:** **C → E → D → G → H → I** (1.98.0), then **R3-0 → housekeeping → R3-1 → R3-2
-  → R3-3 → the two independent PRs** (1.99.0, answer 23).
+  types until the release), and `modifies` with its four seed rows (answer 29) move with it.
+- **Against the vector search train:** **C → E → D → G → H → I** (1.98.0), then **R3-0 → housekeeping → R3-1 →
+  the `tree_walk` fix → R3-2 → R3-3 → the two independent PRs** (1.99.0, answers 23 and 30).
   R3 runs no vector query, so it needs nothing from 1.98.0; its embeddings are a handful of short phrases through
   `EmbeddingService`, compared in Ruby. Two contacts: PR I moves v2's `max_schema` before R3's migrations do, and
-  the embedding-near rule (item 9) would use D's `VectorQuery`. The vector plan's release table lists R3 as
-  unnumbered; R3-1's kickoff writes 1.99.0 there.
+  the embedding-near rule (item 9) would use D's `VectorQuery`. The vector plan's release table listed R3 as
+  unnumbered; R3-1's kickoff wrote 1.99.0 there.
 - **Version:** `lib/graph_mem/version.rb` is 1.97.0 and 1.98.0 is the vector train's, so R3 is **1.99.0**. R3-3's
   kickoff confirms it, then runs `bin/rails graph_mem:sync_skill_version`. Each PR stays under the ~3,000-line
   stop, with the usual push-and-continue checkpoints.
@@ -781,6 +795,65 @@ needed:
 - **Fewer than one idle hour a day:** answer 17's fallback matters more than the idle rule; the kickoff says so.
 - **A different default for `discovery_knowledge_types`** if production's types say so.
 
+## Kickoff measurements (2026-12-04)
+
+Taken at R3-1's kickoff on `c7bcee84`, counts only: production read-only (509 entities, 3,765 active facts), and a
+copy, the graph_mem Project exported with graph_mem-sql into a scratch database on a development machine and scanned
+there. The numbers follow "Measure before the kickoff".
+
+| # | What | Count |
+|---|---|---|
+| 1 | No-edge pairs on production (58 on 2026-12-02) | 55: 44 with a knowledge end, 11 code to code |
+| 1 | ... the term that named B | full name 38, a shaped spelling that matches only without case, spaces, `_` and `-` 11, a shaped alias 4, a plain word 2 |
+| 1 | ... top type pairs | Step→CodeItem 10, Step→Task 7, Task→ViewModel 6 |
+| 2 | Qualifying uses on production, with a verb, distinct verbs | 49, 28, 16 |
+| 2 | ... top verbs | `refactor` 10 (1 holder), `part of` 3, `fix` 2 |
+| 2 | ... the seed's share; candidates at 10 / 3 / 70% and at 3 / 3 / 70% | 4.1%; 0 and 1 (`part of`) |
+| 3 | Idle hours on each full up day, MCP only (the host is up about ten hours on weekdays) | 2.2 to 8.4 |
+| 3 | Compaction runs in 30 days, in the 3:00 slot | 14, 0 |
+| 4 | Stale paths on production | 12 facts |
+| 5 | The copy's scan, code map only (no model was reached, see below) | 501 s; 520 entities created (503 by the code map, 17 by the deterministic fallback), 780 relations, 563 facts, 0 type mismatches |
+| 5 | Global entities named like a new code entity | 0 |
+| 6 | Name variants; name clashes with global entities | 0; 0 |
+| 7 | The scan's validation rows | 263; 209 (79%) on knowledge-type entities: 138 `delete_observation`, 70 `move_observation`, 1 `delete_entity` |
+| 8 | graph_mem's no-edge pairs: as imported, after a refresh, after the scan and a refresh | 29, 31, **336** |
+| 8 | ... qualifying uses, the same three times | 28, 37, **191** |
+| 8 | ... after the scan: plain-word mentions; the seed's share; candidates at 10 / 3 / 70% and at 3 / 3 / 70% | 64.2%; 3.7%; 0 and 3 (`update`, `test`, `part of`) |
+| 9 | Phase 5 before and after the scan | 1.56 s, 11.41 s (about 18.5 ms per entity, linear) |
+| 9 | ... its `tree_walk` before and after | 4.56 s, **190 s** (52 → 313 ms per entity) |
+| 10 | Antonym pairs in the frame (`nomic-embed-text`) | enable/disable 0.903; fix/break 0.887 (issue frame), 0.854 (code frame); add/remove 0.822; build/drop 0.769 |
+| 10 | ... an antonym against its nearest seed key | enable→implement 0.915, break→fix 0.887, break→write 0.878 |
+| 10 | ... the lowest similarity within a seed group | cause 0.761, need 0.749 |
+
+What the kickoff does with them, point by point:
+
+1. **An antonym at or above 0.85: yes** (enable/disable, fix/break). R3-2 changes the frame (the verb alone, or with
+   the mentioned role only) and measures again; answer 14's 0.85 stays.
+2. **No verb passes answer 14's bar,** on production or on the copy: answer 28 lowers the count to 3.
+3. **The seed covers under a third** (4.1% on production, 3.7% on the copy after the scan). The change verbs went to
+   Steve first: `refactor` (10 uses, 1 holder), `update` (3 uses from 3 holders, on the copy), `touch` (3), `change`
+   (1). Answer 29 seeds them.
+4. **79% of the copy's validation rows are on knowledge entities:** R3-1 doesn't queue the validator's 208. The
+   209th, the `delete_entity`, comes from the scanner's missing-entity pass, not the validator, so item 7 doesn't
+   cover it; R3-1 looks into it.
+5. **Plain words are 64.2% of the mentions after the scan,** above a quarter: the filter stays as planned.
+6. **No name variants:** no scan-side matching item.
+7. **Idle time is enough:** every full up day had an idle hour, so the idle rule fires daily; answer 17's 24-hour
+   fallback matters after days off. No compaction run started in the 3:00 slot: the host is off at night (answer 21).
+8. **`discovery_knowledge_types`:** the default matches 343 of the 509 entities; Documentation (6) is the one type
+   with weight to add (answer 27).
+
+Found on the way:
+
+- **The antonym frame changes in R3-2** (point 1), as this plan foresaw; R3-2 measures it again.
+- **graph_mem's own source holds 17 files of token-shaped text,** so the anonymizer refuses the scan parts that
+  carry them (`collision`): on the copy, part 1 was refused the cloud model, and a production scan of graph_mem would
+  be refused it for the same reason. Production's graph_mem root also has no `cloud_root`.
+- **The scan LLM's 120 s timeout is too short** for Devin and for Ollama's gemma3:4b on graph_mem's parts: on the
+  copy part 2 timed out on Devin, and gemma3:4b twice, so the deterministic fallback wrote the 17 items.
+- **`tree_walk` rebuilds its whole entity list for every batch,** so its cost per entity grew about 6x with the
+  scan's 520 entities (point 9): answer 30.
+
 ## Answers (Steve, 2026-12-02)
 
 The first draft asked eight questions. Steve reviewed it and **changed the design**: the shadow, trial and on
@@ -824,10 +897,12 @@ the redesign below, which supersedes the first four questions, and took the reco
     - cause phrases (caused by, due to, because of, regression from) on an Issue naming code → `caused_by`, issue → code;
     - need phrases (needs, requires, depends on, relies on, blocked by, waits for) between two work items → `depends_on`, from the holder.
 
-    Change verbs ("update", "refactor", "move") are left to learning. Its concrete rows, keyed as `MentionWording`
+    Change verbs ("update", "refactor", "move") are left to learning (**amended by answer 29**: refactor, update,
+    touch and change are seeded as `modifies`). Its concrete rows, keyed as `MentionWording`
     reads the phrases, are item 3's seed table (Graphy, #219); the meaning is unchanged.
 14. **A verb becomes a candidate at 10 uses in its main shape, from 3 different holders, that shape holding 70% of its
     uses;** a verb at least 0.85 similar to a confirmed one comes up earlier, as its variant (as recommended; item 3).
+    **Amended by answer 28:** 3 uses.
 15. **Run limits:**
     - at most 100 edges per run, 25 per verb and 10 per entity named;
     - a verb is suspended when 20% of its edges of the last 90 days were reverted, counted from 10 edges (as recommended; item 5).
@@ -886,10 +961,26 @@ Answers 21 to 26 came on 2026-12-04, after the plan merged (#219):
 26. **One step list in every environment** (Steve, 2026-12-04; item 8): `ScheduledRun::ORDER`, each step behind its
     own setting, so development's run gains the backup and garbage collection steps.
 
+Answers 27 to 30 came on 2026-12-04, at R3-1's kickoff, from its measurements ("Kickoff measurements"):
+
+27. **`discovery_knowledge_types` defaults to Task, Issue, PossibleSolution, Step, Feature, BestPractice, TaskList,
+    Workflow, ProjectPlan, Error and Documentation** (Steve, 2026-12-04; items 1 and 11): the plan's list plus
+    Documentation, the one type the measurements gave weight to add.
+28. **R3-2's candidate bar is 3 uses, from 3 holders, the main shape holding 70%** (Steve, 2026-12-04; item 3). This
+    amends answer 14's 10 uses; its 3 holders, its 70% and its 0.85 similarity stay. At 10 uses no verb passed, on
+    production or on the copy.
+29. **A seed group of change verbs: refactor, update, touch and change → `modifies`** (Steve, 2026-12-04; item 3), a
+    work item naming code, from the holder: `SynthStep modifies SynthService`. `modifies` is a new relation type,
+    knowledge → code, which R3-2 creates through its new-type path (item 4) before it writes the four seed rows. This
+    amends answer 13, which left the change verbs to learning ("move" still is).
+30. **The `tree_walk` fix is a small PR right after R3-1** (Steve, 2026-12-04; "Order, size and version"). The phase
+    rebuilds its whole entity list for every batch (`CompactionTraversal#tree_walk_ids`); on the copy it went from
+    4.56 s to 190 s after the scan.
+
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19). Answers 21 to 26 amend the merged plan.
+one Graphy's first review of this plan raised (19). Answers 21 to 30 amend the merged plan.
 
 ## What stays out
 
