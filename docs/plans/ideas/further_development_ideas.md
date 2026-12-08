@@ -4,11 +4,10 @@ Open and unscheduled. Planned work lives in the plans next to this file; what is
 under "Scheduled" and nowhere else.
 
 ## Scheduled
-Planned in the R3 train (answers 23 and 30 of `docs/plans/relation-discovery-plan.md`, 1.99.0):
+Planned in the R3 train (answer 23 of `docs/plans/relation-discovery-plan.md`, 1.99.0):
 - A number typed on the Search page opens that entity id (the rest of the old "smart search" idea shipped: names, aliases and descriptions rank in `search`). Independent operator-UI PR.
 - Activity feed filters (kind, actor, tool) and an app-wide "?" keyboard help overlay (from UI-8). Same PR.
 - A graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`, `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`. Independent PR.
-- The `tree_walk` phase rebuilds its whole entity list for every batch, with one query per entity (`CompactionTraversal#tree_walk_ids`, called from `DreamStateCompactor` for each batch), so a run's cost grows with the square of the graph size. Found while measuring R3-0; after a scan of graph_mem it took 190 s instead of 4.56 s. A small PR right after R3-1 (answer 30).
 - The `FactKeywordsJob` overlap with a scheduled run (`perform_now` skips `limits_concurrency`, so the step can ask the LLM about the same pending facts twice): a database advisory lock in `FactKeywordsJob#perform`, in R3-3.
 
 ## Management UI
