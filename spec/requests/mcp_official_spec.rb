@@ -446,22 +446,42 @@ RSpec.describe "MCP on the official SDK", type: :request do
     end
   end
 
-  # mcp 1.8.2 (#629), unchanged on 1.9.0, 1.10.0, 1.11.0 and 1.12.0: a reply that can't be generated as JSON gets -32603 with the request id, not HTTP 500.
-  # The gem echoes the tool name in "Tool not found", so an invalid UTF-8 byte in it is a one-request trigger.
+  # mcp 1.8.2 (#629), unchanged through 1.13.1: a reply that can't be generated as JSON gets -32603 with the request id, not HTTP 500.
+  # Up to 1.12.0 an invalid UTF-8 tool name was the one-request trigger (the gem echoed it in "Tool not found"); 1.13.0 (#734)
+  # scrubs error texts, so here a tool result carries the invalid byte. A result with `content` passes ToolWrapper.format as is.
   describe "a reply that can't be encoded as JSON" do
+    %w[/mcp /mcp/readonly].each do |path|
+      it "answers -32603 with the id on #{path} and reports the JSON::GeneratorError" do
+        allow_any_instance_of(GetCurrentTimeTool).to receive(:call_with_schema_validation!)
+          .and_return([ { content: [ { type: "text", text: "synth-\xFF" } ] }, {} ])
+        allow(Rails.error).to receive(:report).and_call_original
+        session_id = initialize_session(path)
+
+        tool_call(path, session_id, "get_current_time")
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body).to include("id" => 2, "error" => include("code" => -32_603))
+        expect(Rails.error).to have_received(:report).with(an_instance_of(JSON::GeneratorError), any_args).at_least(:once)
+      end
+    end
+  end
+
+  # mcp 1.13.0 (#734): an error text that quotes bytes that aren't valid UTF-8 has them replaced with U+FFFD and keeps its
+  # code, so an invalid UTF-8 tool name is -32602 "Tool not found" with the id. Up to 1.12.0 it was -32603 (#629, above).
+  describe "a tool name that is not valid UTF-8" do
     # Built as bytes: to_json would refuse the raw 0xFF in the tool name.
     let(:body) { %({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"synth-\xFF","arguments":{}}}).b }
 
     %w[/mcp /mcp/readonly].each do |path|
-      it "answers -32603 with the id on #{path} and reports the JSON::GeneratorError" do
+      it "answers -32602 with the id and the name scrubbed on #{path}, and reports no JSON::GeneratorError" do
         allow(Rails.error).to receive(:report).and_call_original
         session_id = initialize_session(path)
 
         post path, params: body, headers: request_headers.merge("Mcp-Session-Id" => session_id)
 
         expect(response).to have_http_status(:ok)
-        expect(response.parsed_body).to include("id" => 7, "error" => include("code" => -32_603))
-        expect(Rails.error).to have_received(:report).with(an_instance_of(JSON::GeneratorError), any_args).at_least(:once)
+        expect(response.parsed_body).to include("id" => 7, "error" => include("code" => -32_602, "data" => "Tool not found: synth-\u{FFFD}"))
+        expect(Rails.error).not_to have_received(:report).with(an_instance_of(JSON::GeneratorError), any_args)
       end
     end
   end
@@ -559,6 +579,19 @@ RSpec.describe "MCP on the official SDK", type: :request do
           expect(response).to have_http_status(:ok)
           expect(response.parsed_body).to include("id" => 10, "error" => include("code" => -32_602))
         end
+      end
+    end
+  end
+
+  # mcp 1.13.1 (#758): a list cursor of `false` is refused like any other non-string cursor, -32602 with the id.
+  # Up to 1.13.0 it read as absent and the full list came back. `null` still reads as absent.
+  describe "list requests with a false cursor" do
+    %w[tools/list prompts/list resources/list resources/templates/list].each do |method|
+      it "answers -32602 with the id for #{method}, and serves a null cursor" do
+        session_id = initialize_session("/mcp")
+
+        expect(rpc("/mcp", session_id, method, params: { cursor: false }, id: 11)).to include("id" => 11, "error" => include("code" => -32_602))
+        expect(rpc("/mcp", session_id, method, params: { cursor: nil }, id: 12)).to include("id" => 12, "result" => be_a(Hash))
       end
     end
   end
