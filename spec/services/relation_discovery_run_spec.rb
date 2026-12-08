@@ -3,18 +3,23 @@
 require "rails_helper"
 
 # Dream State R3-2, plan item 2: phase 5 counts into the run's internal report as it goes, and into
-# relation_verbs when it ends; counting writes no edge and queues no review row.
+# relation_verbs when it ends (RelationDiscoveryFinishJob, outside the run's row lock); counting writes
+# no edge and queues no review row.
 RSpec.describe RelationDiscoveryRun do
+  include ActiveJob::TestHelper
+
   let!(:project) { fs_project!("Synth Project") }
   let!(:service) { fs_member!(project, "SynthService", "Service") }
   let!(:cache) { fs_member!(project, "SynthCache", "Service") }
   let(:steps) { Array.new(3) { |index| fs_member!(project, "SynthStep#{index}", "Step") } }
   let(:run) { CompactionRun.create!(status: "running", phase: "relationship_discovery", stats: {}, started_at: Time.current) }
 
+  # Phase 5 over `entities`, then its end: the finish job the phase enqueues, performed.
   def compact(entities)
     compactor = DreamStateCompactor.new(run: run)
     entities.each { |entity| compactor.send(:process_relationship_discovery, entity.id) }
     compactor.send(:advance_phase!, "relationship_discovery")
+    perform_enqueued_jobs(only: RelationDiscoveryFinishJob)
   end
 
   it "counts a dream-state run's mentions into its report and the verbs, with no edge and no review row" do
@@ -57,39 +62,59 @@ RSpec.describe RelationDiscoveryRun do
     expect(RelationVerb.where(verb: %w[never not negated])).to be_empty
   end
 
-  describe "through DreamStateCompactor#process_batch!" do
+  describe "through DreamStateCompactor#process_batch!", :with_test_embeddings do
     let(:discovery_run) { CompactionRun.create!(status: "running", phase: "relationship_discovery", stats: {}, started_at: Time.current) }
+    let(:embedded) { [] }
 
     before do
-      steps.each { |step| fs_observe!(step, "Added SynthService at boot.") }
+      # "wire" is learned and reaches the bar, so finishing suggests a mapping: embedding calls.
+      steps.each { |step| fs_observe!(step, "Wired SynthService at boot.") }
+      allow(EmbeddingService.instance).to receive(:embed_with_retries) do |text, **|
+        embedded << text
+        [ 1.0, 0.0 ]
+      end
     end
 
-    # As the job does: a new compactor per batch, until the run completes.
+    # As DreamStateCompactionJob does: a new compactor per batch, each under the run's row lock.
     def run_batches
-      50.times { return if DreamStateCompactor.new(run: discovery_run.reload).process_batch! == :completed }
+      50.times do
+        return if discovery_run.with_lock { DreamStateCompactor.new(run: discovery_run.reload).process_batch! } == :completed
+      end
       raise "the run didn't complete"
     end
 
-    it "advances past phase 5 and completes the run with the counts written" do
-      run_batches
+    it "completes the run and enqueues the finish job once, after the batch commits, with no embedding call or verb write in it" do
+      embedded.clear
+
+      discovery_run.with_lock do
+        until (result = DreamStateCompactor.new(run: discovery_run.reload).process_batch!) == :completed
+          expect(result).to eq(:continued)
+        end
+        expect(enqueued_jobs).to be_empty # not before the batch's transaction commits
+      end
 
       expect(discovery_run.reload.status).to eq("completed")
+      expect(enqueued_jobs.map { |job| [ job["job_class"], job["arguments"] ] }).to eq([ [ "RelationDiscoveryFinishJob", [ discovery_run.id ] ] ])
+      expect(embedded).to be_empty
+      expect(RelationVerb.count).to eq(0)
+      expect(described_class.report_for(discovery_run).data).to include("finished_at" => nil, "holders" => 3)
+
+      perform_enqueued_jobs
+
       expect(described_class.report_for(discovery_run).data["finished_at"]).to be_present
-      expect(RelationVerb.find_by(verb: "add", shape: "knowledge_code")).to have_attributes(uses: 3, holders: 3)
+      expect(RelationVerb.find_by(verb: "wire", shape: "knowledge_code")).to have_attributes(status: "candidate", uses: 3, holders: 3)
+      expect(RelationVerb.where(source: "seed").count).to eq(48)
+      expect(embedded).to include("wire code")
     end
 
-    it "logs a counting failure, rolls its writes back, and still completes the run" do
+    it "completes the run whatever the finish job meets" do
       allow(RelationVerbAdoption).to receive(:call).and_raise(StandardError, "synthetic adoption failure")
-      allow(Rails.logger).to receive(:error).and_call_original
 
       run_batches
+      perform_enqueued_jobs
 
       expect(discovery_run.reload.status).to eq("completed")
-      expect(Rails.logger).to have_received(:error)
-        .with("[DreamState] run #{discovery_run.id}: counting the verbs failed: synthetic adoption failure")
       expect(RelationVerb.count).to eq(0)
-      expect(RelationTypeMapping.count).to eq(0)
-      expect(described_class.report_for(discovery_run).data["finished_at"]).to be_nil
     end
   end
 

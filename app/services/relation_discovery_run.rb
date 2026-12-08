@@ -3,7 +3,8 @@
 # What a dream-state run's mention rule counted (Dream State R3-2, plan item 2): one internal
 # MaintenanceReport per run (`relation_discovery_run`, MaintenanceReport::INTERNAL_REPORT_TYPES, so
 # `get_maintenance_reports`' enum doesn't change), found by the run's id, added to after each holder,
-# and written into `relation_verbs` when phase 5 ends. Counts are the run's own, never summed across
+# and written into `relation_verbs` when phase 5 ends, by RelationDiscoveryFinishJob (outside the run's
+# row lock). Counts are the run's own, never summed across
 # runs; `dream_state_status` gains no stat. Its data:
 #
 #   { "source" => "compaction_run", "source_ref" => 12, "started_at" => "…", "finished_at" => "…",

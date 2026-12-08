@@ -9,7 +9,8 @@
 #   gets an "add" row (Project depends_on it) instead (R1b)
 # - Tree-walk phase: dedupe identical observations, auto-merge very similar entities
 # - Relationship-discovery phase: review-only proposals (RelationshipDiscoveryStrategy), and since R3-2
-#   the mention rule's counts (MentionLinks, RelationDiscoveryRun), written into relation_verbs at its end
+#   the mention rule's counts (MentionLinks, RelationDiscoveryRun), written into relation_verbs by
+#   RelationDiscoveryFinishJob once the phase's last batch commits
 #
 # Every write is attributed to the run: the auto-parent and the auto-merge are change sets
 # (`compaction.auto_parent`, `compaction.auto_merge`) whose audit rows carry the actor
@@ -138,7 +139,9 @@ class DreamStateCompactor
 
   def advance_phase!(phase)
     flush_review_queue!
-    finish_counting! if phase == "relationship_discovery"
+    # The mention rule's counts become the verbs' (R3-2) in a job of its own, once this batch commits:
+    # its embedding calls must not hold the run's row lock.
+    RelationDiscoveryFinishJob.perform_later(@run.id) if phase == "relationship_discovery"
 
     next_phase = @traversal.next_phase_after(phase)
     if next_phase
@@ -201,14 +204,6 @@ class DreamStateCompactor
     # The third rule (R3-2): counts the wording of the facts that name another entity of the project.
     @mention_links ||= RelationshipDiscoveryStrategy::MentionLinks.new
     RelationDiscoveryRun.record(@run, @mention_links.call(entity_id, scope_entity_ids: scope_ids))
-  end
-
-  # The mention rule's counts become the verbs' (R3-2); counting never writes an edge. In a savepoint:
-  # a failure here rolls its writes back and is logged, and the run still completes.
-  def finish_counting!
-    ActiveRecord::Base.transaction(requires_new: true) { RelationDiscoveryRun.finish(@run) }
-  rescue StandardError => e
-    Rails.logger.error("[DreamState] run #{@run.id}: counting the verbs failed: #{e.message}")
   end
 
   def process_orphan(entity_id)

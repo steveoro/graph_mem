@@ -70,7 +70,7 @@ RSpec.describe RelationVerbAdoption do
     expect(alone.reload).to have_attributes(status: "counting", suggested_type: nil)
   end
 
-  # Adoption runs at the end of phase 5, with the run row locked: a failing endpoint costs one call
+  # Adoption runs in RelationDiscoveryFinishJob, right after phase 5: a failing endpoint costs one call
   # (with EmbeddingService's own retries), then the rest of the pass reads spelling only.
   it "stops calling the embedding endpoint after its first failure", :with_test_embeddings do
     calls = 0

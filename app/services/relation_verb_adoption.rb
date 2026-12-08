@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Which verbs wait for the operator (Dream State R3-2, plan item 3), run at the end of each dream-state
-# run's counting (RelationDiscoveryRun.finish). A verb becomes a candidate in its main shape when that
+# run's counting (RelationDiscoveryRun.finish, in RelationDiscoveryFinishJob, outside the run's lock). A verb becomes a candidate in its main shape when that
 # shape has at least `relation_verb_min_count` uses from at least `relation_verb_min_holders` holders,
 # and holds at least `relation_verb_min_consistency` percent of the verb's uses (every bound inclusive).
 # The denominator is the verb's counted uses in every shape: qualifying uses only. The main shape has

@@ -242,7 +242,7 @@ Every dream-state run counts; counting never queues a row and never writes an ed
   (holder type → mentioned type); plus the skip counts of item 1. They are written, with up to three example fact
   ids per verb, into the run's internal report (`relation_discovery_run`, listed in
   `MaintenanceReport::INTERNAL_REPORT_TYPES`, `maintenance_report.rb:4-9`, so `get_maintenance_reports`' enum
-  doesn't change) as the phase goes, and into `relation_verbs` (item 3) when the phase ends. Counts are recomputed
+  doesn't change) as the phase goes, and into `relation_verbs` (item 3) when the phase ends (in a job right after it, outside the run's lock). Counts are recomputed
   by every run, so they follow the facts as they are; they aren't summed across runs. `dream_state_status` doesn't
   change: no new run stat.
 

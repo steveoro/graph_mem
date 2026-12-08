@@ -61,7 +61,7 @@ Never applied: different keys ("Port (dev)" / "Port (test)"), a changed unit ("5
 | `relation_verb_min_holders` | `3` (1 to 50) | The distinct entities those uses must come from, in that shape, so one entity's facts can't make a candidate. |
 | `relation_verb_min_consistency` | `70` (50 to 100) | The percent of the verb's counted uses, in every shape, that its main shape must hold. Every bound is inclusive: 7 uses of 10 make a candidate. |
 
-Read uncached and clamped to their ranges at the end of each dream-state run's relationship discovery phase; a candidate that falls below the bar goes back to counting, and a confirmed, suspended or ignored verb keeps its status. Each change writes an audit row.
+Read uncached and clamped to their ranges right after each dream-state run's relationship discovery phase (`RelationDiscoveryFinishJob`); a candidate that falls below the bar goes back to counting, and a confirmed, suspended or ignored verb keeps its status. Each change writes an audit row.
 
 Boolean flags consumed by background workers use direct database reads so Solid Queue processes see UI changes without restart.
 
