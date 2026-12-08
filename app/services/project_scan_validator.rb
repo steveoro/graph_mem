@@ -365,7 +365,7 @@ class ProjectScanValidator
     return unless covered_relations?(entity) # not a global library's (R1b) nor a knowledge entity's (R3-1, Scope)
 
     # Active edges only: an ended relation is history, so it gets no delete_relation row.
-    entity.relations_from.active.find_each do |relation|
+    entity.relations_from.active.includes(:to_entity).find_each do |relation|
       next unless covered_relation?(relation) # not this scan's, the code map's, discovery's or into knowledge (Scope)
 
       if relation.relation_type == "part_of" && wrong_part_of_to_project_root?(relation)
