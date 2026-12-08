@@ -41,6 +41,22 @@ RSpec.describe RelationDiscoveryRun do
     expect(MaintenanceReport::REPORT_TYPES).not_to include(described_class::REPORT_TYPE)
   end
 
+  it "never counts a negated use under its verb, nor its holder (PR #236 review)" do
+    fs_observe!(steps[0], "Never touched SynthService here.")
+    fs_observe!(steps[1], "Didn't touch SynthCache.")
+    fs_observe!(steps[2], "Touched SynthService for the lookups.")
+
+    compact(steps)
+
+    data = described_class.report_for(run).data
+    expect(data["skips"]).to include("negated" => 2)
+    expect(data["holders"]).to eq(1)
+    expect(data["verbs"].keys).to eq([ "touch|knowledge_code" ])
+    expect(data["verbs"]["touch|knowledge_code"]).to include("uses" => 1, "holders" => 1, "pairs" => 1)
+    expect(RelationVerb.find_by(verb: "touch", shape: "knowledge_code")).to have_attributes(uses: 1, holders: 1)
+    expect(RelationVerb.where(verb: %w[never not negated])).to be_empty
+  end
+
   it "recounts each run: a verb a run didn't see reads zero, and a learned counting one goes" do
     seen = RelationVerb.create!(verb: "add", shape: "knowledge_code", status: "confirmed", source: "seed", relation_type: "implements",
                                 direction: "to", uses: 9, holders: 4, example_observation_ids: [ 1 ])

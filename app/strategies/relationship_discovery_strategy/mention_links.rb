@@ -13,14 +13,16 @@ class RelationshipDiscoveryStrategy
   # the two, active or ended, either direction, any type, one `part_of` chain, a suppressed pair
   # (`relation_link|<lower id>|<higher id>`, a revert or a dismissed exception row, R3-3), a single
   # plain word as the term, a removal fact (RemovalEvidence::REMOVAL_PATTERN, R1c's input), then the
-  # wording: `other_subject` or `none`.
+  # wording: `negated` (a negator before the name), `other_subject` or `none`.
   #
   #   result = MentionLinks.new.call(step.id, scope_entity_ids: subtree_ids)
   #   result.uses.first # => #<data Use mentioned_id=9, observation_id=41, verb="add", shape="knowledge_code", ...>
   #   result.skips      # => { "skipped_related" => 2, "none" => 1 }
   class MentionLinks
     SKIPS = %w[stale_path skipped_root skipped_code_pair skipped_related skipped_ended skipped_tree skipped_suppressed
-               skipped_plain_word skipped_removal other_subject none].freeze
+               skipped_plain_word skipped_removal negated other_subject none].freeze
+    # The wordings that never count under a verb.
+    NOT_A_VERB = [ MentionWording::NEGATED, MentionWording::OTHER_SUBJECT, MentionWording::NONE ].freeze
     # The knowledge types whose entities are of the issue class (Error is one too).
     ISSUE_TYPES = %w[issue error].freeze
     SUPPRESSION_REPORT_TYPE = "compaction_review"
@@ -83,7 +85,7 @@ class RelationshipDiscoveryStrategy
         next skip("stale_path") if reading.verb.nil?
         next skip("skipped_plain_word") unless reading.distinctive
         next skip("skipped_removal") if removal
-        next skip(reading.verb) if [ MentionWording::NONE, MentionWording::OTHER_SUBJECT ].include?(reading.verb)
+        next skip(reading.verb) if NOT_A_VERB.include?(reading.verb)
 
         Use.new(mentioned_id: entity.id, observation_id: fact.id, verb: reading.verb, shape: shape, passive: reading.passive,
                 type_pair: "#{holder.entity_type} > #{entity.entity_type}")

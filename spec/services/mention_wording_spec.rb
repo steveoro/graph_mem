@@ -32,10 +32,28 @@ RSpec.describe MentionWording do
       [ "Fixed by SynthFix's patch.", "SynthIssue", "SynthFix" ] => "fix by",
       [ "Due to SynthCache dropping keys.", "SynthIssue", "SynthCache" ] => "due to",
       [ "Tested v2 of SynthService.", "SynthStep", "SynthService" ] => "none",
-      [ "SynthService now calls SynthCache.", "SynthStep", "SynthCache" ] => "other_subject"
+      [ "SynthService now calls SynthCache.", "SynthStep", "SynthCache" ] => "other_subject",
+      # Negated (PR #236 review): a negator in the clause before the name, never the verb.
+      [ "Never touched SynthService here.", "SynthStep", "SynthService" ] => "negated",
+      [ "Did not fix SynthIssue yet.", "SynthFix", "SynthIssue" ] => "negated",
+      [ "Not caused by SynthService.", "SynthIssue", "SynthService" ] => "negated",
+      [ "Didn't add SynthCache.", "SynthStep", "SynthCache" ] => "negated",
+      [ "Used SynthCache instead of SynthService.", "SynthStep", "SynthService" ] => "negated",
+      [ "Used SynthCache instead of SynthService.", "SynthStep", "SynthCache" ] => "use"
     }.each do |(text, holder, mentioned), key|
       it "reads #{text.inspect} on #{holder} as #{key} for #{mentioned}" do
         expect(verb(text, holder, mentioned)).to eq(key)
+      end
+    end
+
+    it "reads every negator of the closed list, whole words in any case, and only in the name's clause" do
+      { "Added no SynthService." => "negated", "Neither SynthCache nor SynthService." => "negated",
+        "Built it without SynthService." => "negated", "Kept SynthCache rather than SynthService." => "negated",
+        "Wasn’t caused by SynthService." => "negated", "NEVER added SynthService." => "negated",
+        "SynthService was not added." => "negated", "Not sure, but added SynthService." => "negated",
+        "Notably added SynthService." => "add", "Not yet. Added SynthService." => "add",
+        "Added no-op guards to SynthService." => "guard to" }.each do |text, key|
+        expect(verb(text, "SynthStep", "SynthService")).to eq(key), text
       end
     end
 

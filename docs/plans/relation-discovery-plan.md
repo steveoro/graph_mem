@@ -224,6 +224,12 @@ Every dream-state run counts; counting never queues a row and never writes an ed
   - **the holder must be the implied subject**: when another entity's term stands between the clause's start and
     the verb ("SynthService now calls SynthCache", on SynthStep), the use is counted as `other_subject`, never
     under the verb;
+  - **a negated use** is counted as `negated`, never under the verb, exactly like `other_subject`: a negator anywhere
+    in the clause before B, right before it included ("Never touched SynthService", "Did not fix SynthIssue", "Not
+    caused by SynthService"). The negators are a closed list of whole words, in any case: `not`, `never`, `no`,
+    `nor`, `without`, `instead of`, `rather than`, and any word ending in `n't`. It over-matches ("Not sure, but
+    added SynthService" is `negated` too, since a clause is cut only at the marks above): a lost use is acceptable,
+    an edge stating the opposite of the fact isn't (PR #236's review);
   - **what a key may hold:** the verb comes from fact text, which agents write, and lands in every edge's
     `properties.verb` (item 5, MCP-visible). So a key is one or two words of lowercase ASCII letters (`a`-`z`), the
     second only from the particle list, at most 24 characters. Anything else (digits, markup, `TODO:`, an emoji, a
@@ -254,6 +260,11 @@ Examples (A is the fact's holder):
 | "Fixed by SynthFix's patch.", on SynthIssue | `fix by`, issue → knowledge (not a seed key: learned, if ever) |
 | "Due to SynthCache dropping keys.", on SynthIssue | `due to`, issue → code |
 | "Tested v2 of SynthService.", on SynthStep | `none`: "v2 of" holds a digit, outside a key's alphabet |
+| "Never touched SynthService here.", on SynthStep | `negated` |
+| "Did not fix SynthIssue yet.", on SynthFix | `negated` |
+| "Not caused by SynthService.", on SynthIssue | `negated` |
+| "Didn't add SynthCache.", on SynthStep | `negated`: a word ending in `n't` |
+| "Used SynthCache instead of SynthService.", on SynthStep | `use` for SynthCache; `negated` for SynthService |
 | "Limit the scope of the export.", on SynthTask (with `SynthExport::Scope`) | `skipped_plain_word` |
 | "Removed SynthCache from SynthService.", on SynthStep | `skipped_removal` for both: a removal fact naming each |
 
@@ -273,8 +284,8 @@ Examples (A is the fact's holder):
   set 10, 3 and 70%, answer 28 lowers the count to 3). The edges of the bar:
   - **every bound is inclusive:** 3 uses, 3 holders, and 7 uses of 10 make a candidate;
   - **the denominator** is the verb's counted uses across every shape, which are qualifying uses only: pairs that
-    passed item 1's checks. A use whose pair failed one (`skipped_related` and the rest), `other_subject` and `none`
-    aren't in it, so "70%" isn't "every time the word appears";
+    passed item 1's checks. A use whose pair failed one (`skipped_related` and the rest), `negated`, `other_subject`
+    and `none` aren't in it, so "70%" isn't "every time the word appears";
   - **the main shape** is the one with most uses; on a tie, the one with more holders, then the first in the fixed
     order knowledge → code, issue → code, knowledge → issue, knowledge → knowledge, issue → knowledge, issue →
     issue, code → knowledge, code → issue;
@@ -282,8 +293,8 @@ Examples (A is the fact's holder):
     back to `counting` at the end of the run, keeping its suggestion; a confirmed, suspended or ignored verb keeps
     its status whatever its counts, since those are decisions.
 
-  The counts can't tell the direction; the suggestion does (below). `none` and `other_subject` never become
-  candidates.
+  The counts can't tell the direction; the suggestion does (below). `none`, `other_subject` and `negated` never
+  become candidates.
 - **The suggestion, by embedding similarity**, through the existing `EmbeddingService` (`embedding_service.rb:81`,
   `#embed`) and its configured endpoint:
   - each (verb, shape) is embedded once, as a short phrase of role words and the verb, never a name or a fact ("a

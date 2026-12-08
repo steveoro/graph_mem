@@ -3,9 +3,11 @@
 # Reads how a fact names an entity it mentions (Dream State R3-2, plan items 1 and 2): deterministic,
 # no LLM. The verb key is the wording right before the mentioned entity in its clause, reduced to a
 # base form ("Added SynthService" → `add`, "Caused by SynthCache" → `cause by`, "SynthService was
-# added" → `add`, passive). `other_subject` when another entity's term stands between the clause's
-# start and the verb, `none` when no word (or no valid key) comes before it. The term that names the
-# entity is read too: a single plain word ("scope" for SynthExport::Scope) isn't distinctive.
+# added" → `add`, passive). `negated` when a negator stands in the clause before the entity ("Never
+# touched SynthService", "Not caused by SynthCache"), `other_subject` when another entity's term stands
+# between the clause's start and the verb, `none` when no word (or no valid key) comes before it. The
+# term that names the entity is read too: a single plain word ("scope" for SynthExport::Scope) isn't
+# distinctive.
 #
 #   wording = MentionWording.new("Refactored SynthService to read from SynthCache.", [ step, service, cache ])
 #   wording.read(service, holder: step) # => #<data Reading verb="refactor", passive=false, distinctive=true>
@@ -16,6 +18,12 @@ class MentionWording
   CONJUNCTIONS = %w[and or & ,].freeze
   NONE = "none"
   OTHER_SUBJECT = "other_subject"
+  NEGATED = "negated"
+  # Whole words, any case, plus any word ending in "n't" (didn't, wasn't): a fact that may say the
+  # opposite of its verb. It over-matches ("Not sure, but added SynthService"): a lost use is
+  # acceptable, an edge stating the opposite isn't (PR #236 review).
+  NEGATORS = %w[not never no nor without].freeze
+  NEGATOR_PAIRS = [ %w[instead of], %w[rather than] ].freeze
   # A key: one or two words of lowercase ASCII letters, the second a particle, at most 24 characters.
   KEY = /\A[a-z]+(?: (?:#{PARTICLES.join('|')}))?\z/
   MAX_KEY = 24
@@ -136,10 +144,12 @@ class MentionWording
     stored.find { |candidate| candidate.casecmp?(span) } || span
   end
 
-  # @return [Array(String, Boolean)] the key (or NONE / OTHER_SUBJECT) and whether it is a passive
+  # @return [Array(String, Boolean)] the key (or NONE / OTHER_SUBJECT / NEGATED) and whether it is a passive
   def verb_before(occurrence, mentioned, holder)
     clause_start = (@text.to_enum(:scan, CLAUSE_BREAK).map { Regexp.last_match.begin(0) }.select { |at| at < occurrence.start }.max || -1) + 1
     items = items_before(occurrence, clause_start)
+    return [ NEGATED, false ] if negated?(items)
+
     index = skip_list(items, items.size - 1)
     return passive_after(occurrence) if index.negative?
 
@@ -218,10 +228,20 @@ class MentionWording
     end
   end
 
-  # Nothing before the entity: "SynthService was added" counts as `add`, a passive.
+  # A negator among the clause's words before the entity (terms keep two words from reading as a pair).
+  def negated?(items)
+    words = items.map { |kind, word| kind == :word ? word.downcase.tr("’", "'").gsub(/\A[^a-z']+|[^a-z']+\z/, "") : nil }
+    words.any? { |word| negator?(word) } || words.each_cons(2).any? { |pair| NEGATOR_PAIRS.include?(pair) }
+  end
+
+  def negator?(word) = word.present? && (NEGATORS.include?(word) || word.end_with?("n't"))
+
+  # Nothing before the entity: "SynthService was added" counts as `add`, a passive; "was not added" is
+  # negated.
   def passive_after(occurrence)
     participle = @text[occurrence.stop..].to_s.match(PASSIVE)&.[](1)
     return [ NONE, false ] unless participle
+    return [ NEGATED, false ] if negator?(participle.downcase)
 
     key = self.class.base(participle)
     verb_form = participle.match?(/(?:ed|en)\z/i) || (EXCEPTIONS.key?(participle.downcase) && !%w[be have do].include?(key))
