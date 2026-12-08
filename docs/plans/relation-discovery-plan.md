@@ -227,7 +227,7 @@ Every dream-state run counts; counting never queues a row and never writes an ed
   - **a negated use** is counted as `negated`, never under the verb, exactly like `other_subject`: a negator anywhere
     in the clause before B, right before it included ("Never touched SynthService", "Did not fix SynthIssue", "Not
     caused by SynthService"). The negators are a closed list of whole words, in any case: `not`, `never`, `no`,
-    `nor`, `without`, `instead of`, `rather than`, and any word ending in `n't`. It over-matches ("Not sure, but
+    `nor`, `neither`, `cannot`, `without`, `instead of`, `rather than`, and any word ending in `n't`. It over-matches ("Not sure, but
     added SynthService" is `negated` too, since a clause is cut only at the marks above): a lost use is acceptable,
     an edge stating the opposite of the fact isn't (PR #236's review);
   - **what a key may hold:** the verb comes from fact text, which agents write, and lands in every edge's

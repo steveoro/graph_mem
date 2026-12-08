@@ -22,7 +22,7 @@ class MentionWording
   # Whole words, any case, plus any word ending in "n't" (didn't, wasn't): a fact that may say the
   # opposite of its verb. It over-matches ("Not sure, but added SynthService"): a lost use is
   # acceptable, an edge stating the opposite isn't (PR #236 review).
-  NEGATORS = %w[not never no nor without].freeze
+  NEGATORS = %w[not never no nor neither cannot without].freeze
   NEGATOR_PAIRS = [ %w[instead of], %w[rather than] ].freeze
   # A key: one or two words of lowercase ASCII letters, the second a particle, at most 24 characters.
   KEY = /\A[a-z]+(?: (?:#{PARTICLES.join('|')}))?\z/

@@ -57,6 +57,14 @@ RSpec.describe MentionWording do
       end
     end
 
+    it "reads cannot and neither as negators (PR #236, round 2)" do
+      { [ "Cannot use SynthCache.", "SynthCache" ] => "negated",
+        [ "Cannot reproduce with SynthService.", "SynthService" ] => "negated",
+        [ "Neither SynthCache nor SynthService changed.", "SynthCache" ] => "negated" }.each do |(text, mentioned), key|
+        expect(verb(text, "SynthStep", mentioned)).to eq(key), text
+      end
+    end
+
     it "counts a passive as its verb: \"SynthService was added in this step.\" is add, passive" do
       expect(reading("SynthService was added in this step.", "SynthStep", "SynthService")).to have_attributes(verb: "add", passive: true)
     end
