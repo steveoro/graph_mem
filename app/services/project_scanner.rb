@@ -182,6 +182,7 @@ class ProjectScanner
 
     update_progress!(phase: "reconciling_graph", message: partial? ? partial_message : "Reconciling with graph memory")
     reconcile(@extracted_data)
+    refresh_fact_keywords! # after the commit: the project's older facts may name the new entities (KeywordRefresh)
     enqueue_code_map_backfill!
     report_code_map!
     record_reconciled!(extracted)
@@ -213,6 +214,7 @@ class ProjectScanner
   include Containment
   include MembershipSync
   include GlobalDependencies
+  include KeywordRefresh
 
   # Files the scan skipped because they left the root or are denylisted (ProjectScanFileFilter).
   def skip_counters

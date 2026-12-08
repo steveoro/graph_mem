@@ -81,6 +81,13 @@ module FactKeywords
     root = MemoryEntity.find_by(name: name, entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE, project_id: nil)
     raise ArgumentError, "no Project root named #{name.inspect}" unless root
 
+    project_facts(root)
+  end
+
+  # @param root [MemoryEntity] a Project root
+  # @return [ActiveRecord::Relation] the active facts of the root and its members
+  def project_facts(root)
+    scope = MemoryObservation.active
     scope.where(memory_entity_id: MemoryEntity.where(project_id: root.id).select(:id)).or(scope.where(memory_entity_id: root.id))
   end
 
