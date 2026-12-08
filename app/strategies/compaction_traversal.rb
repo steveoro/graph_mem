@@ -35,10 +35,19 @@ class CompactionTraversal
     OrphanMatchingStrategy.new.orphan_nodes.pluck(:id).sort
   end
 
+  # Breadth-first walk from the Project roots (ordered by id) down the child edges, then the
+  # non-Project entities the walk didn't reach (ordered by id). The child edges come from one
+  # query, grouped by parent in memory: a run asks for this list on every batch, so a query per
+  # visited entity made a run's cost grow with the square of the graph size. The order is the
+  # cursor's contract (a run resumes at `cursor_entity_id`'s index in this list): the children of
+  # a parent are in `from_entity_id` order, a child with two child-type edges to one parent is
+  # queued twice (the second visit is skipped), and the first visit of an entity wins. Edges are
+  # read whatever their status, as before.
   def tree_walk_ids
     ids = []
     visited = Set.new
     queue = MemoryEntity.where(entity_type: "Project").order(:id).pluck(:id)
+    children = child_ids_by_parent
 
     until queue.empty?
       entity_id = queue.shift
@@ -46,13 +55,7 @@ class CompactionTraversal
 
       visited.add(entity_id)
       ids << entity_id
-
-      child_ids = MemoryRelation
-        .where(to_entity_id: entity_id, relation_type: CHILD_RELATION_TYPES)
-        .order(:from_entity_id)
-        .pluck(:from_entity_id)
-
-      queue.concat(child_ids)
+      queue.concat(children.fetch(entity_id, []))
     end
 
     disconnected_non_project_ids = MemoryEntity
@@ -62,6 +65,16 @@ class CompactionTraversal
       .pluck(:id)
 
     ids.concat(disconnected_non_project_ids)
+  end
+
+  # @return [Hash{Integer => Array<Integer>}] parent id => its children's ids, ascending (a child
+  #   repeats once per edge)
+  def child_ids_by_parent
+    MemoryRelation
+      .where(relation_type: CHILD_RELATION_TYPES)
+      .pluck(:to_entity_id, :from_entity_id)
+      .group_by(&:first)
+      .transform_values { |pairs| pairs.map(&:last).sort }
   end
 
   def relationship_discovery_ids
