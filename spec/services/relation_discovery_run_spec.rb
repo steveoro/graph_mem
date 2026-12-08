@@ -1,0 +1,58 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Dream State R3-2, plan item 2: phase 5 counts into the run's internal report as it goes, and into
+# relation_verbs when it ends; counting writes no edge and queues no review row.
+RSpec.describe RelationDiscoveryRun do
+  let!(:project) { fs_project!("Synth Project") }
+  let!(:service) { fs_member!(project, "SynthService", "Service") }
+  let!(:cache) { fs_member!(project, "SynthCache", "Service") }
+  let(:steps) { Array.new(3) { |index| fs_member!(project, "SynthStep#{index}", "Step") } }
+  let(:run) { CompactionRun.create!(status: "running", phase: "relationship_discovery", stats: {}, started_at: Time.current) }
+
+  def compact(entities)
+    compactor = DreamStateCompactor.new(run: run)
+    entities.each { |entity| compactor.send(:process_relationship_discovery, entity.id) }
+    compactor.send(:advance_phase!, "relationship_discovery")
+  end
+
+  it "counts a dream-state run's mentions into its report and the verbs, with no edge and no review row" do
+    steps.each_with_index do |step, index|
+      fs_observe!(step, "Added SynthService and SynthCache.")
+      fs_observe!(step, "Wired SynthService at boot.") if index.zero?
+    end
+    relations = MemoryRelation.count
+
+    expect { compact([ *steps, service ]) }.not_to change(MaintenanceReportRow, :count)
+
+    expect(MemoryRelation.count).to eq(relations)
+    expect(MaintenanceReport.where(report_type: "compaction_review")).to be_empty
+    data = described_class.report_for(run).data
+    expect(data).to include("source" => "compaction_run", "source_ref" => run.id, "holders" => 3)
+    expect(data["finished_at"]).to be_present
+    expect(data["verbs"]["add|knowledge_code"]).to include("uses" => 6, "pairs" => 6, "holders" => 3, "passive" => 0,
+                                                           "types" => { "Step > Service" => 6 })
+    expect(data["verbs"]["add|knowledge_code"]["examples"].size).to eq(3)
+    expect(RelationVerb.find_by(verb: "add", shape: "knowledge_code")).to have_attributes(source: "seed", status: "confirmed", uses: 6, holders: 3)
+    expect(RelationVerb.find_by(verb: "wire", shape: "knowledge_code")).to have_attributes(source: "learned", status: "counting", uses: 1)
+    expect(RelationVerb.where(source: "seed").count).to eq(48)
+    expect(run.reload.stats.keys).not_to include(a_string_matching(/verb|mention/))
+    expect(MaintenanceReport::REPORT_TYPES).not_to include(described_class::REPORT_TYPE)
+  end
+
+  it "recounts each run: a verb a run didn't see reads zero, and a learned counting one goes" do
+    seen = RelationVerb.create!(verb: "add", shape: "knowledge_code", status: "confirmed", source: "seed", relation_type: "implements",
+                                direction: "to", uses: 9, holders: 4, example_observation_ids: [ 1 ])
+    stale = RelationVerb.create!(verb: "graze", shape: "knowledge_code", uses: 2, holders: 1)
+    waiting = RelationVerb.create!(verb: "probe", shape: "knowledge_code", status: "candidate", uses: 5, holders: 3)
+    run.save!
+
+    described_class.finish(run)
+
+    expect(seen.reload).to have_attributes(uses: 0, holders: 0, example_observation_ids: [], status: "confirmed")
+    expect(RelationVerb.exists?(stale.id)).to be(false)
+    expect(waiting.reload).to have_attributes(uses: 0, status: "counting")
+    expect(described_class.latest.data["source_ref"]).to eq(run.id)
+  end
+end
