@@ -57,6 +57,42 @@ RSpec.describe RelationDiscoveryRun do
     expect(RelationVerb.where(verb: %w[never not negated])).to be_empty
   end
 
+  describe "through DreamStateCompactor#process_batch!" do
+    let(:discovery_run) { CompactionRun.create!(status: "running", phase: "relationship_discovery", stats: {}, started_at: Time.current) }
+
+    before do
+      steps.each { |step| fs_observe!(step, "Added SynthService at boot.") }
+    end
+
+    # As the job does: a new compactor per batch, until the run completes.
+    def run_batches
+      50.times { return if DreamStateCompactor.new(run: discovery_run.reload).process_batch! == :completed }
+      raise "the run didn't complete"
+    end
+
+    it "advances past phase 5 and completes the run with the counts written" do
+      run_batches
+
+      expect(discovery_run.reload.status).to eq("completed")
+      expect(described_class.report_for(discovery_run).data["finished_at"]).to be_present
+      expect(RelationVerb.find_by(verb: "add", shape: "knowledge_code")).to have_attributes(uses: 3, holders: 3)
+    end
+
+    it "logs a counting failure, rolls its writes back, and still completes the run" do
+      allow(RelationVerbAdoption).to receive(:call).and_raise(StandardError, "synthetic adoption failure")
+      allow(Rails.logger).to receive(:error).and_call_original
+
+      run_batches
+
+      expect(discovery_run.reload.status).to eq("completed")
+      expect(Rails.logger).to have_received(:error)
+        .with("[DreamState] run #{discovery_run.id}: counting the verbs failed: synthetic adoption failure")
+      expect(RelationVerb.count).to eq(0)
+      expect(RelationTypeMapping.count).to eq(0)
+      expect(described_class.report_for(discovery_run).data["finished_at"]).to be_nil
+    end
+  end
+
   it "recounts each run: a verb a run didn't see reads zero, and a learned counting one goes" do
     seen = RelationVerb.create!(verb: "add", shape: "knowledge_code", status: "confirmed", source: "seed", relation_type: "implements",
                                 direction: "to", uses: 9, holders: 4, example_observation_ids: [ 1 ])

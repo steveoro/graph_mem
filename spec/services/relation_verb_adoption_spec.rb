@@ -70,6 +70,20 @@ RSpec.describe RelationVerbAdoption do
     expect(alone.reload).to have_attributes(status: "counting", suggested_type: nil)
   end
 
+  # Adoption runs at the end of phase 5, with the run row locked: a failing endpoint costs one call
+  # (with EmbeddingService's own retries), then the rest of the pass reads spelling only.
+  it "stops calling the embedding endpoint after its first failure", :with_test_embeddings do
+    calls = 0
+    allow(EmbeddingService.instance).to receive(:embed_with_retries) { calls += 1 and nil }
+    verb("add", "knowledge_code", 0, 0, status: "confirmed", source: "seed", relation_type: "implements", direction: "to")
+    rows = [ verb("replace", "knowledge_code", 3, 3), verb("set up", "issue_code", 3, 2), verb("patch", "knowledge_issue", 4, 3) ]
+
+    described_class.call
+
+    expect(calls).to eq(1)
+    expect(rows.first.reload).to have_attributes(status: "candidate", suggested_type: "replaces", suggested_similarity: nil)
+  end
+
   it "keeps an earlier embedding suggestion when a run has no embeddings" do
     row = verb("patch", "knowledge_issue", 3, 3, suggested_type: "solves", suggested_direction: "from", suggested_similarity: 0.9)
 

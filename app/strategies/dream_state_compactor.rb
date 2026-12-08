@@ -138,8 +138,7 @@ class DreamStateCompactor
 
   def advance_phase!(phase)
     flush_review_queue!
-    # The mention rule's counts become the verbs' (R3-2); counting never writes an edge.
-    RelationDiscoveryRun.finish(@run) if phase == "relationship_discovery"
+    finish_counting! if phase == "relationship_discovery"
 
     next_phase = @traversal.next_phase_after(phase)
     if next_phase
@@ -202,6 +201,14 @@ class DreamStateCompactor
     # The third rule (R3-2): counts the wording of the facts that name another entity of the project.
     @mention_links ||= RelationshipDiscoveryStrategy::MentionLinks.new
     RelationDiscoveryRun.record(@run, @mention_links.call(entity_id, scope_entity_ids: scope_ids))
+  end
+
+  # The mention rule's counts become the verbs' (R3-2); counting never writes an edge. In a savepoint:
+  # a failure here rolls its writes back and is logged, and the run still completes.
+  def finish_counting!
+    ActiveRecord::Base.transaction(requires_new: true) { RelationDiscoveryRun.finish(@run) }
+  rescue StandardError => e
+    Rails.logger.error("[DreamState] run #{@run.id}: counting the verbs failed: #{e.message}")
   end
 
   def process_orphan(entity_id)
