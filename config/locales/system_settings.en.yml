@@ -308,6 +308,15 @@ en:
         discovery_knowledge_types:
           label: "Knowledge entity types"
           description: "The entity types that record work or knowledge rather than code, separated by commas (default: Task, Issue, PossibleSolution, Step, Feature, BestPractice, TaskList, Workflow, ProjectPlan, Error, Documentation). A type matches by its canonical type, case-insensitively, so bug and todo match too; Project never does. The source files are the truth for code, not for a task's history: a project scan's validation leaves the facts people and agents wrote on such an entity alone, and its relations, and never queues a usage relation into one for deletion, nor the entity itself when the files don't name it. The facts an earlier scan wrote on it are still checked, and a scan still queues it when it takes the last of them, or when an earlier scan wrote one of its active outgoing relations. Blank: validation checks every entity, as before."
+        relation_verb_min_count:
+          label: "Verb candidate: uses"
+          description: "How many uses a verb needs in its main shape (a Step naming code, say) before the Relation vocabulary page asks you to confirm it. Dream state counts how facts name the other entities of their project, per verb."
+        relation_verb_min_holders:
+          label: "Verb candidate: holders"
+          description: "How many different entities those uses must come from, so one entity's facts can't make a candidate."
+        relation_verb_min_consistency:
+          label: "Verb candidate: consistency (%)"
+          description: "The share of the verb's uses its main shape must hold. Bounds are inclusive: 7 uses of 10 make 70%."
         auto_apply_fact_supersede_min_confidence:
           label: "Auto-apply source fact confidence"
           description: "Minimum judge confidence for auto-applying an \"Outdated by a fact\" suggestion."

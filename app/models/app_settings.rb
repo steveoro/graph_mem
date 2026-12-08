@@ -214,6 +214,14 @@ class AppSettings < RailsSettings::Base
   DISCOVERY_KNOWLEDGE_TYPES_DEFAULT = "Task, Issue, PossibleSolution, Step, Feature, BestPractice, TaskList, Workflow, " \
                                       "ProjectPlan, Error, Documentation"
   field :discovery_knowledge_types, default: DISCOVERY_KNOWLEDGE_TYPES_DEFAULT, type: :string
+  # Dream State R3-2 (RelationVerbAdoption): a verb becomes a candidate when its main shape has this many
+  # uses from this many holders, holding this percent of its uses (answers 14 and 28). Bounds inclusive.
+  field :relation_verb_min_count, default: 3, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 100 } }
+  field :relation_verb_min_holders, default: 3, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 50 } }
+  field :relation_verb_min_consistency, default: 70, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 50, less_than_or_equal_to: 100 } }
 
   # Default and accepted range of each numeric review setting.
   REVIEW_NUMBERS = {
@@ -224,7 +232,10 @@ class AppSettings < RailsSettings::Base
     "fact_supersede_max_distance" => [ 0.45, 0.2..0.6 ],
     "auto_apply_fact_supersede_min_confidence" => [ 0.9, 0.8..0.99 ],
     "auto_apply_contradiction_max_distance" => [ 0.10, 0.02..0.15 ],
-    "auto_apply_contradiction_max_tokens" => [ 2, 1..2 ]
+    "auto_apply_contradiction_max_tokens" => [ 2, 1..2 ],
+    "relation_verb_min_count" => [ 3, 1..100 ],
+    "relation_verb_min_holders" => [ 3, 1..50 ],
+    "relation_verb_min_consistency" => [ 70, 50..100 ]
   }.freeze
   # Boolean review settings that aren't a policy's own toggle, with their defaults.
   REVIEW_FLAGS = { "auto_apply_contradiction_free_text" => false }.freeze
