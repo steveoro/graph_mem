@@ -509,7 +509,8 @@ What turns the island into connected knowledge, and keeps a scan from adding the
    missing-entity pass (`project_scanner.rb`, `mark_missing_entities`), not the validator, queues a `delete_entity`
    row for every entity of the subtree the scan didn't find that has no active fact left, so every factless Task or
    Issue on each complete scan. R3-1 skips that row for a knowledge-type entity, behind the same setting, unless the
-   scan has just obsoleted its last facts, which an earlier scan wrote (a knowledge item a scan created).
+   scan has just obsoleted its last scan-written facts, or an earlier scan wrote one of its active outgoing relations
+   (a knowledge item a scan created; the relations since the PR's first review).
 4. **A scan doesn't dismiss the exception rows** of item 5. It dismisses a pending proposal between two scanned
    entities when the scan holds no relation between them (`project_scanner.rb:676-718`); a mention row's evidence
    is a fact, which the scan doesn't read.
@@ -631,8 +632,8 @@ exists from R3-2 on); R3-3 entries 1, 4 and 6 and entry 5's last clause. Answers
    only as fewer pauses and fewer concurrent jobs.
 
 **Beyond the six, for Steve's confirmation on R3-1's PR:** `scan_project` no longer queues a `delete_entity` row
-for a knowledge-type entity the scan didn't find, unless the scan has just obsoleted its last facts, an earlier
-scan's (item 7, after point 3).
+for a knowledge-type entity the scan didn't find, unless the scan has just obsoleted its last scan-written facts,
+or an earlier scan wrote one of its active outgoing relations (item 7, after point 3).
 
 **Not MCP-visible:** the Relation vocabulary page and every confirmation (operator only), the settings, the
 internal run report, the activity stamps and the trigger. `dream_state_status` and `get_maintenance_reports`' enum

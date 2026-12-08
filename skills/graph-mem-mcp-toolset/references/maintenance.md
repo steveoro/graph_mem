@@ -34,7 +34,8 @@ Read `references/maintenance.md` when connected to `/mcp/maintenance` or acting 
   into such an entity, and no relation that dream state's relation discovery wrote
   (`properties.source: "relation_discovery"`), is queued for deletion, and neither is
   the entity itself when the files don't name it, unless the scan has just obsoleted
-  its last facts, which an earlier scan wrote.
+  its last scan-written facts, or an earlier scan wrote one of its active outgoing
+  relations.
 - Skips entities, observations, and relations created during the same scan run
   (identified by the per-run source ref `project_scan:<scan_id>:<phase>` and
   `MemoryRelation#properties["scan_id"]`).

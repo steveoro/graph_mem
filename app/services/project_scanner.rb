@@ -624,9 +624,11 @@ class ProjectScanner
           obsoleted += 1
         end
       end
-      # R3-1: the files aren't the truth for a knowledge entity (DiscoveryKnowledgeTypes), unless
-      # this scan just took its last facts, which an earlier scan wrote.
-      next if obsoleted.zero? && (@scan_knowledge_types ||= DiscoveryKnowledgeTypes.current).entity?(entity)
+      # R3-1: the files aren't the truth for a knowledge entity (DiscoveryKnowledgeTypes), unless a
+      # scan made it: this one just took its last facts, an earlier scan's, or an earlier scan wrote
+      # one of its active outgoing relations.
+      next if obsoleted.zero? && (@scan_knowledge_types ||= DiscoveryKnowledgeTypes.current).entity?(entity) &&
+              !prior_scan_relation?(entity)
 
       # Queue entity deletion for review if it has no remaining active observations (a fresh query:
       # the loaded association still holds the ones just obsoleted).
@@ -639,6 +641,12 @@ class ProjectScanner
         })
       end
     end
+  end
+
+  # @param entity [MemoryEntity]
+  # @return [Boolean] true when an earlier scan wrote one of the entity's active outgoing relations
+  def prior_scan_relation?(entity)
+    entity.relations_from.active.any? { |relation| from_prior_scan?(relation.properties.to_h["source"]) }
   end
 
   def from_prior_scan?(source)
