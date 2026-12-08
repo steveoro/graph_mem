@@ -16,6 +16,8 @@ Planned in the R3 train (answer 23 of `docs/plans/relation-discovery-plan.md`, 1
 - The JSON endpoints `GET /data_exchange/duplicate_relations` and `DELETE /data_exchange/delete_duplicate_relations` have no UI caller left (nothing in `app/views` or `app/javascript`), only `spec/requests/data_exchange_spec.rb`; System › Background jobs has "Repair relation duplicates". Decide whether to remove them with their specs.
 
 ## Background jobs
+- `tree_walk` rebuilds its entity list on every batch (one relation query and an in-memory walk since the `tree_walk` fix): N × O(N + E) per phase, about 1 s at 607 entities but about 2.8 h at 50,000. Reuse the list across a slice's batches (R3-0), rebuilding only after a batch that merged something.
+- `DreamStateCompactor#cursor_start_index` falls back to `bsearch_index` when the cursor entity is gone, which assumes a list sorted by id. `tree_walk`'s list isn't, and `tree_walk` is the phase that merges, so after a merge removes the cursor entity the resume point is arbitrary.
 - Compaction phase totals (from the realtime progress TODO): the progress total counts the entities once per entity phase, so if `relationship_discovery` visits a different set than the entity count read at the start, the bar can jump. Cosmetic.
 - A retention policy for old `OperationProgress` rows (completed exports, imports, scans, runs), with a cleanup job. Needs Steve's per-type policy first (what to keep and for how long).
 

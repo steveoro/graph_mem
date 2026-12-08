@@ -37,8 +37,9 @@ class CompactionTraversal
 
   # Breadth-first walk from the Project roots (ordered by id) down the child edges, then the
   # non-Project entities the walk didn't reach (ordered by id). The child edges come from one
-  # query, grouped by parent in memory: a run asks for this list on every batch, so a query per
-  # visited entity made a run's cost grow with the square of the graph size. The order is the
+  # query, grouped by parent in memory. A run still asks for this list on every batch, so a phase
+  # costs O(N + E) per batch, N × O(N + E) in all; what's gone is the query per visited entity,
+  # which made each batch cost N queries. The order is the
   # cursor's contract (a run resumes at `cursor_entity_id`'s index in this list): the children of
   # a parent are in `from_entity_id` order, a child with two child-type edges to one parent is
   # queued twice (the second visit is skipped), and the first visit of an entity wins. Edges are
