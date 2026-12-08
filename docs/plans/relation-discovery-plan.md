@@ -846,6 +846,10 @@ What the kickoff does with them, point by point:
 4. **79% of the copy's validation rows are on knowledge entities:** R3-1 doesn't queue the validator's 208. The
    209th, the `delete_entity`, comes from the scanner's missing-entity pass, not the validator, so item 7 doesn't
    cover it; R3-1 looks into it.
+   *Measured again on R3-1's branch (2026-12-08):* a fresh export of the same project, scanned the same way with
+   `main`'s code and with R3-1's. The 263 rows are the same; with answer 27's list (`Documentation` added, 8 more
+   rows) 217 are on knowledge entities: 144 `delete_observation`, 72 `move_observation`, 1 `delete_entity`.
+   R3-1's scan queues the other 46, all on code entities and identical in both runs.
 5. **Plain words are 64.2% of the mentions after the scan,** above a quarter: the filter stays as planned.
 6. **No name variants:** no scan-side matching item.
 7. **Idle time is enough:** every full up day had an idle hour, so the idle rule fires daily; answer 17's 24-hour
