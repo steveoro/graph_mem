@@ -381,9 +381,44 @@ CREATE TABLE `relation_type_mappings` (
   `variant` varchar(255) NOT NULL,
   `created_at` datetime(6) NOT NULL,
   `updated_at` datetime(6) NOT NULL,
+  `description` varchar(500) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `index_relation_type_mappings_on_variant` (`variant`),
   KEY `index_relation_type_mappings_on_canonical_type` (`canonical_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `relation_verbs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `relation_verbs` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `verb` varchar(24) NOT NULL,
+  `shape` varchar(24) NOT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'counting',
+  `source` varchar(16) NOT NULL DEFAULT 'learned',
+  `relation_type` varchar(255) DEFAULT NULL,
+  `direction` varchar(8) DEFAULT NULL,
+  `uses` int(11) NOT NULL DEFAULT 0,
+  `pairs` int(11) NOT NULL DEFAULT 0,
+  `holders` int(11) NOT NULL DEFAULT 0,
+  `passive_uses` int(11) NOT NULL DEFAULT 0,
+  `type_pairs` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`type_pairs`)),
+  `example_observation_ids` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`example_observation_ids`)),
+  `counted_at` datetime(6) DEFAULT NULL,
+  `applied_count` int(11) NOT NULL DEFAULT 0,
+  `reverted_count` int(11) NOT NULL DEFAULT 0,
+  `resumed_at` datetime(6) DEFAULT NULL,
+  `suggested_type` varchar(255) DEFAULT NULL,
+  `suggested_direction` varchar(8) DEFAULT NULL,
+  `suggested_similarity` float DEFAULT NULL,
+  `suggested_from_verb` varchar(24) DEFAULT NULL,
+  `confirmed_by` varchar(255) DEFAULT NULL,
+  `confirmed_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_relation_verbs_on_verb_and_shape` (`verb`,`shape`),
+  KEY `index_relation_verbs_on_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `schema_migrations`;
@@ -441,6 +476,8 @@ CREATE TABLE `tool_invocations` (
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
 INSERT INTO `schema_migrations` (version) VALUES
+('20261208120100'),
+('20261208120000'),
 ('20261204120000'),
 ('20261201120000'),
 ('20261124120000'),
