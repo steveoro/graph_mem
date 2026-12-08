@@ -5,7 +5,8 @@
 # Checks observations and relations on pre-existing entities for
 # mis-assignment. When the correct target can be resolved unambiguously the
 # validator repairs the graph automatically; ambiguous or manually-created
-# facts are collected as `scan_review` items so the operator/agent can decide.
+# facts are collected as `scan_review` items so the operator/agent can decide. Which entities, facts
+# and edges it judges is Scope's (R3-1: not the manual facts and edges of knowledge-type entities).
 #
 # The validator is intentionally isolated from the scanner orchestrator and
 # can be unit-tested on its own. It also supports batched, resumable runs:
@@ -189,7 +190,7 @@ class ProjectScanValidator
       next if observation.content.blank?
       # The Rails code map's facts come from the code itself; its skeleton writer diffs them.
       next if observation.source == RailsCodeMap::SOURCE
-      next unless covered_observation?(entity, observation) # R1b: only this project's facts on a global library
+      next unless covered_observation?(entity, observation) # R1b's global libraries, R3-1's knowledge entities (Scope)
 
       action = resolve_observation_action(observation, entity)
       case action[:type]
@@ -361,13 +362,11 @@ class ProjectScanValidator
   end
 
   def validate_entity_relations(entity)
-    return if global_dependency?(entity) # R1b: a shared node's edges aren't this project's to judge (Scope)
+    return unless covered_relations?(entity) # not a global library's (R1b) nor a knowledge entity's (R3-1, Scope)
 
     # Active edges only: an ended relation is history, so it gets no delete_relation row.
     entity.relations_from.active.find_each do |relation|
-      next if from_current_scan?(relation.properties.to_h["source"])
-      next if relation.properties.to_h["scan_id"] == @scan_id
-      next if relation.properties.to_h["source"] == RailsCodeMap::SOURCE
+      next unless covered_relation?(relation) # not this scan's, the code map's, discovery's or into knowledge (Scope)
 
       if relation.relation_type == "part_of" && wrong_part_of_to_project_root?(relation)
         delete_relation(relation, "part_of to wrong project root")
