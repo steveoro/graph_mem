@@ -35,6 +35,18 @@ RSpec.describe RelationVocabulary do
     expect(described_class.create_type(" ", gloss: "a gloss").key).to eq(:blank)
   end
 
+  it "refuses part_of, relates_to and their variants for a verb (answer 31), a mapping row's too" do
+    RelationTypeDecision.map("synth_owned_by", "part_of")
+
+    refused = [ "part_of", "Part Of", *GraphVocabulary::RELATION_TYPE_MAPPINGS.fetch("part_of"), "relates_to",
+                *GraphVocabulary::RELATION_TYPE_MAPPINGS.fetch("relates_to"), "synth_owned_by" ]
+    expect(refused.reject { |type| described_class.refused?(type) }).to be_empty
+    expect(%w[depends_on implements synth_links].select { |type| described_class.refused?(type) }).to be_empty
+    expect(described_class.refused?(nil)).to be(false)
+    expect(described_class.verb_types).to eq(described_class.types - %w[part_of relates_to])
+    expect(described_class.glosses.keys).not_to include("part_of", "relates_to")
+  end
+
   it "reads a gloss's direction in a shape, nil when its ends don't fit" do
     expect(described_class.direction("implements", "knowledge_code")).to eq("to")
     expect(described_class.direction("solves", "knowledge_issue")).to eq("from")

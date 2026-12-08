@@ -305,7 +305,9 @@ Examples (A is the fact's holder):
   (`/system/jobs/relation_types`, R1a) becomes **Relation vocabulary**, with a *Verbs* section above the types:
   - *candidates* first, each with its counts, its main shape and its (holder type → mentioned type) split, three
     example facts (operator only), and the suggested mapping preselected: **Confirm** (one click), **Change…**
-    (another type, the other direction, or a new type, item 4) or **Ignore** (counted, never applied);
+    (another type, the other direction, or a new type, item 4) or **Ignore** (counted, never applied). **No verb
+    maps to `part_of` or `relates_to`**, nor to a variant of either (answer 31): Confirm and Change… refuse them,
+    Change… doesn't offer them, and no suggestion names them (neither has a gloss);
   - *confirmed* verbs with their applied and reverted counts, **Suspend** and **Change…**;
   - *suspended* verbs with why (item 5), **Resume** (sets `resumed_at`, so its counts restart from there, item 5) or
     **Change…**;
@@ -386,7 +388,8 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
     already prefers an existing type;
   - a new name is folded (`MemoryRelation.fold_relation_type`) and refused when it folds to an existing canonical,
     mapped or accepted type (then it *is* that type), to `part_of` or one of its variants, or to `relates_to` or
-    one of its variants: **no `relates_to`**, whose 0 of 143 left no sign that an untyped edge is wanted;
+    one of its variants: **no `relates_to`**, whose 0 of 143 left no sign that an untyped edge is wanted. Since
+    answer 31 no verb maps to either of the two, whether by a new name or an existing type (item 3);
   - after creating it, the page lists the unmapped stored types near it (R1a's list, `UnmappedRelationTypes`) with
     **Map here**, so variants fold into it instead of staying beside it;
   - the gloss is required: a type nobody can explain in a sentence isn't created.
@@ -894,7 +897,7 @@ a verb key (56 distinct verbs, 58 (verb, shape) rows), 81 of them knowledge → 
 seed covers 24 of the 90 uses (27%; `refactor` 10, `update` 3, `touch` 3). At 3 / 3 / 70% two verbs are candidates:
 `test` (knowledge → code, suggested `tested_by`) and **`part of`** (knowledge → knowledge, 3 uses from 3 holders,
 suggested `depends_on` as a variant of `need` at 0.867). No verb became a candidate by the early path alone.
-`part of` is flagged for R3-3: confirming it as `part_of` would have auto-apply write ownership edges.
+Confirming `part of` as `part_of` would have had R3-3's auto-apply write ownership edges: answer 31 rules it out.
 
 ## Answers (Steve, 2026-12-02)
 
@@ -1018,11 +1021,17 @@ Answers 27 to 30 came on 2026-12-04, at R3-1's kickoff, from its measurements ("
 30. **The `tree_walk` fix is a small PR right after R3-1** (Steve, 2026-12-04; "Order, size and version"). The phase
     rebuilds its whole entity list for every batch (`CompactionTraversal#tree_walk_ids`); on the copy it went from
     4.56 s to 190 s after the scan.
+31. **A verb can't map to `part_of` or `relates_to`**, nor to a variant of either (Steve, 2026-12-08; items 3 and 4).
+    The mention rule counts only pairs outside the holder's `part_of` chain, and every project member already has a
+    parent, so a verb applied as `part_of` would be refused by the single-parent rule or would move the entity, and
+    its revert couldn't work, since a `part_of` can't be ended (R2). Ownership stays with today's writers: agents,
+    the scan and the orphan phase. Confirm and Change… refuse both, Change… doesn't offer them, and no suggestion
+    names them. On the copy the `part of` candidate's suggestion was `depends_on`, which stays possible.
 
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19). Answers 21 to 30 amend the merged plan.
+one Graphy's first review of this plan raised (19). Answers 21 to 31 amend the merged plan.
 
 ## What stays out
 

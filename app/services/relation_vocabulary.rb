@@ -13,17 +13,18 @@
 module RelationVocabulary
   # One sentence per type a verb's suggestion can reach, with the classes of its two ends (:work is a
   # knowledge or an issue entity). Types whose two ends are code (calls, has_many, ...) have none: the
-  # mention rule never counts a code-to-code pair. No gloss for relates_to (0 of 143 applied).
+  # mention rule never counts a code-to-code pair. None for REFUSED_TYPES (answer 31).
   GLOSSES = {
     "implements" => [ "code implements a work item: the work added or built that code", :code, :work ],
     "solves" => [ "a work item solves an issue: it fixes it", :knowledge, :issue ],
     "caused_by" => [ "an issue is caused by code: the code is where it comes from", :issue, :any ],
     "depends_on" => [ "a work item depends on another work item: it needs it first", :work, :work ],
-    "part_of" => [ "an item is part of a larger item that owns it", :any, :any ],
     "replaces" => [ "an item replaces another item, which it supersedes", :any, :any ],
     "tested_by" => [ "code is tested by a test that checks it", :code, :any ]
   }.freeze
-  # Types a new type may not fold to (plan item 4, "Against sprawl"): ownership, and the untyped link.
+  # Types no verb maps to and no new type folds to (plan items 3 and 4, answer 31): ownership, which
+  # agents, scans and the orphan phase write (every pair the mention rule counts is outside the holder's
+  # part_of chain, and a part_of can't be ended), and the untyped link (0 of 143 applied).
   REFUSED_TYPES = %w[part_of relates_to].freeze
   MAX_GLOSS = 500
 
@@ -36,6 +37,16 @@ module RelationVocabulary
   # @return [Boolean]
   def include?(type) = types.include?(type.to_s)
 
+  # @param type [String, nil] any spelling
+  # @return [Boolean] true when it is part_of or relates_to, or a variant of either (a mapping row's too)
+  def refused?(type)
+    folded = MemoryRelation.fold_relation_type(type)
+    folded.present? && (REFUSED_TYPES.include?(folded) || REFUSED_TYPES.include?(MemoryRelation.canonical_relation_type(folded)))
+  end
+
+  # @return [Array<String>] the types a verb may map to: every type but the refused ones
+  def verb_types = types.reject { |type| refused?(type) }
+
   # @return [Hash{String => String, nil}] each learned type and its gloss
   def learned
     RelationTypeMapping.order(:variant).select { |mapping| RelationTypeDecision.kind(mapping) == :accepted }
@@ -45,7 +56,7 @@ module RelationVocabulary
   # @return [Hash{String => Array(String, Symbol, Symbol)}] every gloss: GLOSSES, and each learned type's
   #   own (its ends read as any class)
   def glosses
-    GLOSSES.merge(learned.compact.transform_values { |gloss| [ gloss, :any, :any ] })
+    GLOSSES.merge(learned.compact.transform_values { |gloss| [ gloss, :any, :any ] }).reject { |type, _| refused?(type) }
   end
 
   # @param type [String]
@@ -63,8 +74,9 @@ module RelationVocabulary
   def fits?(role, klass) = role == :any || role.to_s == klass || (role == :work && klass != "code")
 
   # Creates a learned type (the new-type path): an accepted row with its gloss. Refused when the name
-  # folds to a type graph_mem already knows (then it is that type), to part_of or relates_to or one of
-  # their variants, or when the gloss is missing: a type nobody can explain in a sentence isn't created.
+  # folds to part_of or relates_to or one of their variants (refused?), to a type graph_mem already knows
+  # (then it is that type), or when the gloss is missing: a type nobody can explain in a sentence isn't
+  # created.
   #
   # @param name [String] any spelling; stored folded (MemoryRelation.fold_relation_type)
   # @param gloss [String] one sentence
@@ -77,7 +89,7 @@ module RelationVocabulary
     return refused(:gloss_required, type) if gloss.empty? || gloss.length > MAX_GLOSS
 
     RelationTypeMapping.reset_canonicalize_cache!
-    return refused(:refused_type, type) if REFUSED_TYPES.include?(MemoryRelation.canonical_relation_type(type))
+    return refused(:refused_type, type) if refused?(type)
 
     RelationTypeDecision.accept(type, description: gloss)
   end

@@ -15,6 +15,9 @@ require "digest"
 # 3. With no embeddings (no vector columns, or the endpoint fails), the spelling-nearest type and no
 #    variant. Vectors are cached by model and text, so a phrase is embedded once.
 #
+# No path suggests part_of or relates_to (answer 31): neither has a gloss, the spelling fallback reads
+# the glossed types only, and a confirmed verb mapped to one is no variant's model.
+#
 #   suggestion = RelationVerbSuggestion.new
 #   suggestion.call(row, confirmed: RelationVerb.with_status("confirmed").to_a)
 #   # => #<data Suggestion relation_type="implements", direction="to", similarity=0.91, from_verb="add">
@@ -45,20 +48,21 @@ class RelationVerbSuggestion
   end
 
   # The types for a verb's Change… choice: those whose gloss fits the shape, nearest first (by gloss
-  # similarity when embeddings answer, else by spelling), then every other type by name.
+  # similarity when embeddings answer, else by spelling), then every other type by name; never part_of
+  # or relates_to (RelationVocabulary.verb_types, answer 31).
   #
   # @param row [RelationVerb]
   # @return [Array<String>]
   def ordered_types(row)
     vector = vector(self.class.phrase(row.verb, row.shape))
     near = vector ? ranked(row, vector).map(&:first) : by_spelling(row, fitting(row.shape))
-    near + (RelationVocabulary.types - near).sort
+    near + (RelationVocabulary.verb_types - near).sort
   end
 
   private
 
   def variant(row, vector, confirmed)
-    best = confirmed.select { |other| other.shape == row.shape && other.id != row.id && other.relation_type.present? }
+    best = confirmed.select { |other| other.shape == row.shape && other.id != row.id && mappable?(other.relation_type) }
                     .filter_map { |other| (other_vector = vector(self.class.phrase(other.verb, row.shape))) && [ other, cosine(vector, other_vector) ] }
                     .max_by(&:last)
     return unless best && best.last >= THRESHOLD
@@ -79,6 +83,9 @@ class RelationVerbSuggestion
                       .sort_by { |type, similarity| [ -similarity, type ] }
   end
 
+  def mappable?(type) = type.present? && !RelationVocabulary.refused?(type)
+
+  # The glossed types whose ends fit the shape (RelationVocabulary.glosses holds no refused type).
   def fitting(shape) = @glosses.keys.select { |type| RelationVocabulary.direction(type, shape, glosses: @glosses) }
 
   # GraphVocabulary.suggestion, as `graph_write`'s type hint reads it, among the types that fit the shape.

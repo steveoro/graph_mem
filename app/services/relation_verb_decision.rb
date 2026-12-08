@@ -4,6 +4,8 @@
 # no MCP tool confirms a verb. Nothing here writes an edge.
 #
 # - **confirm**: a candidate takes a mapping (by default its suggestion) and becomes `confirmed`;
+#   never part_of or relates_to, nor a variant of either (answer 31: ownership stays with agents, the
+#   scan and the orphan phase);
 # - **change**: a new mapping, a code type, a learned one or a new type (RelationVocabulary.create_type);
 #   a candidate is confirmed with it, a confirmed or suspended verb keeps its status;
 # - **ignore**: a candidate is counted, never applied (`ignored`);
@@ -20,7 +22,8 @@ class RelationVerbDecision
     # @param row [RelationVerb]
     # @param relation_type [String, nil] default: the suggestion
     # @param direction [String, nil] "from" or "to"; default: the suggestion's
-    # @return [Result] :confirmed, or :wrong_status, :no_type, :unknown_type, :bad_direction
+    # @return [Result] :confirmed, or :wrong_status, :no_type, :refused_type (part_of, relates_to or a
+    #   variant of either, answer 31), :unknown_type, :bad_direction
     def confirm(row, relation_type: nil, direction: nil)
       decide(row, :confirm) do
         mapping(row, relation_type || row.suggested_type, direction || row.suggested_direction, status: "confirmed")
@@ -69,6 +72,7 @@ class RelationVerbDecision
 
     def mapping(row, relation_type, direction, status:)
       return Result.new(ok: false, key: :no_type) if relation_type.blank?
+      return Result.new(ok: false, key: :refused_type) if RelationVocabulary.refused?(relation_type)
       return Result.new(ok: false, key: :unknown_type) unless RelationVocabulary.include?(relation_type)
       return Result.new(ok: false, key: :bad_direction) unless RelationVerb::DIRECTIONS.include?(direction)
 

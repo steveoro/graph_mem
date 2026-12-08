@@ -21,7 +21,7 @@ module System
       verb = RelationVerb.find(params[:id])
       result = RelationVerbDecision.change(verb, relation_type: params[:relation_type].presence, direction: params[:direction].to_s,
                                                  new_type: params[:new_type].presence, gloss: params[:gloss])
-      return decided(verb, result) if result.ok || params[:new_type].blank?
+      return decided(verb, result) if result.ok
 
       redirect_to system_edit_relation_verb_path(verb), alert: message(verb, result)
     end
@@ -51,9 +51,10 @@ module System
       redirect_to back, (result.ok ? :notice : :alert) => message(verb, result)
     end
 
+    # Names the type the verb now maps to, or the one refused.
     def message(verb, result)
-      t("#{SCOPE}.decision.#{result.key}", verb: verb.verb, shape: helpers.relation_shape_label(verb.shape),
-                                           type: verb.relation_type || params[:new_type])
+      type = result.ok ? verb.reload.relation_type : params[:new_type].presence || params[:relation_type].presence || verb.suggested_type
+      t("#{SCOPE}.decision.#{result.key}", verb: verb.verb, shape: helpers.relation_shape_label(verb.shape), type: type)
     end
   end
 end

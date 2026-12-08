@@ -28,6 +28,21 @@ RSpec.describe RelationVerbDecision do
     expect(candidate.reload.relation_type).to eq("synth_sets")
   end
 
+  # Answer 31: ownership stays with agents, the scan and the orphan phase; relates_to isn't a relation.
+  it "refuses part_of, a variant of it and relates_to, by confirm and by change" do
+    RelationTypeDecision.map("synth_owned_by", "part_of")
+    refused = [ "part_of", GraphVocabulary::RELATION_TYPE_MAPPINGS.fetch("part_of").first, "relates_to", "Related To", "synth_owned_by" ]
+
+    refused.each do |type|
+      expect(described_class.confirm(candidate, relation_type: type, direction: "from").key).to eq(:refused_type), type
+      expect(described_class.change(candidate, relation_type: type, direction: "from").key).to eq(:refused_type), type
+    end
+    candidate.update!(suggested_type: "part_of")
+    expect(described_class.confirm(candidate).key).to eq(:refused_type)
+    expect(described_class.change(candidate, relation_type: nil, direction: "from", new_type: "child_of", gloss: "owns").key).to eq(:refused_type)
+    expect(candidate.reload).to have_attributes(status: "candidate", relation_type: nil)
+  end
+
   it "ignores a candidate, suspends a confirmed verb and resumes it from now" do
     expect(described_class.ignore(candidate).key).to eq(:ignored)
     confirmed = RelationVerb.create!(verb: "add", shape: "knowledge_code", status: "confirmed", relation_type: "implements", direction: "to")

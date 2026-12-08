@@ -42,7 +42,7 @@ RSpec.describe RelationVerbSuggestion do
 
       expect(found).to have_attributes(relation_type: "solves", direction: "from", from_verb: nil)
       expect(described_class.new.ordered_types(row).first).to eq("solves")
-      expect(described_class.new.ordered_types(row)).to match_array(RelationVocabulary.types)
+      expect(described_class.new.ordered_types(row)).to match_array(RelationVocabulary.verb_types)
     end
 
     it "reads a learned type's gloss too" do
@@ -77,6 +77,37 @@ RSpec.describe RelationVerbSuggestion do
 
     expect(described_class.new.call(row, confirmed: [ add ])).to have_attributes(relation_type: "replaces", direction: "from", from_verb: nil)
     expect(described_class.new.call(RelationVerb.new(verb: "zzz", shape: "issue_issue"), confirmed: [])).to be_nil
+  end
+
+  # Answer 31: no path suggests part_of or relates_to.
+  describe "never part_of or relates_to" do
+    it "has no gloss for either, and Change… doesn't list them" do
+      expect(RelationVocabulary.glosses.keys).not_to include("part_of", "relates_to")
+      row = RelationVerb.create!(verb: "part of", shape: "knowledge_knowledge")
+
+      expect(described_class.new.ordered_types(row)).not_to include("part_of", "relates_to")
+      expect(described_class.new.ordered_types(row)).to match_array(RelationVocabulary.verb_types)
+    end
+
+    it "doesn't spell its way to either" do
+      [ "part of", "relate to", "child of" ].each do |name|
+        RelationVerb::SHAPES.each do |shape|
+          found = described_class.new.call(RelationVerb.new(verb: name, shape: shape), confirmed: [])
+          expect(found&.relation_type).not_to be_in(%w[part_of relates_to]), "#{name} #{shape}"
+        end
+      end
+    end
+
+    it "takes no confirmed verb mapped to either as a variant's model, and ranks no gloss of theirs", :with_test_embeddings do
+      allow(EmbeddingService.instance).to receive(:embed_with_retries).and_return([ 1.0, 0.0 ])
+      owner = RelationVerb.create!(verb: "own", shape: "knowledge_knowledge", status: "confirmed", relation_type: "part_of", direction: "to")
+      row = RelationVerb.create!(verb: "part of", shape: "knowledge_knowledge")
+
+      found = described_class.new.call(row, confirmed: [ owner ])
+
+      expect(found).to have_attributes(from_verb: nil)
+      expect(found.relation_type).not_to be_in(%w[part_of relates_to])
+    end
   end
 
   it "phrases a (verb, shape) with the mentioned end's role words" do

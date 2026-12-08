@@ -67,12 +67,13 @@ RSpec.describe "System › Background jobs › Relation vocabulary: verbs", type
     expect(MemoryRelation.count).to eq(relations)
   end
 
-  it "changes the mapping from Change…, nearest types first" do
+  it "changes the mapping from Change…, nearest types first, never offering part_of or relates_to" do
     get system_edit_relation_verb_path(candidate)
 
     expect(response).to have_http_status(:ok)
     options = html.css("#relation_verb_type option").map(&:text)
-    expect(options).to match_array(RelationVocabulary.types)
+    expect(options).to match_array(RelationVocabulary.types - %w[part_of relates_to])
+    expect(options).not_to include("part_of", "relates_to")
     expect(html.at_css("#relation_verb_type option[selected]").text).to eq("implements")
 
     patch system_relation_verb_path(candidate), params: { relation_type: "depends_on", direction: "from" }
@@ -102,12 +103,25 @@ RSpec.describe "System › Background jobs › Relation vocabulary: verbs", type
     expect(RelationTypeMapping.find_by(variant: "synth_set_up").canonical_type).to eq("synth_sets_up")
   end
 
+  it "refuses part_of, relates_to and their variants as a verb's relation (answer 31)" do
+    candidate.update!(suggested_type: "part_of")
+    post system_confirm_relation_verb_path(candidate)
+    follow_redirect!
+    expect(toast("alert")).to include("A verb can't map to part_of")
+
+    patch system_relation_verb_path(candidate), params: { relation_type: "child_of", direction: "from" }
+    expect(response).to redirect_to(system_edit_relation_verb_path(candidate))
+    follow_redirect!
+    expect(toast("alert")).to include("A verb can't map to child_of")
+    expect(candidate.reload).to have_attributes(status: "candidate", relation_type: nil)
+  end
+
   it "sends a refused new type back to Change… with the reason" do
     patch system_relation_verb_path(candidate), params: { new_type: "relates_to", gloss: "anything", direction: "from" }
 
     expect(response).to redirect_to(system_edit_relation_verb_path(candidate))
     follow_redirect!
-    expect(toast("alert")).to include("would be part_of or relates_to")
+    expect(toast("alert")).to include("A verb can't map to relates_to")
     patch system_relation_verb_path(candidate), params: { new_type: "synth_new", gloss: "", direction: "from" }
     follow_redirect!
     expect(toast("alert")).to include("Say what synth_new means in one sentence")
