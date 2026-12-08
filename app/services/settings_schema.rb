@@ -182,7 +182,8 @@ class SettingsSchema
         define_field(key, help: "system.settings.review_policies.policies.#{policy}")
       end
       toggles + AppSettings::REVIEW_FLAGS.keys + AppSettings::REVIEW_NUMBERS.keys +
-        [ define_field("dependency_like_types", validator: :dependency_like_types) ]
+        [ define_field("dependency_like_types", validator: :dependency_like_types),
+          define_field("discovery_knowledge_types", validator: :discovery_knowledge_types) ]
     end
 
     def define_group(key, fields, page: :settings, check: nil, partial: nil)

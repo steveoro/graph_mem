@@ -182,6 +182,7 @@ class ProjectScanner
 
     update_progress!(phase: "reconciling_graph", message: partial? ? partial_message : "Reconciling with graph memory")
     reconcile(@extracted_data)
+    refresh_fact_keywords! # after the commit: the project's older facts may name the new entities (KeywordRefresh)
     enqueue_code_map_backfill!
     report_code_map!
     record_reconciled!(extracted)
@@ -213,6 +214,7 @@ class ProjectScanner
   include Containment
   include MembershipSync
   include GlobalDependencies
+  include KeywordRefresh
 
   # Files the scan skipped because they left the root or are denylisted (ProjectScanFileFilter).
   def skip_counters
@@ -614,12 +616,19 @@ class ProjectScanner
       next if entity.entity_type == NodeOperationsStrategy::PROJECT_ENTITY_TYPE
 
       # Obsolete observations sourced from prior project scan runs.
+      obsoleted = 0
       entity.active_memory_observations.each do |observation|
         if from_prior_scan?(observation.source)
           observation.mark_obsolete!(reason: "not found in project scan")
           @observations_obsoleted_count += 1
+          obsoleted += 1
         end
       end
+      # R3-1: the files aren't the truth for a knowledge entity (DiscoveryKnowledgeTypes), unless a
+      # scan made it: this one just took its last facts, an earlier scan's, or an earlier scan wrote
+      # one of its active outgoing relations.
+      next if obsoleted.zero? && (@scan_knowledge_types ||= DiscoveryKnowledgeTypes.current).entity?(entity) &&
+              !prior_scan_relation?(entity)
 
       # Queue entity deletion for review if it has no remaining active observations (a fresh query:
       # the loaded association still holds the ones just obsoleted).
@@ -632,6 +641,12 @@ class ProjectScanner
         })
       end
     end
+  end
+
+  # @param entity [MemoryEntity]
+  # @return [Boolean] true when an earlier scan wrote one of the entity's active outgoing relations
+  def prior_scan_relation?(entity)
+    entity.relations_from.active.any? { |relation| from_prior_scan?(relation.properties.to_h["source"]) }
   end
 
   def from_prior_scan?(source)

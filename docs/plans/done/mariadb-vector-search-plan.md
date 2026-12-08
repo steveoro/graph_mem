@@ -977,7 +977,8 @@ releases placed:
 | 1.96.0 | Dream State R1b and R1c (R1b-1 #204 and R1b-2, shipped) |
 | 1.97.0 | Dream State R2 (shipped) |
 | **1.98.0** | **This plan: steps 2-4** (`vector_search_mode`, `suggest_merges_mode`, `suggest_merges` time budget setting, no vector on default loads), PRs C, E, D, **and step 6** (per-channel RRF weights, FULLTEXT channels), PRs G, H, I (shipped; the ANN path deferred) |
-| unnumbered | Dream State R3, R4 (after 1.98.0) |
+| 1.99.0 | Dream State R3 (`docs/plans/relation-discovery-plan.md`: R3-0 to R3-3, with the housekeeping PR, the `tree_walk` fix and two independent PRs) |
+| unnumbered | Dream State R4 (after 1.99.0) |
 
 - **1.93.5 right after the mcp 1.93.4 bump.** It's a bug fix with no migration and no new surface.
 - **Step 1 ships with step 0 in 1.93.5.** It's specs plus an opt-in rake task, with no runtime change.

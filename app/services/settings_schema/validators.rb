@@ -123,11 +123,19 @@ class SettingsSchema
 
     # Dream State R1b: a comma-separated list of entity types (DependencyLikeTypes.check), stored
     # normalized ("Framework, Gem, Tool"); blank is allowed (no type is dependency-like).
-    def dependency_like_types(raw)
+    def dependency_like_types(raw) = entity_types(raw, DependencyLikeTypes, "invalid_dependency_like_types")
+
+    # Dream State R3-1: the knowledge types, checked the same way; blank is allowed (validation then
+    # checks every entity).
+    def discovery_knowledge_types(raw) = entity_types(raw, DiscoveryKnowledgeTypes, "invalid_discovery_knowledge_types")
+
+    # @param list [Class] DependencyLikeTypes or a subclass (its .check)
+    # @param message [String] the review_policies message naming the refused entries
+    def entity_types(raw, list, message)
       return [ nil, raw ] if raw.nil?
 
-      refused, value = DependencyLikeTypes.check(raw)
-      [ (I18n.t("system.settings.review_policies.invalid_dependency_like_types", entries: refused.join(", ")) if refused.any?), value ]
+      refused, value = list.check(raw)
+      [ (I18n.t("system.settings.review_policies.#{message}", entries: refused.join(", ")) if refused.any?), value ]
     end
 
     def blank_or_http_url?(raw)
