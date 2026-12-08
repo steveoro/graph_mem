@@ -125,6 +125,8 @@ Then the phase ends. Like the swap pass, it writes nothing but review rows and t
 
 **Entity set:** Breadth-first walk from the `Project` roots (ordered by ID) down their `part_of` children: the children of an entity are the entities whose `part_of` edge points at it. `depends_on` edges aren't followed. Every non-`Project` entity the walk didn't reach (no `part_of` chain to a Project) is then appended, ordered by ID.
 
+The list is built from one query for the `part_of` edges (grouped by parent in memory, a parent's children by ID; a child with two edges to one parent is queued twice and visited once), not one query per entity. Each batch builds it afresh, since a merge changes the graph, so a phase still does one O(N + E) build per batch; and `cursor_entity_id` finds its place by its index in the list, so the order must not change. Edges are read whatever their status.
+
 **Per entity:**
 
 1. **Observation deduplication** — for each duplicate `content` on the entity, keep the lowest `id` and delete the rest.
