@@ -67,6 +67,38 @@ RSpec.describe ProjectScanner, "keyword paths after a scan" do
     expect(older.reload.keywords_at).to eq(stamped)
   end
 
+  it "marks the older facts when the code map only updated an entity, an alias added back, and requests the job" do
+    write_rails_code_map_tree(root, "README.md" => nil) # the README above stays
+    scan
+    FactKeywordsJob.perform_now
+    FactKeywordsJob.reset_request!
+    MemoryEntity.find_by!(name: "Gadget::Badge", project_id: project.id).update!(aliases: "Badge")
+
+    result = nil
+    expect { result = scan(mode: "rescan") }.to have_enqueued_job(FactKeywordsJob)
+    expect(result.entities_created).to eq(0)
+    expect(result.code_map).to include(entities_created: 0, entities_updated: 1)
+    expect(older.reload.keywords_at).to be_nil
+  end
+
+  it "logs a failed marking, returns 0 and leaves the scan successful" do
+    items.push(item("SynthWidget", "Class", "SynthWidget renders gadget frames."))
+    allow(FactKeywords).to receive(:project_facts).and_raise(ActiveRecord::StatementInvalid, "SynthDB went away")
+    allow(Rails.logger).to receive(:warn).and_call_original
+    scanner = described_class.new(project_root: root, project_name: "Gadget Project")
+    marked = []
+    allow(scanner).to receive(:refresh_fact_keywords!).and_wrap_original { |original| original.call.tap { |count| marked << count } }
+
+    result = with_llm_provider(provider) { scanner.call }
+
+    expect(result.success).to be(true)
+    expect(marked).to eq([ 0 ])
+    expect(Rails.logger).to have_received(:warn)
+      .with("ProjectScanner: keyword paths not marked for a refresh: ActiveRecord::StatementInvalid: SynthDB went away")
+    expect(MemoryEntity.find_by(name: "SynthWidget")).to be_present
+    expect(older.reload.keywords_at).to be_present
+  end
+
   it "marks nothing on a dry run, or with fact keywords off" do
     items.push(item("SynthWidget", "Class", "SynthWidget renders gadget frames."))
 
