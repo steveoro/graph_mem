@@ -504,6 +504,12 @@ What turns the island into connected knowledge, and keeps a scan from adding the
    *Specs:* a manual `SynthService implements SynthTask` queues no row; a discovery edge queues no row; a knowledge
    entity's own outgoing `depends_on` queues no row (7.2); a manual code-to-code `SynthService depends_on
    SynthCache` whose target the files no longer name is still queued, as today.
+
+   *Found at R3-1's kickoff, for Steve's confirmation on its PR* ("Kickoff measurements", point 4): the scanner's own
+   missing-entity pass (`project_scanner.rb`, `mark_missing_entities`), not the validator, queues a `delete_entity`
+   row for every entity of the subtree the scan didn't find that has no active fact left, so every factless Task or
+   Issue on each complete scan. R3-1 skips that row for a knowledge-type entity, behind the same setting, unless the
+   scan has just obsoleted its last facts, which an earlier scan wrote (a knowledge item a scan created).
 4. **A scan doesn't dismiss the exception rows** of item 5. It dismisses a pending proposal between two scanned
    entities when the scan holds no relation between them (`project_scanner.rb:676-718`); a mention row's evidence
    is a fact, which the scan doesn't read.
@@ -623,6 +629,10 @@ exists from R3-2 on); R3-3 entries 1, 4 and 6 and entry 5's last clause. Answers
 6. **When maintenance runs:** the scheduled run starts after an idle hour and stops when a tool call arrives, so
    compaction no longer runs at 20 minutes after boot while an agent works. No output changes; an agent sees it
    only as fewer pauses and fewer concurrent jobs.
+
+**Beyond the six, for Steve's confirmation on R3-1's PR:** `scan_project` no longer queues a `delete_entity` row
+for a knowledge-type entity the scan didn't find, unless the scan has just obsoleted its last facts, an earlier
+scan's (item 7, after point 3).
 
 **Not MCP-visible:** the Relation vocabulary page and every confirmation (operator only), the settings, the
 internal run report, the activity stamps and the trigger. `dream_state_status` and `get_maintenance_reports`' enum

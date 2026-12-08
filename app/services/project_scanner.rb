@@ -616,12 +616,17 @@ class ProjectScanner
       next if entity.entity_type == NodeOperationsStrategy::PROJECT_ENTITY_TYPE
 
       # Obsolete observations sourced from prior project scan runs.
+      obsoleted = 0
       entity.active_memory_observations.each do |observation|
         if from_prior_scan?(observation.source)
           observation.mark_obsolete!(reason: "not found in project scan")
           @observations_obsoleted_count += 1
+          obsoleted += 1
         end
       end
+      # R3-1: the files aren't the truth for a knowledge entity (DiscoveryKnowledgeTypes), unless
+      # this scan just took its last facts, which an earlier scan wrote.
+      next if obsoleted.zero? && (@scan_knowledge_types ||= DiscoveryKnowledgeTypes.current).entity?(entity)
 
       # Queue entity deletion for review if it has no remaining active observations (a fresh query:
       # the loaded association still holds the ones just obsoleted).
