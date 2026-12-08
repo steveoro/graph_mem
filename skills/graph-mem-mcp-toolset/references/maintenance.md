@@ -26,6 +26,13 @@ Read `references/maintenance.md` when connected to `/mcp/maintenance` or acting 
   - Manual/sourceless observations are never silently deleted. They are queued as
     `move_observation` or `delete_observation` `scan_review` items so the
     operator/agent can decide; the scan conclusion is preserved in the review payload.
+- Leaves knowledge entities alone: the files are the truth for code, not for a task's
+  history. An entity of a knowledge type (setting `discovery_knowledge_types`, default
+  Task, Issue, PossibleSolution, Step, Feature, BestPractice, TaskList, Workflow,
+  ProjectPlan, Error, Documentation) gets no `scan_review` row for its manual facts or
+  its relations; facts an earlier scan wrote on it are still checked. No usage relation
+  into such an entity, and no relation that dream state's relation discovery wrote
+  (`properties.source: "relation_discovery"`), is queued for deletion.
 - Skips entities, observations, and relations created during the same scan run
   (identified by the per-run source ref `project_scan:<scan_id>:<phase>` and
   `MemoryRelation#properties["scan_id"]`).
