@@ -11,7 +11,7 @@ module Explore
       @from = find_entity(params[:from_id])
       @to = find_entity(params[:to_id])
       @suggested = suggested_types(@from, @to)
-      @types = @suggested + (GraphVocabulary::RELATION_TYPES - @suggested)
+      @types = @suggested + (RelationVocabulary.types - @suggested)
     end
 
     # POST /explore/relations (from_id, to_id, relation_type, optional valid_from / valid_until)
@@ -62,7 +62,7 @@ module Explore
                                     to_entity_id: MemoryEntity.where(entity_type: to.entity_type).select(:id))
                              .group(:relation_type).order(Arel.sql("COUNT(*) DESC"), :relation_type).limit(10).count.keys
       counts = [ "part_of" ] + counts if to.entity_type == NodeOperationsStrategy::PROJECT_ENTITY_TYPE
-      (counts & GraphVocabulary::RELATION_TYPES).first(SUGGESTIONS)
+      (counts & RelationVocabulary.types).first(SUGGESTIONS)
     end
   end
 end

@@ -401,11 +401,11 @@ class CompactionReviewService
     end
 
     def validate_relation_type!(relation_type)
-      # Gate on the canonical vocabulary, not the discovery proposal
-      # allowlist: seeded rows legitimately carry types like `belongs_to`
-      # or `routes_to` that RelationshipDiscoveryStrategy never proposes
-      # itself.
-      return if GraphVocabulary::RELATION_TYPES.include?(relation_type.to_s)
+      # Gate on the runtime vocabulary (code types and learned ones, R3-2),
+      # not the discovery proposal allowlist: seeded rows legitimately carry
+      # types like `belongs_to` or `routes_to` that
+      # RelationshipDiscoveryStrategy never proposes itself.
+      return if RelationVocabulary.include?(relation_type)
 
       record = MaintenanceReportRow.new
       record.errors.add(:base, "Invalid relation type: #{relation_type}")
