@@ -1,5 +1,6 @@
 -# The verbs of the Relation vocabulary (R3-2): candidates with Confirm, Change… and Ignore; confirmed
--# with Suspend and Change…; suspended with Resume and Change…; counting and ignored, read-only.
+-# with Suspend and Change…; suspended with Resume and Change…; counting and ignored, read-only. Before
+-# the first dream-state run's counting has written the seed, one line says so instead.
 - scope = "system.relation_types.verbs"
 - pct = ->(verb) { (100.0 * verb.uses / [ @verb_totals[verb.verb].to_i, 1 ].max).round }
 %section.ui-card#relation-verbs{ "aria-labelledby": "relation-verbs-title", data: { testid: "relation-verbs" } }
@@ -11,7 +12,9 @@
       = t("#{scope}.last_count", time: l(Time.zone.parse(data["finished_at"].to_s), format: :short),
         uses: data["verbs"].values.sum { |entry| entry["uses"].to_i }, holders: data["holders"].to_i)
       = data["skips"].sort.map { |key, count| "#{key} #{number_with_delimiter(count)}" }.join(" · ")
-  - %w[candidate confirmed suspended counting ignored].each do |status|
+  - unless @seeded
+    %p.system-hint{ data: { testid: "relation-verbs-unseeded" } }= t("#{scope}.unseeded")
+  - (@seeded ? %w[candidate confirmed suspended counting ignored] : []).each do |status|
     - rows = @verbs.fetch(status, [])
     - next if rows.empty? && status != "candidate"
     - table = capture do

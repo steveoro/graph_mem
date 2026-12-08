@@ -18,11 +18,10 @@ module System
     NEAR_TYPES = 10
     NEAR_SIMILARITY = 0.7
 
-    # GET /system/jobs/relation_types: the Relation vocabulary (R3-2): the verbs (the seed is written
-    # first, if missing), the unmapped types (filtered by `q`) and the mapping rows. After a new type
-    # (`created`), the unmapped types nearest it, with Map here.
+    # GET /system/jobs/relation_types: the Relation vocabulary (R3-2): the verbs, the unmapped types
+    # (filtered by `q`) and the mapping rows. After a new type (`created`), the unmapped types nearest
+    # it, with Map here. It writes nothing: the seed comes with the next dream-state run's counting.
     def index
-      RelationVerbSeed.ensure!
       load_verbs
       @created = params[:created].presence if RelationVocabulary.learned.key?(params[:created].to_s)
       @near = near_unmapped(@created) if @created
@@ -75,6 +74,7 @@ module System
     private
 
     def load_verbs
+      @seeded = RelationVerb.exists?(source: "seed")
       @verbs = RelationVerb.order(uses: :desc, holders: :desc, verb: :asc).group_by(&:status)
       @verb_totals = RelationVerb.group(:verb).sum(:uses)
       ids = @verbs.fetch("candidate", []).flat_map { |verb| Array(verb.example_observation_ids) }

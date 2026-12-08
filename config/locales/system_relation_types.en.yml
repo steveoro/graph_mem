@@ -137,6 +137,7 @@ en:
         applied: "%{applied} applied, %{reverted} removed"
         suspended_why: "Suspended here: no edge is written for it."
         no_candidate: "No verb waits for confirmation."
+        unseeded: "The seed verbs are written by the next dream-state run, with its counts."
         confirm: "Confirm"
         change: "Change…"
         ignore: "Ignore"

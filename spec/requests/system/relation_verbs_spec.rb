@@ -28,14 +28,27 @@ RSpec.describe "System › Background jobs › Relation vocabulary: verbs", type
 
   before { sign_in_operator }
 
-  it "writes the seed once and lists the verbs by status, a candidate with its counts, examples and suggestion" do
-    RelationVerb.create!(verb: "graze", shape: "issue_code", uses: 1, holders: 1)
+  it "writes nothing on a GET, and says the seed comes with the next run until a run has written it" do
+    candidate.destroy!
 
-    get system_relation_types_path
+    expect { get system_relation_types_path }.not_to change { [ RelationVerb.count, RelationTypeMapping.count, MaintenanceReport.count ] }
 
     expect(response).to have_http_status(:ok)
     expect(html.at_css("h1").text).to include("Relation vocabulary")
-    expect(RelationVerb.where(source: "seed").count).to eq(48)
+    expect(html.at_css("[data-testid='relation-verbs-unseeded']").text).to include("written by the next dream-state run")
+    expect(html.css("[data-testid='relation-verb']")).to be_empty
+    expect(RelationVerb.count).to eq(0)
+    expect(RelationTypeMapping.count).to eq(0)
+  end
+
+  it "lists the verbs by status, a candidate with its counts, examples and suggestion, and writes nothing" do
+    RelationVerbSeed.ensure!
+    RelationVerb.create!(verb: "graze", shape: "issue_code", uses: 1, holders: 1)
+
+    expect { get system_relation_types_path }.not_to change { [ RelationVerb.count, RelationTypeMapping.count ] }
+
+    expect(response).to have_http_status(:ok)
+    expect(html.at_css("[data-testid='relation-verbs-unseeded']")).to be_nil
     waiting = row("set up")
     expect(waiting["data-status"]).to eq("candidate")
     expect(waiting.text.squish).to include("4 uses, 3 holders, 4 pairs (100% of its uses)", "Step > Service 4",

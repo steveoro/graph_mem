@@ -6,7 +6,8 @@
 # (RelationVocabulary.create_type); its four change rows are written only once it exists.
 #
 # Idempotent, written by a service rather than a migration (a schema load would carry no data): run at
-# the end of every dream-state run's counting and when the Relation vocabulary page opens. It only
+# the end of every dream-state run's counting (RelationDiscoveryRun.finish); the Relation vocabulary
+# page only reads. It only
 # creates the rows that are missing, or turns an undecided learned row into the seed's; a row the
 # operator decided (confirmed, suspended, ignored) is never touched, nor is a seed row once written.
 #
