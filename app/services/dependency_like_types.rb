@@ -16,7 +16,8 @@
 #   types.stored_types             # => ["Framework", "Gem", "library"] (the stored spellings that match)
 #
 # Used by the dream-state step that queues `swap` rows, phase 1's `add` rows, the
-# auto_apply_relation_retype policy and the project scans.
+# auto_apply_relation_retype policy and the project scans. DiscoveryKnowledgeTypes reads another
+# setting with the same list handling.
 class DependencyLikeTypes
   # Most entries the setting may hold, and the longest entry.
   MAX_ENTRIES = 20

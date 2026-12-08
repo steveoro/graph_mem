@@ -209,6 +209,11 @@ class AppSettings < RailsSettings::Base
   # comma-separated list matched by canonical type. Blank: none.
   DEPENDENCY_LIKE_TYPES_DEFAULT = "Framework, Gem, Tool, SoftwareLibrary, TestFramework"
   field :dependency_like_types, default: DEPENDENCY_LIKE_TYPES_DEFAULT, type: :string
+  # Dream State R3-1: the entity types that record work or knowledge rather than code
+  # (DiscoveryKnowledgeTypes), matched like dependency_like_types. Blank: none.
+  DISCOVERY_KNOWLEDGE_TYPES_DEFAULT = "Task, Issue, PossibleSolution, Step, Feature, BestPractice, TaskList, Workflow, " \
+                                      "ProjectPlan, Error, Documentation"
+  field :discovery_knowledge_types, default: DISCOVERY_KNOWLEDGE_TYPES_DEFAULT, type: :string
 
   # Default and accepted range of each numeric review setting.
   REVIEW_NUMBERS = {
@@ -224,7 +229,8 @@ class AppSettings < RailsSettings::Base
   # Boolean review settings that aren't a policy's own toggle, with their defaults.
   REVIEW_FLAGS = { "auto_apply_contradiction_free_text" => false }.freeze
   # String review settings, with their defaults (Settings › Review policies).
-  REVIEW_STRINGS = { "dependency_like_types" => DEPENDENCY_LIKE_TYPES_DEFAULT }.freeze
+  REVIEW_STRINGS = { "dependency_like_types" => DEPENDENCY_LIKE_TYPES_DEFAULT,
+                     "discovery_knowledge_types" => DISCOVERY_KNOWLEDGE_TYPES_DEFAULT }.freeze
   # Each review policy's toggle and its default (snooze_expiry always runs).
   REVIEW_POLICY_TOGGLES = {
     "dangling" => [ "enable_review_policy_dangling", true ],
@@ -482,11 +488,21 @@ class AppSettings < RailsSettings::Base
   # Uncached read of the dependency-like types list (DependencyLikeTypes.current): every process
   # (Puma, Solid Queue) sees a change on its next call.
   # @return [String] the stored comma-separated list, the default when unset ("" means none)
-  def self.dependency_like_types_list
-    raw = connection.select_value(sanitize_sql([ "SELECT value FROM #{table_name} WHERE var = ?", "dependency_like_types" ]))
-    raw.nil? ? DEPENDENCY_LIKE_TYPES_DEFAULT : YAML.safe_load(raw.to_s).to_s
+  def self.dependency_like_types_list = review_string("dependency_like_types")
+
+  # Uncached read of the knowledge types list (DiscoveryKnowledgeTypes.current), as above.
+  # @return [String] the stored comma-separated list, the default when unset ("" means none)
+  def self.discovery_knowledge_types_list = review_string("discovery_knowledge_types")
+
+  # Uncached read of a string review setting.
+  # @param name [String] a key of REVIEW_STRINGS
+  # @return [String] the stored value, its default when unset
+  def self.review_string(name)
+    default = REVIEW_STRINGS.fetch(name)
+    raw = connection.select_value(sanitize_sql([ "SELECT value FROM #{table_name} WHERE var = ?", name ]))
+    raw.nil? ? default : YAML.safe_load(raw.to_s).to_s
   rescue StandardError
-    DEPENDENCY_LIKE_TYPES_DEFAULT
+    default
   end
 
   # Uncached read of a numeric review setting, clamped to its range (a value written outside the
