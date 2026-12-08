@@ -218,10 +218,9 @@
         {"jsonrpc": "2.0", "id": 5, "method": "ping"}
       ],
       "expect": {
-        "graph_mem": {"replies": 3, "messages": [{"id": 1, "result_has": ["protocolVersion"]}, {"id": 42, "error_code": -32603}, {"id": 5, "result": {}}]},
+        "graph_mem": {"replies": 3, "messages": [{"id": 1, "result_has": ["protocolVersion"]}, {"id": 42, "error_code": -32602}, {"id": 5, "result": {}}]},
         "reference": {"replies": 3, "messages": [{"id": 1, "result_has": ["protocolVersion"]}, {"id": 42, "error_code": -32602}, {"id": 5, "result": {}}]}
-      },
-      "divergence": "graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2, 1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 \"Tool synth-\uFFFD not found\". Both keep serving."
+      }
     },
     {
       "name": "a method name that is not valid UTF-8, then a ping",

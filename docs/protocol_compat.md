@@ -2,7 +2,7 @@
 
 ## Summary
 
-Since 1.55.0 graph_mem is served by the official MCP Ruby SDK (`mcp` gem, pinned to 1.12.0) over
+Since 1.55.0 graph_mem is served by the official MCP Ruby SDK (`mcp` gem, pinned to 1.13.1) over
 Streamable HTTP and stdio. It speaks MCP 2024-11-05 through 2025-11-25 through the `initialize`
 handshake, and 2026-07-28 natively: `server/discover` and the stateless per-request lifecycle. A
 supported `initialize` version is echoed; anything else (2026-07-28, a future date, garbage) gets
@@ -164,6 +164,39 @@ preflight 200 (rack-cors) and leaves out the CORS headers for an unlisted origin
 answers 403; the browser blocks the request either way. Everything listens only on 127.0.0.1 by
 default (2.0.x did not); the harness runs every server on loopback.
 
+## What mcp 1.13.1 changed
+
+The `mcp` 1.13.1 diff (from 1.13.0) touches the server, the server session, pagination, content serialization,
+`MCP::Tool::Response`, the subscription bus and the client. `tools/list`, `prompts/list`, `resources/list` and the
+`initialize` handshake answer as on 1.13.0 (tool counts 12 / 9 / 22). The JSON-RPC handler is unchanged, so the
+#734 scrubbing and the #629 guard below still apply. What changes for graph_mem:
+
+- A list cursor of `false` on `tools/list`, `prompts/list`, `resources/list` and `resources/templates/list` is
+  refused with -32602 and the id, like any other cursor that isn't a string (#758). On 1.13.0 it read as absent
+  and the full list came back. A `null` cursor still reads as absent. Pinned in `spec/requests/mcp_official_spec.rb`.
+- Not reached by graph_mem: an explicit `null` `structuredContent` is kept (#764; `ToolWrapper` always sends an
+  object or none), tool definitions are checked when they're registered (#754; the tool list is fixed at boot), the
+  default completion result (#759; graph_mem declares no completions, so `completion/complete` stays -32601),
+  sampling and roots capability lookups (#757; graph_mem sends no server-to-client requests), `MCP::Annotations`
+  serialization (#769), the subscription listener's error reporting (#768), and the client fixes (#753, #755,
+  #756, #762, #766).
+
+## What mcp 1.13.0 changed
+
+The `mcp` 1.13.0 diff (from 1.12.0) touches the JSON-RPC handler, the server and its session, both server transports,
+the client and the OAuth verifiers. What changes for graph_mem:
+
+- An error text that quotes bytes that aren't valid UTF-8 has them replaced with U+FFFD and keeps its code (#734).
+  `tools/call` with an invalid UTF-8 tool name is now -32602 "Tool not found: synth-�" with the id, as on the
+  reference servers, where 1.8.2 to 1.12.0 answered -32603; the divergence is gone from both fixture files. A reply
+  that can't be generated as JSON still gets -32603 with the id (#629), pinned in `spec/requests/mcp_official_spec.rb`
+  with a tool result that carries the invalid byte.
+- The transports check their timeouts as positive finite numbers (#736). graph_mem passes none of them and keeps the
+  gem's defaults.
+- Client capabilities and elicitation modes are enforced (#731, #742), and malformed client replies to server requests
+  are answered or refused (#716, #732, #738). graph_mem sends no server-to-client requests, so none of this is reached.
+- Opt-in, not adopted: `subscription_bus:` (#744); graph_mem advertises no resource subscriptions.
+
 ## What mcp 1.12.0 changed
 
 The `mcp` 1.12.0 diff (from 1.11.0) touches the server, the Streamable HTTP transport, the server session, the
@@ -210,9 +243,6 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
 - graph_mem refuses invalid UTF-8 with -32700 (like the Ruby SDK 1.9.0, 1.10.0, 1.11.0 and 1.12.0); Node
   decodes the byte as U+FFFD and answers the ping. Both keep serving. — *an invalid UTF-8 object key,
   then a ping*
-- graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2,
-  1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
-  not found". Both keep serving. — *tools/call with an invalid UTF-8 tool name, then a ping*
 - graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0, 1.11.0 and 1.12.0,
   #672); Node decodes the byte as U+FFFD and answers -32601 Method not found. Both keep serving. — *a
   method name that is not valid UTF-8, then a ping*
@@ -247,9 +277,6 @@ Each bullet is one `divergence` text from the fixture files, with the cases it c
   with 400. — *tools/call with "id": null is refused, not run*
 - graph_mem refuses invalid UTF-8 with -32700 (like the Ruby SDK 1.9.0, 1.10.0, 1.11.0 and 1.12.0); Node
   decodes the byte as U+FFFD and answers the ping. — *an invalid UTF-8 object key*
-- graph_mem can't echo the invalid name back and answers -32603 with the id (Ruby SDK 1.8.2,
-  1.9.0, 1.10.0, 1.11.0 and 1.12.0, #629); Node decodes the byte as U+FFFD and answers -32602 "Tool synth-�
-  not found". — *tools/call with an invalid UTF-8 tool name*
 - graph_mem refuses the method as an invalid request, -32600 with the id (Ruby SDK 1.10.0, 1.11.0 and 1.12.0,
   #672); Node decodes the byte as U+FFFD and answers -32601 Method not found. — *a method name that is
   not valid UTF-8*
