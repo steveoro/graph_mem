@@ -869,6 +869,33 @@ Found on the way:
 - **`tree_walk` rebuilds its whole entity list for every batch,** so its cost per entity grew about 6x with the
   scan's 520 entities (point 9): answer 30.
 
+## R3-2 measurements (2026-12-08)
+
+**The frame** (kickoff point 1), on `nomic-embed-text`, short phrases only; the highest antonym pair (add/remove,
+fix/break in the issue and code shapes, enable/disable, build/drop) and the seed groups' pairs at or above 0.85:
+
+| Frame | Example | Highest antonym | Antonym nearest a seed key | Within-group pairs >= 0.85 (of 48) |
+|---|---|---|---|---|
+| A: holder, verb, mentioned (kickoff) | "a work item added code" | 0.903 (enable/disable) | enable→implement 0.915 | 32 |
+| B: the key alone | "add", "cause by" | 0.649 | enable→require 0.625 | 2 |
+| **C: the key, the mentioned role** | "add code", "fix an issue" | **0.806** (fix/break) | break→fix 0.806 | **11** |
+| D: "to" + the key + the mentioned role | "to add code" | 0.818 (fix/break, code) | break→fix 0.812 | 11 |
+
+R3-2 uses C: every antonym under 0.85 and, tied with D, the most within-group pairs (fix 5 of 6, cause 3 of 6, need
+3 of 15, build and change none). A within-group pair at 0.85 is rare in any frame that separates antonyms, so the
+early path seldom fires and the suggestion is a preselection the operator confirms. Against the glosses, frame C's
+nearest type is the seed's type for 18 of the 24 seed keys (the build keys split between `implements` and
+`tested_by`, `touch` reads `tested_by`).
+
+**The copy** (the kickoff's scanned copy, cloned; phase 5's counting only, the second of two runs, after two wording
+fixes the first showed: a list closed by ", and", and a bare "or" before a name): 606 entities in 3.8 s, plus 0.7 s to write the counts and decide; 193 qualifying uses, 90 with
+a verb key (56 distinct verbs, 58 (verb, shape) rows), 81 of them knowledge → code. Skips: `skipped_plain_word` 343,
+`skipped_code_pair` 88, `none` 68, `other_subject` 35, `skipped_related` 6, `skipped_removal` 6, the others 0. The
+seed covers 24 of the 90 uses (27%; `refactor` 10, `update` 3, `touch` 3). At 3 / 3 / 70% two verbs are candidates:
+`test` (knowledge → code, suggested `tested_by`) and **`part of`** (knowledge → knowledge, 3 uses from 3 holders,
+suggested `depends_on` as a variant of `need` at 0.867). No verb became a candidate by the early path alone.
+`part of` is flagged for R3-3: confirming it as `part_of` would have auto-apply write ownership edges.
+
 ## Answers (Steve, 2026-12-02)
 
 The first draft asked eight questions. Steve reviewed it and **changed the design**: the shadow, trial and on
