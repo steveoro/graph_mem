@@ -23,9 +23,9 @@ RSpec.describe "System › Background jobs: relation types", type: :system do
 
     visit system_jobs_path
     wait_for_stimulus
-    within("[data-testid='relation-types-card']") { click_link "Unmapped relation types (1)" }
+    within("[data-testid='relation-types-card']") { click_link "Relation vocabulary (1 unmapped)" }
 
-    expect(page).to have_css("h1", text: "Unmapped relation types")
+    expect(page).to have_css("h1", text: "Relation vocabulary")
     within("[data-type='synth_link_kind']") do
       expect(page).to have_text("SynthService —Synth Link Kind→ SynthWidget")
       select "depends_on", from: "Canonical type for synth_link_kind"

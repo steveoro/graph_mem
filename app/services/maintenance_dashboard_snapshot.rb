@@ -41,11 +41,11 @@ class MaintenanceDashboardSnapshot
                        data.dig(:relation_types, :operation, :status) == "running")
   end
 
-  # The "Relation types" card (R1a): the last sweep started from the card (its progress row), the
-  # newest sweep report of any source (the card, the rake task, a dream-state run) and how many
-  # stored types are unmapped.
+  # The "Relation vocabulary" card (R1a, renamed in R3-2): the verbs waiting (RelationVerb.waiting_counts),
+  # the last sweep started from the card (its progress row), the newest sweep report of any source (the
+  # card, the rake task, a dream-state run) and how many stored types are unmapped.
   #
-  # @return [Hash] `{ operation: Hash, nil, report: Hash, nil, unmapped_count: Integer }`; `report`:
+  # @return [Hash] `{ operation: Hash, nil, report: Hash, nil, unmapped_count: Integer, verbs: Hash }`; `report`:
   #   `{ id:, created_at:, source:, actor:, started_at:, finished_at:, counts:, changes: (Integer) }`
   def relation_types_snapshot
     report = MaintenanceReport.by_type(RelationTypeSweep::REPORT_TYPE).recent.first
@@ -54,7 +54,8 @@ class MaintenanceDashboardSnapshot
       operation: OperationProgress.where(operation_type: "relation_type_sweep").recent.first&.snapshot,
       report: report && { id: report.id, created_at: report.created_at, changes: data["changes"].to_a.size + data["changes_omitted"].to_i,
                           **data.slice("source", "actor", "started_at", "finished_at", "counts").symbolize_keys },
-      unmapped_count: UnmappedRelationTypes.cached_count
+      unmapped_count: UnmappedRelationTypes.cached_count,
+      verbs: RelationVerb.waiting_counts
     }
   end
 

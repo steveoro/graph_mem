@@ -1,0 +1,147 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Dream State R3-2, plan items 3 and 4: the Relation vocabulary page's Verbs section (Confirm,
+# Change…, Ignore, Suspend, Resume), the new-type path with Map here, the card's and Home's counts.
+RSpec.describe "System › Background jobs › Relation vocabulary: verbs", type: :request do
+  include ActiveJob::TestHelper
+
+  let!(:step) { MemoryEntity.create!(name: "SynthStep", entity_type: "Step") }
+  let!(:fact) { MemoryObservation.create!(memory_entity: step, content: "Set up SynthService for the lookups.") }
+  let!(:candidate) do
+    RelationVerb.create!(verb: "set up", shape: "knowledge_code", status: "candidate", uses: 4, holders: 3, pairs: 4,
+                         type_pairs: { "Step > Service" => 4 }, example_observation_ids: [ fact.id ],
+                         suggested_type: "implements", suggested_direction: "to", suggested_similarity: 0.91, suggested_from_verb: "add")
+  end
+
+  def html = Nokogiri::HTML(response.body)
+  def row(verb, shape = "knowledge_code") = html.at_css("[data-testid='relation-verb'][data-verb='#{verb}'][data-shape='#{shape}']")
+  def toast(kind) = html.at_css("[data-testid='toast-#{kind}']")&.text.to_s.squish
+
+  around do |example|
+    RelationTypeMapping.reset_canonicalize_cache!
+    example.run
+  ensure
+    RelationTypeMapping.reset_canonicalize_cache!
+  end
+
+  before { sign_in_operator }
+
+  it "writes the seed once and lists the verbs by status, a candidate with its counts, examples and suggestion" do
+    RelationVerb.create!(verb: "graze", shape: "issue_code", uses: 1, holders: 1)
+
+    get system_relation_types_path
+
+    expect(response).to have_http_status(:ok)
+    expect(html.at_css("h1").text).to include("Relation vocabulary")
+    expect(RelationVerb.where(source: "seed").count).to eq(48)
+    waiting = row("set up")
+    expect(waiting["data-status"]).to eq("candidate")
+    expect(waiting.text.squish).to include("4 uses, 3 holders, 4 pairs (100% of its uses)", "Step > Service 4",
+                                           "Suggested: code implements knowledge", "like add (0.91)")
+    expect(waiting.at_css("[data-testid='relation-verb-examples']").text).to include("SynthStep", "Set up SynthService for the lookups.")
+    expect(waiting.at_css("[data-testid='btn-confirm-relation-verb']")).to be_present
+    expect(waiting.at_css("[data-testid='btn-ignore-relation-verb']")).to be_present
+    expect(row("add")["data-status"]).to eq("confirmed")
+    expect(row("add").at_css("[data-testid='btn-suspend-relation-verb']")).to be_present
+    expect(html.at_css("[data-testid='relation-verbs-counting-details']").text).to include("graze")
+    expect(row("graze", "issue_code").css("form, a.ui-btn")).to be_empty
+  end
+
+  it "confirms, ignores, suspends and resumes, and writes no edge" do
+    relations = MemoryRelation.count
+
+    post system_confirm_relation_verb_path(candidate)
+    follow_redirect!
+    expect(toast("notice")).to include("set up (knowledge → code) is confirmed as implements.")
+    expect(candidate.reload).to have_attributes(status: "confirmed", relation_type: "implements", direction: "to")
+
+    post system_suspend_relation_verb_path(candidate)
+    expect(candidate.reload.status).to eq("suspended")
+    post system_resume_relation_verb_path(candidate)
+    expect(candidate.reload).to have_attributes(status: "confirmed", resumed_at: be_present)
+    post system_ignore_relation_verb_path(candidate)
+    follow_redirect!
+    expect(toast("alert")).to include("changed meanwhile")
+    expect(MemoryRelation.count).to eq(relations)
+  end
+
+  it "changes the mapping from Change…, nearest types first" do
+    get system_edit_relation_verb_path(candidate)
+
+    expect(response).to have_http_status(:ok)
+    options = html.css("#relation_verb_type option").map(&:text)
+    expect(options).to match_array(RelationVocabulary.types)
+    expect(html.at_css("#relation_verb_type option[selected]").text).to eq("implements")
+
+    patch system_relation_verb_path(candidate), params: { relation_type: "depends_on", direction: "from" }
+
+    expect(response).to redirect_to(system_relation_types_path(anchor: "relation-verbs"))
+    expect(candidate.reload).to have_attributes(status: "confirmed", relation_type: "depends_on", direction: "from")
+  end
+
+  it "creates a new type with its gloss, then lists the unmapped types spelled near it with Map here" do
+    near = MemoryRelation.create!(from_entity: step, to_entity: MemoryEntity.create!(name: "SynthService", entity_type: "Service"),
+                                  relation_type: "synth_placeholder")
+    near.update_column(:relation_type, "synth_set_up")
+
+    patch system_relation_verb_path(candidate), params: { new_type: "Synth Sets Up", gloss: "a work item sets up code", direction: "from" }
+
+    expect(response).to redirect_to(system_relation_types_path(created: "synth_sets_up", anchor: "map-here"))
+    expect(RelationVocabulary.learned).to include("synth_sets_up" => "a work item sets up code")
+    expect(candidate.reload.relation_type).to eq("synth_sets_up")
+    follow_redirect!
+    map_here = html.at_css("[data-testid='map-here']")
+    expect(map_here.text).to include("New type: synth_sets_up", "a work item sets up code")
+    expect(map_here.at_css("[data-testid='map-here-type'][data-type='synth_set_up']")).to be_present
+
+    post system_map_relation_type_path, params: { type: "synth_set_up", canonical_type: "synth_sets_up", created: "synth_sets_up" }
+
+    expect(response).to redirect_to(system_relation_types_path(created: "synth_sets_up"))
+    expect(RelationTypeMapping.find_by(variant: "synth_set_up").canonical_type).to eq("synth_sets_up")
+  end
+
+  it "sends a refused new type back to Change… with the reason" do
+    patch system_relation_verb_path(candidate), params: { new_type: "relates_to", gloss: "anything", direction: "from" }
+
+    expect(response).to redirect_to(system_edit_relation_verb_path(candidate))
+    follow_redirect!
+    expect(toast("alert")).to include("would be part_of or relates_to")
+    patch system_relation_verb_path(candidate), params: { new_type: "synth_new", gloss: "", direction: "from" }
+    follow_redirect!
+    expect(toast("alert")).to include("Say what synth_new means in one sentence")
+    expect(candidate.reload).to have_attributes(status: "candidate", relation_type: nil)
+  end
+
+  it "counts the waiting verbs on the Background jobs card and on Home" do
+    RelationVerb.create!(verb: "add", shape: "knowledge_code", status: "suspended", relation_type: "implements", direction: "to")
+
+    get system_jobs_path
+    card = html.at_css("[data-testid='relation-types-card']")
+    expect(card.at_css("[data-testid='relation-types-verbs']").text.squish).to eq("1 verb to confirm · 1 suspended")
+    expect(card.text).to include("Relation vocabulary")
+
+    get home_section_path(:digest)
+    line = html.at_css("[data-testid='home-relation-verbs']")
+    expect(line.text.squish).to eq("Relation vocabulary: 1 verb to confirm · 1 suspended")
+    expect(line.at_css("a")["href"]).to eq(system_relation_types_path(anchor: "relation-verbs"))
+
+    candidate.update!(status: "ignored")
+    RelationVerb.where(status: "suspended").delete_all
+    get home_section_path(:digest)
+    expect(html.at_css("[data-testid='home-relation-verbs']")).to be_nil
+  end
+
+  it "answers a guest with 403 on every verb action and changes nothing" do
+    enable_guest!
+    sign_in_guest
+
+    [ [ :get, system_edit_relation_verb_path(candidate) ], [ :patch, system_relation_verb_path(candidate) ],
+      *%w[confirm ignore suspend resume].map { |action| [ :post, send(:"system_#{action}_relation_verb_path", candidate) ] } ].each do |verb, path|
+      send(verb, path, params: { relation_type: "solves", direction: "from" })
+      expect(response).to have_http_status(:forbidden), path
+    end
+    expect(candidate.reload.status).to eq("candidate")
+  end
+end

@@ -87,14 +87,15 @@ RSpec.describe "System › Background jobs › Relation types", type: :request d
       expect(html.at_css("label[for='relation_types_filter']")).to be_present
     end
 
-    it "offers a labelled select of the canonical types and an Accept button per type" do
+    it "offers a labelled select of the known types (learned ones too, R3-2) and an Accept button per type" do
       stored_relation(service, widget, "synth_links_to")
 
       get system_relation_types_path
 
       row = html.at_css("[data-type='synth_links_to']")
       select = row.at_css("select[name='canonical_type']")
-      expect(select.css("option").map { |option| option["value"] }).to eq(GraphVocabulary::RELATION_TYPES.sort)
+      # Opening the page writes the seed, which creates `modifies` (R3-2).
+      expect(select.css("option").map { |option| option["value"] }).to eq((GraphVocabulary::RELATION_TYPES + [ "modifies" ]).sort)
       expect(row.at_css("label[for='#{select['id']}']").text).to eq("Canonical type for synth_links_to")
       expect(row.at_css("[data-testid='btn-accept-relation-type']")["aria-label"]).to eq("Accept synth_links_to as a known type")
     end
@@ -107,7 +108,8 @@ RSpec.describe "System › Background jobs › Relation types", type: :request d
       get system_relation_types_path
 
       rows = html.css("[data-testid='relation-type-mapping']").to_h { |row| [ row["data-variant"], row["data-kind"] ] }
-      expect(rows).to eq("part_of" => "canonical", "synth_known_kind" => "accepted", "synth_mapped_kind" => "mapped")
+      expect(rows).to eq("modifies" => "accepted", "part_of" => "canonical", "synth_known_kind" => "accepted", "synth_mapped_kind" => "mapped")
+      expect(html.at_css("[data-variant='modifies']").text).to include(RelationVerbSeed::MODIFIES_GLOSS)
       remove = html.at_css("[data-variant='synth_mapped_kind'] [data-testid='btn-remove-relation-type-mapping']")
       expect(remove["data-turbo-confirm"]).to include("No relation changes")
       expect(html.at_css("[data-testid='relation-type-mappings']").text).to include("Removing a row changes no relation")
