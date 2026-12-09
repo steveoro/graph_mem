@@ -1,10 +1,11 @@
--# R3-3a: the edges the last relation link pass wrote (still there), each with its verb, its two entities,
+-# R3-3a: the edges the last pass that wrote links wrote (still there), each with its verb, its two entities,
 -# the fact it came from and Remove (a revert, read by the next run). Undo of the whole pass is on Activity.
+-# A run that writes nothing opens no change set, so this stays on the last one that did: the heading says when.
 - scope = "system.relation_types.links"
 %section.ui-card#relation-links{ "aria-labelledby": "relation-links-title", data: { testid: "relation-links" } }
-  %h2.system-card__title#relation-links-title= t("#{scope}.title")
+  %h2.system-card__title#relation-links-title= t("#{scope}.title", time: l(@links_set.created_at, format: :short))
   %p.system-hint{ data: { testid: "relation-links-summary" } }
-    = t("#{scope}.summary", summary: @links_set.summary.presence || "—", time: l(@links_set.created_at, format: :short))
+    = t("#{scope}.summary", summary: @links_set.summary.presence || "—")
     - if @links_set.undone_at
       = t("#{scope}.undone")
     = link_to t("#{scope}.activity"), system_activity_path, class: "system-link"

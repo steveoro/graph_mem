@@ -2,7 +2,7 @@
 
 module System
   # The verbs of the Relation vocabulary page (Dream State R3-2, plan item 3): Confirm, Change…,
-  # Ignore, Suspend and Resume (RelationVerbDecision), and since R3-3a the *Last run* list's Remove.
+  # Ignore, Suspend and Resume (RelationVerbDecision), and since R3-3a the Remove of the last pass's edges.
   # Operator only, like every System page; no MCP tool confirms a verb, and nothing here writes an edge.
   class RelationVerbsController < BaseController
     self.nav_section = :jobs

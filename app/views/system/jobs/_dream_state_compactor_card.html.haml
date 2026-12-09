@@ -43,10 +43,11 @@
       %dt Run ID
       %dd= compaction[:run_id] || "—"
 
-    -# R3-3a: the last relation link pass's digest; its Undo is on Activity.
+    -# R3-3a: the digest of the last pass that wrote links (a pass that writes none opens no change set, so
+    -# the line keeps the older one and says when); its Undo is on Activity.
     - if local_assigns[:relation_links]
       %p.system-hint{ data: { testid: "compaction-relation-links" } }
-        = "Relation links: #{relation_links[:summary].presence || '—'} (#{format_dashboard_time(relation_links[:at])})#{relation_links[:undone] ? ', undone' : ''}."
+        = "Last links written #{format_dashboard_time(relation_links[:at])}: #{relation_links[:summary].presence || '—'}#{relation_links[:undone] ? ' (undone)' : ''}."
         = link_to "Activity", system_activity_path, class: "system-link"
 
     - if schedules["dream_state_compaction"].present?

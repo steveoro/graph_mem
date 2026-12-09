@@ -2,7 +2,7 @@
 
 # What the mention rule's last link pass wrote (Dream State R3-3a, plan item 5's digest): the newest
 # `dream.relation_links` change set, its summary line for the Dream State card (System › Activity lists the
-# same set with its Undo), and its edges for the Relation vocabulary page's *Last run* list, each with its
+# same set with its Undo), and its edges for the Relation vocabulary page's list of the last pass's edges, each with its
 # verb, its two entities and the fact it came from.
 #
 #   RelationLinkDigest.line  # => { summary: "3 relation links: add 2, fix 1", at: <Time>, uuid: "…", undone: false }

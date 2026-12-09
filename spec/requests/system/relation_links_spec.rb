@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# Dream State R3-3a, plan item 5: the digest of the relation links (the Relation vocabulary page's Last run
+# Dream State R3-3a, plan item 5: the digest of the relation links (the Relation vocabulary page's last-pass
 # list and its Remove, the Dream State card's line), why a verb was suspended (the page, Home), the review
 # card of a mention row, and the refusal to remove a learned type a verb maps to.
 RSpec.describe "System › Relation links", type: :request do
@@ -41,7 +41,8 @@ RSpec.describe "System › Relation links", type: :request do
 
     expect { get system_relation_types_path }.not_to(change { [ MemoryRelation.count, ChangeSet.count ] })
     section = html.at_css("[data-testid='relation-links']")
-    expect(section.at_css("[data-testid='relation-links-summary']").text.squish).to start_with("1 relation link: add 1 (")
+    expect(section.at_css("#relation-links-title").text.squish).to start_with("Last pass that wrote links (")
+    expect(section.at_css("[data-testid='relation-links-summary']").text.squish).to start_with("1 relation link: add 1. Undo on Activity")
     link = section.at_css("[data-testid='relation-link'][data-relation-id='#{edge.id}']")
     expect(link.text.squish).to include("add", "SynthService implements SynthStep", "Added SynthService to cache the lookups.")
 
@@ -60,7 +61,7 @@ RSpec.describe "System › Relation links", type: :request do
     RelationVerb.find_by!(verb: "add", shape: "knowledge_code").update!(status: "suspended", applied_count: 30, reverted_count: 6)
 
     get system_jobs_path
-    expect(html.at_css("[data-testid='compaction-relation-links']").text.squish).to start_with("Relation links: 1 relation link: add 1 (")
+    expect(html.at_css("[data-testid='compaction-relation-links']").text.squish).to match(/\ALast links written .+: 1 relation link: add 1\. Activity\z/)
 
     get system_relation_types_path
     expect(html.at_css("[data-testid='relation-verb-suspended-why']").text.squish)

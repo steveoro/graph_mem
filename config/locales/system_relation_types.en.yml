@@ -123,8 +123,8 @@ en:
         not_found: "That mapping no longer exists."
         in_use: "%{type} is the relation of a verb on this page: Change… that verb to another type first. Nothing was done."
       links:
-        title: "Last run"
-        summary: "%{summary} (%{time})."
+        title: "Last pass that wrote links (%{time})"
+        summary: "%{summary}."
         undone: "Undone."
         activity: "Undo on Activity"
         empty: "None of its edges is left."
