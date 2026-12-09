@@ -61,6 +61,7 @@ en:
         zero: "Relation vocabulary: %{suspended} suspended verb(s)"
         one: "Relation vocabulary: 1 verb to confirm · %{suspended} suspended"
         other: "Relation vocabulary: %{count} verbs to confirm · %{suspended} suspended"
+      relation_verbs_why: "(%{list})"
       suggestions:
         one: "%{count} suggestion"
         other: "%{count} suggestions"

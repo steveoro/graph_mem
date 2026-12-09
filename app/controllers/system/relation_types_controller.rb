@@ -81,6 +81,8 @@ module System
       @examples = MemoryObservation.where(id: ids).includes(:memory_entity).index_by(&:id)
       @last_count = RelationDiscoveryRun.latest
       @glosses = RelationVocabulary.learned
+      @links_set = RelationLinkDigest.latest
+      @links = RelationLinkDigest.links(@links_set)
     end
 
     def near_unmapped(type)

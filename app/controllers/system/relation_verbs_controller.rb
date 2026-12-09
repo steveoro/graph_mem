@@ -2,8 +2,8 @@
 
 module System
   # The verbs of the Relation vocabulary page (Dream State R3-2, plan item 3): Confirm, Change…,
-  # Ignore, Suspend and Resume (RelationVerbDecision). Operator only, like every System page; no MCP
-  # tool confirms a verb, and nothing here writes an edge.
+  # Ignore, Suspend and Resume (RelationVerbDecision), and since R3-3a the *Last run* list's Remove.
+  # Operator only, like every System page; no MCP tool confirms a verb, and nothing here writes an edge.
   class RelationVerbsController < BaseController
     self.nav_section = :jobs
 
@@ -37,6 +37,13 @@ module System
 
     # POST /system/jobs/relation_types/verbs/:id/resume
     def resume = decided_on { |verb| RelationVerbDecision.resume(verb) }
+
+    # DELETE /system/jobs/relation_types/links/:id: deletes one edge of the last pass as Explore's Remove does
+    # (an `explore.relation_remove` change set, undoable): the next run reads it as a revert (RelationLinkReverts).
+    def remove_link
+      result = ExploreEdits.new.remove_relation(MemoryRelation.find(params[:id]))
+      redirect_to system_relation_types_path(anchor: "relation-links"), (result[:success] ? :notice : :alert) => result[:message] || result[:error]
+    end
 
     private
 
