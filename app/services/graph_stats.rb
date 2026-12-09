@@ -79,7 +79,70 @@ class GraphStats
     end
   end
 
+  # The relations by type, for the Graph stats page (not in the tool or the REST answer).
+  #
+  # @return [Array<Hash>] `{ relation_type: String, active: Integer, ended: Integer }` per stored type, the
+  #   most relations (active plus ended) first, then by name
+  def relation_type_counts
+    counts = MemoryRelation.group(:relation_type, :status).count
+    counts.keys.map(&:first).uniq.map do |type|
+      { relation_type: type, active: counts.fetch([ type, MemoryRelation::ACTIVE_STATUS ], 0),
+        ended: counts.fetch([ type, MemoryRelation::ENDED_STATUS ], 0) }
+    end.sort_by { |row| [ -(row[:active] + row[:ended]), row[:relation_type] ] }
+  end
+
+  # The facts by status, for the Graph stats page.
+  #
+  # @return [Hash{String => Integer}] a count for every value of MemoryObservation::STATUSES, zeros included
+  def fact_status_mix
+    counts = MemoryObservation.group(:status).count
+    MemoryObservation::STATUSES.index_with { |status| counts.fetch(status, 0) }
+  end
+
+  # The graph by project, for the Graph stats page: one row per Project root (entity_type Project, no
+  # project_id) plus one for the entities of no project that aren't roots. A root belongs to its own
+  # project. Three grouped queries, however many projects there are.
+  #
+  # `active_relations` counts the active relations with at least one end in the project, so a relation
+  # between two projects counts in both and the column doesn't add up to the total of active relations.
+  #
+  # @return [Array<Hash>] `{ id: Integer, nil, name: String, nil, entities:, active_facts:, active_relations: }`
+  #   (Integers); the Global row has a nil `id` and `name`. Most entities first, then by name, Global last
+  #   among equals
+  def per_project
+    entities = MemoryEntity.group(project_key("memory_entities")).count
+    facts = MemoryObservation.active.joins(:memory_entity).group(project_key("memory_entities")).count
+    relations = relations_per_project
+    roots = MemoryEntity.where(entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE, project_id: nil).pluck(:id, :name)
+    rows = roots.map { |id, name| project_row(id, name, entities, facts, relations) }
+    rows << project_row(nil, nil, entities, facts, relations)
+    rows.sort_by { |row| [ -row[:entities], row[:id].nil? ? 1 : 0, row[:name].to_s ] }
+  end
+
   private
+
+  # The project an entity belongs to, as SQL on `table`: its project_id, or its own id for a Project root;
+  # NULL for the rest.
+  def project_key(table)
+    Arel.sql("CASE WHEN #{table}.project_id IS NOT NULL THEN #{table}.project_id " \
+             "WHEN #{table}.entity_type = '#{NodeOperationsStrategy::PROJECT_ENTITY_TYPE}' THEN #{table}.id END")
+  end
+
+  # @return [Hash{Integer, nil => Integer}] project id (nil: Global) => active relations with an end in it
+  def relations_per_project
+    pairs = MemoryRelation.active
+                          .joins(:from_entity)
+                          .joins("INNER JOIN memory_entities to_entities ON to_entities.id = memory_relations.to_entity_id")
+                          .group(project_key("memory_entities"), project_key("to_entities")).count
+    pairs.each_with_object(Hash.new(0)) do |((from_project, to_project), count), totals|
+      totals[from_project] += count
+      totals[to_project] += count unless to_project == from_project
+    end
+  end
+
+  def project_row(id, name, entities, facts, relations)
+    { id: id, name: name, entities: entities.fetch(id, 0), active_facts: facts.fetch(id, 0), active_relations: relations.fetch(id, 0) }
+  end
 
   # @return [Array<Array(Integer, Integer)>] `[entity_id, relation_count]`, most relations first; an
   #   entity counts every relation it is an end of (a self-relation twice)
