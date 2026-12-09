@@ -16,6 +16,7 @@ class ChangeSet < ApplicationRecord
     merge compaction.auto_merge compaction.auto_parent graph.write graph.edit graph.delete
     review.apply review.bulk_apply review.dismiss review.bulk_dismiss review.restore review.ignore review.snooze review.group_apply review.group_dismiss review.group_snooze
     api.write maintenance.merge_node maintenance.membership_repair project.cloud_access undo redo dream.relation_types
+    dream.relation_links
   ].freeze
   # Reserved for UI-5 policy runs and UI-4b Explore actions.
   KIND_PATTERNS = [ /\Apolicy\.[a-z_]+\z/, /\Aexplore\.[a-z_]+\z/ ].freeze

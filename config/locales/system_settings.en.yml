@@ -317,6 +317,15 @@ en:
         relation_verb_min_consistency:
           label: "Verb candidate: consistency (%)"
           description: "The share of the verb's uses its main shape must hold. Bounds are inclusive: 7 uses of 10 make 70%."
+        relation_links_auto_apply:
+          label: "Write relation links"
+          description: "Off by default. At the end of each dream-state run, write the edges of the confirmed verbs on the Relation vocabulary page: one undoable change set per run, listed on Activity and on that page. A pair whose facts give two different confirmed relations is queued in Review instead. Off, runs still count and learn the verbs."
+        relation_links_per_run:
+          label: "Relation links per run"
+          description: "The most edges one run writes (at most 25 per verb and 10 per named entity). What the caps leave, the next run finds again."
+        relation_verb_max_revert_rate:
+          label: "Verb suspension: removed edges (%)"
+          description: "A confirmed verb is suspended when people or agents removed this share of its edges of the last 90 days (deleted, or the run undone; an ended edge doesn't count), counted from 10 edges. Both bounds are inclusive: 2 removed of 10 is 20%."
         auto_apply_fact_supersede_min_confidence:
           label: "Auto-apply source fact confidence"
           description: "Minimum judge confidence for auto-applying an \"Outdated by a fact\" suggestion."

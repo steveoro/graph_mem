@@ -367,7 +367,7 @@ RSpec.describe AppSettings, type: :model do
       expect(described_class.review_policy_enabled?(:auto_apply_relationships)).to be(false)
       expect(described_class.review_policy_enabled?(:auto_apply_expired_validity)).to be(false)
       expect(described_class.review_policy_enabled?(:auto_apply_fact_supersede)).to be(false)
-      expect(described_class::REVIEW_NUMBERS.keys.map { |name| described_class.review_number(name) }).to eq([ 300, 40, 30, 0.9, 0.45, 0.9, 0.1, 2, 3, 3, 70 ])
+      expect(described_class::REVIEW_NUMBERS.keys.map { |name| described_class.review_number(name) }).to eq([ 300, 40, 30, 0.9, 0.45, 0.9, 0.1, 2, 3, 3, 70, 100, 20 ])
     end
 
     # Dream State R3-2 (answers 14 and 28): the verb candidate bar, clamped like every review number.
@@ -377,6 +377,16 @@ RSpec.describe AppSettings, type: :model do
 
       write_past_validation("relation_verb_min_consistency", 20)
       expect(described_class.review_number(:relation_verb_min_consistency)).to eq(50)
+    end
+
+    # Dream State R3-3a (answer 15): relation links ship off, 100 a run, a verb suspended at 20% removed.
+    it "defaults relation links to off, 100 per run and a 20% revert rate, clamped to their ranges" do
+      expect(described_class.review_flag?(:relation_links_auto_apply)).to be(false)
+      expect(described_class::REVIEW_NUMBERS.slice("relation_links_per_run", "relation_verb_max_revert_rate"))
+        .to eq("relation_links_per_run" => [ 100, 1..1000 ], "relation_verb_max_revert_rate" => [ 20, 1..100 ])
+
+      write_past_validation("relation_verb_max_revert_rate", 0)
+      expect(described_class.review_number(:relation_verb_max_revert_rate)).to eq(1)
     end
 
     # 1.92.0: the one auto-apply policy that is on by default, for key-value value changes only.
