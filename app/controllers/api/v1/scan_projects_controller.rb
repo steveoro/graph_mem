@@ -3,6 +3,9 @@
 module Api
   module V1
     class ScanProjectsController < BaseController
+      # A client polling a scan's progress isn't activity for the idle trigger (R3-3b).
+      skip_before_action :stamp_activity, only: :show
+
       # POST /api/v1/scan
       def create
         resolution = ScanRootPolicy.resolve(params[:project_root])

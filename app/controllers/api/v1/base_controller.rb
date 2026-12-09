@@ -5,6 +5,10 @@ module Api
     class BaseController < ApplicationController
       include ApiAuthentication
 
+      # The idle trigger's stamp (R3-3b) after the API's own authentication, so a refused request never counts.
+      skip_before_action :stamp_activity
+      before_action :stamp_activity
+
       # Every write through /api/v1 is one change set (UI-4a); reads record nothing.
       around_action :record_change_set, unless: -> { request.get? || request.head? }
 
@@ -21,6 +25,8 @@ module Api
       end
 
       private
+
+      def activity_source = "api"
 
       def record_change_set
         ChangeSet.record(kind: "api.write") { yield }
