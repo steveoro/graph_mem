@@ -1,5 +1,6 @@
 - content_for :title, "Review & Fix"
 - content_for :page_header, ui_page_header("Review & Fix", subtitle: "Suggestions from compaction, scans and the stale-memory scan, ranked by priority.")
+- ui_shortcuts_for :review
 
 .review-layout{ data: { controller: "review-keys" } }
   = render "review/rail", view: @view, rail: @rail

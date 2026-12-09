@@ -2,7 +2,7 @@
 %html{ lang: "en" }
   %head
     = render "layouts/head"
-  %body.ui-body
+  %body.ui-body{ data: { controller: "shortcuts", action: "keydown@window->shortcuts#open" } }
     %a.ui-skip-link{ href: "#main" }= t("ui.skip_link")
     -# Signed out (e.g. a 403 page after the session expired) there is no sidebar.
     .ui-shell{ class: ("ui-shell--bare" unless signed_in?) }
@@ -13,3 +13,4 @@
         %main#main.ui-main{ tabindex: "-1" }
           = yield(:page_header) if content_for?(:page_header)
           = yield
+    = render "ui/shortcuts"

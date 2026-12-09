@@ -1,16 +1,11 @@
 import { Controller } from "@hotwired/stimulus"
-import { el } from "lib/dom"
 
 // Keyboard shortcuts for the Review page (UI-5b). Items are groups and rows (targets "item");
 // actions are elements marked data-review-keys-action="apply|dismiss|snooze|open|edit|restore"
 // inside the focused item or the detail pane. Shortcuts never fire while typing in a field.
 // 1 / 2 open the preview card for keeping the first / second side of a contradiction: nothing is
-// applied without the card's own Apply button.
-const HELP = [
-  [ "j / k", "next / previous item" ], [ "Enter", "open" ], [ "a", "apply (opens the preview card when needed)" ],
-  [ "d", "dismiss" ], [ "s", "snooze" ], [ "e", "save edits" ], [ "r", "restore" ], [ "x", "select" ],
-  [ "/", "search" ], [ "1 / 2", "keep the first / second side of a contradiction" ], [ "?", "this help" ]
-]
+// applied without the card's own Apply button. The "?" help is the app-wide overlay
+// (shortcuts_controller.js); this page's rows are in config/locales/ui.en.yml.
 
 export default class extends Controller {
   static targets = ["item", "search"]
@@ -34,7 +29,7 @@ export default class extends Controller {
       j: () => this.move(1), k: () => this.move(-1), Enter: () => this.act("open"),
       a: () => this.act("apply"), d: () => this.act("dismiss"), s: () => this.act("snooze"),
       e: () => this.act("edit"), r: () => this.act("restore"), x: () => this.toggleSelected(),
-      "/": () => this.searchTarget?.focus(), "?": () => this.help(),
+      "/": () => this.searchTarget?.focus(),
       1: () => this.keep(1), 2: () => this.keep(2)
     }[event.key]
     if (!handler) return
@@ -89,17 +84,5 @@ export default class extends Controller {
     if (!item) return
 
     item.setAttribute("aria-selected", item.getAttribute("aria-selected") === "true" ? "false" : "true")
-  }
-
-  help() {
-    let dialog = document.getElementById("review-keys-help")
-    if (!dialog) {
-      const rows = HELP.map(([ keys, what ]) => el("tr", {}, el("th", {}, keys), el("td", {}, what)))
-      dialog = el("dialog", { id: "review-keys-help", className: "ui-card" },
-        el("h2", {}, "Keyboard shortcuts"), el("table", {}, el("tbody", {}, ...rows)),
-        el("form", { method: "dialog" }, el("button", { className: "ui-btn", type: "submit" }, "Close")))
-      document.body.appendChild(dialog)
-    }
-    dialog.showModal()
   }
 }

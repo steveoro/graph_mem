@@ -1,0 +1,16 @@
+-# The app-wide "?" keyboard help: one native <dialog>, opened by shortcuts_controller.js. Rendered
+-# here from the locale, so the JS holds no text. The page's section is declared by its view
+-# (UiHelper#ui_shortcuts_for).
+%dialog#shortcuts-help.ui-card.shortcuts-dialog{ "aria-labelledby": "shortcuts-title",
+  data: { shortcuts_target: "dialog", testid: "shortcuts-dialog" } }
+  %h2#shortcuts-title.shortcuts-dialog__title= t("ui.shortcuts.title")
+  - ui_shortcut_sections.each do |section|
+    %section.shortcuts-dialog__section{ data: { testid: "shortcuts-section" } }
+      %h3.shortcuts-dialog__heading= section[:title]
+      %dl.shortcuts-dialog__list
+        - section[:rows].each do |row|
+          %dt{ data: { testid: "shortcuts-keys" } }
+            %kbd= row[:keys]
+          %dd= row[:what]
+  %p.shortcuts-dialog__note= t("ui.shortcuts.note")
+  %button.ui-btn{ type: "button", data: { action: "shortcuts#close", testid: "shortcuts-close" } }= t("ui.shortcuts.close")

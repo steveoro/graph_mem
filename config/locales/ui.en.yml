@@ -17,6 +17,67 @@ en:
         review: "Review & Fix"
         projects: "Projects & Data"
         system: "System"
+    # The "?" keyboard help (layouts/application, ui/_shortcuts). Only keys that exist are listed;
+    # a page's section is declared by its view (UiHelper#ui_shortcuts_for).
+    shortcuts:
+      title: "Keyboard shortcuts"
+      close: "Close"
+      note: "Shortcuts don't fire while you type in a field."
+      everywhere:
+        title: "Everywhere"
+        rows:
+          - keys: "?"
+            what: "Show this help"
+          - keys: "Esc"
+            what: "Close this help or any dialog"
+          - keys: "Esc"
+            what: "Close the navigation menu (small screens)"
+            signed_in_only: true
+      pages:
+        home:
+          title: "Home"
+          rows:
+            - keys: "/"
+              what: "Focus the quick search"
+        search:
+          title: "Search"
+          rows:
+            - keys: "/"
+              what: "Focus the search box"
+        explore:
+          title: "Explore"
+          rows:
+            - keys: "Up / Down"
+              what: "Move between the items of an open canvas menu"
+            - keys: "Home / End"
+              what: "Jump to the first / last item of the menu"
+            - keys: "Enter / Space"
+              what: "Pick the menu item"
+            - keys: "Esc"
+              what: "Close the menu"
+        review:
+          title: "Review"
+          rows:
+            - keys: "j / k"
+              what: "Next / previous item"
+            - keys: "Enter"
+              what: "Open"
+            - keys: "a"
+              what: "Apply (opens the preview card when needed)"
+            - keys: "d"
+              what: "Dismiss"
+            - keys: "s"
+              what: "Snooze"
+            - keys: "e"
+              what: "Save edits"
+            - keys: "r"
+              what: "Restore"
+            - keys: "x"
+              what: "Select"
+            - keys: "/"
+              what: "Search the suggestions"
+            - keys: "1 / 2"
+              what: "Keep the first / second side of a contradiction"
     toasts:
       dismiss: "Dismiss"
     changes:

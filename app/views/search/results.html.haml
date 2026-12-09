@@ -3,6 +3,7 @@
 -# open the read-only entity panel in the "entity-panel" frame beside the list.
 - content_for :title, @search.query.present? ? "#{@search.query} · #{t('search.title')}" : t("search.title")
 - content_for :page_header, ui_page_header(t("search.title"), subtitle: t("search.subtitle"))
+- ui_shortcuts_for :search
 
 .search-page{ data: { controller: "search", action: "keydown@window->search#focus", testid: "search-page" } }
   = render "search/filters", search: @search

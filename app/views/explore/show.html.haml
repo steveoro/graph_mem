@@ -3,6 +3,7 @@
 -# reaches explore_controller.js as data values (no inline JSON, no inline script).
 - content_for :title, t("explore.title")
 - content_for :page_header, ui_page_header(t("explore.title"), subtitle: t("explore.subtitle"))
+- ui_shortcuts_for :explore
 
 .explore-page{ data: { controller: "explore", testid: "explore-page",
   explore_read_only_value: (!can_write?).to_s, explore_scope_value: @explore[:scope],

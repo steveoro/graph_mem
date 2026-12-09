@@ -180,15 +180,5 @@ RSpec.describe "Review & Fix", type: :system do
       expect(page).to have_css("#toasts .ui-toast", text: "snoozed")
       expect(row.reload.status).to eq("ignored")
     end
-
-    it "shows the help dialog with ?" do
-      visit review_path
-      wait_for_stimulus
-      # ChromeDriver sends "?" as Shift + "_"; a real keyboard's keydown carries key "?".
-      page.execute_script("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }))")
-
-      expect(page).to have_css("dialog#review-keys-help[open]", text: "Keyboard shortcuts")
-      expect(csp_console_errors).to be_empty
-    end
   end
 end
