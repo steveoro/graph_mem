@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
-# What "Run all scheduled jobs now" runs (1.81.0): every entry of this environment's section of
-# config/recurring.yml, each once (two entries with the same class or command count as one), in
-# ORDER: a backup first, then the jobs that delete or merge, then the ones that read what those
-# changed. An entry missing from ORDER runs after the listed ones, so a job added to the schedule
-# later is never skipped (spec/services/scheduled_run_spec.rb flags it, to place it in ORDER).
-# ScheduledRunJob runs the steps. ScheduledRunCatchUpJob (1.86.0), which starts the run, is in the
-# schedule but is never a step (EXCLUDED).
+# What "Run all scheduled jobs now" runs (1.81.0): every job of ORDER, once, in that order: a backup
+# first, then the jobs that delete or merge, then the ones that read what those changed. Since Dream
+# State R3-3b (answers 21 and 26 of docs/plans/relation-discovery-plan.md) the steps are ORDER itself,
+# in every environment, each behind its own setting (SETTINGS); a step's schedule is its job's first
+# schedule in this environment's section of config/recurring.yml, nil when it has none (production
+# keeps only the backups, garbage collection and the export cleanup there: the idle trigger starts the
+# run). ScheduledRunJob runs the steps. ScheduledRunCatchUpJob, which starts the run, is in the
+# schedule but is never a step (EXCLUDED); spec/services/scheduled_run_spec.rb flags any other
+# scheduled job missing from ORDER.
 #
 #   ScheduledRun.steps.map(&:entry) # => ["DatabaseBackupJob", "GarbageCollectionJob", …]
 #   ScheduledRun.steps.first.label  # => "Database backup"
@@ -32,7 +34,7 @@ module ScheduledRun
   # in the database, so running them again continues the work.
   STOPPABLE = %w[EmbeddingScheduledBackfillJob FactKeywordsJob].freeze
 
-  # Schedule entries that are not steps of the run: the catch-up job starts the run, so it can't be one.
+  # Scheduled jobs that are not steps of the run: the catch-up job starts the run, so it can't be one.
   EXCLUDED = %w[ScheduledRunCatchUpJob].freeze
 
   COMPACTION = "DreamStateCompactionJob"
@@ -78,16 +80,22 @@ module ScheduledRun
 
   module_function
 
-  # @param env [String] the recurring.yml section
+  # @param env [String] the recurring.yml section the schedules are read from
   # @param path [Pathname] the schedule file (specs pass a synthetic one)
-  # @return [Array<Step>] in ORDER, then the unlisted entries in file order
+  # @return [Array<Step>] one per ORDER entry, in ORDER, with its schedule or nil
   def steps(env: Rails.env, path: SCHEDULE_PATH)
+    scheduled = schedules(env: env, path: path)
+    ORDER.map { |entry| Step.new(entry: entry, schedule: scheduled[entry]) }
+  end
+
+  # @param env [String] the recurring.yml section
+  # @param path [Pathname]
+  # @return [Hash{String => String}] each scheduled job (class or command) to its first schedule there
+  def schedules(env: Rails.env, path: SCHEDULE_PATH)
     section = YAML.safe_load(path.read, aliases: true)&.fetch(env.to_s, nil) || {}
-    steps = section.values.filter_map do |config|
+    section.values.each_with_object({}) do |config, scheduled|
       entry = config["class"] || config["command"]
-      Step.new(entry: entry, schedule: config["schedule"]) if entry && EXCLUDED.exclude?(entry)
+      scheduled[entry] ||= config["schedule"] if entry
     end
-    steps = steps.uniq(&:entry)
-    steps.sort_by.with_index { |step, index| [ ORDER.index(step.entry) || ORDER.size, index ] }
   end
 end

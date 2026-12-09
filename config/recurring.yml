@@ -35,18 +35,13 @@ development:
     schedule: every hour
 
 production:
+  # Dream State R3-3b (answer 21 of the R3 plan): the night entries (compaction, the embedding backfill, keyword
+  # paths, the stale scan, the review policies and the two cleanups) are gone. They are steps of the scheduled
+  # run (ScheduledRun::ORDER), which the starter below begins after an idle hour; the jobs left here keep a time.
   garbage_collection:
     class: GarbageCollectionJob
     queue: default
     schedule: at 2pm every day
-  dream_state_compaction:
-    class: DreamStateCompactionJob
-    queue: default
-    schedule: at 3am every day
-  stale_memory_scan:
-    class: StaleMemoryScanJob
-    queue: low_priority
-    schedule: at 4:30am every day
   # NOTE: All times are in Greenwich Mean Time (GMT)
   database_backup_at_13:
     class: DatabaseBackupJob
@@ -56,33 +51,13 @@ production:
     class: DatabaseBackupJob
     queue: low_priority
     schedule: every day at 5pm
-  embedding_backfill:
-    class: EmbeddingScheduledBackfillJob
-    queue: low_priority
-    schedule: at 4am every day
-  fact_keywords:
-    class: FactKeywordsJob
-    queue: low_priority
-    schedule: at 4:15am every day
-  review_policy:
-    class: ReviewPolicyJob
-    queue: low_priority
-    schedule: at 5:00am every day
-  maintenance_report_row_cleanup:
-    class: MaintenanceReportRowCleanupJob
-    queue: low_priority
-    schedule: at 5:15am every day
-  change_set_prune:
-    class: ChangeSetPruneJob
-    queue: low_priority
-    schedule: at 5:30am every day
   # ExportJob writes tmp/exports/export_<id>.sql (the retired JSON export left .json files, removed too); Projects › Exports answers 410 once it's gone.
   export_cleanup:
     command: "ExportJob.cleanup_old_exports"
     queue: low_priority
     schedule: every hour
-  # 1.86.0: a machine that is off at night misses the slots above (Solid Queue skips a missed one):
-  # start "Run all scheduled jobs now" by itself when nothing ran lately. Not in ScheduledRun's steps.
+  # The starter (1.86.0 as the catch-up; the idle trigger since R3-3b): starts "Run all scheduled jobs now" after
+  # an idle hour, yields to new activity and resumes after the next one. Not a step of the run.
   scheduled_run_catch_up:
     class: ScheduledRunCatchUpJob
     queue: default

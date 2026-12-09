@@ -2,8 +2,9 @@
 
 require "rails_helper"
 
-# 1.81.0: every job of config/recurring.yml once, in a safe order, for the "Run all scheduled jobs
-# now" switch on System › Background jobs.
+# 1.81.0: every scheduled job once, in a safe order, for the "Run all scheduled jobs now" switch on
+# System › Background jobs. Since Dream State R3-3b the steps are ORDER itself, in every environment;
+# recurring.yml only gives a step its schedule (answers 21 and 26 of the R3 plan).
 RSpec.describe ScheduledRun do
   let(:path) { Rails.root.join("tmp", "scheduled_run_#{SecureRandom.hex(4)}.yml") }
 
@@ -17,31 +18,31 @@ RSpec.describe ScheduledRun do
     path
   end
 
-  it "runs each entry once, in ORDER, keeping the first schedule of a repeated one" do
+  it "has the steps of ORDER, each once, with its first schedule in this environment, or none" do
     schedule("production", {
-      "review_policy" => { "class" => "ReviewPolicyJob", "schedule" => "at 5:00am every day" },
       "backup_at_13" => { "class" => "DatabaseBackupJob", "schedule" => "every day at 1pm" },
       "garbage_collection" => { "class" => "GarbageCollectionJob", "schedule" => "at 2pm every day" },
-      "backup_at_17" => { "class" => "DatabaseBackupJob", "schedule" => "every day at 5pm" }
+      "backup_at_17" => { "class" => "DatabaseBackupJob", "schedule" => "every day at 5pm" },
+      "cleanup" => { "command" => "ExportJob.cleanup_old_exports", "schedule" => "every hour" }
     })
 
     steps = described_class.steps(env: "production", path: path)
 
-    expect(steps.map(&:entry)).to eq(%w[DatabaseBackupJob GarbageCollectionJob ReviewPolicyJob])
-    expect(steps.first).to have_attributes(schedule: "every day at 1pm", label: "Database backup")
+    expect(steps.map(&:entry)).to eq(described_class::ORDER)
+    expect(steps.to_h { |step| [ step.entry, step.schedule ] }.compact).to eq(
+      "DatabaseBackupJob" => "every day at 1pm", "GarbageCollectionJob" => "at 2pm every day",
+      "ExportJob.cleanup_old_exports" => "every hour"
+    )
+    expect(steps.first.label).to eq("Database backup")
+    expect(steps.last.label).to eq("ExportJob.cleanup_old_exports")
   end
 
-  it "appends an entry missing from ORDER, so a newly scheduled job is never skipped" do
-    schedule("production", {
-      "synth" => { "class" => "SynthNewJob", "schedule" => "every hour" },
-      "cleanup" => { "command" => "ExportJob.cleanup_old_exports", "schedule" => "every hour" },
-      "prune" => { "class" => "ChangeSetPruneJob", "schedule" => "at 5:30am every day" }
-    })
+  it "has the same steps in an environment that schedules none of them (development gains the backup and GC)" do
+    schedule("development", { "prune" => { "class" => "ChangeSetPruneJob", "schedule" => "at 5:30am every day" } })
 
-    steps = described_class.steps(env: "production", path: path)
-
-    expect(steps.map(&:entry)).to eq(%w[ChangeSetPruneJob ExportJob.cleanup_old_exports SynthNewJob])
-    expect(steps[1].label).to eq("ExportJob.cleanup_old_exports")
+    expect(described_class.steps(env: "development", path: path).map(&:entry)).to eq(described_class::ORDER)
+    expect(described_class.steps(env: "production", path: path).map(&:schedule).compact).to eq([])
+    expect(described_class.steps(env: "development").map(&:entry)).to include("DatabaseBackupJob", "GarbageCollectionJob")
   end
 
   it "runs a command as a class method, and refuses any other command" do
@@ -49,19 +50,12 @@ RSpec.describe ScheduledRun do
     expect { ScheduledRun::Step.new(entry: "system('true')", schedule: nil).run! }.to raise_error(ArgumentError, /not a Class\.method/)
   end
 
-  it "leaves out the entries this environment doesn't schedule" do
-    schedule("development", { "prune" => { "class" => "ChangeSetPruneJob", "schedule" => "at 5:30am every day" } })
-
-    expect(described_class.steps(env: "development", path: path).map(&:entry)).to eq(%w[ChangeSetPruneJob])
-    expect(described_class.steps(env: "production", path: path)).to eq([])
-  end
-
   it "reports a step whose own setting is off" do
     schedule("production", { "gc" => { "class" => "GarbageCollectionJob", "schedule" => "at 2pm every day" },
                              "prune" => { "class" => "ChangeSetPruneJob", "schedule" => "at 5:30am every day" } })
     AppSettings.enable_garbage_collector = false
 
-    gc, prune = described_class.steps(env: "production", path: path)
+    gc, prune = described_class.steps(env: "production", path: path).index_by(&:entry).values_at("GarbageCollectionJob", "ChangeSetPruneJob")
 
     expect(gc.enabled?).to be(false)
     expect(prune.enabled?).to be(true)
@@ -76,15 +70,18 @@ RSpec.describe ScheduledRun do
 
   it "never makes the catch-up job a step: it starts the run" do
     schedule("production", {
-      "catch_up" => { "class" => "ScheduledRunCatchUpJob", "schedule" => "every 15 minutes" },
+      "catch_up" => { "class" => "ScheduledRunCatchUpJob", "schedule" => "every 5 minutes" },
       "prune" => { "class" => "ChangeSetPruneJob", "schedule" => "at 5:30am every day" }
     })
 
-    expect(described_class.steps(env: "production", path: path).map(&:entry)).to eq(%w[ChangeSetPruneJob])
-    expect(described_class.steps(env: "production").map(&:entry)).not_to include("ScheduledRunCatchUpJob")
+    expect(described_class.steps(env: "production", path: path).map(&:entry)).not_to include("ScheduledRunCatchUpJob")
   end
 
-  it "matches the production schedule: place a newly scheduled job in ORDER" do
-    expect(described_class.steps(env: "production").map(&:entry)).to eq(described_class::ORDER)
+  it "has a step for every job config/recurring.yml schedules: place a newly scheduled job in ORDER" do
+    %w[development production].each do |env|
+      scheduled = described_class.schedules(env: env).keys - described_class::EXCLUDED
+
+      expect(scheduled - described_class::ORDER).to eq([]), env
+    end
   end
 end
