@@ -10,6 +10,7 @@ Planned after 1.99.0, under `[Unreleased]`, for the next version (answer 33 of `
 ## Management UI
 - UI-8 polish still open and unscheduled: a command palette, saved searches, and dark mode (the light/dark theme switch). See `docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7.
 - About 57 `graph.css` classes look unused (`graph-btn*`, `graph-modal*`, `graph-nav*`, `obs-card*`, `search-form__*`, `search-results-*`, `node-action-menu*`, `ctx-*` and others), left in place when the `dm-*` rules were removed in 1.99.0. Verify each by hand (views, helpers, Stimulus controllers, classes built from strings), then remove.
+- System › Activity builds its three filter lists on every load (`ChangeSet.kind_options`, `tool_options`, `actor_family_options`). `tool_name` has no index, and the actor family is a `GROUP BY` on `SUBSTRING_INDEX`, which no index serves. That's fine at today's size. If `change_sets` grows, cache the lists for a minute or build them from a recent window, and add `(tool_name, created_at)` for the tool filter.
 - The JSON endpoints `GET /data_exchange/duplicate_relations` and `DELETE /data_exchange/delete_duplicate_relations` have no UI caller left (nothing in `app/views` or `app/javascript`), only `spec/requests/data_exchange_spec.rb`; System › Background jobs has "Repair relation duplicates". Decide whether to remove them with their specs.
 
 ## Background jobs
