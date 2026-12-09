@@ -34,6 +34,10 @@ class ChangeSet < ApplicationRecord
                                    "reverse a change by hand from the relation type sweep report, or, past the " \
                                    "changes it lists, from this change set's audit rows (Audit log)"
   }.freeze
+  # The longest option list of an Activity filter select.
+  FILTER_OPTIONS_LIMIT = 50
+  # An actor's family: the part before the first ":" ("compaction:12" => "compaction").
+  ACTOR_FAMILY_SQL = "SUBSTRING_INDEX(change_sets.actor, ':', 1)"
   WINDOWS = { "merge" => 7.days, "audit" => 30.days }.freeze
   MAX_SNAPSHOT_BYTES = 4.megabytes
   SNAPSHOT_VERSION = 1
@@ -49,6 +53,55 @@ class ChangeSet < ApplicationRecord
   validate :kind_is_known
   validates :undo_strategy, inclusion: { in: STRATEGIES }
   validates :not_undoable_reason, inclusion: { in: NOT_UNDOABLE_REASONS }, allow_nil: true
+
+  # Change sets of one kind (exact), or all of them for a blank kind.
+  # @param kind [String, nil]
+  # @return [ActiveRecord::Relation]
+  scope :of_kind, ->(kind) { kind.present? ? where(kind: kind.to_s) : all }
+
+  # Change sets written through one tool (exact `tool_name`), or all of them for a blank tool.
+  # @param tool [String, nil]
+  # @return [ActiveRecord::Relation]
+  scope :by_tool, ->(tool) { tool.present? ? where(tool_name: tool.to_s) : all }
+
+  # Change sets of one actor. A value without ":" is a family and matches the bare actor and every
+  # "family:..." one (`mcp` matches `mcp` and `mcp:codex`); a value with ":" matches exactly, so a link
+  # can target one compaction run. Bound parameters only; LIKE wildcards in the value are literal.
+  # @param actor [String, nil]
+  # @return [ActiveRecord::Relation]
+  scope :by_actor, lambda { |actor|
+    value = actor.to_s
+    if value.blank? then all
+    elsif value.include?(":") then where(actor: value)
+    else where("change_sets.actor = ? OR change_sets.actor LIKE ?", value, "#{sanitize_sql_like(value)}:%")
+    end
+  }
+
+  # System › Activity's filters, newest first.
+  #   ChangeSet.filtered(kind: "graph.write", actor: "mcp", tool: "graph_write")
+  # @param params [Hash, ActionController::Parameters] kind, actor, tool (blank = any)
+  # @return [ActiveRecord::Relation]
+  def self.filtered(params)
+    values = params.to_h.with_indifferent_access
+    of_kind(values[:kind]).by_actor(values[:actor]).by_tool(values[:tool]).order(created_at: :desc, id: :desc)
+  end
+
+  # @return [Array<String>] up to FILTER_OPTIONS_LIMIT distinct kinds, sorted
+  def self.kind_options
+    distinct.order(:kind).limit(FILTER_OPTIONS_LIMIT).pluck(:kind)
+  end
+
+  # @return [Array<String>] up to FILTER_OPTIONS_LIMIT distinct non-null tool names, sorted
+  def self.tool_options
+    where.not(tool_name: [ nil, "" ]).distinct.order(:tool_name).limit(FILTER_OPTIONS_LIMIT).pluck(:tool_name)
+  end
+
+  # @return [Array<String>] up to FILTER_OPTIONS_LIMIT distinct actor families (`mcp`, `operator`,
+  #   `compaction`, ...), sorted
+  def self.actor_family_options
+    family = Arel.sql(ACTOR_FAMILY_SQL)
+    where.not(actor: [ nil, "" ]).group(family).order(family).limit(FILTER_OPTIONS_LIMIT).pluck(family)
+  end
 
   # @param kind [String] one of KINDS or matching KIND_PATTERNS
   # @return [Boolean]
