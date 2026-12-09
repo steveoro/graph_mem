@@ -254,7 +254,7 @@ An orphan's auto-parent (`orphans`) and an auto-merge (`tree_walk`) change a `pa
 
 - **Hold time.** A batch is one entity by default (`DREAM_STATE_BATCH_SIZE`), so the lock is held for one entity's work: 23 to 52 ms per batch on the test database. Neither phase makes an LLM call (the orphan and merge evidence come from the database), so no network call runs inside it. A larger batch size holds it longer, for the whole batch. A time slice (R3-0) doesn't: the job releases the lock and the run row after every batch and takes them again for the next one, reading the phase afresh, so a run that moves into `orphans` mid-slice takes the lock from its next batch on.
 - **A busy lock retries.** When an import, the backfill or a merge holds the lock for the full wait (`ProjectMembership::LOCK_TIMEOUT_SECONDS`), the job logs a warning and enqueues itself again after `DreamStateCompactionJob::LOCK_RETRY_WAIT` (1 minute) with the same run. The run isn't failed and its cursor hasn't moved, so the batch is simply tried again.
-- **The merge survivor is re-embedded later.** The lock is never held across an embedding call. An interactive merge (REST, MCP, Explore, a review row) defers the survivor's inline embedding to the exit of the outermost lock block (1.93.3, `EmbeddingService::InlineDeferral`), so it is embedded before the call returns. Dream state is unattended batch work, so it suppresses inline embeddings inside its lock instead of deferring them, and the embedding backfill embeds the survivor. A merge changes the survivor's aliases, which clears its embedding stamp. After each auto-merge the compactor enqueues the embedding backfill once the merge has committed (`EmbeddingsMaintenanceEnqueuer`; the queue can live in its own database, so an earlier enqueue could start a backfill that doesn't see the survivor yet; a failed enqueue is logged and never undoes the merge). If a backfill is already running and has passed the survivor, the nightly backfill picks it up. Until the backfill runs, the survivor has no embedding and drops out of vector search.
+- **The merge survivor is re-embedded later.** The lock is never held across an embedding call. An interactive merge (REST, MCP, Explore, a review row) defers the survivor's inline embedding to the exit of the outermost lock block (1.93.3, `EmbeddingService::InlineDeferral`), so it is embedded before the call returns. Dream state is unattended batch work, so it suppresses inline embeddings inside its lock instead of deferring them, and the embedding backfill embeds the survivor. A merge changes the survivor's aliases, which clears its embedding stamp. After each auto-merge the compactor enqueues the embedding backfill once the merge has committed (`EmbeddingsMaintenanceEnqueuer`; the queue can live in its own database, so an earlier enqueue could start a backfill that doesn't see the survivor yet; a failed enqueue is logged and never undoes the merge). If a backfill is already running and has passed the survivor, the next backfill picks it up. Until the backfill runs, the survivor has no embedding and drops out of vector search.
 
 
 Failed runs store the error message in `stats["error"]` and set status to `failed`. `CompactionRunner#acquire_run!` can resume a failed run when no other active run exists.
@@ -374,37 +374,58 @@ To action a queued relationship proposal: inspect the evidence, then call
 
 
 
-### Recurring schedule
+### When it runs: the idle trigger (R3-3b)
 
 
-| Environment     | Schedule             |
-| --------------- | -------------------- |
-| **production**  | Daily at 3:00 AM GMT |
-| **development** | Every hour           |
+| Environment     | Compaction runs                                                                    |
+| --------------- | ---------------------------------------------------------------------------------- |
+| **production**  | As a step of the scheduled run, after an idle hour (no fixed time since 1.99.0)     |
+| **development** | Every hour (`config/recurring.yml`), and as a step of the scheduled run            |
 
 
-Times are GMT as noted in `config/recurring.yml`. On a machine that is off at 3:00, **Run all
-scheduled jobs now** on System › Background jobs (1.81.0) runs compaction with the other scheduled
-jobs and waits for it to finish; its **Stop** pauses the compaction run, and **Resume** continues
-from its cursor. Since 1.86.0 the machine does that by itself: `ScheduledRunCatchUpJob` starts the
-run about 20 minutes after Solid Queue boots when no scheduled run and no compaction run started
-since the last 3:00 slot, and resumes a run a power cut interrupted (setting
-`scheduled_run_catch_up_enabled`, on by default). A host that stayed up overnight ran the 3:00
-compaction itself, so nothing is started.
+Compaction is a step of **Run all scheduled jobs now** (System › Background jobs, 1.81.0), which
+runs `ScheduledRun::ORDER` once: the backup, garbage collection, compaction, the embedding backfill,
+keyword paths, the stale scan, the review policies and the cleanups, each behind its own setting.
+Since 1.99.0 (Dream State R3-3b) production has **no fixed night times**: the 3:00-5:30 entries of
+`config/recurring.yml` are gone (the host is off at night, and the idle trigger also covers one left
+on). Only the backups (13:00 and 17:00 GMT), garbage collection (14:00 GMT) and the hourly export
+cleanup keep a time.
 
-Resolved review rows are pruned by a separate daily job, `MaintenanceReportRowCleanupJob`
-(5:15 AM GMT in production, after compaction): approved, dismissed and ignored rows older than
+**The idle trigger.** `ScheduledRunCatchUpJob` (production, every 5 minutes) starts the run when
+nothing has used graph_mem for `scheduled_run_idle_minutes` (default 60), counted from the latest
+activity or from Solid Queue's start, whichever is later (a machine just booted isn't idle).
+Activity is an MCP tool call (the latest `tool_invocations` row), an operator-UI page or a REST API
+request (`activity_marks`, stamped at most once a minute per process); the live polls of the
+Background jobs cards and the Review rail, a scan's progress over REST and ActionCable aren't. It
+starts **one run per idle period** (none since the latest activity) and none within
+`scheduled_run_min_gap_hours` (default 6) of the last start; only the scheduled run's starts count,
+so a compaction run you start from the card doesn't hold the next one back. The run's trigger reads
+`idle`.
+
+**Yield and resume.** When activity arrives during a run the trigger started, it asks the run to stop
+between steps (compaction through its own pause, as Stop does), and the card says "Paused for
+activity". After the next idle period it resumes the run at its step; a resume isn't a new start.
+Compaction also keeps pausing when an MCP tool writes (`CompactionValve`, below). A run you pause
+stays paused, and no new run starts, until you resume or start over; a run you resume runs to its
+end. **The 24-hour fallback:** while no scheduled run has finished for 24 hours, 15 idle minutes are
+enough to start or resume one. A run cut off by a shutdown is resumed the way it started: one the
+trigger started after the next idle period, one you started at once (after 20 minutes of uptime).
+Turn the trigger off with **Start the scheduled jobs when the machine is idle** (setting
+`scheduled_run_catch_up_enabled`, on by default).
+
+Resolved review rows are pruned by a separate job, `MaintenanceReportRowCleanupJob` (a step of the
+scheduled run, after compaction): approved, dismissed and ignored rows older than
 `compaction_review_row_retention_days` (default 30) are deleted; active rows are kept. Set the
 retention in Settings › Telemetry. Suggestions you dismissed stay suppressed after their row is
 gone (both the original and, if you edited it, the edited proposal); ignored ones can be proposed
 again. Rows a project rescan dismisses on its own record no suppression.
 
 The cleanup job also prunes `expired` rows, keeps a snoozed row until its snooze ends, and deletes
-suppressions that expired more than the retention ago. The review policies run nightly at 5:00 AM GMT
+suppressions that expired more than the retention ago. The review policies run as a step of the scheduled run
 (`ReviewPolicyJob`, before the cleanup) and after a compaction run that seeded rows; see
 [architecture](architecture.md#review-queue-classification-limits-and-policies-ui-5a).
 
-Change sets (UI-4a) are pruned by `ChangeSetPruneJob` (5:30 AM GMT): snapshots older than 30
+Change sets (UI-4a) are pruned by `ChangeSetPruneJob` (the scheduled run's step after the cleanup): snapshots older than 30
 days are cleared (every undo window has passed), and sets older than 90 days that no audit row
 references are deleted. Compaction auto-merges are change sets too (actor `compaction:<run_id>`),
 so the operator can undo one for 7 days (see [architecture](architecture.md#change-sets-and-undo-ui-4a-1570)), and so are

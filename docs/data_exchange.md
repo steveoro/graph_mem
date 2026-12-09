@@ -258,7 +258,7 @@ What a hand run skips, compared with the app:
 
 - the validator (above) and the dry-run preview;
 - the relation-type canonicalization: staged types go in as the source machine wrote them, and the next relation-type sweep normalizes them (dream state runs it nightly; `bin/rails graph_mem:canonicalize_relations`);
-- the follow-up job: trust scores, keyword paths, "Outdated by a fact", the review rows, the contradiction hook and the compaction start. Embeddings, counters and keywords come later from the garbage collector, the embedding backfill and the nightly keywords job. To get them done at once, press **Run all scheduled jobs now** on System › Background jobs.
+- the follow-up job: trust scores, keyword paths, "Outdated by a fact", the review rows, the contradiction hook and the compaction start. Embeddings, counters and keywords come later from the garbage collector, the embedding backfill and the keywords job of the scheduled run. To get them done at once, press **Run all scheduled jobs now** on System › Background jobs.
 
 The script still stamps and checks membership, runs every guard, and writes the audit rows and an `import` operation row; that row is labelled "graph_mem-sql script run outside the app" in the history. It uses the lock name the app uses, so a hand run and the app's writes serialize.
 

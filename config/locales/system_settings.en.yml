@@ -22,7 +22,7 @@ en:
         review_policies: "Review policies"
         access: "Access"
       review_policies:
-        intro: "Policies run nightly at 5:00 GMT and after a compaction run, stale scan or project scan that queued suggestions. Changes apply on the next run. Every policy action is an undoable change set (Review › Policies)."
+        intro: "Policies run with the scheduled jobs and after a compaction run, stale scan or project scan that queued suggestions. Changes apply on the next run. Every policy action is an undoable change set (Review › Policies)."
         range: "Accepted range: %{min}–%{max}."
         out_of_range: "%{setting} must be between %{min} and %{max} (got %{value}). Nothing was saved."
         snooze_expiry: "Snoozed suggestions always come back when their snooze ends (no toggle)."
@@ -125,7 +125,7 @@ en:
           description: "Expected vector size (e.g. 768). Set to 0 to use EMBEDDING_DIMS from the environment or the default."
         enable_scheduled_embedding_backfill:
           label: "Enable scheduled backfill"
-          description: "When enabled, Solid Queue runs a daily backfill job for missing embeddings."
+          description: "When enabled, the scheduled jobs include a backfill of missing embeddings."
         embedding_backfill_schedule_cron:
           label: "Scheduled backfill times"
           description: "Read from config/recurring.yml for the current environment."
@@ -334,7 +334,7 @@ en:
           description: "When a source fact is added or changed, look for the observations of its project it outdates and propose them in Review & Fix (\"Outdated by a fact\"). Proposals only, unless the auto-apply policy is on."
         fact_keywords_enabled:
           label: "Fact keywords"
-          description: "Give every fact a keyword path: its project, the entity that holds it, then the project's entities it mentions, in order. Computed in the background after a fact is written, and nightly for any left pending. Turned off, nothing is computed and existing paths stay as they are."
+          description: "Give every fact a keyword path: its project, the entity that holds it, then the project's entities it mentions, in order. Computed in the background after a fact is written, and with the scheduled jobs for any left pending. Turned off, nothing is computed and existing paths stay as they are."
         llm_keywords_enabled:
           label: "LLM keywords"
           description: "For a fact that names no entity, ask the summary LLM for 1–3 words naming what it is about (never a value), so two such facts on one entity can be told apart: the same subject, related, or unrelated. Computed with the fact keywords (scans compute their own facts at once). Needs Fact keywords on. Turned off, nothing is asked and stored words are ignored."
@@ -370,7 +370,7 @@ en:
           description: "How close (cosine distance) an observation must be to a source fact to be checked against it. Smaller is stricter."
         compaction_review_row_retention_days:
           label: "Review rows retention (days)"
-          description: "Approved, dismissed and ignored review rows older than this are pruned daily. Suggestions you dismissed stay suppressed; ignored ones may be proposed again. 0 uses the default (30)."
+          description: "Approved, dismissed and ignored review rows older than this are pruned with the scheduled jobs. Suggestions you dismissed stay suppressed; ignored ones may be proposed again. 0 uses the default (30)."
       backup:
         actions_title: "Manual backup"
         list_title: "Available backups"

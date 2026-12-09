@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Runs ReviewPolicyRunner (UI-5a): nightly from config/recurring.yml, and after a compaction run,
-# a stale scan or a project scan that seeded review rows. Two runs never overlap: an advisory lock
+# Runs ReviewPolicyRunner (UI-5a): as a step of the scheduled run (trigger "nightly", kept since the
+# night schedule went in 1.99.0), and after a compaction run, a stale scan or a project scan that
+# seeded review rows. Two runs never overlap: an advisory lock
 # guards the run, and a run that finds it taken returns at once.
 class ReviewPolicyJob < ApplicationJob
   queue_as :low_priority

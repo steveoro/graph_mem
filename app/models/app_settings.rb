@@ -12,7 +12,7 @@ class AppSettings < RailsSettings::Base
   field :enable_guest_access, default: true, type: :boolean
   # Fact supersede (1.64.0): a new or changed source fact queues FactSupersedeJob (proposals only).
   field :fact_supersede_enabled, default: true, type: :boolean
-  # 1.77.0: compute each fact's keyword path (FactKeywords) after it is written and nightly.
+  # 1.77.0: compute each fact's keyword path (FactKeywords) after it is written and in the scheduled run.
   field :fact_keywords_enabled, default: true, type: :boolean
   # 1.83.0: LLM words for facts that name no entity (FactKeywords::LlmWords); needs fact_keywords_enabled.
   field :llm_keywords_enabled, default: true, type: :boolean
