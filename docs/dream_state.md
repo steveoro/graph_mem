@@ -166,7 +166,35 @@ There is no `relates_to` rule: identical observation content (even distinctive c
 
 Safety filters: no self-links, no duplicate same-direction relations, no Project-root involvement, allowed relation types only, max 3 proposals per entity per run.
 
-To accept a proposal: inspect `get_maintenance_reports(report_type: "compaction_review")`, then create the relation manually (web UI or `create_relation`).
+To accept a proposal, apply its row: on the Review page (the relation's ends and type can be changed first; the type list is the runtime vocabulary, learned types included), or with `apply_maintenance_review` (maintenance profile). Dismissing it suppresses the same proposal in later runs.
+
+#### The third rule: mentions, counted (R3-2)
+
+`RelationshipDiscoveryStrategy::MentionLinks` reads each visited entity's active facts (computing a pending keyword path first, `FactKeywords.ensure!`) and, for each entity of the same project a fact names, counts how the fact words it. It queues no row and writes no edge: R3-3 will write the edges of confirmed verbs. A (fact, named entity) is a **use** when every check passes; otherwise it is counted under the first check that fails:
+
+| Skip | Why |
+|------|-----|
+| `stale_path` | the name in the path no longer resolves in the project (renamed since) |
+| `skipped_root` | a Project root at an end |
+| `skipped_code_pair` | neither end is of a knowledge type (`discovery_knowledge_types`): code to code is the code map's |
+| `skipped_related`, `skipped_ended` | a relation between the two, either direction, any type, active or ended |
+| `skipped_tree` | one is the other's `part_of` ancestor |
+| `skipped_suppressed` | the pair's `relation_link\|<lower id>\|<higher id>` suppression (written by R3-3's reverts) |
+| `skipped_plain_word` | the fact names it by a single plain word ("scope" for `SynthExport::Scope`), not a name-shaped term |
+| `skipped_removal` | a removal fact naming it (R1c's input) |
+| `negated`, `other_subject`, `none` | a negator before the name, another entity is the clause's subject, or no verb key (below) |
+
+**The verb** (`MentionWording`, deterministic) is the word right before the name in its clause, fillers and lists skipped, reduced to a base form ("added" → `add`, "built" → `build`); a particle (`by`, `on`, `for`, `to`, ...) keeps the word before it (`cause by`, `depend on`, `fix by`); a passive ("SynthService was added") counts as its verb. A **negator** anywhere in the clause before the name (`not`, `never`, `no`, `nor`, `neither`, `cannot`, `without`, `instead of`, `rather than`, or a word ending in `n't`: "Never touched SynthService", "Not caused by SynthCache") makes the use `negated`, never counted under the verb: it over-matches on purpose, since a lost use costs less than an edge stating the opposite of the fact. A key is one or two lowercase words of at most 24 characters: anything else is `none`. **The shape** is the holder's class and the named entity's: *issue* (Issue, Error), *knowledge* (the other knowledge types) or *code* (the rest).
+
+Each holder's counts go into the run's internal report (`relation_discovery_run`, one per run, not listed by `get_maintenance_reports`): per (verb, shape) the uses, pairs, holders, passive uses, the (holder type > named type) split and up to three example facts, plus the skip counts. Right after the phase ends they are written into `relation_verbs`, one row per (verb, shape), by a job of its own (`RelationDiscoveryFinishJob`, enqueued by the phase's last batch and only once that batch commits), outside the run's row lock: the adoption below may call the embedding endpoint, and every mutating MCP tool waits for that lock (`CompactionValve`), so those calls must never hold it. The job writes the seed, the counts and the candidates in one transaction; a failure there is logged as `[DreamState] run <id>: counting the verbs failed: …` and rolled back, and the run, already completed with its review policies queued, isn't affected. The job does nothing for a run whose report is already finished. Counts are each run's own, never summed; a verb a run didn't see reads zero, and a learned verb still counting with no use is dropped. `dream_state_status` gains no stat.
+
+**Adopting a verb.** In that job, a verb becomes a **candidate** when its main shape (most uses, then most holders, then a fixed order) has at least `relation_verb_min_count` uses (3) from `relation_verb_min_holders` holders (3), and holds `relation_verb_min_consistency` percent (70) of the verb's counted uses; every bound is inclusive. A verb at least 0.85 similar to a confirmed verb of its shape is a candidate from 3 uses and 2 holders, as that verb's variant. A candidate that falls below the bar goes back to `counting`; a confirmed, suspended or ignored verb keeps its status.
+
+**The suggestion** preselects a mapping (never `part_of` or `relates_to`) by embedding similarity (`EmbeddingService`): a short phrase of the verb and the named end's role words ("add code", "fix an issue", "need a work item"), never a name or a fact, against the confirmed verbs of the shape, then against one-sentence glosses of the types. Without embeddings it is the spelling-nearest type. Vectors are cached by model and text.
+
+**The seed:** 48 confirmed rows (`source: seed`): the build keys (`add`, `implement`, ...) map to `implements`, the fix keys to `solves`, the cause keys to `caused_by`, the need keys to `depends_on`, and `refactor`, `update`, `touch`, `change` to `modifies`, a learned type created first with its gloss. The seed is written at the end of a run's counting (the first run writes it; until then the Relation vocabulary page says so, and the page itself writes nothing); a row the operator decided is never rewritten.
+
+**Learned relation types.** A new type is an accepted row of `relation_type_mappings` (the type mapped to itself) with its gloss in `description`. `RelationVocabulary.types` (the code vocabulary plus these) is what the Review page's type list, `apply_maintenance_review`, Explore's add-relation and the type mapping accept. `graph_write`'s schema examples stay the code vocabulary. A new name is refused when it folds to a known type, to `part_of` or `relates_to` or one of their variants, or comes without a gloss.
 
 ## Batch processing and cursor
 
@@ -383,11 +411,13 @@ Manual start enqueues `DreamStateCompactionJob` via `CompactionRunner.start_or_r
 
 The **Relation types** card below it runs the same sweep on demand and lists the types that nothing maps. A run that was created before the `relation_types` phase existed keeps its phase and never visits it.
 
-### Relation types card
+### Relation vocabulary card
+
+The card (named Relation types before R3-2) counts the verbs waiting for confirmation and the suspended ones. Its link opens the Relation vocabulary page: the **Verbs** first (candidates with **Confirm**, **Change…** and **Ignore**; confirmed verbs with **Suspend** and **Change…**; suspended ones with **Resume**; the verbs still counting, read-only), then the unmapped relation types below. **No verb maps to `part_of` or `relates_to`**, nor to a variant of either: Confirm and Change… refuse them, Change… doesn't offer them, and no suggestion names them. Ownership stays with agents, project scans and the orphan phase: every pair the mention rule counts is outside the holder's `part_of` chain, so such an edge would move an entity, and a `part_of` can't be ended. **Change…** lists the types whose gloss is nearest the verb first, or creates a new type with its gloss; after a new type the page lists the unmapped stored types spelled near it, each with **Map here**. No MCP tool confirms a verb, and nothing on the page writes an edge.
 
 **Canonicalize relation types** opens a dry run: the sweep's counts, with nothing written (the page lists counts only; the report of the real run lists each change). **Run the sweep now** then queues `RelationTypeSweepJob`, which shows its progress on the card. The button is refused while another sweep is queued or running, and while a dream-state run is in progress (its first phase is the same sweep): pause that run or wait for it. A sweep from the card asks a running dream-state run to pause first, like a graph write does.
 
-The card also shows the last sweep of any source (the card, the rake task or a dream-state run: when, by whom, the counts), **View the changes** (the report, 100 changes a page) and **Unmapped relation types (N)**. That page lists each stored type that is neither canonical nor mapped, with its use count, the spellings it is stored under and two example edges. Per type, **Map** to a canonical type adds a row to `relation_type_mappings`, and **Accept** keeps it as a known type of its own (a row mapping it to itself). The **Mappings** table lists every row with **Remove**. None of these retypes anything: the next sweep applies a mapping, and removing a row changes no relation. A type mapped to `part_of` is queued for review by the sweep, like any variant of it.
+The card also shows the last sweep of any source (the card, the rake task or a dream-state run: when, by whom, the counts), **View the changes** (the report, 100 changes a page) and **Relation vocabulary (N unmapped)**. Below the verbs, that page lists each stored type that is neither canonical nor mapped, with its use count, the spellings it is stored under and two example edges. Per type, **Map** to a known type (a learned one too) adds a row to `relation_type_mappings`, and **Accept** keeps it as a known type of its own (a row mapping it to itself). The **Mappings** table lists every row with **Remove**. None of these retypes anything: the next sweep applies a mapping, and removing a row changes no relation. A type mapped to `part_of` is queued for review by the sweep, like any variant of it.
 
 The same sweep runs from the command line:
 

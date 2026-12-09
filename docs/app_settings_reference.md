@@ -53,6 +53,16 @@ Never applied: different keys ("Port (dev)" / "Port (test)"), a changed unit ("5
 |---|---|---|
 | `discovery_knowledge_types` | `Task, Issue, PossibleSolution, Step, Feature, BestPractice, TaskList, Workflow, ProjectPlan, Error, Documentation` | The entity types that record work or knowledge rather than code, comma-separated, matched as `dependency_like_types` is (by canonical type, case-insensitively, so `bug` and `todo` count; a Project never matches), with the same entry rules. A project scan's validation (`ProjectScanValidator`) leaves the manual facts and the relations of an entity of such a type alone (a fact an earlier scan wrote on it is still checked), and never queues a usage relation into one, nor a relation dream state's relation discovery wrote, for deletion: the source files are the truth for code, not for a task's history. A complete scan's missing-entity pass doesn't queue such an entity for deletion either (`delete_entity`), unless it has just obsoleted the entity's last scan-written facts, or an earlier scan wrote one of its active outgoing relations. Blank: validation checks every entity, as before. Read uncached; each change writes an audit row. |
 
+**Verb candidates** (Dream State R3-2, the same panel; `RelationVerbAdoption`, see [dream_state.md](dream_state.md#the-third-rule-mentions-counted-r3-2)):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `relation_verb_min_count` | `3` (1 to 100) | The uses a verb needs in its main shape (a Step naming code is knowledge → code) before the Relation vocabulary page lists it as a candidate to confirm. |
+| `relation_verb_min_holders` | `3` (1 to 50) | The distinct entities those uses must come from, in that shape, so one entity's facts can't make a candidate. |
+| `relation_verb_min_consistency` | `70` (50 to 100) | The percent of the verb's counted uses, in every shape, that its main shape must hold. Every bound is inclusive: 7 uses of 10 make a candidate. |
+
+Read uncached and clamped to their ranges right after each dream-state run's relationship discovery phase (`RelationDiscoveryFinishJob`); a candidate that falls below the bar goes back to counting, and a confirmed, suspended or ignored verb keeps its status. Each change writes an audit row.
+
 Boolean flags consumed by background workers use direct database reads so Solid Queue processes see UI changes without restart.
 
 ## Database Backup

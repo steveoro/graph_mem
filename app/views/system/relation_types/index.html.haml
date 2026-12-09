@@ -8,6 +8,23 @@
       data: { testid: "relation-types-sweep-link", turbo_prefetch: false }
 
 .system-page{ data: { testid: "unmapped-relation-types" } }
+  = render "system/relation_types/verbs"
+  - if @created
+    %section.ui-card#map-here{ "aria-labelledby": "map-here-title", data: { testid: "map-here" } }
+      %h2.system-card__title#map-here-title= t("#{scope}.map_here.title", type: @created)
+      %p.system-hint= t("#{scope}.map_here.explain", gloss: @glosses[@created])
+      - if @near.empty?
+        %p.system-hint{ data: { testid: "map-here-empty" } }= t("#{scope}.map_here.empty")
+      - else
+        %ul.system-list
+          - @near.each do |row|
+            %li{ data: { testid: "map-here-type", type: row.type } }
+              %span.system-mono= row.type
+              = " (#{number_with_delimiter(row.count)})"
+              = button_to t("#{scope}.map_here.button"), system_map_relation_type_path, method: :post,
+                params: { type: row.type, canonical_type: @created, created: @created }, class: "ui-btn",
+                form: { class: "system-inline-form" }, data: { testid: "btn-map-here" }
+  %h2.system-card__title= t("#{scope}.types_title")
   %p.system-hint= t("#{scope}.explain")
   .ui-card
     = form_with url: system_relation_types_path, method: :get, local: true, class: "system-inline-form", role: "search" do
@@ -71,7 +88,10 @@
               - kind = RelationTypeDecision.kind(mapping)
               %tr{ data: { testid: "relation-type-mapping", variant: mapping.variant, kind: kind } }
                 %td.system-mono= mapping.variant
-                %td.system-mono= mapping.canonical_type
+                %td
+                  %span.system-mono= mapping.canonical_type
+                  - if mapping.description.present?
+                    %div.system-hint= mapping.description
                 %td
                   %span.ui-badge= t("#{scope}.kinds.#{kind}")
                 %td.system-nowrap= l(mapping.updated_at, format: :short)

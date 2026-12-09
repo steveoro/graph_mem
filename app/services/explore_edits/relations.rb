@@ -12,13 +12,13 @@ class ExploreEdits
 
     # @param from [MemoryEntity]
     # @param to [MemoryEntity]
-    # @param relation_type [String] one of GraphVocabulary::RELATION_TYPES
+    # @param relation_type [String] one of RelationVocabulary.types (code or learned)
     # @param valid_from [String, nil] YYYY-MM-DD: when it started to hold (optional)
     # @param valid_until [String, nil] YYYY-MM-DD: when it stops holding (optional)
     # @return [Hash]
     def add_relation(from, to, relation_type, valid_from: nil, valid_until: nil)
       relation_type = relation_type.to_s
-      return refused(UNKNOWN_RELATION_TYPE) unless GraphVocabulary::RELATION_TYPES.include?(relation_type)
+      return refused(UNKNOWN_RELATION_TYPE) unless RelationVocabulary.include?(relation_type)
       # A part_of edge from a root would put it under a parent: the same as a move.
       return refused(ROOT_MOVE) if relation_type == "part_of" && project_root?(from)
 

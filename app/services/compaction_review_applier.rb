@@ -140,7 +140,7 @@ class CompactionReviewApplier
       relation_type = action_params[:relation_type].presence || effective[:relation_type]
 
       return { success: false, error: "Invalid relation" } if from_id.zero? || to_id.zero? || relation_type.blank?
-      return { success: false, error: "Invalid relation type" } unless GraphVocabulary::RELATION_TYPES.include?(relation_type.to_s)
+      return { success: false, error: "Invalid relation type" } unless RelationVocabulary.include?(relation_type)
 
       canonical_type = MemoryRelation.canonical_relation_type(relation_type)
       if canonical_type == "part_of"

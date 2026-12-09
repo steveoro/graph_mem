@@ -14,6 +14,11 @@
         = t("home.digest.last_policy_run", age: time_ago_in_words(data[:last_policy_run_at]), count: data[:last_policy_run_resolved])
       - else
         = t("home.digest.no_policy_run")
+    - verbs = data[:verbs]
+    - if verbs && (verbs[:candidates] + verbs[:suspended]).positive?
+      %p.home-card__lead{ data: { testid: "home-relation-verbs" } }
+        = link_to t("home.digest.relation_verbs", count: verbs[:candidates], suspended: verbs[:suspended]),
+          system_relation_types_path(anchor: "relation-verbs"), data: { turbo_frame: "_top" }
     - if data[:groups].any?
       %ul.home-list
         - data[:groups].each do |group|

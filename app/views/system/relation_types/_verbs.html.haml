@@ -1,0 +1,84 @@
+-# The verbs of the Relation vocabulary (R3-2): candidates with Confirm, Change… and Ignore; confirmed
+-# with Suspend and Change…; suspended with Resume and Change…; counting and ignored, read-only. Before
+-# the first dream-state run's counting has written the seed, one line says so instead.
+- scope = "system.relation_types.verbs"
+- pct = ->(verb) { (100.0 * verb.uses / [ @verb_totals[verb.verb].to_i, 1 ].max).round }
+%section.ui-card#relation-verbs{ "aria-labelledby": "relation-verbs-title", data: { testid: "relation-verbs" } }
+  %h2.system-card__title#relation-verbs-title= t("#{scope}.title")
+  %p.system-hint= t("#{scope}.explain")
+  - if @last_count
+    - data = @last_count.data
+    %p.system-hint{ data: { testid: "relation-verbs-last-count" } }
+      = t("#{scope}.last_count", time: l(Time.zone.parse(data["finished_at"].to_s), format: :short),
+        uses: data["verbs"].values.sum { |entry| entry["uses"].to_i }, holders: data["holders"].to_i)
+      = data["skips"].sort.map { |key, count| "#{key} #{number_with_delimiter(count)}" }.join(" · ")
+  - unless @seeded
+    %p.system-hint{ data: { testid: "relation-verbs-unseeded" } }= t("#{scope}.unseeded")
+  - (@seeded ? %w[candidate confirmed suspended counting ignored] : []).each do |status|
+    - rows = @verbs.fetch(status, [])
+    - next if rows.empty? && status != "candidate"
+    - table = capture do
+      .system-table-wrap
+        %table.system-table{ data: { testid: "relation-verbs-#{status}" } }
+          %thead
+            %tr
+              - %w[verb counts mapping actions].each do |column|
+                %th{ scope: "col" }= t("#{scope}.columns.#{column}")
+          %tbody
+            - rows.each do |verb|
+              %tr{ data: { testid: "relation-verb", verb: verb.verb, shape: verb.shape, status: verb.status } }
+                %td
+                  %span.system-mono= verb.verb
+                  - if verb.source == "seed"
+                    %span.ui-badge= t("#{scope}.seed")
+                  %div.system-hint= relation_shape_label(verb.shape)
+                %td
+                  = t("#{scope}.counts", uses: verb.uses, holders: verb.holders, pairs: verb.pairs, percent: pct.call(verb))
+                  - if verb.passive_uses.positive?
+                    %div.system-hint= t("#{scope}.passive", count: verb.passive_uses)
+                  - if verb.type_pairs.present?
+                    %div.system-hint= verb.type_pairs.sort_by { |pair, count| [ -count, pair ] }.first(3).map { |pair, count| "#{pair} #{count}" }.join(" · ")
+                  - if status == "candidate"
+                    %ul.system-list{ data: { testid: "relation-verb-examples" } }
+                      - Array(verb.example_observation_ids).filter_map { |id| @examples[id] }.each do |fact|
+                        %li
+                          = link_to(fact.memory_entity&.name || "##{fact.memory_entity_id}", explore_path(entity_id: fact.memory_entity_id), class: "system-link")
+                          = ": #{fact.content.to_s.squish.truncate(160)}"
+                %td{ data: { testid: "relation-verb-mapping" } }
+                  - if verb.relation_type.present?
+                    %span.system-mono= relation_mapping_label(verb)
+                    - if %w[confirmed suspended].include?(status)
+                      %div.system-hint= t("#{scope}.applied", applied: verb.applied_count, reverted: verb.reverted_count)
+                    - if status == "suspended"
+                      %div.system-hint= t("#{scope}.suspended_why")
+                  - elsif verb.suggested_type.present?
+                    = t("#{scope}.suggested", mapping: relation_mapping_label(verb, type: verb.suggested_type, direction: verb.suggested_direction))
+                    %div.system-hint
+                      - if verb.suggested_from_verb.present?
+                        = t("#{scope}.like_verb", verb: verb.suggested_from_verb, similarity: verb.suggested_similarity.to_f.round(2))
+                      - elsif verb.suggested_similarity
+                        = t("#{scope}.by_gloss", similarity: verb.suggested_similarity.to_f.round(2))
+                      - else
+                        = t("#{scope}.by_spelling")
+                  - else
+                    = "—"
+                %td
+                  .system-actions
+                    - if status == "candidate" && verb.suggested_type.present?
+                      = button_to t("#{scope}.confirm"), system_confirm_relation_verb_path(verb), method: :post, class: "ui-btn ui-btn-primary",
+                        data: { testid: "btn-confirm-relation-verb" }
+                    - if %w[candidate confirmed suspended].include?(status)
+                      = link_to t("#{scope}.change"), system_edit_relation_verb_path(verb), class: "ui-btn", data: { testid: "btn-change-relation-verb" }
+                    - { "candidate" => "ignore", "confirmed" => "suspend", "suspended" => "resume" }.slice(status).each_value do |action|
+                      = button_to t("#{scope}.#{action}"), send(:"system_#{action}_relation_verb_path", verb), method: :post, class: "ui-btn",
+                        data: { testid: "btn-#{action}-relation-verb" }
+    - if %w[counting ignored].include?(status)
+      %details.system-card__details{ data: { testid: "relation-verbs-#{status}-details" } }
+        %summary= t("#{scope}.statuses.#{status}", count: rows.size)
+        = table
+    - else
+      %h3.system-card__title= t("#{scope}.statuses.#{status}", count: rows.size)
+      - if rows.empty?
+        %p.system-hint{ data: { testid: "relation-verbs-no-candidate" } }= t("#{scope}.no_candidate")
+      - else
+        = table

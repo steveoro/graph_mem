@@ -39,7 +39,8 @@ class HomeSnapshot
     )
   end
 
-  # @return [Hash] the top attention groups (ReviewDigest::Group) and the inbox state
+  # @return [Hash] the top attention groups (ReviewDigest::Group), the inbox state and the verbs that wait
+  #   for the operator or were suspended (`verbs:`, RelationVerb.waiting_counts, R3-2)
   def digest
     digest = ReviewDigest.new
     last_run = MaintenanceReport.by_type("review_policy_run").recent.first
@@ -48,7 +49,8 @@ class HomeSnapshot
       attention_count: digest.attention_count,
       below: digest.below,
       last_policy_run_at: last_run&.created_at,
-      last_policy_run_resolved: policy_run_resolved(last_run)
+      last_policy_run_resolved: policy_run_resolved(last_run),
+      verbs: RelationVerb.waiting_counts
     }
   end
 

@@ -57,6 +57,10 @@ en:
       below: "%{rows} low-priority suggestion(s) parked"
       last_policy_run: "last policy run %{age} ago: %{count} resolved"
       no_policy_run: "no policy run yet"
+      relation_verbs:
+        zero: "Relation vocabulary: %{suspended} suspended verb(s)"
+        one: "Relation vocabulary: 1 verb to confirm · %{suspended} suspended"
+        other: "Relation vocabulary: %{count} verbs to confirm · %{suspended} suspended"
       suggestions:
         one: "%{count} suggestion"
         other: "%{count} suggestions"

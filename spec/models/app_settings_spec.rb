@@ -367,7 +367,16 @@ RSpec.describe AppSettings, type: :model do
       expect(described_class.review_policy_enabled?(:auto_apply_relationships)).to be(false)
       expect(described_class.review_policy_enabled?(:auto_apply_expired_validity)).to be(false)
       expect(described_class.review_policy_enabled?(:auto_apply_fact_supersede)).to be(false)
-      expect(described_class::REVIEW_NUMBERS.keys.map { |name| described_class.review_number(name) }).to eq([ 300, 40, 30, 0.9, 0.45, 0.9, 0.1, 2 ])
+      expect(described_class::REVIEW_NUMBERS.keys.map { |name| described_class.review_number(name) }).to eq([ 300, 40, 30, 0.9, 0.45, 0.9, 0.1, 2, 3, 3, 70 ])
+    end
+
+    # Dream State R3-2 (answers 14 and 28): the verb candidate bar, clamped like every review number.
+    it "defaults the verb candidate bar to 3 uses, 3 holders and 70%, clamped to its ranges" do
+      expect(described_class::REVIEW_NUMBERS.slice("relation_verb_min_count", "relation_verb_min_holders", "relation_verb_min_consistency"))
+        .to eq("relation_verb_min_count" => [ 3, 1..100 ], "relation_verb_min_holders" => [ 3, 1..50 ], "relation_verb_min_consistency" => [ 70, 50..100 ])
+
+      write_past_validation("relation_verb_min_consistency", 20)
+      expect(described_class.review_number(:relation_verb_min_consistency)).to eq(50)
     end
 
     # 1.92.0: the one auto-apply policy that is on by default, for key-value value changes only.

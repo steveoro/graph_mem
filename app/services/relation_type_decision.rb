@@ -3,7 +3,7 @@
 # The operator's answer for an unmapped relation type (R1a, plan item 4), as one row of
 # `relation_type_mappings`; no relation is changed here (the next RelationTypeSweep applies it):
 #
-# - **map**: `variant` = the folded type, `canonical_type` = a GraphVocabulary type;
+# - **map**: `variant` = the folded type, `canonical_type` = a RelationVocabulary type (code or learned);
 # - **accept** (a known novel type): a self-mapping, `variant` = `canonical_type` = the folded
 #   type, so MemoryRelation.mapped_relation_type answers it (the type leaves the unmapped list and
 #   graph_write stops hinting for it) and a sweep stores it folded;
@@ -21,7 +21,8 @@ class RelationTypeDecision
   # @!attribute ok [Boolean]
   # @!attribute key [Symbol] what happened (:mapped, :mapped_part_of, :accepted, :removed,
   #   :removed_code_mapped) or why not (:blank,
-  #   :too_long, :canonical, :already_mapped, :not_canonical, :not_found)
+  #   :too_long, :canonical, :already_mapped, :not_canonical, :not_found; RelationVocabulary.create_type adds
+  #   :gloss_required and :refused_type)
   # @!attribute type [String, nil] the folded type (the removed row's variant for a removal)
   # @!attribute canonical_type [String, nil] for :removed_code_mapped, the type the code still maps it to
   # @!attribute relations [Integer] relations stored with a spelling of the type
@@ -31,25 +32,26 @@ class RelationTypeDecision
 
   class << self
     # @param raw_type [String] a stored type (any spelling)
-    # @param canonical_type [String] one of GraphVocabulary::RELATION_TYPES
+    # @param canonical_type [String] one of RelationVocabulary.types (a learned type too, R3-2)
     # @return [Result]
     def map(raw_type, canonical_type)
       type = MemoryRelation.fold_relation_type(raw_type)
       canonical = canonical_type.to_s
-      refusal = refusal_for(type) || (:not_canonical unless GraphVocabulary::RELATION_TYPES.include?(canonical))
+      refusal = refusal_for(type) || (:not_canonical unless RelationVocabulary.include?(canonical))
       return result(false, refusal, type, canonical) if refusal
 
       record(type, canonical, canonical == RelationTypeSweep::PART_OF ? :mapped_part_of : :mapped)
     end
 
     # @param raw_type [String] a stored type (any spelling)
+    # @param description [String, nil] its gloss (RelationVocabulary.create_type, the new-type path)
     # @return [Result]
-    def accept(raw_type)
+    def accept(raw_type, description: nil)
       type = MemoryRelation.fold_relation_type(raw_type)
       refusal = refusal_for(type)
       return result(false, refusal, type, nil) if refusal
 
-      record(type, type, :accepted)
+      record(type, type, :accepted, description: description)
     end
 
     # @param id [Integer, String] a RelationTypeMapping id
@@ -89,8 +91,8 @@ class RelationTypeDecision
       :already_mapped if MemoryRelation.mapped_relation_type(type)
     end
 
-    def record(type, canonical, key)
-      RelationTypeMapping.create!(variant: type, canonical_type: canonical)
+    def record(type, canonical, key, description: nil)
+      RelationTypeMapping.create!(variant: type, canonical_type: canonical, description: description)
       changed!
       log(key, type, canonical)
       result(true, key, type, canonical)

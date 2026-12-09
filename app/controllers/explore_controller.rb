@@ -16,7 +16,7 @@ class ExploreController < ApplicationController
     @explore = start_view
     @project_options = GraphSearch::Page.project_options
     @type_options = GraphSearch::Page.type_options
-    @relation_type_options = (GraphVocabulary::RELATION_TYPES + MemoryRelation.distinct.order(:relation_type).limit(50).pluck(:relation_type)).uniq
+    @relation_type_options = (RelationVocabulary.types + MemoryRelation.distinct.order(:relation_type).limit(50).pluck(:relation_type)).uniq
   end
 
   private

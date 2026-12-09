@@ -1,5 +1,6 @@
--# Relation types (R1a): the sweep's last run (its bar while it runs, refreshed with the page), the
--# newest sweep report of any source, and the unmapped types. locals: data (MaintenanceDashboardSnapshot#relation_types_snapshot)
+-# Relation vocabulary (R1a; R3-2): the verbs waiting, the sweep's last run (its bar while it runs, refreshed
+-# with the page), the newest sweep report of any source, and the unmapped types. locals: data
+-# (MaintenanceDashboardSnapshot#relation_types_snapshot)
 - scope = "system.relation_types"
 - operation = data[:operation]
 - report = data[:report]
@@ -11,6 +12,8 @@
       = dashboard_status_badge(operation[:status])
     %span.system-hint= t("#{scope}.card.hint")
   .system-card__body
+    %p.system-hint{ data: { testid: "relation-types-verbs" } }
+      = t("#{scope}.card.verbs", count: data[:verbs][:candidates], suspended: data[:verbs][:suspended])
     - if operation && operation[:status] == "running"
       = render "system/jobs/progress", testid: "relation-types-progress", percent: operation[:percentage],
         label: t("system.jobs.progress", label: operation[:phase].to_s.humanize, done: number_with_delimiter(operation[:current]),

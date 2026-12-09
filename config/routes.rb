@@ -217,6 +217,12 @@ Rails.application.routes.draw do
     post "jobs/relation_types/map", to: "relation_types#map", as: :map_relation_type
     post "jobs/relation_types/accept", to: "relation_types#accept", as: :accept_relation_type
     delete "jobs/relation_types/mappings/:id", to: "relation_types#destroy_mapping", as: :relation_type_mapping
+    # R3-2: the verbs of the Relation vocabulary page (Confirm, Change…, Ignore, Suspend, Resume).
+    get "jobs/relation_types/verbs/:id/edit", to: "relation_verbs#edit", as: :edit_relation_verb
+    patch "jobs/relation_types/verbs/:id", to: "relation_verbs#update", as: :relation_verb
+    %w[confirm ignore suspend resume].each do |action|
+      post "jobs/relation_types/verbs/:id/#{action}", to: "relation_verbs##{action}", as: :"#{action}_relation_verb"
+    end
   end
   # Mission Control (System › Queue). Its base controller is System::QueueDashboardController.
   mount MissionControl::Jobs::Engine, at: "/system/queue"

@@ -1,0 +1,39 @@
+-# Change… (R3-2): another type or the other direction, or a new type with its gloss. The types whose
+-# gloss is nearest the verb come first (RelationVerbSuggestion#ordered_types).
+- scope = "system.relation_types.verbs.edit"
+- title = t("#{scope}.title", verb: @verb.verb, shape: relation_shape_label(@verb.shape))
+- holder, mentioned = RelationVerb.classes(@verb.shape)
+- content_for :title, title
+- content_for :page_header do
+  = ui_page_header(title, subtitle: t("#{scope}.subtitle")) do
+    = link_to t("#{scope}.back"), system_relation_types_path(anchor: "relation-verbs"), class: "ui-btn"
+
+.system-page{ data: { testid: "relation-verb-edit" } }
+  %section.ui-card
+    %h2.system-card__title= t("#{scope}.existing")
+    = form_with url: system_relation_verb_path(@verb), method: :patch, local: true, class: "system-form" do
+      %label.ui-label{ for: "relation_verb_type" }= t("#{scope}.type")
+      = select_tag :relation_type, options_for_select(@types, @verb.relation_type || @verb.suggested_type), id: "relation_verb_type", class: "ui-input"
+      %fieldset
+        %legend.ui-label= t("#{scope}.direction")
+        - { "from" => [ holder, mentioned ], "to" => [ mentioned, holder ] }.each do |direction, (from, to)|
+          %label
+            = radio_button_tag :direction, direction, @direction == direction
+            = t("#{scope}.reads", from: from, to: to)
+      = submit_tag t("#{scope}.save"), class: "ui-btn ui-btn-primary", name: nil, data: { testid: "btn-save-relation-verb" }
+  %section.ui-card
+    %h2.system-card__title= t("#{scope}.new_type")
+    %p.system-hint= t("#{scope}.new_type_hint")
+    = form_with url: system_relation_verb_path(@verb), method: :patch, local: true, class: "system-form" do
+      %label.ui-label{ for: "relation_verb_new_type" }= t("#{scope}.name")
+      = text_field_tag :new_type, nil, id: "relation_verb_new_type", class: "ui-input", required: true, maxlength: 64
+      %label.ui-label{ for: "relation_verb_gloss" }= t("#{scope}.gloss")
+      = text_field_tag :gloss, nil, id: "relation_verb_gloss", class: "ui-input", required: true, maxlength: RelationVocabulary::MAX_GLOSS,
+        placeholder: t("#{scope}.gloss_placeholder")
+      %fieldset
+        %legend.ui-label= t("#{scope}.direction")
+        - { "from" => [ holder, mentioned ], "to" => [ mentioned, holder ] }.each do |direction, (from, to)|
+          %label
+            = radio_button_tag :direction, direction, @direction == direction, id: "new_type_direction_#{direction}"
+            = t("#{scope}.reads", from: from, to: to)
+      = submit_tag t("#{scope}.create"), class: "ui-btn", name: nil, data: { testid: "btn-create-relation-type" }

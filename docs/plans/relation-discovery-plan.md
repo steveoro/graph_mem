@@ -224,6 +224,12 @@ Every dream-state run counts; counting never queues a row and never writes an ed
   - **the holder must be the implied subject**: when another entity's term stands between the clause's start and
     the verb ("SynthService now calls SynthCache", on SynthStep), the use is counted as `other_subject`, never
     under the verb;
+  - **a negated use** is counted as `negated`, never under the verb, exactly like `other_subject`: a negator anywhere
+    in the clause before B, right before it included ("Never touched SynthService", "Did not fix SynthIssue", "Not
+    caused by SynthService"). The negators are a closed list of whole words, in any case: `not`, `never`, `no`,
+    `nor`, `neither`, `cannot`, `without`, `instead of`, `rather than`, and any word ending in `n't`. It over-matches ("Not sure, but
+    added SynthService" is `negated` too, since a clause is cut only at the marks above): a lost use is acceptable,
+    an edge stating the opposite of the fact isn't (PR #236's review);
   - **what a key may hold:** the verb comes from fact text, which agents write, and lands in every edge's
     `properties.verb` (item 5, MCP-visible). So a key is one or two words of lowercase ASCII letters (`a`-`z`), the
     second only from the particle list, at most 24 characters. Anything else (digits, markup, `TODO:`, an emoji, a
@@ -236,7 +242,7 @@ Every dream-state run counts; counting never queues a row and never writes an ed
   (holder type → mentioned type); plus the skip counts of item 1. They are written, with up to three example fact
   ids per verb, into the run's internal report (`relation_discovery_run`, listed in
   `MaintenanceReport::INTERNAL_REPORT_TYPES`, `maintenance_report.rb:4-9`, so `get_maintenance_reports`' enum
-  doesn't change) as the phase goes, and into `relation_verbs` (item 3) when the phase ends. Counts are recomputed
+  doesn't change) as the phase goes, and into `relation_verbs` (item 3) when the phase ends (in a job right after it, outside the run's lock). Counts are recomputed
   by every run, so they follow the facts as they are; they aren't summed across runs. `dream_state_status` doesn't
   change: no new run stat.
 
@@ -254,6 +260,11 @@ Examples (A is the fact's holder):
 | "Fixed by SynthFix's patch.", on SynthIssue | `fix by`, issue → knowledge (not a seed key: learned, if ever) |
 | "Due to SynthCache dropping keys.", on SynthIssue | `due to`, issue → code |
 | "Tested v2 of SynthService.", on SynthStep | `none`: "v2 of" holds a digit, outside a key's alphabet |
+| "Never touched SynthService here.", on SynthStep | `negated` |
+| "Did not fix SynthIssue yet.", on SynthFix | `negated` |
+| "Not caused by SynthService.", on SynthIssue | `negated` |
+| "Didn't add SynthCache.", on SynthStep | `negated`: a word ending in `n't` |
+| "Used SynthCache instead of SynthService.", on SynthStep | `use` for SynthCache; `negated` for SynthService |
 | "Limit the scope of the export.", on SynthTask (with `SynthExport::Scope`) | `skipped_plain_word` |
 | "Removed SynthCache from SynthService.", on SynthStep | `skipped_removal` for both: a removal fact naming each |
 
@@ -273,8 +284,8 @@ Examples (A is the fact's holder):
   set 10, 3 and 70%, answer 28 lowers the count to 3). The edges of the bar:
   - **every bound is inclusive:** 3 uses, 3 holders, and 7 uses of 10 make a candidate;
   - **the denominator** is the verb's counted uses across every shape, which are qualifying uses only: pairs that
-    passed item 1's checks. A use whose pair failed one (`skipped_related` and the rest), `other_subject` and `none`
-    aren't in it, so "70%" isn't "every time the word appears";
+    passed item 1's checks. A use whose pair failed one (`skipped_related` and the rest), `negated`, `other_subject`
+    and `none` aren't in it, so "70%" isn't "every time the word appears";
   - **the main shape** is the one with most uses; on a tie, the one with more holders, then the first in the fixed
     order knowledge → code, issue → code, knowledge → issue, knowledge → knowledge, issue → knowledge, issue →
     issue, code → knowledge, code → issue;
@@ -282,8 +293,8 @@ Examples (A is the fact's holder):
     back to `counting` at the end of the run, keeping its suggestion; a confirmed, suspended or ignored verb keeps
     its status whatever its counts, since those are decisions.
 
-  The counts can't tell the direction; the suggestion does (below). `none` and `other_subject` never become
-  candidates.
+  The counts can't tell the direction; the suggestion does (below). `none`, `other_subject` and `negated` never
+  become candidates.
 - **The suggestion, by embedding similarity**, through the existing `EmbeddingService` (`embedding_service.rb:81`,
   `#embed`) and its configured endpoint:
   - each (verb, shape) is embedded once, as a short phrase of role words and the verb, never a name or a fact ("a
@@ -305,7 +316,9 @@ Examples (A is the fact's holder):
   (`/system/jobs/relation_types`, R1a) becomes **Relation vocabulary**, with a *Verbs* section above the types:
   - *candidates* first, each with its counts, its main shape and its (holder type → mentioned type) split, three
     example facts (operator only), and the suggested mapping preselected: **Confirm** (one click), **Change…**
-    (another type, the other direction, or a new type, item 4) or **Ignore** (counted, never applied);
+    (another type, the other direction, or a new type, item 4) or **Ignore** (counted, never applied). **No verb
+    maps to `part_of` or `relates_to`**, nor to a variant of either (answer 31): Confirm and Change… refuse them,
+    Change… doesn't offer them, and no suggestion names them (neither has a gloss);
   - *confirmed* verbs with their applied and reverted counts, **Suspend** and **Change…**;
   - *suspended* verbs with why (item 5), **Resume** (sets `resumed_at`, so its counts restart from there, item 5) or
     **Change…**;
@@ -386,7 +399,8 @@ canonical type: "yes, definitely" (Steve). How a new type joins the vocabulary:
     already prefers an existing type;
   - a new name is folded (`MemoryRelation.fold_relation_type`) and refused when it folds to an existing canonical,
     mapped or accepted type (then it *is* that type), to `part_of` or one of its variants, or to `relates_to` or
-    one of its variants: **no `relates_to`**, whose 0 of 143 left no sign that an untyped edge is wanted;
+    one of its variants: **no `relates_to`**, whose 0 of 143 left no sign that an untyped edge is wanted. Since
+    answer 31 no verb maps to either of the two, whether by a new name or an existing type (item 3);
   - after creating it, the page lists the unmapped stored types near it (R1a's list, `UnmappedRelationTypes`) with
     **Map here**, so variants fold into it instead of staying beside it;
   - the gloss is required: a type nobody can explain in a sentence isn't created.
@@ -869,6 +883,33 @@ Found on the way:
 - **`tree_walk` rebuilds its whole entity list for every batch,** so its cost per entity grew about 6x with the
   scan's 520 entities (point 9): answer 30.
 
+## R3-2 measurements (2026-12-08)
+
+**The frame** (kickoff point 1), on `nomic-embed-text`, short phrases only; the highest antonym pair (add/remove,
+fix/break in the issue and code shapes, enable/disable, build/drop) and the seed groups' pairs at or above 0.85:
+
+| Frame | Example | Highest antonym | Antonym nearest a seed key | Within-group pairs >= 0.85 (of 48) |
+|---|---|---|---|---|
+| A: holder, verb, mentioned (kickoff) | "a work item added code" | 0.903 (enable/disable) | enable→implement 0.915 | 32 |
+| B: the key alone | "add", "cause by" | 0.649 | enable→require 0.625 | 2 |
+| **C: the key, the mentioned role** | "add code", "fix an issue" | **0.806** (fix/break) | break→fix 0.806 | **11** |
+| D: "to" + the key + the mentioned role | "to add code" | 0.818 (fix/break, code) | break→fix 0.812 | 11 |
+
+R3-2 uses C: every antonym under 0.85 and, tied with D, the most within-group pairs (fix 5 of 6, cause 3 of 6, need
+3 of 15, build and change none). A within-group pair at 0.85 is rare in any frame that separates antonyms, so the
+early path seldom fires and the suggestion is a preselection the operator confirms. Against the glosses, frame C's
+nearest type is the seed's type for 18 of the 24 seed keys (the build keys split between `implements` and
+`tested_by`, `touch` reads `tested_by`).
+
+**The copy** (the kickoff's scanned copy, cloned; phase 5's counting only, the second of two runs, after two wording
+fixes the first showed: a list closed by ", and", and a bare "or" before a name): 606 entities in 3.8 s, plus 0.7 s to write the counts and decide; 193 qualifying uses, 90 with
+a verb key (56 distinct verbs, 58 (verb, shape) rows), 81 of them knowledge → code. Skips: `skipped_plain_word` 343,
+`skipped_code_pair` 88, `none` 68, `other_subject` 35, `skipped_related` 6, `skipped_removal` 6, the others 0. The
+seed covers 24 of the 90 uses (27%; `refactor` 10, `update` 3, `touch` 3). At 3 / 3 / 70% two verbs are candidates:
+`test` (knowledge → code, suggested `tested_by`) and **`part of`** (knowledge → knowledge, 3 uses from 3 holders,
+suggested `depends_on` as a variant of `need` at 0.867). No verb became a candidate by the early path alone.
+Confirming `part of` as `part_of` would have had R3-3's auto-apply write ownership edges: answer 31 rules it out.
+
 ## Answers (Steve, 2026-12-02)
 
 The first draft asked eight questions. Steve reviewed it and **changed the design**: the shadow, trial and on
@@ -991,11 +1032,17 @@ Answers 27 to 30 came on 2026-12-04, at R3-1's kickoff, from its measurements ("
 30. **The `tree_walk` fix is a small PR right after R3-1** (Steve, 2026-12-04; "Order, size and version"). The phase
     rebuilds its whole entity list for every batch (`CompactionTraversal#tree_walk_ids`); on the copy it went from
     4.56 s to 190 s after the scan.
+31. **A verb can't map to `part_of` or `relates_to`**, nor to a variant of either (Steve, 2026-12-08; items 3 and 4).
+    The mention rule counts only pairs outside the holder's `part_of` chain, and every project member already has a
+    parent, so a verb applied as `part_of` would be refused by the single-parent rule or would move the entity, and
+    its revert couldn't work, since a `part_of` can't be ended (R2). Ownership stays with today's writers: agents,
+    the scan and the orphan phase. Confirm and Change… refuse both, Change… doesn't offer them, and no suggestion
+    names them. On the copy the `part of` candidate's suggestion was `depends_on`, which stays possible.
 
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19). Answers 21 to 30 amend the merged plan.
+one Graphy's first review of this plan raised (19). Answers 21 to 31 amend the merged plan.
 
 ## What stays out
 
