@@ -61,17 +61,18 @@ RSpec.describe MaintenanceReportRowCleanupJob, type: :job do
     expect(MaintenanceReportRow.find_by(row_uuid: "old-ignored")).to be_nil
   end
 
-  it "is scheduled daily in development and production" do
+  # R3-3b (answer 21): production has no night entries; there it runs as a step of the scheduled run.
+  it "is scheduled in development, and is a step of the scheduled run in production" do
     recurring = YAML.load_file(Rails.root.join("config/recurring.yml"))
 
-    %w[development production].each do |env|
-      config = recurring.dig(env, "maintenance_report_row_cleanup")
-      expect(config).to include("class" => "MaintenanceReportRowCleanupJob", "queue" => "low_priority")
-      # Same parse as SolidQueue::RecurringTask#ensure_schedule_supported (the test DB has no
-      # solid_queue tables, so the task model itself can't be built here).
-      expect(Fugit.parse(config["schedule"], multi: :fail)).to be_a(Fugit::Cron)
-      expect(config["class"].safe_constantize).to eq(described_class)
-    end
+    config = recurring.dig("development", "maintenance_report_row_cleanup")
+    expect(config).to include("class" => "MaintenanceReportRowCleanupJob", "queue" => "low_priority")
+    # Same parse as SolidQueue::RecurringTask#ensure_schedule_supported (the test DB has no
+    # solid_queue tables, so the task model itself can't be built here).
+    expect(Fugit.parse(config["schedule"], multi: :fail)).to be_a(Fugit::Cron)
+    expect(config["class"].safe_constantize).to eq(described_class)
+    expect(recurring.fetch("production").values.map { |entry| entry["class"] }).not_to include("MaintenanceReportRowCleanupJob")
+    expect(ScheduledRun::ORDER).to include("MaintenanceReportRowCleanupJob")
   end
 
   it "falls back to 30 days when retention is 0" do
