@@ -4,6 +4,7 @@
 -# strip, at the top, loads eagerly; the rest load as they come into view.
 - content_for :title, t("home.title")
 - content_for :page_header, ui_page_header(t("home.title"), subtitle: t("home.subtitle"))
+- ui_shortcuts_for :home
 
 .home{ data: { controller: "quick-search", action: "keydown@window->quick-search#focus" } }
   = form_with url: search_path, method: :get, class: "home-search", role: "search", data: { testid: "home-quick-search", turbo_frame: "_top" } do

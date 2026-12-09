@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # The Search page (UI-3): every mode and filter of the MCP `search` tool, state in the URL. A
-# thin adapter around GraphSearch::Page; operators and guests get the same results.
+# thin adapter around GraphSearch::Page; operators and guests get the same results. A query that is
+# one entity id (`42`, `#42`) also opens that entity (the id lookup, page 1 only).
 class SearchController < ApplicationController
   include GuestSearchThrottle
 
@@ -13,7 +14,7 @@ class SearchController < ApplicationController
 
   # GET /search
   def results
-    @search = GraphSearch::Page.call(search_params)
+    @search = GraphSearch::Page.call(search_params, id_lookup: true)
     render :results, status: (@search.error ? :unprocessable_content : :ok)
   end
 

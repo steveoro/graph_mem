@@ -4,14 +4,13 @@ Open and unscheduled. Planned work lives in the plans next to this file; what is
 under "Scheduled" and nowhere else.
 
 ## Scheduled
-Planned after 1.99.0, under `[Unreleased]`, for the next version (answers 23 and 33 of `docs/plans/done/relation-discovery-plan.md`):
-- A number typed on the Search page opens that entity id (the rest of the old "smart search" idea shipped: names, aliases and descriptions rank in `search`). Independent operator-UI PR.
-- Activity feed filters (kind, actor, tool) and an app-wide "?" keyboard help overlay (from UI-8). Same PR.
+Planned after 1.99.0, under `[Unreleased]`, for the next version (answer 33 of `docs/plans/done/relation-discovery-plan.md`):
 - A graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`, `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`. Independent PR.
 
 ## Management UI
 - UI-8 polish still open and unscheduled: a command palette, saved searches, and dark mode (the light/dark theme switch). See `docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7.
 - About 57 `graph.css` classes look unused (`graph-btn*`, `graph-modal*`, `graph-nav*`, `obs-card*`, `search-form__*`, `search-results-*`, `node-action-menu*`, `ctx-*` and others), left in place when the `dm-*` rules were removed in 1.99.0. Verify each by hand (views, helpers, Stimulus controllers, classes built from strings), then remove.
+- System › Activity builds its three filter lists on every load (`ChangeSet.kind_options`, `tool_options`, `actor_family_options`). `tool_name` has no index, and the actor family is a `GROUP BY` on `SUBSTRING_INDEX`, which no index serves. That's fine at today's size. If `change_sets` grows, cache the lists for a minute or build them from a recent window, and add `(tool_name, created_at)` for the tool filter.
 - The JSON endpoints `GET /data_exchange/duplicate_relations` and `DELETE /data_exchange/delete_duplicate_relations` have no UI caller left (nothing in `app/views` or `app/javascript`), only `spec/requests/data_exchange_spec.rb`; System › Background jobs has "Repair relation duplicates". Decide whether to remove them with their specs.
 
 ## Background jobs

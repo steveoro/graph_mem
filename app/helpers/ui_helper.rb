@@ -48,6 +48,32 @@ module UiHelper
     render "ui/page_header", title: title, subtitle: subtitle, actions: (capture(&actions) if actions)
   end
 
+  # Declares which page-specific section the "?" keyboard help shows (see {#ui_shortcut_sections}).
+  # Call it from the view; the section's rows live in `ui.shortcuts.pages.<page>` in config/locales/ui.en.yml.
+  #
+  #   - ui_shortcuts_for :review
+  #
+  # @param page [Symbol, String] a key under `ui.shortcuts.pages`
+  # @return [void]
+  def ui_shortcuts_for(page)
+    content_for :shortcuts_page, page.to_s
+    nil
+  end
+
+  # What the "?" overlay lists: "Everywhere" first, then the section the view declared (if any).
+  # Text comes from the locale only; the Esc-closes-the-menu row is for signed-in pages, the only
+  # ones with a sidebar.
+  #
+  # @return [Array<Hash>] `{ title: String, rows: Array<{ keys: String, what: String }> }`
+  def ui_shortcut_sections
+    everywhere = t("ui.shortcuts.everywhere.rows")
+    everywhere = everywhere.reject { |row| row[:signed_in_only] } unless signed_in?
+    sections = [ { title: t("ui.shortcuts.everywhere.title"), rows: everywhere } ]
+    page = content_for(:shortcuts_page).to_s.strip
+    sections << { title: t("ui.shortcuts.pages.#{page}.title"), rows: t("ui.shortcuts.pages.#{page}.rows") } if page.present?
+    sections
+  end
+
   # Review groups needing attention (ReviewDigest), for the sidebar badge. Cached for 30 s; 0
   # without a query for visitors who can't act on reviews.
   #

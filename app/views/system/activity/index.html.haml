@@ -4,8 +4,32 @@
     = link_to t("system.activity.audit_log"), system_audit_log_path, class: "ui-btn", data: { testid: "activity-audit-log-link" }
 
 .system-page
+  .ui-card
+    = form_with url: system_activity_path, method: :get, local: true, class: "system-filters", data: { testid: "activity-filters" } do
+      .system-filters__row
+        .ui-field
+          %label.ui-label{ for: "activity_filter_kind" }= t("system.activity.filters.kind")
+          = select_tag :kind, options_for_select(@kind_options.map { |kind| [ change_set_kind_label(kind), kind ] }, @filters[:kind]),
+            include_blank: t("system.activity.filters.any"), id: "activity_filter_kind", class: "ui-input"
+        .ui-field
+          %label.ui-label{ for: "activity_filter_actor" }= t("system.activity.filters.actor")
+          = select_tag :actor, options_for_select(@actor_options, @filters[:actor]),
+            include_blank: t("system.activity.filters.any"), id: "activity_filter_actor", class: "ui-input"
+        .ui-field
+          %label.ui-label{ for: "activity_filter_tool" }= t("system.activity.filters.tool")
+          = select_tag :tool, options_for_select(@tool_options, @filters[:tool]),
+            include_blank: t("system.activity.filters.any"), id: "activity_filter_tool", class: "ui-input"
+      .system-actions
+        = submit_tag t("system.activity.filters.submit"), name: nil, class: "ui-btn ui-btn-primary", id: "btn-activity-filter"
+        = link_to t("system.activity.filters.reset"), system_activity_path, class: "ui-btn", id: "btn-activity-reset"
+    - if @filters.any?
+      %p.system-hint{ data: { testid: "activity-filter-count" } }= t("system.activity.filters.count", shown: @change_sets.total_count, total: @total_count)
+
   - if @change_sets.empty?
-    %p.system-hint{ data: { testid: "activity-empty" } }= t("system.activity.empty")
+    - if @filters.any?
+      %p.system-hint{ data: { testid: "activity-empty" } }= t("system.activity.filters.empty")
+    - else
+      %p.system-hint{ data: { testid: "activity-empty" } }= t("system.activity.empty")
   - else
     .system-table-wrap
       %table.system-table{ data: { testid: "activity-table" } }

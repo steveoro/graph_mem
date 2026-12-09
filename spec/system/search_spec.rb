@@ -48,6 +48,24 @@ RSpec.describe "Search", type: :system do
     expect(csp_console_errors).to be_empty
   end
 
+  it "opens the entity panel for an id typed on the page" do
+    visit search_path
+    wait_for_stimulus
+    fill_in "search-q", with: "##{router.id}"
+    find("#search-q").send_keys(:enter)
+
+    expect(page).to have_css("[data-testid='search-id-label']", text: "Entity ##{router.id}")
+    expect(page).to have_css("[data-testid='search-id-result'].search-result--selected[aria-current='true']")
+    within("turbo-frame#entity-panel") { expect(page).to have_css("h2", text: "Synth Router") }
+
+    # A text query has no id row.
+    fill_in "search-q", with: "synth"
+    click_button "Search"
+    expect(page).to have_css("[data-testid='search-result']", count: 2)
+    expect(page).to have_no_css("[data-testid='search-id-result']")
+    expect(csp_console_errors).to be_empty
+  end
+
   it "shows the page's results and the relations among them as a graph" do
     visit search_path(q: "synth")
     click_link "Show as graph"

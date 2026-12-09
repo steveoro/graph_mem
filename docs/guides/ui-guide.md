@@ -71,6 +71,22 @@ The bottom of the sidebar shows who is signed in, and the **Sign out** button.
 |---|---|
 | ![Top bar, menu closed](../images/ui/small-screen-menu-closed.png) | ![Top bar, menu open](../images/ui/small-screen-menu-open.png) |
 
+### Keyboard shortcuts
+
+Press `?` on any page of the app (signed in or not; the sign-in page excepted) to list the keys that page answers to. The list opens as a dialog: **Esc** or **Close** closes it, and focus goes back to where it was. It has an **Everywhere** section and the page's own:
+
+| Where | Key | What it does |
+|---|---|---|
+| Everywhere | `?` | Show this help |
+| Everywhere | `Esc` | Close this help or any dialog; closes the navigation menu on a small screen |
+| Home | `/` | Focus the quick search |
+| Search | `/` | Focus the search box |
+| Explore | `Up` / `Down`, `Home` / `End` | Move between the items of an open canvas menu (the right-click menus and the drop menu) |
+| Explore | `Enter` / `Space`, `Esc` | Pick the item, close the menu |
+| Review | `j` / `k`, `Enter`, `a`, `d`, `s`, `e`, `r`, `x`, `/`, `1` / `2` | As in [Review & Fix](#review--fix) |
+
+Shortcuts don't fire while you type in a field, nor with Ctrl, Alt or Cmd held; `?` is matched on the character, so it works on any keyboard layout. A page without a section of its own lists only **Everywhere**.
+
 ## A tour for the operator
 
 ### Home
@@ -102,7 +118,7 @@ duplicates** and **Canonicalize relation types** are on **Background jobs**, and
 
 ### Search
 
-Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool, so for the same query and filters it lists the same entities in the same order. Every filter lives in the URL: a search can be bookmarked or shared, and Back works. Press `/` to jump to the query box.
+Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool, so for the same query and filters it lists the same entities in the same order. Every filter lives in the URL: a search can be bookmarked or shared, and Back works. Press `/` to jump to the query box. Type a number (`42` or `#42`) and the page also opens that entity id (see **An id** below).
 
 ![Search with a type filter and the entity panel](../images/ui/search.png)
 
@@ -120,6 +136,7 @@ Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool
   - An invalid filter or date shows its message above the results.
 - **Results**, 20 a page with Previous / Next: name, type, the project it belongs to (or "global"), score and the fields that matched, relation count, and up to two observation snippets with the query's words highlighted (the description when no observation matches). **Open in Explore** opens the entity's neighbourhood.
 - **The entity panel**: click a name and its details open beside the list: aliases, description, observations by trust (10 at a time, with **Show obsolete**), and relations both ways grouped by type. Relations open their own panel. The operator also gets **Open in Review**, which searches Review & Fix for the entity, and the same edits as in Explore (below).
+- **An id** (the query is one number, with an optional leading `#`): on page 1, in any mode, that entity is shown above the results as **Entity #42** and its panel opens beside the list. The ordinary search still runs for the same text, so a number that also appears in a name or a fact (a port, a version) finds those too, and page 2 on are the ordinary pages. The type, project and perspective filters don't apply to the id. When no entity has that id, a line says **No entity #42** above the results. Guests get the same; Home's quick search does too, since it submits here.
 - **Show as graph** opens Explore with exactly this page's results and the relations among them (the **From search** scope).
 - The old `/search?q=…&strategy=text|vector` links still work (`vector` is Semantic).
 
@@ -189,7 +206,7 @@ Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool
 
 **Undo:** after each action the toast offers **Undo** (it doesn't time out), or says why the change can't be undone. Undo is also in **Resolved** and **Policies**, for 30 days (7 for merges).
 
-**Keyboard:** `j`/`k` next/previous, `Enter` open, `a` apply, `d` dismiss, `s` snooze, `e` save edits, `r` restore, `x` select, `/` search, `1`/`2` keep the first/second side of a contradiction (opens the confirm card), `?` help. Shortcuts don't fire while you type in a field, and `Enter` on a focused button or link presses it.
+**Keyboard:** `j`/`k` next/previous, `Enter` open, `a` apply, `d` dismiss, `s` snooze, `e` save edits, `r` restore, `x` select, `/` search, `1`/`2` keep the first/second side of a contradiction (opens the confirm card), `?` the [keyboard help](#keyboard-shortcuts). Shortcuts don't fire while you type in a field, and `Enter` on a focused button or link presses it.
 
 **Auto-end removed dependencies (1.97.0, off by default):** ends a project's `depends_on` from its relation review row, as **End the relation** would, only when all four rules agree; any doubt leaves the row for you. 1. The fact names the entity as what was removed ("removed SynthLib", "dropped the SynthLib gem", "replaced SynthLib with SynthParser"; not "migrated away from OldLib to SynthLib", "SynthLib was removed" or "removed SynthLib's wrapper"). 2. It doesn't also name the entity as the replacement, right after "replaced … with/by", "switched to", "migrated to", "moved to", "upgraded to" or "in favour of". 3. No newer fact of the project says the entity is used. 4. Nobody made the relation active again in the last 90 days (an Undo, **Reactivate**, or an agent adding it again), so a revert sticks. A library's `part_of` row is never taken (its swap moves scope). **Undo** on the run (Review › Policies) makes its relations active again, and their rows stay for you.
 
@@ -224,7 +241,7 @@ Operator only; a guest gets 403 from every page.
 - **Audit log**: browse changes by action, record type, actor, record id and time window. **Tool** and **Request** (1.97.0) say which MCP tool wrote the row and the request it came with (cut to its first characters; hover for the whole id); the request id links to the rows of the same change set, one call's writes. The tool is empty for a write from the operator UI or REST; jobs, dream state and the SQL import record neither. **Actor** is what the server knows (`mcp:<tool>`, `operator:…`, `api:…`); the "claimed: …" line under an MCP actor is what the client and its agent say about themselves (client id, client software, the `source` prefix), not verified. **Reason** comes from a delete, a supersede or retire, or the task part of the source.
 - **Health** (`/system/health`): one row per check, its status in words and a link to the page that fixes it: database, embedding service (with the probe's time), vector search, summaries, job queue (waiting and failed), last backup, backup folder (writable or not), scan mounts (each root, read-only or not), MCP access, guest access, version and pending migrations. **Raw snapshots** (collapsed) holds the diagnostics the old dashboard showed. `/system/health.json` returns the same checks as `{ version, status, generated_at, checks: [{ key, status, value }] }`, words only (no path, URL or host name), and needs the operator like the page; uptime monitors use `/up`.
 - **Access** (`/system/access`): whether the operator's credentials are configured (production refuses the default password), the guest's state (not configured, clashes with the operator, turned off, available), whether `/mcp` needs a bearer token, and the session lifetimes. Below: the guest toggle and the MCP allowlists ([MCP access control](../mcp_access_control.md)). Nothing on the page shows a password or token.
-- **Activity** (`/system/activity`): every change set, newest first, 50 a page, with who (and, for MCP, the claim) and when, the MCP **Tool** and the **Request** id (1.97.0; the id links to the change set's rows in the Audit log), and **Undo** while it can still be undone. The row-level history is the **Audit log**.
+- **Activity** (`/system/activity`): every change set, newest first, 50 a page, with who (and, for MCP, the claim) and when, the MCP **Tool** and the **Request** id (1.97.0; the id links to the change set's rows in the Audit log), and **Undo** while it can still be undone. The row-level history is the **Audit log**. Filter it by **Kind**, **Who** and **Tool** (the selects list what the table holds, up to 50 each; **Who** takes the actor's family, so `mcp` matches `mcp:...`, and an exact actor such as `compaction:12` from a link matches that one only). A line says "N of M change sets", the page links keep the filters, and **Reset** clears them.
 - **Settings** (`/system/settings`): every runtime setting is described in the [app settings reference](../app_settings_reference.md). Each tab has its own **Save** button and saves only its own fields; a value out of range comes back marked (HTTP 422) and nothing in the tab is saved.
 - **Backups** (`/system/backups`): the backup settings, **Run backup now**, and the backup files. **Restore** opens a card that asks you to type the file name; the button stays disabled until it matches, and the server checks it again.
 - **Background jobs** (`/system/jobs`): the compactor, garbage collector and relation-repair cards, the Relation vocabulary card (Relation types before Dream State R3-2), and the graph totals. The compactor card's phase stepper has five phases since Dream State R1b (`dependency_edges` second), and its **Dependency rows queued** chip counts the swap and add suggestions of the run; **Relation reviews queued** counts the removal-fact suggestions (R1c), which the same phase queues after its swaps.

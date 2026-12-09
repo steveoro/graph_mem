@@ -80,5 +80,99 @@ RSpec.describe "System › Activity", type: :request do
       get system_activity_path(page: 2)
       expect(Nokogiri::HTML(response.body).css("[data-testid^='activity-row-']").size).to eq(1)
     end
+
+    describe "filters" do
+      let!(:write) { change_set("wrote SynthWidget", kind: "graph.write", actor: "mcp:codex", tool_name: "graph_write") }
+      let!(:edit) { change_set("edited SynthWidget", kind: "graph.edit", actor: "mcp:claude", tool_name: "graph_edit") }
+      let!(:bare) { change_set("bare mcp actor", kind: "graph.write", actor: "mcp", tool_name: "graph_write") }
+      let!(:run7) { change_set("compaction run 7", kind: "compaction.auto_merge", actor: "compaction:7", tool_name: nil) }
+      let!(:run70) { change_set("compaction run 70", kind: "compaction.auto_merge", actor: "compaction:70", tool_name: nil) }
+      let!(:operator) { change_set("renamed Gadget", kind: "merge", actor: "operator:synth@127.0.0.1", tool_name: nil) }
+      let!(:lookalike) { change_set("not a family match", kind: "merge", actor: "mcpx:other", tool_name: nil) }
+
+      def doc = Nokogiri::HTML(response.body)
+      def listed = doc.css("[data-testid^='activity-row-']").map { |row| row["data-testid"].delete_prefix("activity-row-") }
+      def uuids(*sets) = sets.map(&:uuid)
+
+      it "offers sorted distinct kinds (in words), tools and actor families, each with an Any" do
+        get system_activity_path
+
+        selects = doc.css("[data-testid='activity-filters'] select").to_h { |select| [ select["name"], select.css("option").map(&:text) ] }
+        expect(selects["kind"]).to eq([ "Any", "Compaction auto-merge", "Graph edit", "Graph write", "Merge" ])
+        expect(selects["tool"]).to eq([ "Any", "graph_edit", "graph_write" ])
+        expect(selects["actor"]).to eq([ "Any", "compaction", "mcp", "mcpx", "operator" ])
+        expect(doc.at_css("[data-testid='activity-filter-count']")).to be_nil
+      end
+
+      it "filters by kind and by tool, exactly" do
+        get system_activity_path(kind: "graph.write")
+        expect(listed).to match_array(uuids(write, bare))
+
+        get system_activity_path(tool: "graph_edit")
+        expect(listed).to eq(uuids(edit))
+
+        get system_activity_path(kind: "graph.write", tool: "graph_edit")
+        expect(listed).to be_empty
+      end
+
+      it "matches an actor value without a colon as a family, and one with a colon exactly" do
+        get system_activity_path(actor: "mcp")
+        expect(listed).to match_array(uuids(write, edit, bare))
+
+        get system_activity_path(actor: "compaction")
+        expect(listed).to match_array(uuids(run7, run70))
+
+        get system_activity_path(actor: "compaction:7")
+        expect(listed).to eq(uuids(run7))
+        expect(doc.at_css("#activity_filter_actor option[selected]").text).to eq("compaction:7")
+      end
+
+      it "treats LIKE wildcards in an actor value literally" do
+        %w[% mc_ m%].each do |actor|
+          get system_activity_path(actor: actor)
+          expect(listed).to be_empty, actor
+        end
+      end
+
+      it "combines the filters and shows the count line" do
+        get system_activity_path(actor: "mcp", kind: "graph.write")
+
+        expect(listed).to match_array(uuids(write, bare))
+        expect(doc.at_css("[data-testid='activity-filter-count']").text).to eq("2 of 7 change sets")
+        expect(doc.at_css("#activity_filter_kind option[selected]")["value"]).to eq("graph.write")
+        expect(doc.at_css("#activity_filter_actor option[selected]")["value"]).to eq("mcp")
+      end
+
+      it "ignores blank filters and params that are not filters" do
+        get system_activity_path(kind: "", actor: "", tool: "", other: "x")
+
+        expect(listed.size).to eq(7)
+        expect(doc.at_css("[data-testid='activity-filter-count']")).to be_nil
+      end
+
+      it "says so when nothing matches, and Reset links to the unfiltered feed" do
+        get system_activity_path(kind: "merge", tool: "graph_edit")
+
+        expect(doc.at_css("[data-testid='activity-empty']").text).to include("No change set matches these filters")
+        expect(doc.at_css("[data-testid='activity-filter-count']").text).to eq("0 of 7 change sets")
+        expect(doc.at_css("#btn-activity-reset")["href"]).to eq(system_activity_path)
+      end
+
+      it "keeps the filters in the page links" do
+        ChangeSet.insert_all!(Array.new(51) do |index|
+          { uuid: SecureRandom.uuid, kind: "graph.write", actor: "mcp:synth-client", tool_name: "graph_write", summary: "synthetic change #{index}",
+            undo_strategy: "audit", created_at: index.minutes.from_now, updated_at: Time.current }
+        end)
+
+        get system_activity_path(actor: "mcp", tool: "graph_write")
+        expect(listed.size).to eq(50)
+        next_href = doc.at_css("a[rel='next']")["href"]
+        expect(Rack::Utils.parse_nested_query(URI(next_href).query)).to eq("actor" => "mcp", "tool" => "graph_write", "page" => "2")
+
+        get next_href
+        expect(listed.size).to eq(3)
+        expect(doc.at_css("[data-testid='activity-filter-count']").text).to eq("53 of 58 change sets")
+      end
+    end
   end
 end

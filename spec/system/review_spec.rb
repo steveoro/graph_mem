@@ -152,6 +152,38 @@ RSpec.describe "Review & Fix", type: :system do
       expect(MaintenanceReportRow.where(status: "dismissed").count).to eq(1)
     end
 
+    it "does nothing behind the open \"?\" help (Graphy #239)" do
+      row = seed({ kind: "relationship_proposal", from_entity_id: widget.id, to_entity_id: beta.id, relation_type: "depends_on",
+                   confidence_band: "high", score: 14 }).sole
+
+      visit review_path(view: "kind")
+      wait_for_stimulus
+      click_link "Review", match: :first, exact: true
+      expect(page).to have_css("[data-testid='review-row']")
+      find("body").send_keys("j", "j")
+      expect(page).to have_css("[data-testid='review-row'].review-item--focused")
+
+      # ChromeDriver sends "?" as Shift + "_", so the keys are dispatched as a real keyboard's keydown. What
+      # they would do is read in the same script: an action submits its form or clicks its link at once,
+      # and x selects the row at once, before any response could remove it.
+      effects = page.evaluate_script(<<~JS)
+        (() => {
+          const fired = []
+          document.addEventListener("submit", () => fired.push("submit"), true)
+          document.addEventListener("click", () => fired.push("click"), true)
+          for (const key of ["?", "d", "s", "x"]) {
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+          }
+          const row = document.querySelector("[data-testid='review-row']")
+          return { fired, open: Boolean(document.querySelector("dialog#shortcuts-help[open]")),
+                   selected: row.getAttribute("aria-selected") }
+        })()
+      JS
+
+      expect(effects).to eq("fired" => [], "open" => true, "selected" => nil)
+      expect(row.reload.status).to eq("active")
+    end
+
     it "opens the contradiction preview card with 1, without applying" do
       kept = MemoryObservation.create!(memory_entity: widget, content: "SynthWidget supports dark mode.")
       other = MemoryObservation.create!(memory_entity: beta, content: "SynthWidget does not support dark mode.")
@@ -179,16 +211,6 @@ RSpec.describe "Review & Fix", type: :system do
 
       expect(page).to have_css("#toasts .ui-toast", text: "snoozed")
       expect(row.reload.status).to eq("ignored")
-    end
-
-    it "shows the help dialog with ?" do
-      visit review_path
-      wait_for_stimulus
-      # ChromeDriver sends "?" as Shift + "_"; a real keyboard's keydown carries key "?".
-      page.execute_script("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }))")
-
-      expect(page).to have_css("dialog#review-keys-help[open]", text: "Keyboard shortcuts")
-      expect(csp_console_errors).to be_empty
     end
   end
 end

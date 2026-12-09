@@ -212,4 +212,30 @@ RSpec.describe ChangeSet, type: :model do
       expect(described_class.new(uuid: "x", kind: "merge", not_undoable_reason: "because")).not_to be_valid
     end
   end
+
+  describe "the Activity filters' options" do
+    def insert(rows)
+      described_class.insert_all!(rows.map do |attributes|
+        { uuid: SecureRandom.uuid, undo_strategy: "audit", created_at: Time.current, updated_at: Time.current }.merge(attributes)
+      end)
+    end
+
+    it "caps each list at FILTER_OPTIONS_LIMIT, sorted" do
+      insert(Array.new(described_class::FILTER_OPTIONS_LIMIT + 5) do |index|
+        { kind: format("policy.synth_%03d", index), actor: format("synth%03d:1", index), tool_name: format("synth_tool_%03d", index) }
+      end)
+
+      expect(described_class.kind_options).to eq(described_class.kind_options.sort)
+      expect(described_class.kind_options.size).to eq(described_class::FILTER_OPTIONS_LIMIT)
+      expect(described_class.tool_options.size).to eq(described_class::FILTER_OPTIONS_LIMIT)
+      expect(described_class.actor_family_options).to eq(Array.new(described_class::FILTER_OPTIONS_LIMIT) { |index| format("synth%03d", index) })
+    end
+
+    it "skips null and blank tools and actors" do
+      insert([ { kind: "merge", actor: nil, tool_name: nil }, { kind: "merge", actor: "", tool_name: "" } ])
+
+      expect(described_class.tool_options).to be_empty
+      expect(described_class.actor_family_options).to be_empty
+    end
+  end
 end
