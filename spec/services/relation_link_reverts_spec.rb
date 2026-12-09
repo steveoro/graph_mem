@@ -71,15 +71,18 @@ RSpec.describe RelationLinkReverts do
     expect(add_verb.reverted_count).to eq(3)
   end
 
-  it "never reads an edge deleted with its entity, by an entity delete or a merge, as a revert" do
-    edges = written!(2)
+  it "never reads an edge deleted with its entity, by an entity delete or a merge (an operator's, an agent's), as a revert" do
+    edges = written!(3)
     graph_delete("delete_entity", entity_id: edges[0].to_entity_id)
     twin = fs_member!(project, "SynthServiceTwin", "Service")
     MemoryRelation.create!(from_entity: twin, to_entity_id: edges[1].to_entity_id, relation_type: "implements")
     expect(NodeOperationsStrategy.new.merge_into(edges[1].from_entity_id, twin.id)).to include(success: true)
+    other = fs_member!(project, "SynthServiceOther", "Service")
+    MemoryRelation.create!(from_entity: other, to_entity_id: edges[2].to_entity_id, relation_type: "implements")
+    graph_delete("merge_entities", source_entity_id: edges[2].from_entity_id, target_entity_id: other.id)
 
     expect(MemoryRelation.where(id: edges.map(&:id))).to be_empty
-    expect(described_class.call).to include("applied" => 2, "reverted" => 0, "suppressed" => 0)
+    expect(described_class.call).to include("applied" => 3, "reverted" => 0, "suppressed" => 0)
     expect(suppressions).to be_empty
   end
 
