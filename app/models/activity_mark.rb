@@ -6,14 +6,22 @@
 # polls don't stamp (answer 18 of docs/plans/done/relation-discovery-plan.md). MCP activity isn't stamped
 # here: it is the latest tool_invocations row (one per tool call).
 #
-#   ActivityMark.stamp!("ui")        # => true (written), or false (this process stamped it < 1 min ago)
-#   ActivityMark.latest_activity_at  # => the later of the latest stamp and the latest MCP tool call, or nil
+# The starter keeps two marks of its own here (Graphy #238): its last tick ("starter") and the last wake
+# from sleep it detected ("wake"). They are never activity: latest_activity_at reads SOURCES only.
+#
+#   ActivityMark.stamp!("ui")                          # => true (written), or false (this process stamped it < 1 min ago)
+#   ActivityMark.latest_activity_at                    # => the later of the latest stamp and the latest MCP tool call, or nil
+#   ActivityMark.starter_mark!("starter", Time.current) # the starter's own marks
+#   ActivityMark.starter_mark("wake")                  # => Time or nil
 class ActivityMark < ApplicationRecord
+  # Activity: the operator UI and the REST API.
   SOURCES = %w[ui api].freeze
+  # The starter's own marks (ScheduledRunCatchUpJob): its last tick and the last wake it detected.
+  STARTER_SOURCES = %w[starter wake].freeze
   # A process writes a source's stamp at most this often.
   EVERY = 1.minute
 
-  validates :source, inclusion: { in: SOURCES }
+  validates :source, inclusion: { in: SOURCES + STARTER_SOURCES }
 
   # The last stamp this process wrote, per source (Puma's threads share it).
   @stamped_at = {}
@@ -38,9 +46,27 @@ class ActivityMark < ApplicationRecord
     # The latest activity of any kind: a stamp, or an MCP tool call. Read past the query cache (the
     # starter runs in a job, where it is on).
     #
-    # @return [Time, nil] nil when nothing was ever recorded
+    # @return [Time, nil] nil when nothing was ever recorded (the starter's own marks never count)
     def latest_activity_at
-      uncached { [ ToolInvocation.maximum(:created_at), maximum(:active_at) ].compact.max }
+      uncached { [ ToolInvocation.maximum(:created_at), where(source: SOURCES).maximum(:active_at) ].compact.max }
+    end
+
+    # Writes one of the starter's own marks, overwriting the previous time (no throttle).
+    #
+    # @param source [String] "starter" or "wake"
+    # @param at [Time]
+    # @return [void]
+    # @raise [ArgumentError] for any other source
+    def starter_mark!(source, at)
+      raise ArgumentError, "unknown starter mark #{source.inspect}" unless STARTER_SOURCES.include?(source)
+
+      upsert({ source: source, active_at: at })
+    end
+
+    # @param source [String] "starter" or "wake"
+    # @return [Time, nil] the mark's time, read past the query cache; nil when never written
+    def starter_mark(source)
+      uncached { where(source: source).pick(:active_at) }
     end
 
     # Forgets this process's stamps (specs).

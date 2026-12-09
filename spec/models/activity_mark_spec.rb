@@ -53,4 +53,18 @@ RSpec.describe ActivityMark, type: :model do
     described_class.stamp!("ui", at: start + 7.minutes)
     expect(described_class.latest_activity_at).to eq(start + 7.minutes)
   end
+
+  # Graphy #238: the starter's last tick and the last wake live here too, and are never activity.
+  it "keeps the starter's own marks, which overwrite and never count as activity" do
+    described_class.stamp!("ui", at: start)
+    described_class.starter_mark!("starter", start + 10.minutes)
+    described_class.starter_mark!("wake", start + 10.minutes)
+    described_class.starter_mark!("starter", start + 5.minutes) # overwritten, even backwards
+
+    expect(described_class.starter_mark("starter")).to eq(start + 5.minutes)
+    expect(described_class.starter_mark("wake")).to eq(start + 10.minutes)
+    expect(described_class.latest_activity_at).to eq(start)
+    expect { described_class.starter_mark!("ui", start) }.to raise_error(ArgumentError, /unknown starter mark/)
+    expect { described_class.stamp!("wake") }.to raise_error(ArgumentError, /unknown activity source/)
+  end
 end

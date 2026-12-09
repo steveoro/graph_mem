@@ -57,10 +57,13 @@ RSpec.describe ScheduledRunCatchUpJob do
                                 last_heartbeat_at: heartbeat, created_at: age.ago)
   end
 
-  # The starter's 5-minute tick, at `time` (the supervisor still beating).
-  def tick(time = nil)
+  # The starter's tick, at `time` (the supervisor still beating). By default the machine stayed awake,
+  # ticking every 5 minutes since the last tick performed here (the previous tick is `gap` ago: the ticks
+  # in between are skipped, not missed); `gap: nil` keeps the previous tick recorded, as after a sleep.
+  def tick(time = nil, gap: 5.minutes)
     travel_to(time) if time
     SolidQueue::Process.update_all(last_heartbeat_at: Time.current)
+    ActivityMark.starter_mark!("starter", gap.ago) if gap
     described_class.perform_now
   end
 
@@ -360,6 +363,69 @@ RSpec.describe ScheduledRunCatchUpJob do
 
       expect(tick(at(9, 0))).to be_nil
       expect(row.reload.status).to eq("running")
+    end
+  end
+
+  # Graphy #238: a suspended host keeps its supervisor, whose start is from before the sleep; a tick more
+  # than WAKE_AFTER after the previous one is a wake, which counts as a boot and is never activity.
+  describe "a wake from sleep" do
+    before do
+      SolidQueue::Process.delete_all
+      runs.delete_all
+      travel_to(at(9, 0) - 1.day)
+      supervisor(age: 0.minutes) # up since yesterday 09:00
+      finished_run(started: at(10, 0) - 1.day, finished: at(11, 0) - 1.day) # no 24-hour fallback before 11:00 today
+      tool_call(at(18, 0) - 1.day)
+      expect(ticks(at(18, 0) - 1.day, at(18, 30) - 1.day)).to all(be_nil) # then the host sleeps: no tick until 08:00
+    end
+
+    it "starts nothing at the first tick after it, then a run once the idle minutes have passed since it" do
+      expect(tick(at(8, 2), gap: nil)).to be_nil
+      expect(ActivityMark.starter_mark("wake")).to eq(at(8, 2))
+      expect(ActivityMark.latest_activity_at).to eq(at(18, 0) - 1.day) # the wake isn't activity
+
+      expect(ticks(at(8, 7), at(8, 57))).to all(be_nil)
+      run = tick(at(9, 2))
+      expect(run).to be_a(OperationProgress)
+      expect(run.details["trigger"]).to eq("idle")
+    end
+
+    it "waits the boot grace after it, as after a boot" do
+      allow(ScheduledRunJob).to receive(:live_job?).and_return(false)
+      row = ScheduledRunJob.start! # the operator's run at 18:30, cut off by the sleep
+
+      expect(tick(at(8, 2), gap: nil)).to be_nil
+      expect(tick(at(8, 17))).to be_nil
+      expect(row.reload.status).to eq("running")
+      expect(tick(at(8, 22))).to eq(row) # resumed once awake 20 minutes
+    end
+
+    it "is no activity: a run started since the last call keeps a new one from starting after it" do
+      finished_run(started: at(18, 20) - 1.day, finished: at(18, 25) - 1.day)
+
+      expect(tick(at(8, 2), gap: nil)).to be_nil
+      expect(ticks(at(8, 7), at(10, 57))).to all(be_nil)
+    end
+
+    it "is no activity for a yielding run either: the run the host slept in goes on" do
+      allow(ScheduledRunJob).to receive(:live_job?).and_return(true)
+      run = tick(at(19, 0) - 1.day)
+      expect(run.details["yields"]).to be(true)
+
+      expect(tick(at(8, 2), gap: nil)).to be_nil
+      expect(ticks(at(8, 7), at(9, 2))).to all(be_nil)
+      expect(ScheduledRunJob.state(run.reload)).to eq(:running)
+    end
+
+    it "is never the 5-minute cadence, nor a tick a busy worker delayed" do
+      allow(ScheduledRunJob).to receive(:live_job?).and_return(true)
+      expect((1..5).map { |n| tick(at(18, 30) - 1.day + (n * 5).minutes, gap: nil) }).to all(be_nil) # 18:35 to 18:55
+      expect(tick(at(19, 0) - 1.day, gap: nil)).to be_a(OperationProgress) # an idle hour since the 18:00 call
+      expect(tick(at(19, 14) - 1.day, gap: nil)).to be_nil # 14 minutes late
+      expect(ActivityMark.starter_mark("wake")).to be_nil
+
+      tick(at(19, 30) - 1.day, gap: nil) # 16 minutes: a wake
+      expect(ActivityMark.starter_mark("wake")).to eq(at(19, 30) - 1.day)
     end
   end
 

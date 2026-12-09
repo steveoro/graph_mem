@@ -6,9 +6,16 @@
 # "idle") when nothing has used graph_mem for a while, stops that run when someone comes back, and
 # resumes it at its step after the next idle period. No run starts at a fixed time any more.
 #
-# It does nothing (a debug line says why) unless the setting scheduled_run_catch_up_enabled is on
-# (System › Settings, default on) and the oldest live Solid Queue supervisor has been up at least
-# BOOT_GRACE. Then, by the state of the latest run:
+# Every tick first records itself (ActivityMark "starter"). A tick that comes more than WAKE_AFTER after
+# the previous one means the host slept (a suspended host keeps its Solid Queue processes, so their
+# start times stay from before the sleep) or was off: it records a wake (ActivityMark "wake"), which
+# counts as a boot (Graphy #238). The wake is never activity: it only moves the boot grace and the start
+# of the idle period, as a supervisor's start does.
+#
+# It does nothing more (a debug line says why) unless the setting scheduled_run_catch_up_enabled is on
+# (System › Settings, default on) and the machine has been awake at least BOOT_GRACE: since the oldest
+# live Solid Queue supervisor started, or since the last wake, whichever is later. Then, by the state of
+# the latest run:
 #
 # - **None, or finished:** a new run starts when the machine is idle (see #idle_blocker) and
 #   - no scheduled run started since the latest activity (one run per idle period), and
@@ -27,8 +34,8 @@
 #   any other run is resumed at once at its step, as before. A run cut off while stopping only
 #   finishes its stop (paused), keeping why it stopped.
 #
-# **Idle** means no activity for scheduled_run_idle_minutes (60), counted from the latest activity or
-# the supervisor's start, whichever is later, so a machine just booted isn't idle. Activity is an MCP
+# **Idle** means no activity for scheduled_run_idle_minutes (60), counted from the latest activity, the
+# supervisor's start or the last wake, whichever is latest, so a machine just booted or woken isn't idle. Activity is an MCP
 # tool call (the latest tool_invocations row) or an operator-UI or REST request (ActivityMark); polls
 # aren't. **The 24-hour fallback** (answer 17): while no scheduled run has finished for FALLBACK_AFTER,
 # FALLBACK_IDLE is enough, for a start or a resume.
@@ -37,8 +44,13 @@
 class ScheduledRunCatchUpJob < ApplicationJob
   queue_as :default
 
-  # How long the oldest live supervisor must have been up before anything is resumed or started.
+  # How long the machine must have been up (the oldest live supervisor's start, or the last wake) before
+  # anything is resumed or started.
   BOOT_GRACE = 20.minutes
+  # A gap this long since the previous tick is a wake (the ticks come every 5 minutes): three ticks
+  # missed, and above SolidQueue.process_alive_threshold (5 minutes by default), after which Solid Queue
+  # itself counts a silent process as gone. A tick a busy worker delays by a few minutes isn't a wake.
+  WAKE_AFTER = 15.minutes
   # The 24-hour fallback (answer 17): while no scheduled run has finished for this long, the idle
   # period needed is FALLBACK_IDLE (or the idle setting, when shorter).
   FALLBACK_AFTER = 24.hours
@@ -50,6 +62,7 @@ class ScheduledRunCatchUpJob < ApplicationJob
   # @return [OperationProgress, nil] the new or resumed run; nil when nothing started or resumed
   #   (a stop requested for activity included)
   def perform
+    note_tick
     reason = blocked_by
     return log_skip(reason) if reason
 
@@ -68,9 +81,23 @@ class ScheduledRunCatchUpJob < ApplicationJob
   def blocked_by
     return "setting off" unless AppSettings.scheduled_run_catch_up_enabled?
     return "no live supervisor" if booted_at.nil?
-    return "booted #{minutes_since(booted_at)} min ago (< #{BOOT_GRACE.in_minutes.to_i})" if booted_at > BOOT_GRACE.ago
+    return "awake #{minutes_since(awake_since)} min (< #{BOOT_GRACE.in_minutes.to_i})" if awake_since > BOOT_GRACE.ago
 
     nil
+  end
+
+  # Records this tick, and a wake when the previous tick is more than WAKE_AFTER ago (the first tick
+  # ever records no wake).
+  def note_tick
+    now = Time.current
+    previous = ActivityMark.starter_mark("starter")
+    ActivityMark.starter_mark!("starter", now)
+    return unless previous && now - previous > WAKE_AFTER
+
+    ActivityMark.starter_mark!("wake", now)
+    @woke_at = now
+    Rails.logger.info("#{LOG_TAG} no tick for #{minutes_since(previous)} min (> #{WAKE_AFTER.in_minutes.to_i}): " \
+                      "a wake, counted as a boot")
   end
 
   def start_when_idle
@@ -168,12 +195,23 @@ class ScheduledRunCatchUpJob < ApplicationJob
     @fallback = last_finish.nil? || last_finish < FALLBACK_AFTER.ago
   end
 
-  # @return [Time] when the idle period began: the latest activity or the supervisor's start, whichever is later
-  def idle_since = [ activity_at, booted_at ].compact.max
+  # @return [Time] when the idle period began: the latest activity, the supervisor's start or the last
+  #   wake, whichever is latest. The wake is not activity: it never counts as a new idle period's activity.
+  def idle_since = [ activity_at, awake_since ].compact.max
+
+  # @return [Time] since when the machine has been up: the supervisor's start or the last wake
+  def awake_since = [ booted_at, woke_at ].compact.max
+
+  # @return [Time, nil] the last wake the starter detected (see #note_tick)
+  def woke_at
+    return @woke_at if defined?(@woke_at)
+
+    @woke_at = ActivityMark.starter_mark("wake")
+  end
 
   def idle_reason
     "idle #{minutes_since(idle_since)} min (>= #{needed_idle.in_minutes.to_i}#{', 24-hour fallback' if fallback?}), " \
-      "latest activity #{ago(activity_at)}, supervisor up #{minutes_since(booted_at)} min"
+      "latest activity #{ago(activity_at)}, supervisor up #{minutes_since(booted_at)} min, last wake #{ago(woke_at)}"
   end
 
   # @return [Time, nil] the latest MCP tool call, operator-UI or REST request

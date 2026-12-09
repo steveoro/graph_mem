@@ -1112,5 +1112,10 @@ The idle trigger shipped as item 8 says. Choices item 8 and answers 16 to 18 lef
   only, written with an upsert that never moves a time back.
 - **Kept names:** the recurring key `scheduled_run_catch_up`, the class `ScheduledRunCatchUpJob` and the setting
   `scheduled_run_catch_up_enabled` (relabelled), so nothing outside the app has to follow.
+- **A wake from sleep counts as a boot** (Graphy's round 1 on the R3-3b PR). A suspended host keeps its Solid Queue
+  supervisor, whose start is from before the sleep, so the starter remembers its own last tick (`activity_marks`
+  source `starter`); a tick more than 15 minutes after it (three ticks missed, above
+  `SolidQueue.process_alive_threshold`) records a wake (source `wake`). The wake restarts the boot grace and the idle
+  period, as a supervisor's start does; it is never activity (not for one run per idle period, nor for a yield).
 - **`FactKeywordsJob`'s lock** is `GET_LOCK('graph_mem.fact_keywords:<database>', 0)`: a run that doesn't get it
   returns 0 at once.

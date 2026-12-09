@@ -343,7 +343,7 @@ en:
           description: "Start \"Run all scheduled jobs now\" by itself once nothing has used graph_mem (MCP tool calls, these pages, the REST API) for the idle minutes below, at most once per idle period and not within the minimum gap of the last start. When someone comes back, the run stops between steps and resumes by itself after the next idle period. While no run has finished for 24 hours, 15 idle minutes are enough. A run cut off by a shutdown is resumed; a run you paused is never touched. Turned off, the scheduled jobs run only from the button (production keeps the backups, garbage collection and the export cleanup at their times)."
         scheduled_run_idle_minutes:
           label: "Idle minutes before the scheduled jobs start"
-          description: "How long nothing must use graph_mem before the scheduled jobs start, or resume after someone came back: no MCP tool call, no page of this app and no REST API request (live refreshes don't count). Counted from the last activity, or from the queue's start, whichever is later. 15 to 720."
+          description: "How long nothing must use graph_mem before the scheduled jobs start, or resume after someone came back: no MCP tool call, no page of this app and no REST API request (live refreshes don't count). Counted from the last activity, the queue's start or a wake from sleep, whichever is latest. 15 to 720."
         scheduled_run_min_gap_hours:
           label: "Minimum hours between two starts"
           description: "The scheduled jobs don't start again within this many hours of the last start, however idle the machine is. A resume after someone came back isn't a start. 1 to 24."

@@ -393,7 +393,11 @@ cleanup keep a time.
 
 **The idle trigger.** `ScheduledRunCatchUpJob` (production, every 5 minutes) starts the run when
 nothing has used graph_mem for `scheduled_run_idle_minutes` (default 60), counted from the latest
-activity or from Solid Queue's start, whichever is later (a machine just booted isn't idle).
+activity, from Solid Queue's start or from the last wake, whichever is latest (a machine just booted
+or woken isn't idle). **A wake from sleep counts as a boot:** a suspended host keeps its Solid Queue
+processes, so the trigger remembers its own last tick, and a tick more than 15 minutes after the
+previous one (three ticks missed) is a wake. The wake starts the 20-minute boot grace and the idle
+period, but it isn't activity: it never makes room for a new run nor stops one.
 Activity is an MCP tool call (the latest `tool_invocations` row), an operator-UI page or a REST API
 request (`activity_marks`, stamped at most once a minute per process); the live polls of the
 Background jobs cards and the Review rail, a scan's progress over REST and ActionCable aren't. It
@@ -409,7 +413,7 @@ Compaction also keeps pausing when an MCP tool writes (`CompactionValve`, below)
 stays paused, and no new run starts, until you resume or start over; a run you resume runs to its
 end. **The 24-hour fallback:** while no scheduled run has finished for 24 hours, 15 idle minutes are
 enough to start or resume one. A run cut off by a shutdown is resumed the way it started: one the
-trigger started after the next idle period, one you started at once (after 20 minutes of uptime).
+trigger started after the next idle period, one you started at once (after 20 minutes awake).
 Turn the trigger off with **Start the scheduled jobs when the machine is idle** (setting
 `scheduled_run_catch_up_enabled`, on by default).
 
