@@ -78,6 +78,23 @@ class CompactionReviewApplier
       suggested.find { |id| live.include?(id) } || 0
     end
 
+    # The ends a relationship_proposal creates (R3-3a): a mention row (`rule: "mention"`) keeps its pair and
+    # takes the direction of the mapping in `evidence` whose type was picked, unless the ends were changed.
+    #
+    # @param effective [Hash] the row's effective payload
+    # @param from_id [Integer] the picked from end
+    # @param to_id [Integer] the picked to end
+    # @param relation_type [String] the picked type
+    # @return [Array(Integer, Integer)] from and to
+    def proposal_ends(effective, from_id, to_id, relation_type)
+      effective = effective.to_h.with_indifferent_access
+      original = [ effective[:from_entity_id].to_i, effective[:to_entity_id].to_i ]
+      return [ from_id, to_id ] unless effective[:rule] == CompactionReviewService::Signatures::MENTION_RULE && [ from_id, to_id ] == original
+
+      mapping = Array(effective.dig(:evidence, :mappings)).find { |entry| entry.to_h.with_indifferent_access[:relation_type] == relation_type.to_s }
+      mapping ? mapping.to_h.with_indifferent_access.values_at(:from_entity_id, :to_entity_id).map(&:to_i) : [ from_id, to_id ]
+    end
+
     private
 
     def apply_stale_memory(effective)
@@ -141,6 +158,8 @@ class CompactionReviewApplier
 
       return { success: false, error: "Invalid relation" } if from_id.zero? || to_id.zero? || relation_type.blank?
       return { success: false, error: "Invalid relation type" } unless RelationVocabulary.include?(relation_type)
+
+      from_id, to_id = proposal_ends(effective, from_id, to_id, relation_type)
 
       canonical_type = MemoryRelation.canonical_relation_type(relation_type)
       if canonical_type == "part_of"

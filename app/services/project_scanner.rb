@@ -702,6 +702,8 @@ class ProjectScanner
 
   def conflicts_with_scan?(row)
     payload = row.effective_payload.with_indifferent_access
+    # R3-3a (plan item 7.4): a mention row's evidence is a fact, which the scan doesn't read.
+    return false if payload[:rule] == CompactionReviewService::Signatures::MENTION_RULE
     entity_ids = case row.kind
     when "entity_merge"
                    [ payload.dig("entity_a", "entity_id"), payload.dig("entity_b", "entity_id") ]

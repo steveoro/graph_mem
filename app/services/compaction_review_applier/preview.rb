@@ -48,9 +48,11 @@ class CompactionReviewApplier
     end
 
     def preview_relationship_proposal(effective, params)
-      from = entity(pick(params, :from_id, effective, [ :from_id, :from_entity_id ]))
-      to = entity(pick(params, :to_id, effective, [ :to_id, :to_entity_id ]))
-      type = MemoryRelation.canonical_relation_type((params[:relation_type].presence || effective[:relation_type]).to_s)
+      picked = (params[:relation_type].presence || effective[:relation_type]).to_s
+      ends = CompactionReviewApplier.proposal_ends(effective, pick(params, :from_id, effective, [ :from_id, :from_entity_id ]),
+                                                   pick(params, :to_id, effective, [ :to_id, :to_entity_id ]), picked)
+      from, to = ends.map { |id| entity(id) }
+      type = MemoryRelation.canonical_relation_type(picked)
       return result(false, warnings: [ "An endpoint is gone" ]) unless from && to
       if MemoryRelation.exists?(from_entity_id: from.id, to_entity_id: to.id, relation_type: type)
         return result(false, warnings: [ "The relation already exists" ])

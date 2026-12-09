@@ -19,12 +19,19 @@ module ReviewPolicies
       gone_entity(payload.dig("entity_a", "entity_id") || payload["source_id"], payload.dig("entity_b", "entity_id") || payload["target_id"])
     end
 
-    def relationship_proposal_reason(_payload, field)
+    # R3-3a: a mention row (`rule: "mention"`) is done once any edge links the two, either way, any type.
+    def relationship_proposal_reason(payload, field)
       from = field.call("from_entity_id") || field.call("from_id")
       to = field.call("to_entity_id") || field.call("to_id")
       type = MemoryRelation.canonical_relation_type(field.call("relation_type").to_s)
+      return gone_entity(from, to) || mention_linked(from, to) if payload["rule"] == CompactionReviewService::Signatures::MENTION_RULE
+
       gone_entity(from, to) ||
         ("relation already exists" if MemoryRelation.exists?(from_entity_id: from, to_entity_id: to, relation_type: type))
+    end
+
+    def mention_linked(from, to)
+      "an edge links the two" if MemoryRelation.where(from_entity_id: [ from, to ], to_entity_id: [ from, to ]).exists?
     end
 
     # 1.86.2: also the chosen (edited or stored) parent gone, or no suggested parent left.

@@ -4,6 +4,9 @@ class CompactionReviewService
   # One signature per suggestion: seeding skips signatures already pending or suppressed, and a
   # dismissal suppresses its signature. Extended into CompactionReviewService.
   module Signatures
+    # The `rule` of a relationship_proposal the mention rule queues (RelationLinkWriter, R3-3a).
+    MENTION_RULE = "mention"
+
     # @param kind [String] the row kind
     # @param payload [Hash] the row payload (string or symbol keys)
     # @return [String, nil] nil when the payload lacks what the kind needs
@@ -23,6 +26,8 @@ class CompactionReviewService
         to_id = payload[:to_entity_id] || payload[:to_id]
         relation_type = payload[:relation_type]
         return nil if from_id.blank? || to_id.blank? || relation_type.blank?
+        # R3-3a: the mention rule's exception row is keyed by its pair, the key a revert suppresses too.
+        return RelationshipDiscoveryStrategy::MentionLinks.pair_key(from_id.to_i, to_id.to_i) if payload[:rule] == MENTION_RULE
 
         # A symmetric relation reads the same both ways: A→B and B→A are one suggestion.
         from_id, to_id = [ from_id, to_id ].sort_by(&:to_i) if RelationSemantics.symmetric?(relation_type)
