@@ -73,6 +73,10 @@ RSpec.describe RelationDiscoveryRun do
         embedded << text
         [ 1.0, 0.0 ]
       end
+      # The facts above request a FactKeywordsJob through after_commit, unless this process asked less than
+      # FactKeywordsJob::REQUEST_DELAY ago (an earlier example): the setup's jobs aren't under test, so the
+      # examples start with none, whatever ran before.
+      clear_enqueued_jobs
     end
 
     # As DreamStateCompactionJob does: a new compactor per batch, each under the run's row lock.
