@@ -40,6 +40,27 @@ RSpec.describe FactKeywordsJob do
     expect(MemoryObservation.keywords_pending.count).to eq(3)
   end
 
+  # R3-3b (answer 23): the scheduled run's perform_now skips limits_concurrency, so the database advisory
+  # lock is what keeps it and a queued run from computing the same pending facts at once.
+  it "skips while another run holds its advisory lock, and computes once it is free" do
+    facts = Array.new(3) { |i| MemoryObservation.create!(memory_entity: widget, content: "SynthWidget fact #{i}.") }
+    conn = ActiveRecord::Base.connection
+    name = conn.quote("#{described_class::LOCK_NAME}:#{conn.current_database}")
+    holder = stub_const("FactKeywordsLockHolder", Class.new(ActiveRecord::Base) { self.abstract_class = true })
+    holder.establish_connection(ActiveRecord::Base.connection_db_config)
+    expect(holder.connection.select_value("SELECT GET_LOCK(#{name}, 5)").to_i).to eq(1) # the other run
+
+    expect(described_class.perform_now).to eq(0)
+    expect(facts.map { |fact| fact.reload.keywords_at }).to all(be_nil)
+
+    holder.connection.select_value("SELECT RELEASE_LOCK(#{name})")
+    expect(described_class.perform_now).to eq(3)
+    expect(conn.select_value("SELECT IS_FREE_LOCK(#{name})").to_i).to eq(1) # released after the run
+  ensure
+    holder&.connection&.select_value("SELECT RELEASE_LOCK(#{name})")
+    holder&.connection_pool&.disconnect!
+  end
+
   it "never stops outside a scheduled run" do
     stub_const("#{described_class}::BATCH_SIZE", 2)
     Array.new(5) { |i| MemoryObservation.create!(memory_entity: widget, content: "SynthWidget fact #{i}.") }

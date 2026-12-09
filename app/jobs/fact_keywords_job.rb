@@ -2,14 +2,23 @@
 
 # Computes the keyword path (FactKeywords) of every active fact still pending (keywords_at NULL), in
 # batches, until none is left (1.77.0). Requested by MemoryObservation's after_commit when a fact is
-# written or its text changes (FactKeywordsJob.request!), and run nightly (config/recurring.yml) for
+# written or its text changes (FactKeywordsJob.request!), and run as a step of the scheduled run for
 # anything a request missed. One run at a time: a request while one is queued or running is
 # discarded, and the running one picks up facts written meanwhile on its next batch. Off when the
 # fact_keywords_enabled setting is. Inside "Run all scheduled jobs now" it stops between batches when
 # a stop is requested (CooperativeStop).
+#
+# Dream State R3-3b (answer 23): the scheduled run performs it inline (perform_now skips
+# limits_concurrency), so #perform also takes a database advisory lock (GET_LOCK, LOCK_NAME), before
+# any transaction; a run that doesn't get it skips, and the one that holds it computes the pending
+# facts. Its LLM calls run inside this lock, which is the job's own: it is never a compaction lock,
+# and is never taken inside one.
 class FactKeywordsJob < ApplicationJob
   queue_as :low_priority
   limits_concurrency to: 1, key: "fact_keywords", duration: 1.hour, on_conflict: :discard
+
+  # The advisory lock's name, before ":<database>" (GET_LOCK names are server-wide).
+  LOCK_NAME = "graph_mem.fact_keywords"
 
   BATCH_SIZE = 500
   # A guard on one run (BATCH_SIZE × this facts); the next request or night continues.
@@ -45,10 +54,36 @@ class FactKeywordsJob < ApplicationJob
     end
   end
 
-  # @return [Integer] the facts computed
+  # @return [Integer] the facts computed; 0 when another run holds the lock
   def perform
     return 0 unless AppSettings.fact_keywords_enabled?
 
+    with_run_lock { compute_pending } || 0
+  end
+
+  private
+
+  # Runs the block while this connection holds the advisory lock; another run holding it makes this
+  # one skip (no wait). Both statements bypass the query cache, as ProjectMembership's do.
+  #
+  # @return [Object, nil] the block's value; nil when the lock is taken
+  def with_run_lock
+    conn = ActiveRecord::Base.connection
+    name = conn.quote("#{LOCK_NAME}:#{conn.current_database}")
+    unless conn.uncached { conn.select_value("SELECT GET_LOCK(#{name}, 0)") }.to_i == 1
+      Rails.logger.info("[FactKeywordsJob] skipped: another run is computing the pending facts")
+      return nil
+    end
+
+    begin
+      yield
+    ensure
+      conn.uncached { conn.select_value("SELECT RELEASE_LOCK(#{name})") }
+    end
+  end
+
+  # @return [Integer] the facts computed (paths, then LLM words)
+  def compute_pending
     computed = 0
     # 1.84.0: a scheduled run shows how far this step is (StepProgress); counted only there.
     total = pending_count { MemoryObservation.active.keywords_pending }
@@ -65,8 +100,6 @@ class FactKeywordsJob < ApplicationJob
     end
     computed + compute_llm_words
   end
-
-  private
 
   # 1.83.0: the LLM words of facts whose path is computed (FactKeywords::LlmWords), at most
   # LLM_BATCHES_PER_RUN batches, stopping between batches inside a scheduled run asked to stop.
