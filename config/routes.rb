@@ -204,6 +204,7 @@ Rails.application.routes.draw do
 
     get "jobs", to: "jobs#index", as: :jobs
     get "jobs/cards", to: "jobs#cards", as: :jobs_cards
+    get "stats", to: "stats#show", as: :stats
     post "jobs/compaction/start", to: "jobs#start_compaction", as: :start_compaction
     post "jobs/compaction/pause", to: "jobs#pause_compaction", as: :pause_compaction
     post "jobs/garbage_collection/run", to: "jobs#run_garbage_collection", as: :run_garbage_collection

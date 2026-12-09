@@ -1,0 +1,15 @@
+-# Entities with their relation count (most connected, god nodes). rows: GraphStats#most_connected's shape;
+-# entity_link: the page's lambda (id, name) -> link to Explore.
+.system-table-wrap
+  %table.system-table
+    %thead
+      %tr
+        %th= t("system.stats.most_connected.entity")
+        %th= t("system.stats.most_connected.type")
+        %th= t("system.stats.most_connected.relations")
+    %tbody
+      - rows.each do |row|
+        %tr
+          %td= entity_link.call(row[:id], row[:name])
+          %td= row[:entity_type]
+          %td= number_with_delimiter(row[:relation_count])
