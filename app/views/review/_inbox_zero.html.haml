@@ -1,5 +1,5 @@
 - below = @digest.below
-- next_run = @digest.next_compaction_at
+- last_run = @digest.last_maintenance_run
 %section.ui-card.review-inbox-zero{ data: { testid: "review-inbox-zero" } }
   %h2 Inbox zero ✓
   %ul
@@ -9,5 +9,6 @@
     %li
       = "Policies resolved #{@digest.policies_resolved_this_week} this week · "
       = link_to "view", review_path(view: "policies")
-    - if next_run
-      %li= "Next compaction run #{l(next_run, format: :short)}"
+    - if last_run
+      %li{ data: { testid: "review-last-maintenance-run" } }
+        = "Last maintenance run #{l(last_run[:finished_at], format: :short)}, #{last_run[:done]} of #{last_run[:total]} steps done"

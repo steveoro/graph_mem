@@ -125,6 +125,30 @@ RSpec.describe "Review & Fix", type: :request do
       end
     end
 
+    describe "the inbox-zero line of the last maintenance run (R3-3b, answer 25)" do
+      def last_run_line = Nokogiri::HTML5(response.body).at_css("[data-testid='review-last-maintenance-run']")
+
+      after { OperationProgress.where(operation_type: "scheduled_run").delete_all }
+
+      it "shows when the scheduled run finished and how many of its steps were done, only once one has finished" do
+        get review_path
+        expect(response.body).to include('data-testid="review-inbox-zero"')
+        expect(last_run_line).to be_nil
+
+        steps = %w[ChangeSetPruneJob FactKeywordsJob ReviewPolicyJob].map { |entry| ScheduledRun::Step.new(entry: entry, schedule: nil) }
+        row = ScheduledRunJob.start!(steps: steps, trigger: "idle")
+        get review_path
+        expect(last_run_line).to be_nil # running: not finished
+
+        finished = Time.zone.local(2026, 12, 9, 15, 30)
+        details = row.details.merge("steps" => row.details["steps"].zip(%w[done skipped done]).map { |step, outcome| step.merge("outcome" => outcome) })
+        row.update!(status: "completed", finished_at: finished, details: details)
+        get review_path
+        expect(last_run_line.text.squish).to eq("Last maintenance run #{I18n.l(finished, format: :short)}, 2 of 3 steps done")
+        expect(response.body).not_to include("Next compaction run")
+      end
+    end
+
     describe "GET /review/live (1.86.2)" do
       def live_streams = Nokogiri::HTML5.fragment(response.body).css("turbo-stream").map { |node| [ node["action"], node["target"] ] }
       def live_active = Nokogiri::HTML5.fragment(response.body).at_css("turbo-stream[target='review-live-state'] template").inner_html[/data-active="(\w+)"/, 1]
