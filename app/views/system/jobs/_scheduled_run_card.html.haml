@@ -47,10 +47,15 @@
     - else
       %p.system-hint{ data: { testid: "scheduled-run-status" } }= t("#{scope}.never_run")
 
-    - if run && run[:trigger] == ScheduledRunJob::TRIGGER_CATCH_UP
+    - if run && run[:trigger] == ScheduledRunJob::TRIGGER_IDLE
+      %p.system-hint{ data: { testid: "scheduled-run-trigger" } }= t("#{scope}.trigger_idle")
+    - elsif run && run[:trigger] == ScheduledRunJob::TRIGGER_CATCH_UP
       %p.system-hint{ data: { testid: "scheduled-run-trigger" } }= t("#{scope}.trigger_catch_up")
     - elsif run && run[:trigger] == ScheduledRunJob::TRIGGER_SQL_IMPORT
       %p.system-hint{ data: { testid: "scheduled-run-trigger" } }= t("#{scope}.trigger_sql_import")
+
+    - if run && run[:status] == "paused" && run[:paused_for] == ScheduledRunJob::PAUSED_FOR_ACTIVITY
+      %p.system-hint{ data: { testid: "scheduled-run-paused-for-activity" } }= t("#{scope}.paused_for_activity")
 
     - if run
       - audit = data[:latest_audit]

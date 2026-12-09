@@ -156,6 +156,19 @@ RSpec.describe "System › Background jobs", type: :request do
         expect(trigger_note.text.squish).to eq("Started automatically (catch-up)")
       end
 
+      it "says so for a run the idle trigger started, and why it is paused when someone came back (R3-3b)" do
+        row = ScheduledRunJob.start!(steps: steps("ChangeSetPruneJob", "FactKeywordsJob"), trigger: "idle")
+        get system_jobs_path
+        expect(trigger_note.text.squish).to eq("Started automatically: nothing used graph_mem for a while. It stops when someone comes back.")
+        expect(card.at_css("[data-testid='scheduled-run-paused-for-activity']")).to be_nil
+
+        ScheduledRunJob.stop!(row, live: false, for_activity: true)
+        get system_jobs_path
+        expect(card.at_css("[data-testid='scheduled-run-status']").text).to include("Paused for activity at: Change set prune")
+        expect(card.at_css("[data-testid='scheduled-run-paused-for-activity']").text.squish)
+          .to eq("Paused because someone came back: it resumes by itself after the next idle period.")
+      end
+
       it "says nothing for a run started from the button" do
         press("start")
         expect(ScheduledRunJob.current.details["trigger"]).to eq("manual")

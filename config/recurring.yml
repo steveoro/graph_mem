@@ -61,4 +61,4 @@ production:
   scheduled_run_catch_up:
     class: ScheduledRunCatchUpJob
     queue: default
-    schedule: every 15 minutes
+    schedule: every 5 minutes

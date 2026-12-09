@@ -16,8 +16,16 @@ class AppSettings < RailsSettings::Base
   field :fact_keywords_enabled, default: true, type: :boolean
   # 1.83.0: LLM words for facts that name no entity (FactKeywords::LlmWords); needs fact_keywords_enabled.
   field :llm_keywords_enabled, default: true, type: :boolean
-  # 1.86.0: ScheduledRunCatchUpJob starts "Run all scheduled jobs now" by itself when nothing ran lately.
+  # 1.86.0: ScheduledRunCatchUpJob starts "Run all scheduled jobs now" by itself; since Dream State R3-3b,
+  # when the machine is idle (the idle trigger).
   field :scheduled_run_catch_up_enabled, default: true, type: :boolean
+  # Dream State R3-3b (answer 16): the idle minutes the starter waits for, and the hours between two starts of
+  # the scheduled run. Read through scheduled_run_number.
+  SCHEDULED_RUN_NUMBERS = { "scheduled_run_idle_minutes" => [ 60, 15..720 ], "scheduled_run_min_gap_hours" => [ 6, 1..24 ] }.freeze
+  field :scheduled_run_idle_minutes, default: 60, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 15, less_than_or_equal_to: 720 } }
+  field :scheduled_run_min_gap_hours, default: 6, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 24 } }
   # 1.87.0: MCP Apps (the io.modelcontextprotocol/ui extension and the ui:// views); GraphMem::McpApps.enabled?.
   field :mcp_apps_enabled, default: true, type: :boolean
   # 1.91.0: Skills over MCP (the io.modelcontextprotocol/skills extension, skills/ served as skill://);
@@ -376,6 +384,14 @@ class AppSettings < RailsSettings::Base
     read_boolean_setting("scheduled_run_catch_up_enabled", default: true)
   end
 
+  # Uncached read of an idle-trigger number (R3-3b), clamped to its range like review_number.
+  # @param name [String, Symbol] a key of SCHEDULED_RUN_NUMBERS
+  # @return [Integer]
+  def self.scheduled_run_number(name)
+    default, range = SCHEDULED_RUN_NUMBERS.fetch(name.to_s)
+    clamped_number(name.to_s, default, range)
+  end
+
   # Read from the database each time (servers are built from it, and a save compares before/after).
   # @return [Boolean]
   def self.mcp_apps_enabled?
@@ -532,7 +548,12 @@ class AppSettings < RailsSettings::Base
   # @return [Numeric]
   def self.review_number(name)
     default, range = REVIEW_NUMBERS.fetch(name.to_s)
-    raw = connection.select_value(sanitize_sql([ "SELECT value FROM #{table_name} WHERE var = ?", name.to_s ]))
+    clamped_number(name.to_s, default, range)
+  end
+
+  # @return [Numeric] the stored number read uncached, the default when unset or unreadable, clamped to range
+  def self.clamped_number(var, default, range)
+    raw = connection.select_value(sanitize_sql([ "SELECT value FROM #{table_name} WHERE var = ?", var ]))
     value = raw.nil? ? default : YAML.safe_load(raw.to_s)
     value = default unless value.is_a?(Numeric)
     value = default.is_a?(Integer) ? value.to_i : value.to_f
@@ -540,6 +561,7 @@ class AppSettings < RailsSettings::Base
   rescue StandardError
     default
   end
+  private_class_method :clamped_number
 
   def self.read_boolean_setting(var_name, default: false)
     raw = connection.select_value(

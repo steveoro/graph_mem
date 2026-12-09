@@ -1,136 +1,197 @@
 # frozen_string_literal: true
 
-require "fugit"
-
-# Starts "Run all scheduled jobs now" by itself on a machine that was off at the scheduled times
-# (1.86.0). Solid Queue skips a recurring slot it missed, so the night jobs never run on a
-# workstation that is switched off at night; this job (config/recurring.yml, production, every 15
-# minutes) notices that nothing ran lately and starts a ScheduledRunJob with the trigger "catch-up".
+# The scheduled run's starter: the idle trigger (Dream State R3-3b, item 8 of
+# docs/plans/relation-discovery-plan.md; the boot catch-up of 1.86.0 before). Every 5 minutes
+# (config/recurring.yml, production) it starts "Run all scheduled jobs now" (ScheduledRunJob, trigger
+# "idle") when nothing has used graph_mem for a while, stops that run when someone comes back, and
+# resumes it at its step after the next idle period. No run starts at a fixed time any more.
 #
 # It does nothing (a debug line says why) unless the setting scheduled_run_catch_up_enabled is on
 # (System › Settings, default on) and the oldest live Solid Queue supervisor has been up at least
-# BOOT_GRACE, so the machine has settled before a long run starts. Then:
+# BOOT_GRACE. Then, by the state of the latest run:
 #
-# - **A run cut off** (a power cut, a lost job: the row is running and no Solid Queue job is left for
-#   it) is resumed at the step it stopped at: it was interrupted, not paused by the operator. One info
-#   line says so. A run cut off while stopping only finishes its stop (paused): the operator asked it to
-#   stop (Graphy, #173). A run that is running with a live job, or paused, is left alone (a paused run
-#   is never auto-resumed: it was paused for a reason).
-# - **Otherwise it starts a new run** only when the nightly slot has been missed: no scheduled run and
-#   no compaction run started at or after `due_since`, the previous fire time of the compaction
-#   entry's schedule in config/recurring.yml (computed with Fugit in Solid Queue's time zone; 20 hours
-#   ago when no schedule can be read). A host that is off at night is overdue on every boot (the same
-#   time of day, no drift); a host that stayed up ran the 3:00 compaction itself, so nothing is due.
-#   A compaction run running with a job behind it also blocks. A paused compaction run does not: it is
-#   usually paused by the MCP write valve (CompactionValve), and only the run's compaction step
-#   (CompactionRunner) resumes it on a host that is off at night (Graphy, #173).
+# - **None, or finished:** a new run starts when the machine is idle (see #idle_blocker) and
+#   - no scheduled run started since the latest activity (one run per idle period), and
+#   - none started within scheduled_run_min_gap_hours (6), counted from a run's first start; only the
+#     scheduled run's starts count (answer 24), so an operator's compaction run never blocks one.
+# - **Running, with a job behind it:** a run the starter started or resumed (details["yields"]) is
+#   asked to stop between steps when activity arrived since it last started
+#   (`ScheduledRunJob.stop!(for_activity: true)`; the compaction step pauses through its own pause).
+#   Any other run is left alone.
+# - **Paused:** a run paused for activity (details["paused_for"]) is resumed at its step once the
+#   machine is idle again; a resume isn't a new start, so neither the gap nor the one-run-per-period
+#   rule applies. A run the operator paused stays paused and blocks new starts until the operator
+#   resumes or cancels it.
+# - **Cut off** (a power cut or a shutdown: the row is running and no Solid Queue job is left): a run
+#   that yields is paused for activity, so it resumes the way it started, after the next idle period;
+#   any other run is resumed at once at its step, as before. A run cut off while stopping only
+#   finishes its stop (paused), keeping why it stopped.
+#
+# **Idle** means no activity for scheduled_run_idle_minutes (60), counted from the latest activity or
+# the supervisor's start, whichever is later, so a machine just booted isn't idle. Activity is an MCP
+# tool call (the latest tool_invocations row) or an operator-UI or REST request (ActivityMark); polls
+# aren't. **The 24-hour fallback** (answer 17): while no scheduled run has finished for FALLBACK_AFTER,
+# FALLBACK_IDLE is enough, for a start or a resume.
 #
 #   ScheduledRunCatchUpJob.perform_now # => the new or resumed OperationProgress, or nil
 class ScheduledRunCatchUpJob < ApplicationJob
   queue_as :default
 
-  # How long the oldest live supervisor must have been up before a run starts.
+  # How long the oldest live supervisor must have been up before anything is resumed or started.
   BOOT_GRACE = 20.minutes
-  # The window used when the compaction entry's schedule can't be read (see #due_since).
-  OVERDUE_AFTER = 20.hours
+  # The 24-hour fallback (answer 17): while no scheduled run has finished for this long, the idle
+  # period needed is FALLBACK_IDLE (or the idle setting, when shorter).
+  FALLBACK_AFTER = 24.hours
+  FALLBACK_IDLE = 15.minutes
   LOG_TAG = "[ScheduledRunCatchUp]"
 
-  # Resumes an interrupted scheduled run, or starts a new one when the nightly slot was missed.
+  # Starts, yields, resumes or leaves the scheduled run, by its state (see the class comment).
   #
-  # @return [OperationProgress, nil] the resumed or new run; nil when a condition blocked it (or the
-  #   run changed meanwhile)
+  # @return [OperationProgress, nil] the new or resumed run; nil when nothing started or resumed
+  #   (a stop requested for activity included)
   def perform
     reason = blocked_by
     return log_skip(reason) if reason
 
     row = ScheduledRunJob.current
-    state = ScheduledRunJob.state(row)
-    return finish_stop(row) if state == :stopping
-    return resume_interrupted(row) if state != :idle
-
-    row = ScheduledRunJob.start!(trigger: ScheduledRunJob::TRIGGER_CATCH_UP)
-    Rails.logger.info(started_message(row)) if row
-    row
+    case ScheduledRunJob.state(row)
+    when :idle then start_when_idle
+    when :paused then resume_when_idle(row)
+    when :stopping then ScheduledRunJob.live_job?(row) ? log_skip("a scheduled run is stopping") : finish_stop(row)
+    else ScheduledRunJob.live_job?(row) ? yield_to_activity(row) : interrupted(row)
+    end
   end
 
   private
 
-  # @return [String, nil] why nothing is done now, nil when something is (resume or start)
+  # @return [String, nil] why nothing is done now, nil when the run's state decides
   def blocked_by
     return "setting off" unless AppSettings.scheduled_run_catch_up_enabled?
     return "no live supervisor" if booted_at.nil?
     return "booted #{minutes_since(booted_at)} min ago (< #{BOOT_GRACE.in_minutes.to_i})" if booted_at > BOOT_GRACE.ago
 
-    row = ScheduledRunJob.current
-    state = ScheduledRunJob.state(row)
-    return "a scheduled run is #{state}" if state == :paused || (state != :idle && ScheduledRunJob.live_job?(row))
-    return nil unless state == :idle # an interrupted run: resumed whatever ran lately
-
-    overdue_blocker
-  end
-
-  # @return [String, nil] why a new run isn't due: something started since the last nightly slot
-  def overdue_blocker
-    return "a scheduled run started #{minutes_since(last_scheduled_run_at)} min ago (since #{due_since.iso8601})" if since_due?(last_scheduled_run_at)
-    return "a compaction run started #{minutes_since(last_compaction_at)} min ago (since #{due_since.iso8601})" if since_due?(last_compaction_at)
-    return "a compaction run is running" if CompactionRun.exists?(status: "running") && ScheduledRunJob.compaction_job_live?
-
     nil
   end
 
-  # Finishes the stop of an orphaned stopping run (stop! with no live job pauses it) and leaves it paused.
-  def finish_stop(row)
-    return nil unless ScheduledRunJob.stop!(row, live: false) == :paused
+  def start_when_idle
+    reason = idle_blocker || start_blocker
+    return log_skip(reason) if reason
 
-    Rails.logger.info("#{LOG_TAG} paused a run that was stopping when its job was lost (#{row.operation_id}); not resumed")
+    row = ScheduledRunJob.start!(trigger: ScheduledRunJob::TRIGGER_IDLE)
+    Rails.logger.info("#{LOG_TAG} started scheduled run #{row.operation_id}: #{idle_reason}, last start #{ago(last_start_at)}") if row
+    row
+  end
+
+  def resume_when_idle(row)
+    return log_skip("a scheduled run is paused (not for activity: the operator resumes it)") unless paused_for_activity?(row)
+
+    reason = idle_blocker
+    return log_skip("a scheduled run is paused for activity: #{reason}") if reason
+    return nil unless ScheduledRunJob.resume!(row, yields: true)
+
+    Rails.logger.info("#{LOG_TAG} resumed run #{row.operation_id} at step #{step_number(row)} of #{row.total_count}: #{idle_reason}")
+    row
+  end
+
+  # Asks a yielding run to stop between steps when activity arrived since it last started.
+  def yield_to_activity(row)
+    return log_skip("a scheduled run is running") unless row.details.to_h["yields"]
+
+    since = running_since(row)
+    return log_skip("a scheduled run is running, no activity since #{since.iso8601}") unless activity_at && activity_at > since
+    return nil unless ScheduledRunJob.stop!(row, live: true, for_activity: true) == :requested
+
+    Rails.logger.info("#{LOG_TAG} asked run #{row.operation_id} to stop for activity at #{activity_at.iso8601} " \
+                      "(running since #{since.iso8601}); it resumes after the next idle period")
     nil
   end
 
-  # Pauses an orphaned run at once (stop! with no live job) and resumes it at its stored step.
-  def resume_interrupted(row)
+  # A running run with no job left: one that yields is paused for activity (resumed when idle, maybe
+  # now), any other resumed at once at its stored step.
+  def interrupted(row)
+    if row.details.to_h["yields"]
+      return nil unless ScheduledRunJob.stop!(row, live: false, for_activity: true) == :paused
+
+      Rails.logger.info("#{LOG_TAG} paused interrupted run #{row.operation_id} for activity; it resumes after the next idle period")
+      return resume_when_idle(row.reload)
+    end
     return nil unless ScheduledRunJob.stop!(row, live: false) == :paused && ScheduledRunJob.resume!(row)
 
-    Rails.logger.info("#{LOG_TAG} resumed an interrupted run at step #{row.reload.details['index'].to_i + 1} of #{row.total_count} " \
+    Rails.logger.info("#{LOG_TAG} resumed an interrupted run at step #{step_number(row.reload)} of #{row.total_count} " \
                       "(#{row.operation_id}): supervisor up #{minutes_since(booted_at)} min, no job was running it")
     row
   end
 
-  def log_skip(reason)
-    Rails.logger.debug { "#{LOG_TAG} skipped: #{reason}" }
+  # Finishes the stop of an orphaned stopping run (stop! with no live job pauses it) and leaves it
+  # paused; why it was stopping (the operator, or activity) stays in its details.
+  def finish_stop(row)
+    for_activity = paused_for_activity?(row)
+    return nil unless ScheduledRunJob.stop!(row, live: false, for_activity: for_activity) == :paused
+
+    Rails.logger.info("#{LOG_TAG} paused a run that was stopping when its job was lost (#{row.operation_id}); " \
+                      "#{for_activity ? 'it resumes after the next idle period' : 'not resumed'}")
     nil
   end
 
-  def started_message(row)
-    "#{LOG_TAG} started scheduled run #{row.operation_id}: setting on, supervisor up #{minutes_since(booted_at)} min " \
-      "(>= #{BOOT_GRACE.in_minutes.to_i}), no scheduled run active, last scheduled run #{ago(last_scheduled_run_at)}, " \
-      "last compaction run #{ago(last_compaction_at)}, both before the last nightly slot #{due_since.iso8601}"
+  # @return [String, nil] why the machine isn't idle yet
+  def idle_blocker
+    return nil if idle_since <= needed_idle.ago
+
+    "idle #{minutes_since(idle_since)} min (< #{needed_idle.in_minutes.to_i}#{' (fallback)' if fallback?}) since #{idle_since.iso8601}"
   end
 
-  # The previous fire time of the compaction entry's schedule (ScheduledRun's steps are this
-  # environment's recurring.yml section), read the way Solid Queue reads it: Fugit, in
-  # SolidQueue.time_zone when set, else the system's. OVERDUE_AFTER ago when there is no such
-  # entry or its schedule can't be parsed.
+  # @return [String, nil] why a new run can't start: one per idle period, and the minimum gap
+  def start_blocker
+    return nil if last_start_at.nil?
+    return "a scheduled run started at #{last_start_at.iso8601}, after the latest activity" if activity_at.nil? || last_start_at >= activity_at
+
+    gap = AppSettings.scheduled_run_number(:scheduled_run_min_gap_hours).hours
+    "the last scheduled run started #{minutes_since(last_start_at)} min ago (< #{gap.in_hours.to_i} h)" if last_start_at > gap.ago
+  end
+
+  # The idle period a start or a resume needs: the setting, or FALLBACK_IDLE while no run has finished
+  # for FALLBACK_AFTER.
   #
-  # @return [Time]
-  def due_since
-    @due_since ||= previous_slot(ScheduledRun.steps.find(&:compaction?)&.schedule) || OVERDUE_AFTER.ago
+  # @return [ActiveSupport::Duration]
+  def needed_idle
+    @needed_idle ||= begin
+      idle = AppSettings.scheduled_run_number(:scheduled_run_idle_minutes).minutes
+      fallback? ? [ idle, FALLBACK_IDLE ].min : idle
+    end
   end
 
-  # @param schedule [String, nil] a recurring.yml schedule ("at 3am every day")
-  # @return [Time, nil] its previous fire time; nil unless it is a cron-like schedule
-  def previous_slot(schedule)
-    return nil if schedule.blank?
+  # @return [Boolean] true while no scheduled run has finished (completed) for FALLBACK_AFTER
+  def fallback?
+    return @fallback if defined?(@fallback)
 
-    cron = Fugit.parse(schedule, multi: :fail)
-    return nil unless cron.respond_to?(:previous_time)
-
-    zone = SolidQueue.time_zone
-    cron = Fugit.parse("#{cron.to_cron_s} #{zone}", multi: :fail) if cron.respond_to?(:zone) && cron.zone.nil? && zone.present?
-    cron.previous_time.utc
-  rescue StandardError => e
-    Rails.logger.debug { "#{LOG_TAG} can't read schedule #{schedule.inspect}: #{e.class}: #{e.message}" }
-    nil
+    last_finish = OperationProgress.where(operation_type: ScheduledRunJob::OPERATION_TYPE, status: "completed").maximum(:finished_at)
+    @fallback = last_finish.nil? || last_finish < FALLBACK_AFTER.ago
   end
+
+  # @return [Time] when the idle period began: the latest activity or the supervisor's start, whichever is later
+  def idle_since = [ activity_at, booted_at ].compact.max
+
+  def idle_reason
+    "idle #{minutes_since(idle_since)} min (>= #{needed_idle.in_minutes.to_i}#{', 24-hour fallback' if fallback?}), " \
+      "latest activity #{ago(activity_at)}, supervisor up #{minutes_since(booted_at)} min"
+  end
+
+  # @return [Time, nil] the latest MCP tool call, operator-UI or REST request
+  def activity_at
+    return @activity_at if defined?(@activity_at)
+
+    @activity_at = ActivityMark.latest_activity_at
+  end
+
+  # @return [Time] when the run last started or was resumed
+  def running_since(row)
+    resumed = row.details.to_h["resumed_at"]
+    (resumed && Time.zone.parse(resumed)) || row.started_at
+  end
+
+  def paused_for_activity?(row) = row.details.to_h["paused_for"] == ScheduledRunJob::PAUSED_FOR_ACTIVITY
+
+  def step_number(row) = row.details.to_h["index"].to_i + 1
 
   # The oldest live supervisor's start. A supervisor is "live" while it still beats
   # (SolidQueue.process_alive_threshold); one left by a power cut is ignored until pruned. The
@@ -146,17 +207,18 @@ class ScheduledRunCatchUpJob < ApplicationJob
                                     .where(last_heartbeat_at: SolidQueue.process_alive_threshold.ago..).minimum(:created_at)
   end
 
-  # @return [Time, nil] when the latest scheduled run started, whatever its outcome
-  def last_scheduled_run_at
-    @last_scheduled_run_at ||= OperationProgress.where(operation_type: ScheduledRunJob::OPERATION_TYPE).maximum(:started_at)
+  # @return [Time, nil] when the latest scheduled run first started, whatever its outcome (a resume
+  #   keeps a run's started_at)
+  def last_start_at
+    return @last_start_at if defined?(@last_start_at)
+
+    @last_start_at = OperationProgress.where(operation_type: ScheduledRunJob::OPERATION_TYPE).maximum(:started_at)
   end
 
-  # @return [Time, nil] when the latest compaction run started
-  def last_compaction_at
-    @last_compaction_at ||= CompactionRun.maximum(:started_at)
+  def log_skip(reason)
+    Rails.logger.debug { "#{LOG_TAG} skipped: #{reason}" }
+    nil
   end
-
-  def since_due?(time) = time.present? && time >= due_since
 
   def minutes_since(time) = ((Time.current - time) / 60).floor
 
