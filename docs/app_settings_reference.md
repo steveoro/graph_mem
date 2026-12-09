@@ -63,6 +63,16 @@ Never applied: different keys ("Port (dev)" / "Port (test)"), a changed unit ("5
 
 Read uncached and clamped to their ranges right after each dream-state run's relationship discovery phase (`RelationDiscoveryFinishJob`); a candidate that falls below the bar goes back to counting, and a confirmed, suspended or ignored verb keeps its status. Each change writes an audit row.
 
+**Relation links** (Dream State R3-3a, the same panel; `RelationLinkWriter` and `RelationLinkReverts`, see [dream_state.md](dream_state.md#writing-the-edges-and-correcting-itself-r3-3a)):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `relation_links_auto_apply` | `false` | At the end of each dream-state run, write the edges of the confirmed verbs: one undoable change set per run (`dream.relation_links`), listed on Activity and on the Relation vocabulary page. A pair whose facts give two different confirmed relations is queued in Review instead. Off, runs still count and learn the verbs, and still read the reverts of earlier edges. |
+| `relation_links_per_run` | `100` (1 to 1000) | The most edges one run writes, besides the fixed caps of 25 per verb and shape and 10 per named entity. What the caps leave, the next run finds again. |
+| `relation_verb_max_revert_rate` | `20` (1 to 100) | A confirmed verb is suspended when this percent of its edges of the last 90 days (after its Resume) were removed by a person or an agent or undone with their run, counted from 10 edges. Both bounds are inclusive: 2 of 10 suspends. An ended edge doesn't count. |
+
+Read uncached and clamped, in the same job, after the counting.
+
 Boolean flags consumed by background workers use direct database reads so Solid Queue processes see UI changes without restart.
 
 ## Database Backup
