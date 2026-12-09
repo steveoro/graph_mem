@@ -108,6 +108,45 @@ RSpec.describe RelationLinkWriter do
     expect(refactor.reload).to be_present
   end
 
+  describe "a pair whose readings share a type and differ only in direction (a mutual need)" do
+    let!(:task_a) { fs_member!(project, "SynthTaskA", "Task") }
+    let!(:task_b) { fs_member!(project, "SynthTaskB", "Task") }
+    let(:depends) { MemoryRelation.where(relation_type: "depends_on", from_entity_id: [ task_a.id, task_b.id ], to_entity_id: [ task_a.id, task_b.id ]) }
+
+    def mutual_need_row
+      AppSettings.relation_links_auto_apply = true
+      fs_observe!(task_a, "Needs SynthTaskB first.")
+      fs_observe!(task_b, "Requires SynthTaskA first.")
+      expect(dream!([ task_a, task_b ])).to include("exceptions" => 1, "written" => {})
+      mention_rows.sole
+    end
+
+    it "queues one row with both readings, the first as its default" do
+      row = mutual_need_row
+
+      expect(row.payload["evidence"]["mappings"].map { |m| [ m["verb"], m["relation_type"], m["from_entity_id"], m["to_entity_id"] ] })
+        .to eq([ [ "need", "depends_on", task_a.id, task_b.id ], [ "require", "depends_on", task_b.id, task_a.id ] ])
+      expect(row.payload).to include("from_entity_id" => task_a.id, "to_entity_id" => task_b.id, "relation_type" => "depends_on")
+      expect(depends).to be_empty
+    end
+
+    it "writes B→A through the applier (the MCP path) given the swapped ends" do
+      row = mutual_need_row
+      swapped = { relation_type: "depends_on", from_id: task_b.id, to_id: task_a.id }
+
+      expect(CompactionReviewApplier.preview(row, swapped)[:effects]).to eq([ "Creates 'SynthTaskB' depends_on 'SynthTaskA'" ])
+      expect(CompactionReviewService.apply(row.row_uuid, swapped)).to include(success: true)
+      expect(depends.pluck(:from_entity_id, :to_entity_id)).to eq([ [ task_b.id, task_a.id ] ])
+    end
+
+    it "writes A→B, the first reading, given the type alone" do
+      row = mutual_need_row
+
+      expect(CompactionReviewService.apply(row.row_uuid, { relation_type: "depends_on" })).to include(success: true)
+      expect(depends.pluck(:from_entity_id, :to_entity_id)).to eq([ [ task_a.id, task_b.id ] ])
+    end
+  end
+
   it "never auto-applies a mention row, dismisses it once any edge links the pair, and a Dismiss keeps the pair unlinked" do
     AppSettings.relation_links_auto_apply = true
     step = steps.first

@@ -1,12 +1,15 @@
 - from_id = payload["from_id"] || payload["from_entity_id"]
 - to_id = payload["to_id"] || payload["to_entity_id"]
--# R3-3a: a mention row's select offers each confirmed mapping first, read as the edge it writes.
+-# R3-3a: a mention row's select offers each confirmed mapping first, read as the edge it writes; its value
+-# ("mapping:<index>") names the mapping, so two readings of one type keep their own direction (ReviewController).
 - mappings = payload["rule"] == "mention" ? Array(payload.dig("evidence", "mappings")) : []
 - names = MemoryEntity.where(id: [ from_id, to_id, *mappings.flat_map { |m| [ m["from_entity_id"], m["to_entity_id"] ] } ]).pluck(:id, :name).to_h
-- mapped = mappings.map { |m| [ "#{names[m['from_entity_id'].to_i]} #{m['relation_type']} #{names[m['to_entity_id'].to_i]} (#{m['verb']})", m["relation_type"] ] }
+- mapped = mappings.each_with_index.map { |m, index| [ "#{names[m['from_entity_id'].to_i]} #{m['relation_type']} #{names[m['to_entity_id'].to_i]} (#{m['verb']})", "mapping:#{index}" ] }
+- current = mappings.index { |m| m["relation_type"] == payload["relation_type"] && [ m["from_entity_id"], m["to_entity_id"] ].map(&:to_i) == [ from_id, to_id ].map(&:to_i) }
 %p= "#{payload['confidence_band'].to_s.humanize} band, score #{payload['score'] || '—'}. #{payload['explanation']}"
 = render "review/entity_search_select", row: row, field_name: "from_id", label_text: "From", current_id: from_id, current_name: names[from_id.to_i] || payload["from_name"]
 = render "review/entity_search_select", row: row, field_name: "to_id", label_text: "To", current_id: to_id, current_name: names[to_id.to_i] || payload["to_name"]
 = label_tag "relation-type-#{row.row_uuid}", "Relation type", class: "ui-label"
-= select_tag "relation_type", options_for_select(mapped + ((RelationVocabulary.types | [ payload["relation_type"].to_s ].reject(&:blank?)) - mapped.map(&:last)), payload["relation_type"]),
+= select_tag "relation_type", options_for_select(mapped + ((RelationVocabulary.types | [ payload["relation_type"].to_s ].reject(&:blank?)) - mappings.map { |m| m["relation_type"] }),
+                                                 current ? "mapping:#{current}" : payload["relation_type"]),
   id: "relation-type-#{row.row_uuid}", class: "ui-input"

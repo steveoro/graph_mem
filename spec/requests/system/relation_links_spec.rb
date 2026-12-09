@@ -85,8 +85,41 @@ RSpec.describe "System › Relation links", type: :request do
 
     options = html.css("select[name='relation_type'] option")
     expect(options.first(2).map { |option| [ option.text, option["value"] ] })
-      .to eq([ [ "SynthService implements SynthStep (add)", "implements" ], [ "SynthStep modifies SynthService (refactor)", "modifies" ] ])
-    expect(options.map { |option| option["value"] }.count("modifies")).to eq(1)
+      .to eq([ [ "SynthService implements SynthStep (add)", "mapping:0" ], [ "SynthStep modifies SynthService (refactor)", "mapping:1" ] ])
+    expect(options.map { |option| option["value"] }).not_to include("implements", "modifies")
+    expect(options.map { |option| option["value"] }).to include("depends_on")
+  end
+
+  it "writes the reading chosen on the card, its direction included, when two readings share a type" do
+    RelationVerbSeed.ensure!
+    AppSettings.relation_links_auto_apply = true
+    task_a = fs_member!(project, "SynthTaskA", "Task")
+    task_b = fs_member!(project, "SynthTaskB", "Task")
+    run = CompactionRun.create!(status: "completed", phase: "relationship_discovery", stats: {}, started_at: Time.current)
+    MaintenanceReport.create!(report_type: RelationDiscoveryRun::REPORT_TYPE, data: {
+      "source_ref" => run.id, "finished_at" => Time.current.iso8601, "holders" => 2, "skips" => {}, "verbs" => {},
+      "candidates" => [ [ task_a.id, task_b.id, fs_observe!(task_a, "Needs SynthTaskB first.").id, "need", "knowledge_knowledge" ],
+                        [ task_b.id, task_a.id, fs_observe!(task_b, "Requires SynthTaskA first.").id, "require", "knowledge_knowledge" ] ]
+    })
+    RelationLinkWriter.call(run)
+    row = MaintenanceReportRow.find_by!(kind: "relationship_proposal")
+    second = row.payload["evidence"]["mappings"].index { |m| m["from_entity_id"] == task_b.id }
+
+    get review_row_path(row.row_uuid)
+    options = html.css("select[name='relation_type'] option")
+    expect(options.first(2).map { |option| [ option.text, option["value"] ] })
+      .to eq([ [ "SynthTaskA depends_on SynthTaskB (need)", "mapping:0" ], [ "SynthTaskB depends_on SynthTaskA (require)", "mapping:1" ] ])
+    expect(html.at_css("select[name='relation_type'] option[selected]")["value"]).to eq("mapping:0")
+    expect(options.map { |option| option["value"] }).not_to include("depends_on")
+
+    card = { relation_type: "mapping:#{second}", from_id: task_a.id, to_id: task_b.id } # the entity fields post the row's ends
+    get review_row_preview_path(row.row_uuid), params: card
+    expect(response.body).to include("Creates &#39;SynthTaskB&#39; depends_on &#39;SynthTaskA&#39;")
+    post review_row_apply_path(row.row_uuid), params: card
+
+    expect(MemoryRelation.where(relation_type: "depends_on", from_entity_id: [ task_a.id, task_b.id ], to_entity_id: [ task_a.id, task_b.id ])
+                         .pluck(:from_entity_id, :to_entity_id)).to eq([ [ task_b.id, task_a.id ] ])
+    expect(row.reload.status).to eq("approved")
   end
 
   it "refuses to remove a learned type's accepted row while a verb maps to it" do
