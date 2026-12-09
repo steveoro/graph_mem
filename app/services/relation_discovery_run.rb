@@ -5,16 +5,21 @@
 # `get_maintenance_reports`' enum doesn't change), found by the run's id, added to after each holder,
 # and written into `relation_verbs` when phase 5 ends, by RelationDiscoveryFinishJob (outside the run's
 # row lock). Counts are the run's own, never summed across
-# runs; `dream_state_status` gains no stat. Its data:
+# runs; `dream_state_status` gains no stat. Since R3-3a it also keeps each use as a candidate edge
+# (`candidates`: holder, mentioned entity, fact, verb, shape) and what RelationLinkWriter did with them
+# (`links`, written once). Its data:
 #
 #   { "source" => "compaction_run", "source_ref" => 12, "started_at" => "…", "finished_at" => "…",
 #     "holders" => 31, "skips" => { "skipped_related" => 40, "none" => 9, … },
 #     "verbs" => { "add|knowledge_code" => { "uses" => 5, "pairs" => 4, "holders" => 3, "passive" => 1,
-#                                            "types" => { "Step > Service" => 5 }, "examples" => [41, 57, 90] } } }
+#                                            "types" => { "Step > Service" => 5 }, "examples" => [41, 57, 90] } },
+#     "candidates" => [[7, 9, 41, "add", "knowledge_code"], …], "links" => { "written" => { "add|knowledge_code" => 4 }, … } }
 class RelationDiscoveryRun
   REPORT_TYPE = "relation_discovery_run"
   SOURCE = "compaction_run"
   MAX_EXAMPLES = 3
+  # A candidate edge, as stored in the report.
+  CANDIDATE_FIELDS = %i[holder_id mentioned_id observation_id verb shape].freeze
 
   class << self
     # Adds one holder's counts to the run's report.
@@ -29,7 +34,17 @@ class RelationDiscoveryRun
         data["holders"] += 1 if result.uses.any?
         result.skips.each { |key, count| data["skips"][key] = data["skips"].fetch(key, 0) + count }
         result.uses.group_by { |use| "#{use.verb}|#{use.shape}" }.each { |key, uses| add(data["verbs"][key] ||= empty_verb, uses) }
+        data["candidates"] = data["candidates"].to_a + result.uses.map { |use| use.to_h.values_at(*CANDIDATE_FIELDS) }
       end
+    end
+
+    # Stamps what the run's link pass did (RelationLinkWriter): a report with `links` is never written again.
+    #
+    # @param run [CompactionRun]
+    # @param links [Hash] the pass's counts
+    # @return [void]
+    def links!(run, links)
+      update(run) { |data| data["links"] = links }
     end
 
     # Ends the run's counting: stamps the report, seeds the vocabulary if needed, writes each (verb,
@@ -66,7 +81,7 @@ class RelationDiscoveryRun
 
     def initial_data(run)
       { "source" => SOURCE, "source_ref" => run.id, "started_at" => Time.current.iso8601, "finished_at" => nil, "holders" => 0,
-        "skips" => {}, "verbs" => {} }
+        "skips" => {}, "verbs" => {}, "candidates" => [] }
     end
 
     def empty_verb = { "uses" => 0, "pairs" => 0, "holders" => 0, "passive" => 0, "types" => {}, "examples" => [] }

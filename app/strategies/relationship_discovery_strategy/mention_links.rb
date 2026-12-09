@@ -3,8 +3,8 @@
 class RelationshipDiscoveryStrategy
   # Phase 5's third rule (Dream State R3-2, plan item 1): a fact on one entity (the holder) that names
   # another entity of its project (the mentioned one) with no relation between the two. It counts the
-  # fact's wording (MentionWording) per verb and shape; it never queues a row and never writes an edge
-  # (R3-3 writes the edges of confirmed verbs). Deterministic, no LLM: it reads the facts' keyword
+  # fact's wording (MentionWording) per verb and shape; it never queues a row and never writes an edge:
+  # each use is a candidate edge, which RelationLinkWriter writes for a confirmed verb (R3-3a). Deterministic, no LLM: it reads the facts' keyword
   # paths (FactKeywords), computing any pending one first, and never changes them.
   #
   # A (fact, mentioned entity) counts as a use when every check passes; else it counts under the
@@ -16,7 +16,7 @@ class RelationshipDiscoveryStrategy
   # wording: `negated` (a negator before the name), `other_subject` or `none`.
   #
   #   result = MentionLinks.new.call(step.id, scope_entity_ids: subtree_ids)
-  #   result.uses.first # => #<data Use mentioned_id=9, observation_id=41, verb="add", shape="knowledge_code", ...>
+  #   result.uses.first # => #<data Use holder_id=7, mentioned_id=9, observation_id=41, verb="add", shape="knowledge_code", ...>
   #   result.skips      # => { "skipped_related" => 2, "none" => 1 }
   class MentionLinks
     SKIPS = %w[stale_path skipped_root skipped_code_pair skipped_related skipped_ended skipped_tree skipped_suppressed
@@ -30,7 +30,7 @@ class RelationshipDiscoveryStrategy
     MAX_DEPTH = 50
 
     # One qualifying use: `type_pair` is "<holder type> > <mentioned type>".
-    Use = Data.define(:mentioned_id, :observation_id, :verb, :shape, :passive, :type_pair)
+    Use = Data.define(:holder_id, :mentioned_id, :observation_id, :verb, :shape, :passive, :type_pair)
     Result = Data.define(:uses, :skips)
 
     # @param pair [Array(Integer, Integer)] two entity ids, either order
@@ -87,7 +87,7 @@ class RelationshipDiscoveryStrategy
         next skip("skipped_removal") if removal
         next skip(reading.verb) if NOT_A_VERB.include?(reading.verb)
 
-        Use.new(mentioned_id: entity.id, observation_id: fact.id, verb: reading.verb, shape: shape, passive: reading.passive,
+        Use.new(holder_id: holder.id, mentioned_id: entity.id, observation_id: fact.id, verb: reading.verb, shape: shape, passive: reading.passive,
                 type_pair: "#{holder.entity_type} > #{entity.entity_type}")
       end
     end
