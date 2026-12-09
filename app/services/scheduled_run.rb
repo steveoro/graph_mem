@@ -2,7 +2,7 @@
 
 # What "Run all scheduled jobs now" runs (1.81.0): every job of ORDER, once, in that order: a backup
 # first, then the jobs that delete or merge, then the ones that read what those changed. Since Dream
-# State R3-3b (answers 21 and 26 of docs/plans/relation-discovery-plan.md) the steps are ORDER itself,
+# State R3-3b (answers 21 and 26 of docs/plans/done/relation-discovery-plan.md) the steps are ORDER itself,
 # in every environment, each behind its own setting (SETTINGS); a step's schedule is its job's first
 # schedule in this environment's section of config/recurring.yml, nil when it has none (production
 # keeps only the backups, garbage collection and the export cleanup there: the idle trigger starts the

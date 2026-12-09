@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Dream State R3-2 (docs/plans/relation-discovery-plan.md, item 3): one row per (verb, shape) that
+# Dream State R3-2 (docs/plans/done/relation-discovery-plan.md, item 3): one row per (verb, shape) that
 # dream state's mention rule counts, with the operator's decision about it. `verb` is MentionWording's
 # key ("add", "cause by"), `shape` the holder's and the mentioned entity's class ("knowledge_code").
 # Counts are the latest run's, recomputed by every run; the mapping (`relation_type`, `direction`) is

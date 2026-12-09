@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Dream State R3-3b (docs/plans/relation-discovery-plan.md, item 8): when the operator UI and the REST API
+# Dream State R3-3b (docs/plans/done/relation-discovery-plan.md, item 8): when the operator UI and the REST API
 # were last used, one row per source ("ui", "api"), for the idle trigger (ScheduledRunCatchUpJob). MCP
 # activity is read from tool_invocations. Not a graph table: no graph_mem-sql format change (v2's
 # max_schema moves).

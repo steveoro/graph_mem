@@ -67,8 +67,8 @@ The first lines of a script are comments, written by `SqlExport::Writer`. The fi
 
 ```
 -- graph_mem-sql v2
--- app: 1.98.0
--- schema: 20261204120000
+-- app: 1.99.0
+-- schema: 20261209120000
 -- exported_at: 2026-12-10T10:00:00Z
 -- roots: SynthPrj (Project)
 -- counts: entities=84 observations=912 relations=140 refs=3

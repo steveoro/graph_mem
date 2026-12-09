@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The scheduled run's starter: the idle trigger (Dream State R3-3b, item 8 of
-# docs/plans/relation-discovery-plan.md; the boot catch-up of 1.86.0 before). Every 5 minutes
+# docs/plans/done/relation-discovery-plan.md; the boot catch-up of 1.86.0 before). Every 5 minutes
 # (config/recurring.yml, production) it starts "Run all scheduled jobs now" (ScheduledRunJob, trigger
 # "idle") when nothing has used graph_mem for a while, stops that run when someone comes back, and
 # resumes it at its step after the next idle period. No run starts at a fixed time any more.

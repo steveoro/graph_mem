@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Dream State R3-3b: operator-UI and REST API requests are activity for the idle trigger (ActivityMark);
-# their live polls aren't (answer 18 of docs/plans/relation-discovery-plan.md).
+# their live polls aren't (answer 18 of docs/plans/done/relation-discovery-plan.md).
 RSpec.describe "Activity stamps", type: :request do
   include ActiveSupport::Testing::TimeHelpers
 

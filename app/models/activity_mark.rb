@@ -3,7 +3,7 @@
 # When the operator UI and the REST API were last used (Dream State R3-3b, the idle trigger of
 # ScheduledRunCatchUpJob): one row per source, "ui" or "api", with its latest time. The stamp is
 # written by ApplicationController's before_action, at most once a minute per process and source;
-# polls don't stamp (answer 18 of docs/plans/relation-discovery-plan.md). MCP activity isn't stamped
+# polls don't stamp (answer 18 of docs/plans/done/relation-discovery-plan.md). MCP activity isn't stamped
 # here: it is the latest tool_invocations row (one per tool call).
 #
 #   ActivityMark.stamp!("ui")        # => true (written), or false (this process stamped it < 1 min ago)
