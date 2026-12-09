@@ -4,11 +4,10 @@ Open and unscheduled. Planned work lives in the plans next to this file; what is
 under "Scheduled" and nowhere else.
 
 ## Scheduled
-Planned in the R3 train (answer 23 of `docs/plans/relation-discovery-plan.md`, 1.99.0):
+Planned after 1.99.0, under `[Unreleased]`, for the next version (answers 23 and 33 of `docs/plans/done/relation-discovery-plan.md`):
 - A number typed on the Search page opens that entity id (the rest of the old "smart search" idea shipped: names, aliases and descriptions rank in `search`). Independent operator-UI PR.
 - Activity feed filters (kind, actor, tool) and an app-wide "?" keyboard help overlay (from UI-8). Same PR.
 - A graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`, `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`. Independent PR.
-- The `FactKeywordsJob` overlap with a scheduled run (`perform_now` skips `limits_concurrency`, so the step can ask the LLM about the same pending facts twice): a database advisory lock in `FactKeywordsJob#perform`, in R3-3.
 
 ## Management UI
 - UI-8 polish still open and unscheduled: a command palette, saved searches, and dark mode (the light/dark theme switch). See `docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7.

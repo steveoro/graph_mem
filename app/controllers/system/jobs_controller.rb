@@ -11,6 +11,9 @@ module System
     # Stop also while stopping: with no job left to run the steps (a shutdown), it pauses at once.
     SCHEDULED_RUN_ACTIONS = { idle: %w[start], running: %w[stop], stopping: %w[stop], paused: %w[resume start_over] }.freeze
 
+    # The cards' poll isn't activity for the idle trigger either (R3-3b, ActivityMark).
+    skip_before_action :stamp_activity, only: :cards
+
     # GET /system/jobs
     def index
       @snapshot = MaintenanceDashboardSnapshot.call

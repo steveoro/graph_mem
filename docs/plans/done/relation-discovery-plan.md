@@ -1,7 +1,12 @@
 # Plan: Dream State R3, relations from mentions
 
+**✅ DONE:** shipped as **1.99.0** in seven PRs after the plan (#219): R3-0 as #230, the housekeeping PR as #231, R3-1 as
+#233, the `tree_walk` fix as #235, R3-2 as #236, R3-3a as #237, and R3-3b (the idle trigger), which carried the release.
+The two independent PRs of answer 23 follow it, for the next version (answer 33). See "As built (R3-3b)" at the end,
+and item 9 and "What stays out" for what this plan leaves open.
+
 > Status: draft, 2026-12-02, written on `main` at 1.97.0 (`8da09929`). It plans the Dream State plan's R3
-> ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R3"), narrowed to the candidate rule that
+> ([`dream-state-semantics-plan.md`](../dream-state-semantics-plan.md), "R3"), narrowed to the candidate rule that
 > answers Steve's question about project scans, and places the other three (item 9). **Revised the same day with
 > Steve's redesign** (see "Answers"): no review row per edge, but verbs learned from counts, one confirmation per
 > verb, edges written automatically during idle time and suspended by their reverts, and an idle trigger for the
@@ -16,6 +21,8 @@
 > uses, the change verbs are seeded as a new `modifies`, and a `tree_walk` fix follows R3-1.
 > **Amended 2026-12-09 with answer 32** (Steve), on `main` at `efff9d2d`: R3-3 ships as two PRs, R3-3a (writing the
 > edges) and R3-3b (the idle trigger), which carries the 1.99.0 release.
+> **Amended 2026-12-09 with answer 33** (Steve), on `main` at `1ae1a771`: 1.99.0 is released with R3-3b; answer 23's two
+> independent PRs follow it, for the next version.
 
 ## Context
 
@@ -37,7 +44,7 @@ the edges by itself while the machine is idle, and stops a verb whose edges peop
 
 Decisions this plan builds on: measure first (Dream State Decision 4); a new rule doesn't act before its output
 is shown to be right (the R3 sketch's shadow, here: counting before confirmation, and reverts after it);
-unattended writers never reactivate an ended edge (R2, [`done/relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md),
+unattended writers never reactivate an ended edge (R2, [`done/relation-lifecycle-plan.md`](relation-lifecycle-plan.md),
 item 5) and "a revert sticks" (R2, item 7, rule 4).
 
 ### What the code does today
@@ -614,7 +621,7 @@ dream-state compaction: **the scheduled run starts after 1 hour with no MCP requ
 | Rule | Where it goes | Why |
 |---|---|---|
 | **Co-mention**: two entities named together in facts of a third, several times | later, after the mention rule has run with auto-apply | It reads the same paths, but it says the two share a context, not how they relate: there is no verb between them to learn. |
-| **Embedding-near entities of different types** | later, after 1.98.0 | Nearness across types mostly means one thing typed twice, which is a merge question (dream state merges only the same type), not an edge, and it carries no verb either. It would use the vector plan's `VectorQuery` (step 3, PR D, 1.98.0) with exact queries: the ANN path is deferred, and PR C shipped no `vector_search_mode` ([`mariadb-vector-search-plan.md`](done/mariadb-vector-search-plan.md), step 2, "Decisions (Dec 2, 2026)"), and 506 entities don't need it. |
+| **Embedding-near entities of different types** | later, after 1.98.0 | Nearness across types mostly means one thing typed twice, which is a merge question (dream state merges only the same type), not an edge, and it carries no verb either. It would use the vector plan's `VectorQuery` (step 3, PR D, 1.98.0) with exact queries: the ANN path is deferred, and PR C shipped no `vector_search_mode` ([`mariadb-vector-search-plan.md`](mariadb-vector-search-plan.md), step 2, "Decisions (Dec 2, 2026)"), and 506 entities don't need it. |
 | **A two-hop path implying a missing edge** | out | A traversal already finds a two-hop path (`max_depth` 2 by default, `traverse_graph_tool.rb:21`), so a shortcut edge adds a second path, not knowledge; and `part_of`, the one transitive type, is already a tree. |
 
 ## 10. The MCP surface
@@ -739,8 +746,9 @@ Added by answer 23, first in the train. File:line references here are to `62e40e
 ## Order, size and version
 
 R3-0, then four PRs (answer 32 splits R3-3 in two); only R3-3b carries a version. Answer 23 puts a housekeeping PR
-after R3-0 and two independent PRs after R3-3b in the same release; they aren't R3 and have no row here. Answer 30
-puts the `tree_walk` fix right after R3-1; it isn't R3 either, but its row says why it comes there.
+after R3-0 and two independent PRs after R3-3b; they aren't R3 and have no row here. Answer 33 releases 1.99.0 with
+R3-3b, so the two independent PRs follow the release under `[Unreleased]`, for the next version. Answer 30 puts the
+`tree_walk` fix right after R3-1; it isn't R3 either, but its row says why it comes there.
 
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
@@ -749,7 +757,7 @@ puts the `tree_walk` fix right after R3-1; it isn't R3 either, but its row says 
 | **`tree_walk` fix** | Answer 30: the `tree_walk` phase stops building its entity list with one query per entity, on every batch (`CompactionTraversal#tree_walk_ids`); after the copy's scan it took 190 s instead of 4.56 s ("Kickoff measurements", 9), so it lands before R3-2 adds work to every run. Measured on the copy (607 entities, 596 child edges): building the list took 381 ms in 596 queries before and 1.7 ms in 3 after, the same ids in the same order | small | none, CHANGELOG under `[Unreleased]` |
 | **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answers 13 and 29), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, `modifies` (answer 29), the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review checks it ships the approved MCP entries 2 and 3 | about 2,650 | none |
 | **R3-3a** | Writing (items 5 and 7.4): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; a scan leaves the exception rows alone; `docs/guides/ui-guide.md`'s *Last run* list, Remove and suspension line. Its review checks it ships the approved MCP entries 1 and 4 and entry 5's last clause | about 2,000 | none, CHANGELOG under `[Unreleased]` |
-| **R3-3b** | The idle trigger (item 8): the `activity_marks` migration, the stamps, the idle start, the yield and resume; production's night entries dropped and the steps read from `ScheduledRun::ORDER` (answer 21); the advisory lock in `FactKeywordsJob#perform` (answer 23); `docs/guides/ui-guide.md`'s trigger parts; the 1.99.0 release. Its review checks it ships the approved MCP entry 6 | about 1,000 | **1.99.0** |
+| **R3-3b** | The idle trigger (item 8): the `activity_marks` migration, the stamps, the idle start, the yield and resume; production's night entries dropped and the steps read from `ScheduledRun::ORDER` (answer 21); the advisory lock in `FactKeywordsJob#perform` (answer 23); `docs/guides/ui-guide.md`'s trigger parts; the 1.99.0 release (answer 33). Its review checks it ships the approved MCP entry 6 | about 1,000 | **1.99.0**, shipped |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
   and confirmation come before anything writes edges, so the first release's runs already show the verbs Steve will
@@ -758,14 +766,16 @@ puts the `tree_walk` fix right after R3-1; it isn't R3 either, but its row says 
 - **If R3-2 passes the ~3,000-line stop,** the new-type path moves to R3-3 (learned verbs then map only to existing
   types until the release), and `modifies` with its four seed rows (answer 29) move with it.
 - **Against the vector search train:** **C → E → D → G → H → I** (1.98.0), then **R3-0 → housekeeping → R3-1 →
-  the `tree_walk` fix → R3-2 → R3-3a → R3-3b → the two independent PRs** (1.99.0, answers 23, 30 and 32).
+  the `tree_walk` fix → R3-2 → R3-3a → R3-3b** (1.99.0, answers 23, 30, 32 and 33), then **the two independent PRs**,
+  under `[Unreleased]`, for the next version (answer 33).
   R3 runs no vector query, so it needs nothing from 1.98.0; its embeddings are a handful of short phrases through
   `EmbeddingService`, compared in Ruby. Two contacts: PR I moves v2's `max_schema` before R3's migrations do, and
   the embedding-near rule (item 9) would use D's `VectorQuery`. The vector plan's release table listed R3 as
   unnumbered; R3-1's kickoff wrote 1.99.0 there.
 - **Version:** `lib/graph_mem/version.rb` is 1.97.0 and 1.98.0 is the vector train's, so R3 is **1.99.0**. R3-3b's
-  kickoff confirms it (answer 32), then runs `bin/rails graph_mem:sync_skill_version`. Each PR stays under the
-  ~3,000-line stop, with the usual push-and-continue checkpoints.
+  kickoff confirms it (answer 32), then runs `bin/rails graph_mem:sync_skill_version`. Answer 33 confirms it: 1.99.0
+  is released with R3-3b, and the two independent PRs of answer 23 are not in it. Each PR stays under the ~3,000-line
+  stop, with the usual push-and-continue checkpoints.
 
 ## Measure before the kickoff
 
@@ -1006,7 +1016,7 @@ Answers 21 to 26 came on 2026-12-04, after the plan merged (#219):
     3. R3-1 → R3-2 → R3-3, where R3-3 also gets a database advisory lock in `FactKeywordsJob#perform`: the scheduled
        run's `perform_now` skips `limits_concurrency` (`fact_keywords_job.rb:12`), so the step can overlap a queued
        job; whichever path doesn't get the lock skips;
-    4. two independent PRs:
+    4. two independent PRs (**amended by answer 33**: after the 1.99.0 release, for the next version):
        - operator UI: a number typed on the Search page opens that entity id; Activity feed filters (kind, actor,
          tool); an app-wide "?" keyboard help overlay;
        - a graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`,
@@ -1046,11 +1056,13 @@ Answers 27 to 30 came on 2026-12-04, at R3-1's kickoff, from its measurements ("
       version: its CHANGELOG lines go under `[Unreleased]`;
     - R3-3b, "the idle trigger": item 8, the `FactKeywordsJob` advisory lock (answer 23), MCP entry 6 and
       `docs/guides/ui-guide.md`'s trigger parts. It carries the **1.99.0** release.
+33. **1.99.0 is released with R3-3b** (Steve, 2026-12-09; "Order, size and version"). The two independent PRs of
+    answer 23 (the operator UI items, and the graph stats page) follow it under `[Unreleased]`, for the next version.
 
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19). Answers 21 to 32 amend the merged plan.
+one Graphy's first review of this plan raised (19). Answers 21 to 33 amend the merged plan.
 
 ## What stays out
 
@@ -1074,3 +1086,38 @@ one Graphy's first review of this plan raised (19). Answers 21 to 32 amend the m
   only when the run starts and that it yields, plus answer 21: production's night entries go, and the steps are read
   from `ScheduledRun::ORDER` (so development's run gains the backup and garbage collection steps, item 8).
 - Nothing here weakens the `/mcp` lockdown, the anonymizer or the cloud gate.
+
+## As built (R3-3b)
+
+The idle trigger shipped as item 8 says. Choices item 8 and answers 16 to 18 left open:
+
+- **Trigger and flags.** Idle and 24-hour fallback starts both record the trigger `idle`; `catch-up` stays readable
+  on older rows. A run the starter started or resumed carries `yields: true`; the yield sets `paused_for: "activity"`
+  and the status line "Paused for activity at: <step>"; a resume stamps `resumed_at`, so only activity after it
+  stops the run again. The operator's Resume clears `yields` (that run finishes); the operator's Stop clears
+  `paused_for` (that run waits for the operator).
+- **A yielding run cut off by a shutdown** is paused for activity and resumed by the idle rule, the way it started;
+  a run the operator started is resumed at once, as the catch-up did.
+- **The gap** is a setting, `scheduled_run_min_gap_hours` (6, 1 to 24), next to `scheduled_run_idle_minutes` (60,
+  15 to 720), both on Settings › Feature Flags. It counts the first start (`started_at`) of every scheduled run,
+  the operator's and an SQL import's included; compaction runs don't count (answer 24).
+- **The fallback** applies while no scheduled run has *completed* in the last 24 hours: the idle time needed, for a
+  start or a resume, becomes the smaller of the setting and 15 minutes. "One run per idle period" and the gap still
+  hold.
+- **One run per idle period** needs activity after the last start; with a past run and no activity ever recorded,
+  nothing starts.
+- **Polls** that don't stamp: `System::JobsController#cards`, `ReviewController#live` and
+  `Api::V1::ScanProjectsController#show`. Only signed-in UI requests and authenticated REST requests stamp (the
+  API's after its own authentication); the login page never does. `activity_marks` has `source` and `active_at`
+  only, written with an upsert that never moves a time back.
+- **Kept names:** the recurring key `scheduled_run_catch_up`, the class `ScheduledRunCatchUpJob` and the setting
+  `scheduled_run_catch_up_enabled` (relabelled), so nothing outside the app has to follow.
+- **A wake from sleep counts as a boot** (Graphy's round 1 on the R3-3b PR). A suspended host keeps its Solid Queue
+  supervisor, whose start is from before the sleep, so the starter remembers its own last tick (`activity_marks`
+  source `starter`); a tick more than 15 minutes after it (three ticks missed, above
+  `SolidQueue.process_alive_threshold`) records a wake (source `wake`). The wake restarts the boot grace and the idle
+  period, as a supervisor's start does; it is never activity (not for one run per idle period, nor for a yield).
+  After round 2, the gap is measured between the ticks' enqueue times (a tick busy workers perform late is no wake),
+  and the boot grace holds back starts, resumes and cut-off runs only: a going run yields at once, even after a wake.
+- **`FactKeywordsJob`'s lock** is `GET_LOCK('graph_mem.fact_keywords:<database>', 0)`: a run that doesn't get it
+  returns 0 at once.

@@ -9,7 +9,7 @@
 #   # => ["goggles_db", "GogglesDb::AdminGrant", "GogglesDb::User"]
 #
 # The path is stored in memory_observations.keywords (never embedded) and stamped in keywords_at
-# (NULL = pending). FactKeywordsJob computes pending facts after writes and nightly; a project scan
+# (NULL = pending). FactKeywordsJob computes pending facts after writes and in the scheduled run; a project scan
 # computes its own new facts before its reconcile commits.
 #
 #   FactKeywords.compute!(MemoryObservation.active.keywords_pending.limit(500)) # => 500

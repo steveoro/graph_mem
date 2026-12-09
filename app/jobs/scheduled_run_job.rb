@@ -11,8 +11,11 @@
 # A step's outcome is nil (not reached), "running", "waiting" (compaction), "done", "skipped" (its
 # setting is off), "stopped" (it stopped early: it runs again on Resume) or "failed" (logged; the
 # run goes on). Compaction works in slices, so the job re-enqueues itself every COMPACTION_POLL
-# until the compaction run ends. The trigger is "manual" (the button), "catch-up"
-# (ScheduledRunCatchUpJob, 1.86.0) or "sql_import" (an SQL import's "Run full maintenance now"). One switch drives it (System::JobsController#scheduled_run):
+# until the compaction run ends. The trigger is "manual" (the button), "idle" (ScheduledRunCatchUpJob,
+# Dream State R3-3b; "catch-up" from 1.86.0 to 1.98.x) or "sql_import" (an SQL import's "Run full
+# maintenance now"). A run the starter started or resumed yields (details["yields"]): the starter stops
+# it when activity arrives (details["paused_for"] = "activity") and resumes it after the next idle
+# period. One switch drives it (System::JobsController#scheduled_run):
 #
 #   ScheduledRunJob.start!        # idle → running
 #   ScheduledRunJob.stop!(row)    # running → stopping → paused (between steps, or inside the
@@ -34,8 +37,13 @@ class ScheduledRunJob < ApplicationJob
   OPERATION_TYPE = "scheduled_run"
   # details["trigger"]: who started the run (1.86.0). A row from before has none: it reads as manual.
   TRIGGER_MANUAL = "manual"
+  # Dream State R3-3b: the idle trigger (ScheduledRunCatchUpJob), the starter's trigger since then.
+  TRIGGER_IDLE = "idle"
+  # The starter's trigger from 1.86.0 to 1.98.x (rows from then still show it).
   TRIGGER_CATCH_UP = "catch-up"
   TRIGGER_SQL_IMPORT = "sql_import"
+  # details["paused_for"] of a run the starter stopped because activity arrived (R3-3b).
+  PAUSED_FOR_ACTIVITY = "activity"
   COMPACTION_POLL = 1.minute
   # A compaction run in one of these has ended (a paused one ends the step unless we asked for it).
   COMPACTION_ENDED = %w[completed paused failed].freeze
@@ -65,14 +73,15 @@ class ScheduledRunJob < ApplicationJob
 
     # @param steps [Array<ScheduledRun::Step>]
     # @param trigger [String] who started it, kept in the row's details: TRIGGER_MANUAL (the
-    #   operator's button), TRIGGER_CATCH_UP (ScheduledRunCatchUpJob) or TRIGGER_SQL_IMPORT
-    #   (SqlImport::FollowUp)
+    #   operator's button), TRIGGER_IDLE (ScheduledRunCatchUpJob; such a run yields) or
+    #   TRIGGER_SQL_IMPORT (SqlImport::FollowUp)
     # @return [OperationProgress, nil] the new run; nil unless idle (two presses at once start one run)
     def start!(steps: ScheduledRun.steps, trigger: TRIGGER_MANUAL)
       row = with_start_lock do
         next nil unless state == :idle
 
         details = { "index" => 0, "stop_requested" => false, "token" => SecureRandom.hex(8), "trigger" => trigger,
+                    "yields" => trigger == TRIGGER_IDLE,
                     "steps" => steps.map { |step| { "entry" => step.entry, "label" => step.label, "schedule" => step.schedule } } }
         OperationProgress.start!(operation_type: OPERATION_TYPE, total_count: steps.size, phase: steps.first&.label,
                                  message: "Starting", details: details)
@@ -89,20 +98,24 @@ class ScheduledRunJob < ApplicationJob
     #
     # @param row [OperationProgress]
     # @param live [Boolean] whether a job is running the steps (Solid Queue knows; specs pass it)
+    # @param for_activity [Boolean] the starter's stop when activity arrives (R3-3b): the paused run is
+    #   resumed by the starter after the next idle period. Any other stop (the operator's) is not.
     # @return [Symbol, false] :requested, :paused, or false unless the run is running
-    def stop!(row, live: live_job?(row))
+    def stop!(row, live: live_job?(row), for_activity: false)
       return false unless row
 
       result = locked(row) do
         next false unless row.status == "running"
 
         details = row.details.deep_dup
+        details["paused_for"] = (PAUSED_FOR_ACTIVITY if for_activity)
         next pause_locked!(row, details) unless live
 
         details["stop_requested"] = true
         step = details["steps"][details["index"]]
         CompactionRun.find_by(id: step["compaction_run_id"])&.request_pause! if step && step["outcome"] == "waiting"
-        row.update!(details: details, message: "Stopping after: #{step&.dig('label')}")
+        stopping = for_activity ? "Stopping for activity" : "Stopping"
+        row.update!(details: details, message: "#{stopping} after: #{step&.dig('label')}")
         :requested
       end
       OperationProgressBroadcaster.call(row) if result
@@ -110,14 +123,17 @@ class ScheduledRunJob < ApplicationJob
     end
 
     # @param row [OperationProgress]
+    # @param yields [Boolean] whether the resumed run yields to activity (R3-3b): true when the starter
+    #   resumes it; an operator's Resume makes it run to its end
     # @return [Boolean] false unless the run is paused (two presses at once resume it once)
-    def resume!(row)
+    def resume!(row, yields: false)
       return false unless row
       return false unless locked(row) do
         next false unless row.status == "paused"
 
-        row.update!(status: "running", details: row.details.merge("stop_requested" => false, "token" => SecureRandom.hex(8)),
-                    message: "Resuming", finished_at: nil)
+        details = row.details.merge("stop_requested" => false, "token" => SecureRandom.hex(8), "yields" => yields,
+                                    "paused_for" => nil, "resumed_at" => Time.current.iso8601(6))
+        row.update!(status: "running", details: details, message: "Resuming", finished_at: nil)
       end
 
       OperationProgressBroadcaster.call(row)
@@ -171,7 +187,8 @@ class ScheduledRunJob < ApplicationJob
     def pause_locked!(row, details, message: nil)
       details["stop_requested"] = false
       label = details["steps"][details["index"]]&.dig("label")
-      row.update!(status: "paused", details: details, message: message || (label ? "Stopped at: #{label}" : "Stopped"))
+      stopped = details["paused_for"] == PAUSED_FOR_ACTIVITY ? "Paused for activity" : "Stopped"
+      row.update!(status: "paused", details: details, message: message || (label ? "#{stopped} at: #{label}" : stopped))
       :paused
     end
 

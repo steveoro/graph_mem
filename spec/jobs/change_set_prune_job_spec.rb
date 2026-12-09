@@ -49,14 +49,15 @@ RSpec.describe ChangeSetPruneJob, type: :job do
     expect(undo.reload.undo_of_id).to be_nil
   end
 
-  it "is scheduled daily in development and production" do
+  # R3-3b (answer 21): production has no night entries; there it runs as a step of the scheduled run.
+  it "is scheduled in development, and is a step of the scheduled run in production" do
     recurring = YAML.load_file(Rails.root.join("config/recurring.yml"))
 
-    %w[development production].each do |env|
-      config = recurring.dig(env, "change_set_prune")
-      expect(config).to include("class" => "ChangeSetPruneJob", "queue" => "low_priority")
-      expect(Fugit.parse(config["schedule"], multi: :fail)).to be_a(Fugit::Cron)
-      expect(config["class"].safe_constantize).to eq(described_class)
-    end
+    config = recurring.dig("development", "change_set_prune")
+    expect(config).to include("class" => "ChangeSetPruneJob", "queue" => "low_priority")
+    expect(Fugit.parse(config["schedule"], multi: :fail)).to be_a(Fugit::Cron)
+    expect(config["class"].safe_constantize).to eq(described_class)
+    expect(recurring.fetch("production").values.map { |entry| entry["class"] }).not_to include("ChangeSetPruneJob")
+    expect(ScheduledRun::ORDER).to include("ChangeSetPruneJob")
   end
 end

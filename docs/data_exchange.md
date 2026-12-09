@@ -67,8 +67,8 @@ The first lines of a script are comments, written by `SqlExport::Writer`. The fi
 
 ```
 -- graph_mem-sql v2
--- app: 1.98.0
--- schema: 20261204120000
+-- app: 1.99.0
+-- schema: 20261209120000
 -- exported_at: 2026-12-10T10:00:00Z
 -- roots: SynthPrj (Project)
 -- counts: entities=84 observations=912 relations=140 refs=3
@@ -131,7 +131,7 @@ An inert `source-fact` tag is left out (1.96.0): an active fact whose entity is 
 
 ### Format and schema versions
 
-A format version is a directory under `lib/graph_mem/sql_exchange/`: `v1` (1.94.0 to 1.96.x) and `v2` (1.97.0, the relation lifecycle). graph_mem writes the newest one and keeps the older directories. Each version declares the newest database schema it supports (`SqlExport::Template::MAX_SCHEMA`; v1's is frozen at `20261124120000`; v2's was `20261201120000` in 1.97.0, `20261204120000` in 1.98.0, the observations' FULLTEXT index, and is `20261208120100` since Dream State R3-2, whose two migrations touch no graph table: `relation_verbs` and the gloss of `relation_type_mappings`).
+A format version is a directory under `lib/graph_mem/sql_exchange/`: `v1` (1.94.0 to 1.96.x) and `v2` (1.97.0, the relation lifecycle). graph_mem writes the newest one and keeps the older directories. Each version declares the newest database schema it supports (`SqlExport::Template::MAX_SCHEMA`; v1's is frozen at `20261124120000`; v2's was `20261201120000` in 1.97.0, `20261204120000` in 1.98.0, the observations' FULLTEXT index, `20261208120100` in Dream State R3-2, whose two migrations touch no graph table (`relation_verbs` and the gloss of `relation_type_mappings`), and is `20261209120000` since R3-3b, whose `activity_marks` table, the idle trigger's stamps, is no graph table either).
 
 - **A new format version** comes with a migration that adds, removes or changes a column of `memory_entities`, `memory_observations` or `memory_relations`.
 - **`max_schema` moves** for any other migration, and for an **index-only migration on a graph table** (an index adds no column a script carries, so it needs no new format: a FULLTEXT index on observations in 1.98.0 moves v2's `max_schema`, and a v2 export made on 1.97 still imports on 1.98). A spec fails until one of the two is done.
@@ -258,7 +258,7 @@ What a hand run skips, compared with the app:
 
 - the validator (above) and the dry-run preview;
 - the relation-type canonicalization: staged types go in as the source machine wrote them, and the next relation-type sweep normalizes them (dream state runs it nightly; `bin/rails graph_mem:canonicalize_relations`);
-- the follow-up job: trust scores, keyword paths, "Outdated by a fact", the review rows, the contradiction hook and the compaction start. Embeddings, counters and keywords come later from the garbage collector, the embedding backfill and the nightly keywords job. To get them done at once, press **Run all scheduled jobs now** on System › Background jobs.
+- the follow-up job: trust scores, keyword paths, "Outdated by a fact", the review rows, the contradiction hook and the compaction start. Embeddings, counters and keywords come later from the garbage collector, the embedding backfill and the keywords job of the scheduled run. To get them done at once, press **Run all scheduled jobs now** on System › Background jobs.
 
 The script still stamps and checks membership, runs every guard, and writes the audit rows and an `import` operation row; that row is labelled "graph_mem-sql script run outside the app" in the history. It uses the lock name the app uses, so a hand run and the app's writes serialize.
 

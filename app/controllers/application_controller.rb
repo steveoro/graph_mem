@@ -10,6 +10,8 @@ class ApplicationController < ActionController::Base
   before_action :set_current_actor
   before_action :authenticate!, unless: :authentication_exempt?
   before_action :authorize_role!, unless: :authentication_exempt?
+  # Dream State R3-3b: a signed-in request is activity for the idle trigger (ActivityMark). A poll skips it.
+  before_action :stamp_activity, unless: :authentication_exempt?
 
   SESSION_IDLE_TIMEOUT     = SessionAuthentication::OPERATOR_IDLE_TIMEOUT
   SESSION_ABSOLUTE_TIMEOUT = SessionAuthentication::OPERATOR_ABSOLUTE_TIMEOUT
@@ -71,6 +73,19 @@ class ApplicationController < ActionController::Base
 
     redirect_to main_app.operator_login_path, alert: t("operator.sessions.session_expired")
   end
+
+  # Stamps this request's source for the idle trigger (ScheduledRunCatchUpJob), at most once a minute per
+  # process. A controller skips it for its polls, which only read state (answer 18 of the R3 plan): the
+  # Background jobs cards, Review's live rail, a scan's progress over REST. A failed stamp never fails the
+  # request.
+  def stamp_activity
+    ActivityMark.stamp!(activity_source)
+  rescue StandardError => e
+    Rails.logger.warn("[ActivityMark] stamp failed: #{e.class}: #{e.message}")
+  end
+
+  # @return [String] the ActivityMark source of this controller's requests: "ui" (the REST API says "api")
+  def activity_source = "ui"
 
   def authentication_exempt?
     controller_path == "operator/sessions" && action_name.in?(%w[new create])

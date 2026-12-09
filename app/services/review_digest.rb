@@ -74,13 +74,20 @@ class ReviewDigest
     end
   end
 
-  # @return [Time, nil] the next scheduled compaction run (config/recurring.yml)
-  def next_compaction_at
-    entry = YAML.safe_load_file(Rails.root.join("config/recurring.yml"), aliases: true)
-                .fetch(Rails.env, {}).values.find { |job| job.is_a?(Hash) && job["class"] == "DreamStateCompactionJob" }
-    entry && Fugit.parse(entry["schedule"])&.next_time&.to_t
-  rescue StandardError
-    nil
+  # The last maintenance run (Dream State R3-3b, answer 25 of the R3 plan), read from the scheduled run's own
+  # row: it replaces the next compaction time, which an idle start doesn't have. It is the latest *completed*
+  # scheduled run, not the current one: the operator's own visit is activity, which pauses an idle-started
+  # run, so the line stays while a newer run runs or is paused (Graphy #238).
+  #
+  # @return [Hash, nil] `{ finished_at: Time, done: Integer, total: Integer }` (steps whose outcome is "done"),
+  #   nil until a scheduled run has completed
+  def last_maintenance_run
+    row = OperationProgress.where(operation_type: ScheduledRunJob::OPERATION_TYPE, status: "completed")
+                           .where.not(finished_at: nil).order(finished_at: :desc, id: :desc).first
+    return nil unless row
+
+    steps = row.details.to_h["steps"].to_a
+    { finished_at: row.finished_at, done: steps.count { |step| step["outcome"] == "done" }, total: steps.size }
   end
 
   private

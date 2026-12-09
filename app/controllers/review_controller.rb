@@ -12,6 +12,8 @@ class ReviewController < ApplicationController
   EDIT_FIELDS = %i[source_id target_id from_id to_id relation_type node_id parent_id observation_id target_entity_id entity_id].freeze
 
   before_action :load_row, only: %i[show preview update apply dismiss snooze restore]
+  # The live poll isn't activity for the idle trigger either (R3-3b, ActivityMark).
+  skip_before_action :stamp_activity, only: :live
 
   def index
     @view = VIEWS.include?(params[:view]) ? params[:view] : "attention"

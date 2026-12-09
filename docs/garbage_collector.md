@@ -85,9 +85,9 @@ Defined in `config/recurring.yml`:
 
 Solid Queue must be running for scheduled invocations to fire. On a machine that is off at
 2:00 PM, **Run all scheduled jobs now** on System › Background jobs (1.81.0) runs garbage collection
-with the other scheduled jobs, right after the backup. Since 1.86.0 `ScheduledRunCatchUpJob` starts
-that run by itself after a boot when nothing ran since the last nightly slot (setting
-`scheduled_run_catch_up_enabled`).
+with the other scheduled jobs, right after the backup. Since 1.99.0 `ScheduledRunCatchUpJob` starts
+that run by itself after an idle hour (the idle trigger, setting `scheduled_run_catch_up_enabled`;
+see [Dream State](dream_state.md#when-it-runs-the-idle-trigger-r3-3b)).
 
 ### Feature flag
 
@@ -132,7 +132,7 @@ Valid report types today: `orphans`, `duplicates`, `compaction_review`, `embeddi
 | **Mutates graph?** | Yes (duplicate observations + counters) | Yes — parents orphans, dedupes observations, auto-merges entities |
 | **Orphan definition** | No observations **and** no relations | No `part_of` parent (non-Project) |
 | **Duplicate observations** | Deletes duplicates, keeps lowest id | Deletes byte-identical duplicates |
-| **Schedule (production)** | 2:00 PM GMT daily | 3:00 AM GMT daily |
+| **Schedule (production)** | 2:00 PM GMT daily | A step of the scheduled run, after an idle hour (1.99.0) |
 | **MCP status tool** | — | `dream_state_status` |
 
 Use the garbage collector for periodic **visibility** into graph health. Use dream-state compaction for **automated cleanup** with a human review queue for ambiguous cases.

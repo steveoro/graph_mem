@@ -67,13 +67,15 @@ RSpec.describe ReviewPolicyJob, type: :job do
     expect { StaleMemoryScanJob.perform_now }.to have_enqueued_job(described_class).with(trigger: "stale_scan")
   end
 
-  it "is scheduled nightly in development and production" do
+  # R3-3b (answer 21): production has no night entries; there it runs as a step of the scheduled run.
+  it "is scheduled in development, and is a step of the scheduled run in production" do
     recurring = YAML.load_file(Rails.root.join("config/recurring.yml"))
 
-    %w[development production].each do |env|
-      config = recurring.dig(env, "review_policy")
-      expect(config).to include("class" => "ReviewPolicyJob", "queue" => "low_priority")
-      expect(Fugit.parse(config["schedule"], multi: :fail)).to be_a(Fugit::Cron)
-    end
+    config = recurring.dig("development", "review_policy")
+    expect(config).to include("class" => "ReviewPolicyJob", "queue" => "low_priority")
+    expect(Fugit.parse(config["schedule"], multi: :fail)).to be_a(Fugit::Cron)
+    expect(config["class"].safe_constantize).to eq(described_class)
+    expect(recurring.fetch("production").values.map { |entry| entry["class"] }).not_to include("ReviewPolicyJob")
+    expect(ScheduledRun::ORDER).to include("ReviewPolicyJob")
   end
 end
