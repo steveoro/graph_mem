@@ -10,6 +10,7 @@ en:
         auto_parent: "Compaction auto-parent"
       dream:
         relation_types: "Relation types canonicalized"
+        relation_links: "Relation links (dream state)"
       maintenance:
         merge_node: "Merge (maintenance)"
         membership_repair: "Membership repair (project_id backfill)"

@@ -55,10 +55,14 @@ class RelationTypeDecision
     end
 
     # @param id [Integer, String] a RelationTypeMapping id
-    # @return [Result]
+    # @return [Result] refused with :in_use while a verb maps to the learned type an accepted row holds
+    #   (R3-3a: its edges would lose their type's gloss and the verb a known type)
     def remove(id)
       mapping = RelationTypeMapping.find_by(id: id)
       return result(false, :not_found, nil, nil) unless mapping
+      if kind(mapping) == :accepted && RelationVerb.exists?(relation_type: mapping.canonical_type)
+        return result(false, :in_use, mapping.variant, mapping.canonical_type)
+      end
 
       mapping.destroy!
       changed!

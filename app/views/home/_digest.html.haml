@@ -19,6 +19,8 @@
       %p.home-card__lead{ data: { testid: "home-relation-verbs" } }
         = link_to t("home.digest.relation_verbs", count: verbs[:candidates], suspended: verbs[:suspended]),
           system_relation_types_path(anchor: "relation-verbs"), data: { turbo_frame: "_top" }
+        - if data[:verb_suspensions].present?
+          %span{ data: { testid: "home-relation-verbs-why" } }= t("home.digest.relation_verbs_why", list: data[:verb_suspensions].join("; "))
     - if data[:groups].any?
       %ul.home-list
         - data[:groups].each do |group|

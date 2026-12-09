@@ -9,6 +9,7 @@
 
 .system-page{ data: { testid: "unmapped-relation-types" } }
   = render "system/relation_types/verbs"
+  = render "system/relation_types/last_run" if @links_set
   - if @created
     %section.ui-card#map-here{ "aria-labelledby": "map-here-title", data: { testid: "map-here" } }
       %h2.system-card__title#map-here-title= t("#{scope}.map_here.title", type: @created)

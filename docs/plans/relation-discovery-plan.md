@@ -14,6 +14,8 @@
 > **Amended at R3-1's kickoff, 2026-12-04, with answers 27-30** (Steve), on `main` at `c7bcee84`, after the
 > measurements ("Kickoff measurements"): Documentation joins the knowledge types, R3-2's candidate bar drops to 3
 > uses, the change verbs are seeded as a new `modifies`, and a `tree_walk` fix follows R3-1.
+> **Amended 2026-12-09 with answer 32** (Steve), on `main` at `efff9d2d`: R3-3 ships as two PRs, R3-3a (writing the
+> edges) and R3-3b (the idle trigger), which carries the 1.99.0 release.
 
 ## Context
 
@@ -624,8 +626,8 @@ No new tool, parameter, schema or review kind; `tools/list` and its snapshots do
 
 **Steve approved all six entries on 2026-12-02** (#219, answer 20), ahead of the PRs that ship them. Each PR's review
 checks that what it ships matches its entries: R3-1 entry 5 but its last clause; R3-2 entries 2 and 3 (a learned type
-exists from R3-2 on); R3-3 entries 1, 4 and 6 and entry 5's last clause. Answers 6 and 7 approved the design; answer
-20 this list.
+exists from R3-2 on); R3-3a entries 1 and 4 and entry 5's last clause; R3-3b entry 6 (answer 32). Answers 6 and 7
+approved the design; answer 20 this list.
 
 1. **Edges written by the rule** (with `relation_links_auto_apply` on) appear in every relation read: `get_entities`,
    `traverse_graph`, `search`'s subgraph relations, `find_shortest_path`, the resources. Their `properties` hold
@@ -664,13 +666,13 @@ agent text, not served over MCP.
     list turns the rule off and has validation check every entity, as today;
   - `relation_verb_min_count`, `relation_verb_min_holders`, `relation_verb_min_consistency` (R3-2; answers 14 and 28:
     3, 3 and 70%);
-  - `relation_links_auto_apply` (default off), `relation_links_per_run`, `relation_verb_max_revert_rate` (R3-3;
+  - `relation_links_auto_apply` (default off), `relation_links_per_run`, `relation_verb_max_revert_rate` (R3-3a;
     answer 15); the per-verb and per-entity caps and the minimum of applied edges are constants;
-  - `scheduled_run_idle_minutes` (default 60) and the minimum gap (R3-3; answer 16).
+  - `scheduled_run_idle_minutes` (default 60) and the minimum gap (R3-3b; answer 16).
 - **Migrations: two, outside the graph tables.**
   - R3-2: `relation_verbs` (item 3; unique on verb and shape) and a nullable `description` on
     `relation_type_mappings` (item 4);
-  - R3-3: `activity_marks` (item 8).
+  - R3-3b: `activity_marks` (item 8).
   - Neither touches `memory_entities`, `memory_observations` or `memory_relations`, so neither adds a graph_mem-sql
     format version: each moves v2's `max_schema`, as `docs/data_exchange.md:136-137` prescribes for any migration
     that changes no column of those three (the vector plan's D2 and R2's answer 16 applied the same rule to an
@@ -736,9 +738,9 @@ Added by answer 23, first in the train. File:line references here are to `62e40e
 
 ## Order, size and version
 
-R3-0, then three PRs; only R3-3 carries a version. Answer 23 puts a housekeeping PR after R3-0 and two
-independent PRs after R3-3 in the same release; they aren't R3 and have no row here. Answer 30 puts the `tree_walk`
-fix right after R3-1; it isn't R3 either, but its row says why it comes there.
+R3-0, then four PRs (answer 32 splits R3-3 in two); only R3-3b carries a version. Answer 23 puts a housekeeping PR
+after R3-0 and two independent PRs after R3-3b in the same release; they aren't R3 and have no row here. Answer 30
+puts the `tree_walk` fix right after R3-1; it isn't R3 either, but its row says why it comes there.
 
 | PR | What | Size (with specs) | Version |
 |---|---|---|---|
@@ -746,23 +748,24 @@ fix right after R3-1; it isn't R3 either, but its row says why it comes there.
 | **R3-1** | The scan side (item 7, 1 to 3): the path refresh after a scan, validation leaving knowledge entities alone and never questioning a discovery edge or an edge into a knowledge entity; the `discovery_knowledge_types` setting; `docs/architecture.md`, the skill reference. Its review checks it ships the approved MCP entry 5 but its last clause (item 10) | about 700 | none, CHANGELOG under `[Unreleased]` |
 | **`tree_walk` fix** | Answer 30: the `tree_walk` phase stops building its entity list with one query per entity, on every batch (`CompactionTraversal#tree_walk_ids`); after the copy's scan it took 190 s instead of 4.56 s ("Kickoff measurements", 9), so it lands before R3-2 adds work to every run. Measured on the copy (607 entities, 596 child edges): building the list took 381 ms in 596 queries before and 1.7 ms in 3 after, the same ids in the same order | small | none, CHANGELOG under `[Unreleased]` |
 | **R3-2** | Counting and learning (items 1 to 4): `MentionLinks`, `MentionWording` and its example specs, the counts and the run report, the `relation_verbs` migration and model, adoption, the embedding suggestions and glosses, the seed (answers 13 and 29), `RelationVocabulary` and its readers, the new-type path with its refusals and **Map here**, `modifies` (answer 29), the Relation vocabulary page, card and Home line; `docs/dream_state.md`. Its review checks it ships the approved MCP entries 2 and 3 | about 2,650 | none |
-| **R3-3** | Writing and the trigger (items 5, 7.4, 8): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; the `activity_marks` migration, the stamps, the idle start, the yield and resume; production's night entries dropped and the steps read from `ScheduledRun::ORDER` (answer 21); the advisory lock in `FactKeywordsJob#perform` (answer 23); `docs/guides/ui-guide.md`; the 1.99.0 release. Its review checks it ships the approved MCP entries 1, 4, 6 and entry 5's last clause | about 2,400 | **1.99.0** |
+| **R3-3a** | Writing (items 5 and 7.4): auto-apply with its caps, the change set and the digest, the exception row, the revert reading, the suppressions and the suspension; a scan leaves the exception rows alone; `docs/guides/ui-guide.md`'s *Last run* list, Remove and suspension line. Its review checks it ships the approved MCP entries 1 and 4 and entry 5's last clause | about 2,000 | none, CHANGELOG under `[Unreleased]` |
+| **R3-3b** | The idle trigger (item 8): the `activity_marks` migration, the stamps, the idle start, the yield and resume; production's night entries dropped and the steps read from `ScheduledRun::ORDER` (answer 21); the advisory lock in `FactKeywordsJob#perform` (answer 23); `docs/guides/ui-guide.md`'s trigger parts; the 1.99.0 release. Its review checks it ships the approved MCP entry 6 | about 1,000 | **1.99.0** |
 
 - **Why this order:** the scan side is small, independent and makes a production scan safe on its own. Counting
   and confirmation come before anything writes edges, so the first release's runs already show the verbs Steve will
-  confirm; auto-apply ships off and needs only a Settings change. The trigger lands with auto-apply, since both
-  change what an unattended run does.
+  confirm; auto-apply ships off and needs only a Settings change. The trigger lands in the same release as
+  auto-apply, right after it (answer 32), since both change what an unattended run does.
 - **If R3-2 passes the ~3,000-line stop,** the new-type path moves to R3-3 (learned verbs then map only to existing
   types until the release), and `modifies` with its four seed rows (answer 29) move with it.
 - **Against the vector search train:** **C → E → D → G → H → I** (1.98.0), then **R3-0 → housekeeping → R3-1 →
-  the `tree_walk` fix → R3-2 → R3-3 → the two independent PRs** (1.99.0, answers 23 and 30).
+  the `tree_walk` fix → R3-2 → R3-3a → R3-3b → the two independent PRs** (1.99.0, answers 23, 30 and 32).
   R3 runs no vector query, so it needs nothing from 1.98.0; its embeddings are a handful of short phrases through
   `EmbeddingService`, compared in Ruby. Two contacts: PR I moves v2's `max_schema` before R3's migrations do, and
   the embedding-near rule (item 9) would use D's `VectorQuery`. The vector plan's release table listed R3 as
   unnumbered; R3-1's kickoff wrote 1.99.0 there.
-- **Version:** `lib/graph_mem/version.rb` is 1.97.0 and 1.98.0 is the vector train's, so R3 is **1.99.0**. R3-3's
-  kickoff confirms it, then runs `bin/rails graph_mem:sync_skill_version`. Each PR stays under the ~3,000-line
-  stop, with the usual push-and-continue checkpoints.
+- **Version:** `lib/graph_mem/version.rb` is 1.97.0 and 1.98.0 is the vector train's, so R3 is **1.99.0**. R3-3b's
+  kickoff confirms it (answer 32), then runs `bin/rails graph_mem:sync_skill_version`. Each PR stays under the
+  ~3,000-line stop, with the usual push-and-continue checkpoints.
 
 ## Measure before the kickoff
 
@@ -1038,11 +1041,16 @@ Answers 27 to 30 came on 2026-12-04, at R3-1's kickoff, from its measurements ("
     its revert couldn't work, since a `part_of` can't be ended (R2). Ownership stays with today's writers: agents,
     the scan and the orphan phase. Confirm and Change… refuse both, Change… doesn't offer them, and no suggestion
     names them. On the copy the `part of` candidate's suggestion was `depends_on`, which stays possible.
+32. **R3-3 ships as two PRs** (Steve, 2026-12-09; "Order, size and version"):
+    - R3-3a, "writing": item 5, item 7 point 4, and the MCP entries 1 and 4 and entry 5's last clause (item 10). No
+      version: its CHANGELOG lines go under `[Unreleased]`;
+    - R3-3b, "the idle trigger": item 8, the `FactKeywordsJob` advisory lock (answer 23), MCP entry 6 and
+      `docs/guides/ui-guide.md`'s trigger parts. It carries the **1.99.0** release.
 
 ## Questions for Steve
 
 None open: the draft's eight questions and the redesign's six are answered (see "Answers", 1-18), and so is the
-one Graphy's first review of this plan raised (19). Answers 21 to 31 amend the merged plan.
+one Graphy's first review of this plan raised (19). Answers 21 to 32 amend the merged plan.
 
 ## What stays out
 

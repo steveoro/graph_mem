@@ -223,6 +223,8 @@ Rails.application.routes.draw do
     %w[confirm ignore suspend resume].each do |action|
       post "jobs/relation_types/verbs/:id/#{action}", to: "relation_verbs##{action}", as: :"#{action}_relation_verb"
     end
+    # R3-3a: Remove on the list of the last pass's edges (a revert, like Explore's Remove).
+    delete "jobs/relation_types/links/:id", to: "relation_verbs#remove_link", as: :relation_link
   end
   # Mission Control (System › Queue). Its base controller is System::QueueDashboardController.
   mount MissionControl::Jobs::Engine, at: "/system/queue"

@@ -23,8 +23,8 @@ class MaintenanceDashboardSnapshot
   # Everything the cards read, without the graph totals (an anti-join), so a poll stays cheap.
   #
   # @return [Hash] `{ refreshed_at:, compaction:, latest_reports:, operations:, schedules:,
-  #   cursor_entity:, scheduled_run:, relation_types:, active: }` (`active`: some job is running, so
-  #   the page polls faster)
+  #   cursor_entity:, scheduled_run:, relation_types:, relation_links:, active: }` (`active`: some job is
+  #   running, so the page polls faster; `relation_links`: RelationLinkDigest.line, the Dream State card's)
   def cards
     data = {
       refreshed_at: Time.current,
@@ -34,7 +34,8 @@ class MaintenanceDashboardSnapshot
       schedules: schedule_hints,
       cursor_entity: cursor_entity,
       scheduled_run: scheduled_run_snapshot,
-      relation_types: relation_types_snapshot
+      relation_types: relation_types_snapshot,
+      relation_links: RelationLinkDigest.line
     }
     data.merge(active: data.dig(:scheduled_run, :state).in?(%i[running stopping]) || data.dig(:compaction, :dream_state) == "running" ||
                        data.dig(:operations, :garbage_collection, :status) == "running" ||

@@ -41,7 +41,7 @@ class ReviewController < ApplicationController
   end
 
   def update
-    respond_with_review(CompactionReviewService.edit_item(@row.row_uuid, params.permit(*EDIT_FIELDS), report_type: @row.report_type)
+    respond_with_review(CompactionReviewService.edit_item(@row.row_uuid, mention_reading(params.permit(*EDIT_FIELDS).to_h), report_type: @row.report_type)
                                                .then { |result| result[:success] ? result.merge(message: t("ui.review.saved")) : result })
   end
 
@@ -180,7 +180,23 @@ class ReviewController < ApplicationController
 
   def active_scope = MaintenanceReportRow.active.where(report_type: REPORT_TYPES)
 
-  def action_params = params.permit(*EDIT_FIELDS, :keep_observation_id, :fact_action, :replacement, :parent_choice).to_h
+  def action_params = mention_reading(params.permit(*EDIT_FIELDS, :keep_observation_id, :fact_action, :replacement, :parent_choice).to_h)
+
+  # A mention row's card (R3-3a) posts the reading it offers as `relation_type` "mapping:<index>" (its index in
+  # `evidence.mappings`): it becomes that mapping's type and ends, so of two readings of one type the second
+  # writes its own direction. Ends the operator changed on the card are kept (they win in the applier too).
+  # Any other value is left as it is.
+  def mention_reading(fields)
+    index = fields["relation_type"].to_s[/\Amapping:(\d+)\z/, 1]
+    payload = @row.effective_payload
+    mapping = index && Array(payload.dig("evidence", "mappings"))[index.to_i]
+    return fields unless mapping
+
+    shown = [ payload["from_id"] || payload["from_entity_id"], payload["to_id"] || payload["to_entity_id"] ].map(&:to_i)
+    posted = [ fields["from_id"], fields["to_id"] ].map { |id| id.presence&.to_i }
+    ends = posted.compact.empty? || posted == shown ? [ mapping["from_entity_id"], mapping["to_entity_id"] ] : posted
+    fields.merge("relation_type" => mapping["relation_type"], "from_id" => ends[0].to_s, "to_id" => ends[1].to_s)
+  end
   def snooze_days = (params[:days].presence || CompactionReviewService::SNOOZE_DAYS).to_i
   def min_confidence = params[:min_confidence].presence&.to_f
   def row_ids = [ helpers.dom_id(@row) ]

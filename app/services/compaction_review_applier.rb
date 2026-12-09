@@ -78,6 +78,27 @@ class CompactionReviewApplier
       suggested.find { |id| live.include?(id) } || 0
     end
 
+    # The ends a relationship_proposal creates (R3-3a). Ends that differ from the row's are used as given
+    # (`action_params` `from_id` and `to_id`, or the row's edits): that is how a reading of one type that runs
+    # the other way is chosen. With the row's own ends, a mention row (`rule: "mention"`) takes the ends of the
+    # first mapping in `evidence.mappings` of the picked type (the row's default when two readings share it).
+    #
+    # @param effective [Hash] the row's effective payload
+    # @param from_id [Integer] the picked from end
+    # @param to_id [Integer] the picked to end
+    # @param relation_type [String] the picked type
+    # @return [Array(Integer, Integer)] from and to
+    def proposal_ends(effective, from_id, to_id, relation_type)
+      effective = effective.to_h.with_indifferent_access
+      original = [ effective[:from_entity_id].to_i, effective[:to_entity_id].to_i ]
+      return [ from_id, to_id ] unless effective[:rule] == CompactionReviewService::Signatures::MENTION_RULE && [ from_id, to_id ] == original
+
+      picked = MemoryRelation.canonical_relation_type(relation_type.to_s)
+      mapping = Array(effective.dig(:evidence, :mappings)).map { |entry| entry.to_h.with_indifferent_access }
+                                                          .find { |entry| MemoryRelation.canonical_relation_type(entry[:relation_type].to_s) == picked }
+      mapping ? mapping.values_at(:from_entity_id, :to_entity_id).map(&:to_i) : [ from_id, to_id ]
+    end
+
     private
 
     def apply_stale_memory(effective)
@@ -141,6 +162,8 @@ class CompactionReviewApplier
 
       return { success: false, error: "Invalid relation" } if from_id.zero? || to_id.zero? || relation_type.blank?
       return { success: false, error: "Invalid relation type" } unless RelationVocabulary.include?(relation_type)
+
+      from_id, to_id = proposal_ends(effective, from_id, to_id, relation_type)
 
       canonical_type = MemoryRelation.canonical_relation_type(relation_type)
       if canonical_type == "part_of"

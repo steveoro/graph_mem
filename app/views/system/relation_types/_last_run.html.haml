@@ -1,0 +1,35 @@
+-# R3-3a: the edges the last pass that wrote links wrote (still there), each with its verb, its two entities,
+-# the fact it came from and Remove (a revert, read by the next run). Undo of the whole pass is on Activity.
+-# A run that writes nothing opens no change set, so this stays on the last one that did: the heading says when.
+- scope = "system.relation_types.links"
+%section.ui-card#relation-links{ "aria-labelledby": "relation-links-title", data: { testid: "relation-links" } }
+  %h2.system-card__title#relation-links-title= t("#{scope}.title", time: l(@links_set.created_at, format: :short))
+  %p.system-hint{ data: { testid: "relation-links-summary" } }
+    = t("#{scope}.summary", summary: @links_set.summary.presence || "—")
+    - if @links_set.undone_at
+      = t("#{scope}.undone")
+    = link_to t("#{scope}.activity"), system_activity_path, class: "system-link"
+  - if @links.empty?
+    %p.system-hint= t("#{scope}.empty")
+  - else
+    .system-table-wrap
+      %table.system-table
+        %thead
+          %tr
+            - %w[verb edge fact actions].each do |column|
+              %th{ scope: "col" }= t("#{scope}.columns.#{column}")
+        %tbody
+          - @links.each do |link|
+            - relation = link.relation
+            %tr{ data: { testid: "relation-link", relation_id: relation.id } }
+              %td.system-mono= link.verb
+              %td
+                = link_to(relation.from_entity&.name || "##{relation.from_entity_id}", explore_path(entity_id: relation.from_entity_id), class: "system-link")
+                %span.system-mono= " #{relation.relation_type} "
+                = link_to(relation.to_entity&.name || "##{relation.to_entity_id}", explore_path(entity_id: relation.to_entity_id), class: "system-link")
+                - if relation.ended?
+                  %span.ui-badge= t("#{scope}.ended")
+              %td= link.fact ? link.fact.content.to_s.squish.truncate(160) : t("#{scope}.fact_gone")
+              %td
+                = button_to t("#{scope}.remove"), system_relation_link_path(relation), method: :delete, class: "ui-btn",
+                  data: { testid: "btn-remove-relation-link", turbo_confirm: t("#{scope}.remove_confirm") }

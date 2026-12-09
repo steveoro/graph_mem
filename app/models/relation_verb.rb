@@ -41,6 +41,14 @@ class RelationVerb < ApplicationRecord
     { candidates: counts["candidate"].to_i, suspended: counts["suspended"].to_i }
   end
 
+  # Why each suspended verb stopped (R3-3a), most removals first, for Home and the page.
+  # @param limit [Integer]
+  # @return [Array<String>] "add (knowledge → code): 6 of 30 removed"
+  def self.suspensions(limit: 3)
+    with_status("suspended").where("applied_count > 0").order(reverted_count: :desc, verb: :asc).limit(limit)
+                            .map { |row| "#{row.verb} (#{row.classes.join(' → ')}): #{row.reverted_count} of #{row.applied_count} removed" }
+  end
+
   # @return [Array(String, String)] the holder's class and the mentioned entity's
   def classes = self.class.classes(shape)
 

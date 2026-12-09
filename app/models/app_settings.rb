@@ -222,6 +222,14 @@ class AppSettings < RailsSettings::Base
         validates: { numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 50 } }
   field :relation_verb_min_consistency, default: 70, type: :integer,
         validates: { numericality: { greater_than_or_equal_to: 50, less_than_or_equal_to: 100 } }
+  # Dream State R3-3a (RelationLinkWriter, RelationLinkReverts; answer 15): the switch that writes the edges of
+  # confirmed verbs (off by default), the edges a run writes at most, and the share of a verb's edges people
+  # removed that suspends it (inclusive, counted from RelationLinkReverts::MIN_APPLIED edges).
+  field :relation_links_auto_apply, default: false, type: :boolean
+  field :relation_links_per_run, default: 100, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 1000 } }
+  field :relation_verb_max_revert_rate, default: 20, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 100 } }
 
   # Default and accepted range of each numeric review setting.
   REVIEW_NUMBERS = {
@@ -235,10 +243,12 @@ class AppSettings < RailsSettings::Base
     "auto_apply_contradiction_max_tokens" => [ 2, 1..2 ],
     "relation_verb_min_count" => [ 3, 1..100 ],
     "relation_verb_min_holders" => [ 3, 1..50 ],
-    "relation_verb_min_consistency" => [ 70, 50..100 ]
+    "relation_verb_min_consistency" => [ 70, 50..100 ],
+    "relation_links_per_run" => [ 100, 1..1000 ],
+    "relation_verb_max_revert_rate" => [ 20, 1..100 ]
   }.freeze
   # Boolean review settings that aren't a policy's own toggle, with their defaults.
-  REVIEW_FLAGS = { "auto_apply_contradiction_free_text" => false }.freeze
+  REVIEW_FLAGS = { "auto_apply_contradiction_free_text" => false, "relation_links_auto_apply" => false }.freeze
   # String review settings, with their defaults (Settings › Review policies).
   REVIEW_STRINGS = { "dependency_like_types" => DEPENDENCY_LIKE_TYPES_DEFAULT,
                      "discovery_knowledge_types" => DISCOVERY_KNOWLEDGE_TYPES_DEFAULT }.freeze

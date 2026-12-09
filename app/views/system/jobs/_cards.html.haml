@@ -5,7 +5,7 @@
 %section#background-jobs.system-grid.system-grid--two{ "aria-label": t("system.jobs.title") }
   = render "system/jobs/scheduled_run_card", data: snapshot[:scheduled_run]
   = render "system/jobs/dream_state_compactor_card", compaction: snapshot[:compaction], cursor_entity: snapshot[:cursor_entity],
-    schedules: snapshot[:schedules], latest_reports: snapshot[:latest_reports]
+    schedules: snapshot[:schedules], latest_reports: snapshot[:latest_reports], relation_links: snapshot[:relation_links]
   = render "system/jobs/garbage_collector_card", latest_reports: snapshot[:latest_reports], schedules: snapshot[:schedules],
     operation: snapshot.dig(:operations, :garbage_collection)
   = render "system/jobs/relation_types_card", data: snapshot[:relation_types]

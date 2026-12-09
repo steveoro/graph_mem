@@ -2,7 +2,8 @@
 
 require "rails_helper"
 
-# Dream State R3-2: the end of a run's counting, in a job of its own, outside the run's row lock.
+# Dream State R3-2: the end of a run's counting, in a job of its own, outside the run's row lock; since R3-3a
+# the relation links follow it.
 RSpec.describe RelationDiscoveryFinishJob do
   let!(:project) { fs_project!("Synth Project") }
   let!(:service) { fs_member!(project, "SynthService", "Service") }
@@ -42,6 +43,23 @@ RSpec.describe RelationDiscoveryFinishJob do
     expect(RelationTypeMapping.count).to eq(0)
     expect(RelationDiscoveryRun.report_for(run).data["finished_at"]).to be_nil
     expect(run.reload).to have_attributes(status: "completed")
+  end
+
+  it "then writes the links (R3-3a), and logs their failure without undoing the counting" do
+    counted
+    allow(RelationLinkReverts).to receive(:call).and_raise(StandardError, "synthetic links failure")
+    allow(Rails.logger).to receive(:error).and_call_original
+
+    expect { described_class.perform_now(run.id) }.not_to raise_error
+
+    expect(Rails.logger).to have_received(:error).with("[DreamState] run #{run.id}: writing the relation links failed: synthetic links failure")
+    expect(RelationDiscoveryRun.report_for(run).data).to include("finished_at" => be_present)
+    expect(RelationDiscoveryRun.report_for(run).data).not_to have_key("links")
+    allow(RelationLinkReverts).to receive(:call).and_call_original
+
+    described_class.perform_now(run.id)
+
+    expect(RelationDiscoveryRun.report_for(run).data["links"]).to include("auto_apply" => false, "reverts" => include("applied" => 0))
   end
 
   it "does nothing for a report already finished, nor for a run that is gone" do

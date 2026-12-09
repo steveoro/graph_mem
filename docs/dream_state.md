@@ -151,7 +151,7 @@ The row's preview (and Explore's merge dialog) says which of the two happens to 
 
 **Entity set:** All non-`Project` entities ordered by ID.
 
-**Per entity:** `RelationshipDiscoveryStrategy` scans observation text and entity metadata for explainable link candidates. Proposals are **review-only** — dream-state never auto-creates inferred relations.
+**Per entity:** `RelationshipDiscoveryStrategy` scans observation text and entity metadata for explainable link candidates. The two rules below only propose, for review. The third rule (mentions) writes edges, and only those of confirmed verbs with `relation_links_auto_apply` on (R3-3a, [below](#writing-the-edges-and-correcting-itself-r3-3a)).
 
 **Current rules:**
 
@@ -170,7 +170,7 @@ To accept a proposal, apply its row: on the Review page (the relation's ends and
 
 #### The third rule: mentions, counted (R3-2)
 
-`RelationshipDiscoveryStrategy::MentionLinks` reads each visited entity's active facts (computing a pending keyword path first, `FactKeywords.ensure!`) and, for each entity of the same project a fact names, counts how the fact words it. It queues no row and writes no edge: R3-3 will write the edges of confirmed verbs. A (fact, named entity) is a **use** when every check passes; otherwise it is counted under the first check that fails:
+`RelationshipDiscoveryStrategy::MentionLinks` reads each visited entity's active facts (computing a pending keyword path first, `FactKeywords.ensure!`) and, for each entity of the same project a fact names, counts how the fact words it. The counting queues no row and writes no edge: the edges of confirmed verbs are written after it (R3-3a, below). A (fact, named entity) is a **use** when every check passes; otherwise it is counted under the first check that fails:
 
 | Skip | Why |
 |------|-----|
@@ -179,7 +179,7 @@ To accept a proposal, apply its row: on the Review page (the relation's ends and
 | `skipped_code_pair` | neither end is of a knowledge type (`discovery_knowledge_types`): code to code is the code map's |
 | `skipped_related`, `skipped_ended` | a relation between the two, either direction, any type, active or ended |
 | `skipped_tree` | one is the other's `part_of` ancestor |
-| `skipped_suppressed` | the pair's `relation_link\|<lower id>\|<higher id>` suppression (written by R3-3's reverts) |
+| `skipped_suppressed` | the pair's `relation_link\|<lower id>\|<higher id>` suppression (written by a revert, or by a Dismiss of the pair's exception row; below) |
 | `skipped_plain_word` | the fact names it by a single plain word ("scope" for `SynthExport::Scope`), not a name-shaped term |
 | `skipped_removal` | a removal fact naming it (R1c's input) |
 | `negated`, `other_subject`, `none` | a negator before the name, another entity is the clause's subject, or no verb key (below) |
@@ -194,7 +194,38 @@ Each holder's counts go into the run's internal report (`relation_discovery_run`
 
 **The seed:** 48 confirmed rows (`source: seed`): the build keys (`add`, `implement`, ...) map to `implements`, the fix keys to `solves`, the cause keys to `caused_by`, the need keys to `depends_on`, and `refactor`, `update`, `touch`, `change` to `modifies`, a learned type created first with its gloss. The seed is written at the end of a run's counting (the first run writes it; until then the Relation vocabulary page says so, and the page itself writes nothing); a row the operator decided is never rewritten.
 
-**Learned relation types.** A new type is an accepted row of `relation_type_mappings` (the type mapped to itself) with its gloss in `description`. `RelationVocabulary.types` (the code vocabulary plus these) is what the Review page's type list, `apply_maintenance_review`, Explore's add-relation and the type mapping accept. `graph_write`'s schema examples stay the code vocabulary. A new name is refused when it folds to a known type, to `part_of` or `relates_to` or one of their variants, or comes without a gloss.
+**Learned relation types.** A new type is an accepted row of `relation_type_mappings` (the type mapped to itself) with its gloss in `description`. `RelationVocabulary.types` (the code vocabulary plus these) is what the Review page's type list, `apply_maintenance_review`, Explore's add-relation and the type mapping accept. `graph_write`'s schema examples stay the code vocabulary. A new name is refused when it folds to a known type, to `part_of` or `relates_to` or one of their variants, or comes without a gloss. Its accepted row can't be removed while a verb maps to it (R3-3a).
+
+#### Writing the edges, and correcting itself (R3-3a)
+
+After the counting, the same job (`RelationDiscoveryFinishJob`) runs `RelationLinkWriter`, outside the run's row lock and with no network call. A failure there is logged as `[DreamState] run <id>: writing the relation links failed: …` and leaves the counting committed; a run's pass runs once (its report keeps what it did, `links`).
+
+**Reverts first, every run, switch on or off** (`RelationLinkReverts`). The pass reads what happened to the edges of its `dream.relation_links` change sets of the last 90 days (`AuditLog::MAX_AGE_DAYS`). A gone edge is a **revert** when its latest delete was:
+
+- an **Undo of its run** (an `undo` change set of the run's set): every edge in it;
+- a delete **by a person or an agent**: Explore's or the Relation vocabulary page's **Remove** (`explore.relation_remove`), `graph_delete` `delete_relation` (`graph.delete`), REST `DELETE` (`api.write`), or a `delete_relation` review row applied by a person or with `apply_maintenance_review` (`review.apply`, `review.bulk_apply`, `review.group_apply`). An edge ended first and deleted later counts.
+
+graph_mem's own deletes never count, since they don't mean "wrong", and the audit rows tell them apart:
+
+| Delete | Told apart by |
+|--------|---------------|
+| entity delete (`graph_delete` `delete_entity`, Explore, REST) | the same change set deletes one of the edge's ends |
+| entity merge (Explore, review, auto-merge, `merge_entities`) | the same change set deletes an end; or its kind (`merge`, `compaction.auto_merge`, `maintenance.merge_node`) is not one of the above |
+| retype through review | the same set creates an edge between the same pair; the reason `relation type canonicalized: replaced through review` |
+| `relation_integrity` duplicate (review row or the repairer) | the reason `duplicate`; the repairer and the pre-flight write no change set |
+| scan membership collision, dependency retype | `part_of` only (never written by this rule); their own reasons and kinds |
+| review policies, the sweep, a compaction, Explore's entity actions | their kinds (`policy.*`, `dream.relation_types`, `compaction.*`, other `explore.*`) |
+| Redo of a Remove; Undo of a Redo | read as the delete it repeats (the undo chain, at most 10 steps) |
+
+**An end is never a revert** (answer 19): an ended edge still exists. Ended by an operator, an agent's `end_relation` or `AutoApplyRelationReview`, it was right when written; it suppresses nothing, and the rule never writes the pair again (an ended edge keeps it off, `skipped_ended`).
+
+For each revert, **the pair is suppressed for good** (`maintenance_report_suppressions`, the pair key, source `reverted`, no expiry), and **the verb's counts** are refreshed: `applied_count` and `reverted_count` take its edges of the window applied after its `resumed_at`. A confirmed verb is **suspended** when reverted ÷ applied reaches `relation_verb_max_revert_rate` (20%), with at least 10 applied, both inclusive: 2 of 10 suspends, 1 of 10 or 2 of 9 doesn't. An Undo of a whole run can suspend several verbs at once. **Resume** sets `resumed_at`, so the old reverts don't suspend it again.
+
+**Then, with `relation_links_auto_apply` on** (off by default), one pass over the run's candidate edges (each counted use) whose verb is confirmed in that shape. The edge runs the mapping's way: `direction` `to` reads towards the holder (`SynthService implements SynthStep` from SynthStep's "Added SynthService"). A verb that maps to `part_of` or `relates_to` is skipped (answer 31). **At write time** the pass checks again, each skip counted in the report: both entities and the fact (active) still there (`gone`), no edge between the two either way, any type, active or ended (`linked`), the pair not suppressed (`suppressed`). **Caps**: 25 edges per verb and shape, 10 per mentioned entity, `relation_links_per_run` (100) in all; what a cap leaves, the next run finds again.
+
+**One edge per pair per run.** A pair whose facts give two different confirmed edges gets none: it gets the **one exception row**, a `relationship_proposal` with `rule: "mention"`, every mapping in `evidence.mappings` and the pair key as its signature, so a **Dismiss** suppresses the pair and a reverted pair never gets one. The card's type list offers each mapping first, as the edge it writes ("SynthService implements SynthStep (add)"), and applying a reading writes that edge, its way, even when two readings share a type and differ only in direction ("Needs SynthTaskB" on SynthTaskA, "Requires SynthTaskA" on SynthTaskB). Over MCP, `action_params.relation_type` alone writes the first reading of that type; to pick the other direction, pass its ends as `from_id` and `to_id`. Dangling dismisses the row once any edge links the two; `AutoApplyRelationships` never applies it; a project scan leaves it alone.
+
+**One undoable change set per run**: kind `dream.relation_links`, actor `compaction:<run id>`, the audit undo. Each edge is a `MemoryRelation.create!` with `properties: { source: "relation_discovery", verb:, shape:, observation_id:, run_id: }`. Its summary is the **digest** ("37 relation links: add 21, fix 9, block by 7"), shown on System › Activity with its **Undo**, on the Dream State card ("Last links written <time>: …"), and above the Relation vocabulary page's list of its edges. A run that writes nothing opens no change set, so both keep showing the last pass that wrote links, and say when it ran.
 
 ## Batch processing and cursor
 
@@ -262,7 +293,7 @@ Items that are not safe to apply automatically are batched into `MaintenanceRepo
 | `relation_review` | R1c (applied since R2-2, on the Review card since 1.97.0): a fact of a project says an entity the Project still `depends_on` (or a dependency-like entity it holds by a direct `part_of`) was removed, replaced or dropped. Keys: `relation_id`, `relation_type`, `from_entity_id`, `from_name`, `to_entity_id`, `to_name`, `evidence` (`observation_id`, `entity_id`, `entity_name`, `excerpt`: the fact, cut to 200 characters), `reason` (below) |
 | `orphan_parent` | Orphan entity, top 3 suggested `Project` parents with scores, optional error |
 | `entity_merge`  | Two entities, cosine distance, `recommendation: "review_manually"`           |
-| `relationship_proposal` | Suggested link with relation type, confidence band, supporting observation IDs, explanation |
+| `relationship_proposal` | Suggested link with relation type, confidence band, supporting observation IDs, explanation. With `rule: "mention"` (R3-3a): a pair whose confirmed verbs disagree, every mapping in `evidence.mappings` |
 
 
 `relation_retype` rows of operation `retype` come from the `relation_types` phase, the rake task and the UI sweep alike. A `part_of` edge moves membership, so the row is applied by hand and one at a time: bulk apply, group apply and the auto-apply policies never touch it. **Apply** runs under the membership lock: it deletes the variant, creates the `part_of` edge through the normal path (one parent, no cycle) with the variant's `weight`, `confidence` and `properties`, and syncs the child's project. A refusal (a cycle, a name taken in the new project) is returned as an error and nothing is written. When the child already has another `part_of` parent (typically the Project itself, while the variant points at a more specific entity in it), the plain Apply would give it a second parent, so the row asks for a choice instead (its `reason` says so when it is queued): **Move under** the row's target (the variant and the old parent edge are deleted and the child moves under the target, with its subtree, through the same move as `reparent_entity`; the preview says from which parent to which and whether the project changes) or **Keep** the current parent (the variant becomes `relates_to`, merged into a `relates_to` twin with the sweep's rule if one exists; no membership change). Over MCP the choice is `action_params.parent_choice`, `"move"` or `"keep"`; without it the apply answers a validation error naming both. A row that is already done succeeds with nothing written; the Dangling policy dismisses a row whose relation is gone, already has the new type, has a twin of it (the next sweep merges into the twin), or whose type no longer maps to it. The row can't be edited, only applied or dismissed, and its undo is the ordinary audit undo (the `part_of` edge is removed and the variant comes back with its stored type; after Move the old parent comes back too, after Keep the variant gets its stored type back).
@@ -406,6 +437,7 @@ The **Dream State / Compactor Run** card on **System › Background jobs** (`/sy
 - Live stat chips (**Relation types fixed** counts the retyped, case-fixed and merged relations; **Dependency rows queued** the `swap` and `add` rows; **Relation reviews queued** the `relation_review` rows, R1c)
 - **Pause** / **Start / Resume** buttons
 - **Repair relation duplicates** when a failed run may be caused by relation integrity issues
+- **Relation links** (R3-3a): "Last links written <time>: …", the summary of the last pass that wrote links, with a link to its Undo on System › Activity
 
 Manual start enqueues `DreamStateCompactionJob` via `CompactionRunner.start_or_resume!`.
 
@@ -413,7 +445,9 @@ The **Relation types** card below it runs the same sweep on demand and lists the
 
 ### Relation vocabulary card
 
-The card (named Relation types before R3-2) counts the verbs waiting for confirmation and the suspended ones. Its link opens the Relation vocabulary page: the **Verbs** first (candidates with **Confirm**, **Change…** and **Ignore**; confirmed verbs with **Suspend** and **Change…**; suspended ones with **Resume**; the verbs still counting, read-only), then the unmapped relation types below. **No verb maps to `part_of` or `relates_to`**, nor to a variant of either: Confirm and Change… refuse them, Change… doesn't offer them, and no suggestion names them. Ownership stays with agents, project scans and the orphan phase: every pair the mention rule counts is outside the holder's `part_of` chain, so such an edge would move an entity, and a `part_of` can't be ended. **Change…** lists the types whose gloss is nearest the verb first, or creates a new type with its gloss; after a new type the page lists the unmapped stored types spelled near it, each with **Map here**. No MCP tool confirms a verb, and nothing on the page writes an edge.
+The card (named Relation types before R3-2) counts the verbs waiting for confirmation and the suspended ones. Its link opens the Relation vocabulary page: the **Verbs** first (candidates with **Confirm**, **Change…** and **Ignore**; confirmed verbs with **Suspend** and **Change…**; suspended ones with **Resume**; the verbs still counting, read-only), then the unmapped relation types below. **No verb maps to `part_of` or `relates_to`**, nor to a variant of either: Confirm and Change… refuse them, Change… doesn't offer them, and no suggestion names them. Ownership stays with agents, project scans and the orphan phase: every pair the mention rule counts is outside the holder's `part_of` chain, so such an edge would move an entity, and a `part_of` can't be ended. **Change…** lists the types whose gloss is nearest the verb first, or creates a new type with its gloss; after a new type the page lists the unmapped stored types spelled near it, each with **Map here**. No MCP tool confirms a verb, and nothing on the page writes an edge. A suspended verb says why ("Suspended: 6 of 30 of its edges removed"), and so does Home.
+
+**Last pass that wrote links (<time>)** (R3-3a) lists the edges of the last pass that wrote any (a pass that writes none doesn't replace it) that are still there, each with its verb, its two entities, the fact it came from and **Remove**, which deletes the edge as Explore's Remove does: a revert, so the pair is never written again and the verb's count grows. Undo of the whole pass is on System › Activity.
 
 **Canonicalize relation types** opens a dry run: the sweep's counts, with nothing written (the page lists counts only; the report of the real run lists each change). **Run the sweep now** then queues `RelationTypeSweepJob`, which shows its progress on the card. The button is refused while another sweep is queued or running, and while a dream-state run is in progress (its first phase is the same sweep): pause that run or wait for it. A sweep from the card asks a running dream-state run to pause first, like a graph write does.
 
@@ -470,6 +504,7 @@ Since 1.93.1 that button is safe for membership. A `part_of` edge decides which 
 - **Type-safe merges** — only entities of the same `entity_type` are considered for auto-merge or merge review. `NodeOperationsStrategy#merge_into` refuses cross-type merges.
 - **Low-confidence orphans** — token scores below **10** are never auto-parented.
 - **Dependency-like entities are never parented or swapped unattended by default** — an orphan of a dependency-like type gets an `add` row, and a library `part_of` a Project a `swap` row; only the `auto_apply_relation_retype` policy, off by default, applies swaps on its own.
+- **Relation links are written only with `relation_links_auto_apply` on** (off by default), only for confirmed verbs, never `part_of` or `relates_to`, within the caps, in one undoable change set per run; a removed or undone edge suppresses its pair for good and counts against its verb (R3-3a).
 - **A removal fact never ends a relation unattended, unless the policy is on** — it queues a `relation_review` row, which a person applies, one by one (R1c; its apply since R2-2), or, for a `depends_on` only, the `auto_apply_relation_review` policy, off by default, when its four rules agree (1.97.0). Nothing deletes a relation for it, and nothing ends a `part_of`.
 - **Pre-flight integrity sweep** — before each run, `GraphIntegrityService` auto-repairs counter cache drift and dangling relations (a dangling `part_of` whose child survives is deleted with a membership sync, and kept with a logged warning on a name collision), backfills missing embeddings (queuing failures for review), and detects observation lifecycle corruption (active with `obsoleted_at`, superseded without `superseded_by`, cross-entity `superseded_by` references). Lifecycle issues and embedding failures are queued into `compaction_review`. A lifecycle row's **Repair** (1.86.0) re-reads the observation: superseded without `superseded_by` points at its active same-entity `outdated_by`, else becomes obsolete; active with `obsoleted_at` has it cleared; a cross-entity `superseded_by` is Dismiss only. Undoable; a row already consistent is resolved, and the Dangling policy dismisses it.
 

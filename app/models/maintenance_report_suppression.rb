@@ -6,7 +6,9 @@
 # (`expires_at`; NULL = permanent): snoozes and the `expire_low_confidence` policy write
 # expiring ones, and an expired suppression no longer blocks its signature.
 class MaintenanceReportSuppression < ApplicationRecord
-  SOURCES = %w[dismissed snoozed expired policy].freeze
+  # `reverted` (Dream State R3-3a, RelationLinkReverts): a person or an agent removed an edge the mention rule
+  # wrote, so the pair (`relation_link|<lower id>|<higher id>`) is never proposed again; always permanent.
+  SOURCES = %w[dismissed snoozed expired policy reverted].freeze
 
   validates :report_type, presence: true, inclusion: { in: MaintenanceReport::REPORT_TYPES }
   validates :signature, presence: true
