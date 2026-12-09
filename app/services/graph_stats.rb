@@ -110,8 +110,8 @@ class GraphStats
   #   (Integers); the Global row has a nil `id` and `name`. Most entities first, then by name, Global last
   #   among equals
   def per_project
-    entities = MemoryEntity.group(project_key("memory_entities")).count
-    facts = MemoryObservation.active.joins(:memory_entity).group(project_key("memory_entities")).count
+    entities = MemoryEntity.group(project_key).count
+    facts = MemoryObservation.active.joins(:memory_entity).group(project_key).count
     relations = relations_per_project
     roots = MemoryEntity.where(entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE, project_id: nil).pluck(:id, :name)
     rows = roots.map { |id, name| project_row(id, name, entities, facts, relations) }
@@ -121,19 +121,24 @@ class GraphStats
 
   private
 
-  # The project an entity belongs to, as SQL on `table`: its project_id, or its own id for a Project root;
-  # NULL for the rest.
-  def project_key(table)
-    Arel.sql("CASE WHEN #{table}.project_id IS NOT NULL THEN #{table}.project_id " \
-             "WHEN #{table}.entity_type = '#{NodeOperationsStrategy::PROJECT_ENTITY_TYPE}' THEN #{table}.id END")
+  # The project an entity belongs to, as an Arel CASE on `table` (no SQL string, so the type is quoted by
+  # the connection): its project_id, or its own id for a Project root; NULL for the rest.
+  #
+  # @param table [Arel::Table, Arel::Nodes::TableAlias] memory_entities, or an alias of it
+  # @return [Arel::Nodes::Case]
+  def project_key(table = MemoryEntity.arel_table)
+    Arel::Nodes::Case.new
+                     .when(table[:project_id].not_eq(nil)).then(table[:project_id])
+                     .when(table[:entity_type].eq(NodeOperationsStrategy::PROJECT_ENTITY_TYPE)).then(table[:id])
   end
 
   # @return [Hash{Integer, nil => Integer}] project id (nil: Global) => active relations with an end in it
   def relations_per_project
+    to_entities = MemoryEntity.arel_table.alias("to_entities")
     pairs = MemoryRelation.active
                           .joins(:from_entity)
                           .joins("INNER JOIN memory_entities to_entities ON to_entities.id = memory_relations.to_entity_id")
-                          .group(project_key("memory_entities"), project_key("to_entities")).count
+                          .group(project_key, project_key(to_entities)).count
     pairs.each_with_object(Hash.new(0)) do |((from_project, to_project), count), totals|
       totals[from_project] += count
       totals[to_project] += count unless to_project == from_project
