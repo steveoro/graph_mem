@@ -33,6 +33,8 @@ export default class extends Controller {
       1: () => this.keep(1), 2: () => this.keep(2)
     }[event.key]
     if (!handler) return
+    // The "?" help (or any other modal) is open: the page behind it doesn't act.
+    if (document.querySelector("dialog[open]")) return
 
     event.preventDefault()
     handler()
