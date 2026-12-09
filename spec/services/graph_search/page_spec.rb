@@ -235,4 +235,36 @@ RSpec.describe GraphSearch::Page do
       expect(observation_queries.size).to eq(1)
     end
   end
+
+  describe "the id lookup (opt-in)" do
+    it "is off unless asked for, so Explore's callers see no id match" do
+      result = described_class.call({ "q" => router.id.to_s })
+
+      expect(result.id_query).to be_nil
+      expect(result.id_match).to be_nil
+    end
+
+    it "puts the match in its own field and leaves rows and paging as without it" do
+      plain = described_class.call({ "q" => router.id.to_s, "mode" => "text" })
+      looked_up = described_class.call({ "q" => "##{router.id}", "mode" => "text" }, id_lookup: true)
+
+      expect(looked_up.id_query).to eq(router.id)
+      expect(looked_up.id_match.entity).to eq(router)
+      expect(looked_up.id_match.project_name).to eq("Gadget Project")
+      expect(looked_up.rows.map(&:id)).to eq(described_class.call({ "q" => "##{router.id}", "mode" => "text" }).rows.map(&:id))
+      expect(looked_up.next_page?).to eq(plain.next_page?)
+    end
+
+    it "makes one extra entity lookup and no embedding call" do
+      allow(EmbeddingService.instance).to receive(:embed).and_raise("embedding called")
+
+      expect(described_class.call({ "q" => router.id.to_s, "mode" => "text" }, id_lookup: true).id_match.id).to eq(router.id)
+    end
+
+    it "does nothing on page 2 or for a value outside the id column" do
+      expect(described_class.call({ "q" => router.id.to_s, "page" => "2" }, id_lookup: true).id_query).to be_nil
+      expect(described_class.call({ "q" => (2**63).to_s }, id_lookup: true).id_query).to be_nil
+      expect(described_class.call({ "q" => ((2**63) - 1).to_s }, id_lookup: true)).to have_attributes(id_query: (2**63) - 1, id_match: nil)
+    end
+  end
 end

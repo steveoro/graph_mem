@@ -9,6 +9,14 @@ class GraphSearch
   #   result = GraphSearch::Page.call({ "q" => "SynthWidget", "types" => [ "Component" ] })
   #   result.rows.first.entity # => MemoryEntity
   #   result.error             # => nil, or the validation message to show (status 422)
+  #
+  # The Search page opts in to the id lookup (`id_lookup: true`): a query that is one number, with
+  # an optional leading `#`, also looks that entity id up on page 1.
+  #
+  #   result = GraphSearch::Page.call({ "q" => "#42" }, id_lookup: true)
+  #   result.id_query # => 42
+  #   result.id_match # => Row for entity 42, or nil when no entity has that id
+  #   result.rows     # => the ordinary search for "#42", exactly as without the lookup
   class Page
     MODES = %w[auto text semantic exact].freeze
     # The old page's ?strategy= values still work.
@@ -24,6 +32,10 @@ class GraphSearch
     # Exact mode loads at most this many LIKE candidates before its exact Ruby check.
     EXACT_SCAN_LIMIT = 1_000
     # The columns a result row shows (never the embedding).
+    # A query that is one id: digits with at most one leading "#" (the id lookup).
+    ID_QUERY = /\A#?(\d{1,19})\z/
+    # The id column is a signed bigint.
+    MAX_ID = (2**63) - 1
     ROW_COLUMNS = %i[id name entity_type aliases description project_id memory_observations_count created_at updated_at].freeze
     TYPE_OPTIONS_LIMIT = 50
 
@@ -32,8 +44,11 @@ class GraphSearch
       def id = entity.id
     end
 
+    # `id_query` is the entity id the query asked for (nil when the lookup is off, the query is not an
+    # id, or the page is not 1); `id_match` is that entity's Row, or nil when no entity has the id.
+    # Neither is part of `rows`, so paging and `next_page?` are those of the ordinary search.
     Result = Struct.new(:query, :mode, :page, :per_page, :rows, :filters, :error, :semantic_available,
-                        keyword_init: true) do
+                        :id_query, :id_match, keyword_init: true) do
       def next_page? = rows.size == per_page && page < MAX_PAGE
       def searched? = query.present?
     end
@@ -41,9 +56,11 @@ class GraphSearch
     # @param params [Hash, ActionController::Parameters] q, mode, strategy, project_id, types[],
     #   match[], perspective, occurred_after, occurred_before, as_of, include_obsolete, page
     # @param per_page [Integer] 1-100
+    # @param id_lookup [Boolean] when true, a query that is one id (`42`, `#42`) also looks that entity
+    #   up on page 1, ignoring the type/project/perspective filters (see {Result#id_match})
     # @return [Result]
-    def self.call(params, per_page: PER_PAGE)
-      new(params.to_h.with_indifferent_access, per_page).call
+    def self.call(params, per_page: PER_PAGE, id_lookup: false)
+      new(params.to_h.with_indifferent_access, per_page, id_lookup: id_lookup).call
     end
 
     # @return [Array<Array(String, Integer)>] Project roots as [name, id], by name
@@ -56,9 +73,10 @@ class GraphSearch
       MemoryEntity.distinct.order(:entity_type).limit(TYPE_OPTIONS_LIMIT).pluck(:entity_type)
     end
 
-    def initialize(params, per_page)
+    def initialize(params, per_page, id_lookup: false)
       @params = params
       @per_page = per_page
+      @id_lookup = id_lookup
       @query = params[:q].to_s.strip
       @semantic_available = EmbeddingService.vector_enabled?
       @mode = resolve_mode
@@ -69,11 +87,30 @@ class GraphSearch
     # @return [Result]
     def call
       rows, error = @query.blank? ? [ [], nil ] : search
+      id_query = requested_id
       Result.new(query: @query, mode: @mode, page: @page, per_page: @per_page, rows: rows, filters: @filters,
-                 error: error, semantic_available: @semantic_available)
+                 error: error, semantic_available: @semantic_available,
+                 id_query: id_query, id_match: id_query && id_row(id_query))
     end
 
     private
+
+    # @return [Integer, nil] the entity id the query asks for, when the lookup is on, this is page 1
+    #   and the query is one number in the id column's range
+    def requested_id
+      return unless @id_lookup && @page == 1
+
+      id = @query[ID_QUERY, 1]&.to_i
+      id if id&.between?(1, MAX_ID)
+    end
+
+    # One primary-key lookup with the row columns (never the embedding), no filters, no embedding call.
+    def id_row(id)
+      entity = MemoryEntity.select(*ROW_COLUMNS).find_by(id: id)
+      return unless entity
+
+      build_rows([ { entity_id: id, relevance_score: nil, matched_fields: [], entity: entity } ]).first
+    end
 
     def resolve_mode
       mode = @params[:mode].presence || LEGACY_STRATEGIES[@params[:strategy]]

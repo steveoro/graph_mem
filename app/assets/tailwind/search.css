@@ -152,6 +152,8 @@
 
   .search-results__page,
   .search-results__empty,
+  .search-results__id-missing,
+  .search-result__id-label,
   .search-panel__hint {
     color: var(--color-ui-text-muted);
     font-size: 0.875rem;

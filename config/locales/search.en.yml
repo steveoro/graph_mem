@@ -61,6 +61,8 @@ en:
       open_explore: "Open in Explore"
       global: "global"
       obsolete: "obsolete"
+      id_match: "Entity #%{id}"
+      id_missing: "No entity #%{id}"
       panel_hint: "Select a result to see its details here."
   entity_panel:
     project_root: "Project"

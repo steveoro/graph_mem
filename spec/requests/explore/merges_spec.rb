@@ -39,6 +39,13 @@ RSpec.describe "Explore merges", type: :request do
       expect(doc.at_css("[data-testid='explore-merge-candidate']")["href"]).to eq(new_explore_merge_path(source_id: widget_a.id, target_id: widget_b.id))
     end
 
+    it "searches a number as text: no id lookup in the picker" do
+      doc = dialog(widget_a, query: widget_b.id.to_s)
+
+      expect(doc.css("[data-testid='explore-merge-candidate']")).to be_empty
+      expect(doc.at_css("[data-testid='search-id-result']")).to be_nil
+    end
+
     it "renders the preview's counts, the swap link and the digest" do
       doc = dialog(widget_a, widget_b)
 

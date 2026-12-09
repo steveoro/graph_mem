@@ -188,6 +188,101 @@ RSpec.describe "Search page", type: :request do
     expect(html.at_css("[data-testid='search-show-graph']")).to be_nil
   end
 
+  describe "the id lookup (a number typed as the query)" do
+    def id_row = html.at_css("[data-testid='search-id-result']")
+    def panel_src = html.at_css("turbo-frame#entity-panel")["src"]
+
+    it "shows the entity above the results and opens the panel on it" do
+      get search_path, params: { q: router.id.to_s }
+
+      expect(response).to have_http_status(:ok)
+      expect(id_row.at_css("[data-testid='search-id-label']").text).to eq("Entity ##{router.id}")
+      expect(id_row.at_css("[data-testid='search-result-link']").text).to eq("Synth Router")
+      expect(id_row["aria-current"]).to eq("true")
+      expect(id_row["class"]).to include("search-result--selected")
+      expect(panel_src).to eq(entity_panel_path(router))
+      expect(html.at_css("[data-testid='search-id-missing']")).to be_nil
+    end
+
+    it "accepts one leading # and surrounding blanks" do
+      get search_path, params: { q: "  ##{widget.id} " }
+
+      expect(id_row["data-entity-id"]).to eq(widget.id.to_s)
+      expect(panel_src).to eq(entity_panel_path(widget))
+    end
+
+    it "says so when no entity has the id, and still searches" do
+      missing = MemoryEntity.maximum(:id) + 1_000
+      get search_path, params: { q: missing.to_s }
+
+      expect(response).to have_http_status(:ok)
+      expect(id_row).to be_nil
+      expect(html.at_css("[data-testid='search-id-missing']").text).to eq("No entity ##{missing}")
+      expect(html.at_css("turbo-frame#entity-panel")["src"]).to be_nil
+      expect(html.at_css("[data-testid='search-empty']")).to be_present
+    end
+
+    it "still lists the entities whose names contain the number" do
+      numbered = MemoryEntity.create!(name: "Synth Port #{router.id}", entity_type: "Component")
+
+      get search_path, params: { q: router.id.to_s }
+
+      expect(id_row["data-entity-id"]).to eq(router.id.to_s)
+      expect(result_names).to include(numbered.name)
+      expect(html.css("[data-testid='search-result']").map { |row| row["id"] }).not_to include("search-id-result")
+    end
+
+    it "leaves the ordinary rows exactly as without the lookup" do
+      get search_path, params: { q: router.id.to_s }
+
+      expect(html.css("[data-testid='search-result']").map { |row| row["data-entity-id"].to_i })
+        .to eq(GraphSearch::Page.call({ "q" => router.id.to_s }).rows.map(&:id))
+    end
+
+    it "is page 1 only" do
+      get search_path, params: { q: router.id.to_s, page: 2 }
+
+      expect(response).to have_http_status(:ok)
+      expect(id_row).to be_nil
+      expect(html.at_css("[data-testid='search-id-missing']")).to be_nil
+      expect(html.at_css("turbo-frame#entity-panel")["src"]).to be_nil
+    end
+
+    it "ignores the type, project and perspective filters for the id row" do
+      get search_path, params: { q: router.id.to_s, types: [ "Component" ], project_id: alpha.id, perspective: "plan", mode: "exact" }
+
+      expect(id_row["data-entity-id"]).to eq(router.id.to_s)
+      expect(panel_src).to eq(entity_panel_path(router))
+    end
+
+    it "is not triggered by text, a number with other words, or a value past the id column" do
+      [ "synth #{router.id}", "4 2", "#", "##{router.id}#", "-#{router.id}", "0", "99999999999999999999" ].each do |query|
+        get search_path, params: { q: query }
+
+        expect(response).to have_http_status(:ok), query
+        expect(id_row).to be_nil, query
+        expect(html.at_css("[data-testid='search-id-missing']")).to be_nil, query
+      end
+    end
+
+    it "does not load the embedding for the id row" do
+      get search_path, params: { q: router.id.to_s }
+
+      expect(GraphSearch::Page.call({ "q" => router.id.to_s }, id_lookup: true).id_match.entity.attributes).not_to have_key("embedding")
+    end
+
+    it "works for a guest" do
+      enable_guest!
+      sign_in_guest
+
+      get search_path, params: { q: router.id.to_s }
+
+      expect(response).to have_http_status(:ok)
+      expect(id_row["data-entity-id"]).to eq(router.id.to_s)
+      expect(panel_src).to eq(entity_panel_path(router))
+    end
+  end
+
   context "as a guest" do
     before do
       enable_guest!

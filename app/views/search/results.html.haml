@@ -9,6 +9,13 @@
 
   .search-layout
     %section.search-results{ "aria-label": t("search.title"), data: { testid: "search-results" } }
+      -# The id lookup (page 1, the query is one id): that entity above the ordinary results, which still run.
+      - if @search.id_match
+        %ul.search-results__list.search-results__id
+          = render partial: "search/result", locals: { row: @search.id_match, id_match: true,
+            tokens: GraphSearch::Snippets.tokens_for(@search.query) }
+      - elsif @search.id_query
+        %p.search-results__id-missing{ data: { testid: "search-id-missing" } }= t("search.results.id_missing", id: @search.id_query)
       - if @search.error
         .ui-card.search-error{ role: "alert", data: { testid: "search-error" } }
           %p.search-error__title= t("search.results.error_title")
@@ -34,6 +41,8 @@
             = link_to t("search.results.next"), search_page_path(@search, page: @search.page + 1), class: "ui-btn",
               rel: "next", data: { testid: "search-next" }
 
-    = turbo_frame_tag "entity-panel", class: "search-panel", data: { testid: "entity-panel" } do
+    -# With an id match the frame opens on that entity (its src loads at once), as a click on the name would.
+    = turbo_frame_tag "entity-panel", class: "search-panel", data: { testid: "entity-panel" },
+      src: (entity_panel_path(@search.id_match.id) if @search.id_match) do
       %p.search-panel__hint= t("search.results.panel_hint")
 = render "explore/dialog_host"
