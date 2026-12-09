@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Search opens an entity id.** A query that is one number (`42`, `#42`) also shows that entity above the results as "Entity #42" and opens its panel beside them (page 1, any mode, the type, project and perspective filters ignored for the id); "No entity #42" says when there is none. The ordinary search still runs for the same text, so its rows and paging are exactly what they were, and `GraphSearch::Page` takes the opt-in (`id_lookup: true`) only from the Search page: Explore and its merge picker are unchanged. One primary-key lookup, no embedding call; guests get it too, and Home's quick search through `/search`.
+- **System › Activity filters.** `kind`, `actor` (a family such as `mcp`, or one exact actor such as `compaction:12`) and `tool` params, a filter card in the Audit log's style, "N of M change sets", and page links that keep the filters (`ChangeSet.filtered`). No migration: the kind and actor filters use the existing indexes, and the tool filter scans the feed.
+- **A "?" keyboard help on every page.** One dialog in the layout, rendered from the locale, with an "Everywhere" section and the page's own (Home, Search, Explore, Review); Esc or Close closes it and focus goes back. It ignores keys typed in a field and any modifier but Shift. No other shortcut is new.
+
+### Changed
+- Review's own "?" help (built in its Stimulus controller) is gone: its keys are now Review's section of the shared overlay.
+
 ## [1.99.0] - 2026-12-09
 
 **Dream State R3: relations from mentions, and maintenance when the machine is idle.** The [R3 plan](docs/plans/done/relation-discovery-plan.md)'s train: compaction runs in time slices (R3-0 #230); a project scan leaves knowledge entities alone and refreshes the keyword paths it makes stale (R3-1 #233), and `tree_walk` stops querying once per entity (#235); every dream-state run counts the verbs its facts use to name the project's other entities and learns them, one confirmation per verb, with learned relation types (R3-2 #236); with **Write relation links** on, it writes the confirmed verbs' edges in one undoable change set and suspends a verb its reverts reject (R3-3a #237); and production's night schedule gives way to an idle trigger that starts the maintenance run after an idle hour, yields when someone comes back and resumes later (R3-3b). The housekeeping PR (#231), the `mcp` 1.13.1 bump (#234) and the LLM failure reasons (#229) ship in this release too. No MCP parameter, output or tool count changes (12 / 9 / 22); an agent sees only the plan's approved MCP entries: the new edges (`properties.source` `relation_discovery`), `relationship_proposal` rows with `rule: "mention"`, a `scan_project` that leaves them alone, and compaction that runs while it is away. Three migrations (R3-2's two, R3-3b's `activity_marks`).

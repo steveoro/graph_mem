@@ -4,9 +4,7 @@ Open and unscheduled. Planned work lives in the plans next to this file; what is
 under "Scheduled" and nowhere else.
 
 ## Scheduled
-Planned after 1.99.0, under `[Unreleased]`, for the next version (answers 23 and 33 of `docs/plans/done/relation-discovery-plan.md`):
-- A number typed on the Search page opens that entity id (the rest of the old "smart search" idea shipped: names, aliases and descriptions rank in `search`). Independent operator-UI PR.
-- Activity feed filters (kind, actor, tool) and an app-wide "?" keyboard help overlay (from UI-8). Same PR.
+Planned after 1.99.0, under `[Unreleased]`, for the next version (answer 33 of `docs/plans/done/relation-discovery-plan.md`):
 - A graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`, `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`. Independent PR.
 
 ## Management UI
