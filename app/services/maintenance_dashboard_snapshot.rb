@@ -108,16 +108,8 @@ class MaintenanceDashboardSnapshot
   # @return [Hash] `{ totals: { entities:, observations:, relations:, ended_relations:, audit_logs: }, orphan_count: }`
   #   (`relations` counts every row, ended ones too, as get_graph_stats does)
   def graph_stats
-    {
-      totals: {
-        entities: MemoryEntity.count,
-        observations: MemoryObservation.count,
-        relations: MemoryRelation.count,
-        ended_relations: MemoryRelation.ended.count,
-        audit_logs: AuditLog.count
-      },
-      orphan_count: orphan_count
-    }
+    stats = GraphStats.new
+    { totals: stats.totals, orphan_count: stats.orphan_count }
   end
 
   private
@@ -142,15 +134,6 @@ class MaintenanceDashboardSnapshot
   # Read once per snapshot (#cursor_entity reads it too).
   def compaction_snapshot
     @compaction_snapshot ||= CompactionRunner.status_snapshot
-  end
-
-  def orphan_count
-    MemoryEntity
-      .left_joins(:memory_observations)
-      .where(memory_observations: { id: nil })
-      .where.not(id: MemoryRelation.select(:from_entity_id))
-      .where.not(id: MemoryRelation.select(:to_entity_id))
-      .count
   end
 
   def operation_snapshots
