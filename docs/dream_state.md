@@ -398,6 +398,8 @@ or woken isn't idle). **A wake from sleep counts as a boot:** a suspended host k
 processes, so the trigger remembers its own last tick, and a tick more than 15 minutes after the
 previous one (three ticks missed) is a wake. The wake starts the 20-minute boot grace and the idle
 period, but it isn't activity: it never makes room for a new run nor stops one.
+The gap is measured between the ticks' enqueue times (the scheduler enqueues them on time even while
+busy workers perform them late), and a going run yields at once, even right after a boot or a wake.
 Activity is an MCP tool call (the latest `tool_invocations` row), an operator-UI page or a REST API
 request (`activity_marks`, stamped at most once a minute per process); the live polls of the
 Background jobs cards and the Review rail, a scan's progress over REST and ActionCable aren't. It

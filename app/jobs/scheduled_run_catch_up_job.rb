@@ -6,16 +6,17 @@
 # "idle") when nothing has used graph_mem for a while, stops that run when someone comes back, and
 # resumes it at its step after the next idle period. No run starts at a fixed time any more.
 #
-# Every tick first records itself (ActivityMark "starter"). A tick that comes more than WAKE_AFTER after
-# the previous one means the host slept (a suspended host keeps its Solid Queue processes, so their
-# start times stay from before the sleep) or was off: it records a wake (ActivityMark "wake"), which
-# counts as a boot (Graphy #238). The wake is never activity: it only moves the boot grace and the start
-# of the idle period, as a supervisor's start does.
+# Every tick first records itself (ActivityMark "starter") at the time Solid Queue's scheduler enqueued
+# it, which stays on time while busy workers hold the tick back, and stops while the host sleeps. A tick
+# enqueued more than WAKE_AFTER after the previous one means the host slept (a suspended host keeps its
+# Solid Queue processes, so their start times stay from before the sleep) or was off: it records a wake
+# (ActivityMark "wake"), which counts as a boot (Graphy #238). The wake is never activity: it only moves
+# the boot grace and the start of the idle period, as a supervisor's start does.
 #
 # It does nothing more (a debug line says why) unless the setting scheduled_run_catch_up_enabled is on
-# (System › Settings, default on) and the machine has been awake at least BOOT_GRACE: since the oldest
-# live Solid Queue supervisor started, or since the last wake, whichever is later. Then, by the state of
-# the latest run:
+# (System › Settings, default on). A run that is going yields at once (below), boot grace or not; for
+# anything else the machine must have been awake at least BOOT_GRACE: since the oldest live Solid Queue
+# supervisor started, or since the last wake, whichever is later. Then, by the state of the latest run:
 #
 # - **None, or finished:** a new run starts when the machine is idle (see #idle_blocker) and
 #   - no scheduled run started since the latest activity (one run per idle period), and
@@ -35,9 +36,9 @@
 #   finishes its stop (paused), keeping why it stopped.
 #
 # **Idle** means no activity for scheduled_run_idle_minutes (60), counted from the latest activity, the
-# supervisor's start or the last wake, whichever is latest, so a machine just booted or woken isn't idle. Activity is an MCP
-# tool call (the latest tool_invocations row) or an operator-UI or REST request (ActivityMark); polls
-# aren't. **The 24-hour fallback** (answer 17): while no scheduled run has finished for FALLBACK_AFTER,
+# supervisor's start or the last wake, whichever is latest, so a machine just booted or woken isn't
+# idle. Activity is an MCP tool call (the latest tool_invocations row) or an operator-UI or REST request
+# (ActivityMark); polls aren't. **The 24-hour fallback** (answer 17): while no scheduled run has finished for FALLBACK_AFTER,
 # FALLBACK_IDLE is enough, for a start or a resume.
 #
 #   ScheduledRunCatchUpJob.perform_now # => the new or resumed OperationProgress, or nil
@@ -47,9 +48,10 @@ class ScheduledRunCatchUpJob < ApplicationJob
   # How long the machine must have been up (the oldest live supervisor's start, or the last wake) before
   # anything is resumed or started.
   BOOT_GRACE = 20.minutes
-  # A gap this long since the previous tick is a wake (the ticks come every 5 minutes): three ticks
-  # missed, and above SolidQueue.process_alive_threshold (5 minutes by default), after which Solid Queue
-  # itself counts a silent process as gone. A tick a busy worker delays by a few minutes isn't a wake.
+  # A gap this long between two ticks' enqueue times is a wake (the ticks are enqueued every 5 minutes):
+  # three ticks missed, and above SolidQueue.process_alive_threshold (5 minutes by default), after which
+  # Solid Queue itself counts a silent process as gone. A tick that busy workers perform late isn't one:
+  # the gap is measured when the scheduler enqueued it.
   WAKE_AFTER = 15.minutes
   # The 24-hour fallback (answer 17): while no scheduled run has finished for this long, the idle
   # period needed is FALLBACK_IDLE (or the idle setting, when shorter).
@@ -63,41 +65,59 @@ class ScheduledRunCatchUpJob < ApplicationJob
   #   (a stop requested for activity included)
   def perform
     note_tick
-    reason = blocked_by
-    return log_skip(reason) if reason
+    return log_skip("setting off") unless AppSettings.scheduled_run_catch_up_enabled?
 
     row = ScheduledRunJob.current
-    case ScheduledRunJob.state(row)
+    state = ScheduledRunJob.state(row)
+    # A going run yields on the first tick after activity, even within a boot or wake's grace (Graphy #238).
+    return yield_to_activity(row) if state == :running && ScheduledRunJob.live_job?(row)
+
+    reason = boot_blocker
+    return log_skip(reason) if reason
+
+    case state
     when :idle then start_when_idle
     when :paused then resume_when_idle(row)
     when :stopping then ScheduledRunJob.live_job?(row) ? log_skip("a scheduled run is stopping") : finish_stop(row)
-    else ScheduledRunJob.live_job?(row) ? yield_to_activity(row) : interrupted(row)
+    else interrupted(row)
     end
   end
 
   private
 
-  # @return [String, nil] why nothing is done now, nil when the run's state decides
-  def blocked_by
-    return "setting off" unless AppSettings.scheduled_run_catch_up_enabled?
+  # The boot grace, for a start, a resume and a cut-off run (never for a yield).
+  #
+  # @return [String, nil] why nothing is started or resumed now, nil when the run's state decides
+  def boot_blocker
     return "no live supervisor" if booted_at.nil?
     return "awake #{minutes_since(awake_since)} min (< #{BOOT_GRACE.in_minutes.to_i})" if awake_since > BOOT_GRACE.ago
 
     nil
   end
 
-  # Records this tick, and a wake when the previous tick is more than WAKE_AFTER ago (the first tick
-  # ever records no wake).
+  # Records this tick at its enqueue time (#tick_at), and a wake when the previous tick was enqueued more
+  # than WAKE_AFTER before it (the first tick ever records no wake).
   def note_tick
-    now = Time.current
+    at = tick_at
     previous = ActivityMark.starter_mark("starter")
-    ActivityMark.starter_mark!("starter", now)
-    return unless previous && now - previous > WAKE_AFTER
+    ActivityMark.starter_mark!("starter", at)
+    return unless previous && at - previous > WAKE_AFTER
 
-    ActivityMark.starter_mark!("wake", now)
-    @woke_at = now
-    Rails.logger.info("#{LOG_TAG} no tick for #{minutes_since(previous)} min (> #{WAKE_AFTER.in_minutes.to_i}): " \
-                      "a wake, counted as a boot")
+    ActivityMark.starter_mark!("wake", at)
+    @woke_at = at
+    Rails.logger.info("#{LOG_TAG} no tick enqueued for #{((at - previous) / 60).floor} min " \
+                      "(> #{WAKE_AFTER.in_minutes.to_i}): a wake, counted as a boot")
+  end
+
+  # When Solid Queue's scheduler enqueued this tick (ActiveJob's enqueued_at: a Time once deserialized, an
+  # ISO 8601 string in older job data); now for a tick performed directly (perform_now) or an unreadable one.
+  #
+  # @return [ActiveSupport::TimeWithZone]
+  def tick_at
+    at = enqueued_at.is_a?(String) ? Time.zone.parse(enqueued_at) : enqueued_at
+    at&.in_time_zone || Time.current
+  rescue ArgumentError
+    Time.current
   end
 
   def start_when_idle

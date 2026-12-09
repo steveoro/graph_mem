@@ -57,14 +57,25 @@ RSpec.describe ScheduledRunCatchUpJob do
                                 last_heartbeat_at: heartbeat, created_at: age.ago)
   end
 
-  # The starter's tick, at `time` (the supervisor still beating). By default the machine stayed awake,
-  # ticking every 5 minutes since the last tick performed here (the previous tick is `gap` ago: the ticks
-  # in between are skipped, not missed); `gap: nil` keeps the previous tick recorded, as after a sleep.
+  # The starter's tick, enqueued by the scheduler and performed at `time` (the supervisor still beating). By
+  # default the machine stayed awake, ticking every 5 minutes since the last tick performed here (the
+  # previous tick was enqueued `gap` before: the ticks in between are skipped, not missed); `gap: nil`
+  # keeps the previous tick recorded, as after a sleep.
   def tick(time = nil, gap: 5.minutes)
     travel_to(time) if time
     SolidQueue::Process.update_all(last_heartbeat_at: Time.current)
     ActivityMark.starter_mark!("starter", gap.ago) if gap
-    described_class.perform_now
+    described_class.new.tap { |job| job.enqueued_at = Time.current }.perform_now
+  end
+
+  # A tick the scheduler enqueued at `enqueued` and a worker performed at `performed`, through the queue
+  # (serialized, then deserialized as Solid Queue does).
+  def queued_tick(enqueued, performed)
+    travel_to(enqueued)
+    described_class.perform_later
+    travel_to(performed)
+    SolidQueue::Process.update_all(last_heartbeat_at: Time.current)
+    perform_enqueued_jobs(only: described_class)
   end
 
   # Ticks every 5 minutes from `from` to `to`, both included, and returns what each returned.
@@ -417,15 +428,55 @@ RSpec.describe ScheduledRunCatchUpJob do
       expect(ScheduledRunJob.state(run.reload)).to eq(:running)
     end
 
-    it "is never the 5-minute cadence, nor a tick a busy worker delayed" do
+    it "is never the 5-minute cadence, and needs more than 15 minutes between two ticks' enqueue times" do
       allow(ScheduledRunJob).to receive(:live_job?).and_return(true)
       expect((1..5).map { |n| tick(at(18, 30) - 1.day + (n * 5).minutes, gap: nil) }).to all(be_nil) # 18:35 to 18:55
       expect(tick(at(19, 0) - 1.day, gap: nil)).to be_a(OperationProgress) # an idle hour since the 18:00 call
-      expect(tick(at(19, 14) - 1.day, gap: nil)).to be_nil # 14 minutes late
+      expect(tick(at(19, 14) - 1.day, gap: nil)).to be_nil # enqueued 14 minutes after the one before
       expect(ActivityMark.starter_mark("wake")).to be_nil
 
       tick(at(19, 30) - 1.day, gap: nil) # 16 minutes: a wake
       expect(ActivityMark.starter_mark("wake")).to eq(at(19, 30) - 1.day)
+    end
+
+    # Graphy #238, round 2: busy workers perform a tick late, but the scheduler enqueued it on time.
+    it "is not a tick that busy workers held back: the gap is between enqueue times, and the run yields at once" do
+      allow(ScheduledRunJob).to receive(:live_job?).and_return(true)
+      run = tick(at(19, 0) - 1.day)
+      tool_call(at(19, 5) - 1.day)
+
+      queued_tick(at(19, 5) - 1.day, at(19, 16) - 1.day) # enqueued 5 minutes after the 19:00 tick, performed 11 later
+
+      expect(ActivityMark.starter_mark("starter")).to eq(at(19, 5) - 1.day)
+      expect(ActivityMark.starter_mark("wake")).to be_nil
+      expect(ScheduledRunJob.state(run.reload)).to eq(:stopping)
+      expect(run.details["paused_for"]).to eq("activity")
+    end
+
+    it "keeps a going run yielding on the first tick after activity, even within its boot grace" do
+      allow(ScheduledRunJob).to receive(:live_job?).and_return(true)
+      run = ScheduledRunJob.start!(trigger: "idle") # yesterday 18:30, going when the host fell asleep
+
+      queued_tick(at(8, 2), at(8, 2)) # the wake: no tick enqueued since 18:30
+      expect(ActivityMark.starter_mark("wake")).to eq(at(8, 2))
+      expect(ScheduledRunJob.state(run.reload)).to eq(:running) # no activity since it started
+
+      tool_call(at(8, 4))
+      queued_tick(at(8, 7), at(8, 7)) # awake 5 minutes, within the 20-minute grace
+      expect(ScheduledRunJob.state(run.reload)).to eq(:stopping)
+      expect(run.details["paused_for"]).to eq("activity")
+    end
+
+    it "reads the enqueue time as a Time or an ISO 8601 string, and takes now for a tick performed directly" do
+      travel_to(at(8, 10))
+      described_class.new.tap { |job| job.enqueued_at = at(8, 2).utc.iso8601(9) }.perform_now
+      expect(ActivityMark.starter_mark("starter")).to eq(at(8, 2))
+      expect(ActivityMark.starter_mark("wake")).to eq(at(8, 2))
+
+      travel_to(at(8, 30))
+      described_class.perform_now # no enqueued_at
+      expect(ActivityMark.starter_mark("starter")).to eq(at(8, 30))
+      expect(ActivityMark.starter_mark("wake")).to eq(at(8, 30)) # 28 minutes after the 08:02 tick
     end
   end
 

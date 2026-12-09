@@ -1117,5 +1117,7 @@ The idle trigger shipped as item 8 says. Choices item 8 and answers 16 to 18 lef
   source `starter`); a tick more than 15 minutes after it (three ticks missed, above
   `SolidQueue.process_alive_threshold`) records a wake (source `wake`). The wake restarts the boot grace and the idle
   period, as a supervisor's start does; it is never activity (not for one run per idle period, nor for a yield).
+  After round 2, the gap is measured between the ticks' enqueue times (a tick busy workers perform late is no wake),
+  and the boot grace holds back starts, resumes and cut-off runs only: a going run yields at once, even after a wake.
 - **`FactKeywordsJob`'s lock** is `GET_LOCK('graph_mem.fact_keywords:<database>', 0)`: a run that doesn't get it
   returns 0 at once.

@@ -11,7 +11,7 @@
 #
 #   ActivityMark.stamp!("ui")                          # => true (written), or false (this process stamped it < 1 min ago)
 #   ActivityMark.latest_activity_at                    # => the later of the latest stamp and the latest MCP tool call, or nil
-#   ActivityMark.starter_mark!("starter", Time.current) # the starter's own marks
+#   ActivityMark.starter_mark!("starter", Time.current) # the starter's own marks (never moved back)
 #   ActivityMark.starter_mark("wake")                  # => Time or nil
 class ActivityMark < ApplicationRecord
   # Activity: the operator UI and the REST API.
@@ -51,7 +51,8 @@ class ActivityMark < ApplicationRecord
       uncached { [ ToolInvocation.maximum(:created_at), where(source: SOURCES).maximum(:active_at) ].compact.max }
     end
 
-    # Writes one of the starter's own marks, overwriting the previous time (no throttle).
+    # Writes one of the starter's own marks (no throttle). Like a stamp, it never moves a mark's time back,
+    # so ticks a backlog performs out of order keep the latest enqueue time.
     #
     # @param source [String] "starter" or "wake"
     # @param at [Time]
@@ -60,7 +61,7 @@ class ActivityMark < ApplicationRecord
     def starter_mark!(source, at)
       raise ArgumentError, "unknown starter mark #{source.inspect}" unless STARTER_SOURCES.include?(source)
 
-      upsert({ source: source, active_at: at })
+      upsert({ source: source, active_at: at }, on_duplicate: Arel.sql("active_at = GREATEST(active_at, VALUES(active_at))"))
     end
 
     # @param source [String] "starter" or "wake"
