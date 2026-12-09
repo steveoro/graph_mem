@@ -146,6 +146,13 @@ RSpec.describe "Review & Fix", type: :request do
         get review_path
         expect(last_run_line.text.squish).to eq("Last maintenance run #{I18n.l(finished, format: :short)}, 2 of 3 steps done")
         expect(response.body).not_to include("Next compaction run")
+
+        # Graphy #238: a newer idle run, paused because this very visit is activity, leaves the completed one shown.
+        newer = ScheduledRunJob.start!(steps: steps, trigger: "idle")
+        ScheduledRunJob.stop!(newer, live: false, for_activity: true)
+        expect(ScheduledRunJob.current).to eq(newer)
+        get review_path
+        expect(last_run_line.text.squish).to eq("Last maintenance run #{I18n.l(finished, format: :short)}, 2 of 3 steps done")
       end
     end
 
