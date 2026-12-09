@@ -1,0 +1,140 @@
+- content_for :title, t("system.stats.title")
+- content_for :page_header, ui_page_header(t("system.stats.title"), subtitle: t("system.stats.subtitle"))
+-# An entity's name, linked to Explore; the type is plain text.
+- entity_link = ->(entity_id, name) { link_to(name, explore_path(entity_id: entity_id), class: "system-link") }
+
+.system-page{ data: { testid: "graph-stats" } }
+  %section.system-stats{ data: { testid: "stats-totals" } }
+    = dashboard_stat_chip(t("system.stats.totals.entities"), number_with_delimiter(@totals[:entities]))
+    = dashboard_stat_chip(t("system.stats.totals.facts"), number_with_delimiter(@totals[:observations]))
+    = dashboard_stat_chip(t("system.stats.totals.relations"), number_with_delimiter(@totals[:relations]))
+    = dashboard_stat_chip(t("system.stats.totals.ended_relations"), number_with_delimiter(@totals[:ended_relations]))
+    = dashboard_stat_chip(t("system.stats.totals.audit_rows"), number_with_delimiter(@totals[:audit_logs]))
+    = dashboard_stat_chip(t("system.stats.totals.orphans"), number_with_delimiter(@orphan_count))
+    = dashboard_stat_chip(t("system.stats.totals.god_nodes"), number_with_delimiter(@god_node_count))
+
+  .ui-card{ data: { testid: "stats-facts" } }
+    %h2.system-card__title= t("system.stats.facts.title")
+    %p.system-hint= t("system.stats.facts.hint")
+    %section.system-stats
+      - @fact_status_mix.each do |status, count|
+        = dashboard_stat_chip(t("system.stats.facts.#{status}", default: status.humanize), number_with_delimiter(count))
+
+  .ui-card{ data: { testid: "stats-projects" } }
+    %h2.system-card__title= t("system.stats.projects.title")
+    %p.system-hint= t("system.stats.projects.hint")
+    .system-table-wrap
+      %table.system-table
+        %thead
+          %tr
+            %th= t("system.stats.projects.project")
+            %th= t("system.stats.projects.entities")
+            %th= t("system.stats.projects.active_facts")
+            %th= t("system.stats.projects.active_relations")
+        %tbody
+          - @projects.each do |project|
+            %tr{ data: { testid: "stats-project-#{project[:id] || 'global'}" } }
+              %td
+                - if project[:id]
+                  = link_to project[:name], explore_path(project_id: project[:id]), class: "system-link"
+                - else
+                  = t("system.stats.projects.global")
+              %td= number_with_delimiter(project[:entities])
+              %td= number_with_delimiter(project[:active_facts])
+              %td= number_with_delimiter(project[:active_relations])
+
+  .ui-card{ data: { testid: "stats-entity-types" } }
+    %h2.system-card__title= t("system.stats.entity_types.title")
+    - if @entity_types.any?
+      .system-table-wrap
+        %table.system-table
+          %thead
+            %tr
+              %th= t("system.stats.entity_types.type")
+              %th= t("system.stats.entity_types.count")
+          %tbody
+            - @entity_types.each do |type, count|
+              %tr
+                %td= type
+                %td= number_with_delimiter(count)
+    - else
+      %p.system-hint= t("system.stats.entity_types.empty")
+
+  .ui-card{ data: { testid: "stats-relation-types" } }
+    %h2.system-card__title= t("system.stats.relation_types.title")
+    - if @relation_types.any?
+      .system-table-wrap
+        %table.system-table
+          %thead
+            %tr
+              %th= t("system.stats.relation_types.type")
+              %th= t("system.stats.relation_types.active")
+              %th= t("system.stats.relation_types.ended")
+          %tbody
+            - @relation_types.each do |row|
+              %tr
+                %td= row[:relation_type]
+                %td= number_with_delimiter(row[:active])
+                %td= number_with_delimiter(row[:ended])
+    - else
+      %p.system-hint= t("system.stats.relation_types.empty")
+
+  .ui-card{ data: { testid: "stats-most-connected" } }
+    %h2.system-card__title= t("system.stats.most_connected.title")
+    %p.system-hint= t("system.stats.most_connected.hint")
+    - if @most_connected.any?
+      = render "system/stats/degree_table", rows: @most_connected, entity_link: entity_link
+    - else
+      %p.system-hint= t("system.stats.most_connected.empty")
+
+  .ui-card{ data: { testid: "stats-god-nodes" } }
+    %h2.system-card__title= t("system.stats.god_nodes.title")
+    - if @god_nodes.any?
+      %p.system-hint= t("system.stats.god_nodes.hint", threshold: GraphStats::GOD_NODE_DEGREE_THRESHOLD, count: @god_node_count)
+      = render "system/stats/degree_table", rows: @god_nodes, entity_link: entity_link
+    - else
+      %p.system-hint{ data: { testid: "stats-god-nodes-empty" } }= t("system.stats.god_nodes.empty", threshold: GraphStats::GOD_NODE_DEGREE_THRESHOLD)
+
+  .ui-card{ data: { testid: "stats-recently-updated" } }
+    %h2.system-card__title= t("system.stats.recently_updated.title")
+    - if @recently_updated.any?
+      .system-table-wrap
+        %table.system-table
+          %thead
+            %tr
+              %th= t("system.stats.recently_updated.entity")
+              %th= t("system.stats.recently_updated.type")
+              %th= t("system.stats.recently_updated.updated")
+          %tbody
+            - @recently_updated.each do |row|
+              - at = Time.zone.parse(row[:updated_at])
+              %tr
+                %td= entity_link.call(row[:id], row[:name])
+                %td= row[:entity_type]
+                %td
+                  %time{ datetime: row[:updated_at], title: l(at, format: :long) }= t("system.stats.recently_updated.ago", time: time_ago_in_words(at))
+    - else
+      %p.system-hint= t("system.stats.recently_updated.empty")
+
+  .ui-card{ data: { testid: "stats-maintenance" } }
+    %h2.system-card__title= t("system.stats.maintenance.title")
+    - if @latest_maintenance.any?
+      .system-table-wrap
+        %table.system-table
+          %thead
+            %tr
+              %th= t("system.stats.maintenance.report")
+              %th= t("system.stats.maintenance.count")
+              %th= t("system.stats.maintenance.created")
+          %tbody
+            - @latest_maintenance.each do |type, report|
+              - at = Time.zone.parse(report[:created_at])
+              %tr{ data: { testid: "stats-report-#{type}" } }
+                %td= t("system.stats.maintenance.types.#{type}", default: type.humanize)
+                %td= report[:count].nil? ? "—" : number_with_delimiter(report[:count])
+                %td
+                  %time{ datetime: report[:created_at], title: l(at, format: :long) }= t("system.stats.recently_updated.ago", time: time_ago_in_words(at))
+    - else
+      %p.system-hint= t("system.stats.maintenance.none")
+    %p.system-actions
+      = link_to t("system.stats.maintenance.open_jobs"), system_jobs_path, class: "ui-btn", data: { testid: "stats-open-jobs" }

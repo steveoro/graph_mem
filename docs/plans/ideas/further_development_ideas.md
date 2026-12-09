@@ -1,11 +1,6 @@
 # GraphMem main future development ideas
 
-Open and unscheduled. Planned work lives in the plans next to this file; what is already scheduled is listed
-under "Scheduled" and nowhere else.
-
-## Scheduled
-Planned after 1.99.0, under `[Unreleased]`, for the next version (answer 33 of `docs/plans/done/relation-discovery-plan.md`):
-- A graph stats page on one shared stats service, replacing the copies in `GetGraphStatsTool`, `Api::V1::MaintenanceController#stats` and `MaintenanceDashboardSnapshot#graph_stats`. Independent PR.
+Open and unscheduled. Planned work lives in the plans next to this file.
 
 ## Management UI
 - UI-8 polish still open and unscheduled: a command palette, saved searches, and dark mode (the light/dark theme switch). See `docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7.

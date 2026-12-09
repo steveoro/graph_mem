@@ -7,12 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.0] - 2026-12-09
+
+**Three UI additions and one stats service.** Search opens an entity by its id, System › Activity filters its feed and every page has a "?" keyboard help (#239), and System › Graph stats shows what the graph holds, read from one stats service that the `get_graph_stats` tool, the REST stats endpoint and Background jobs' totals line share now (output unchanged). No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); no migration, no setting.
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. No migration, nothing to run.
+- graph_mem-sql: the format and its `max_schema` are as in 1.99.0, so a script exported on 1.99.0 still imports here.
+
 ### Added
 - **Search opens an entity id.** A query that is one number (`42`, `#42`) also shows that entity above the results as "Entity #42" and opens its panel beside them (page 1, any mode, the type, project and perspective filters ignored for the id); "No entity #42" says when there is none. The ordinary search still runs for the same text, so its rows and paging are exactly what they were, and `GraphSearch::Page` takes the opt-in (`id_lookup: true`) only from the Search page: Explore and its merge picker are unchanged. One primary-key lookup, no embedding call; guests get it too, and Home's quick search through `/search`.
 - **System › Activity filters.** `kind`, `actor` (a family such as `mcp`, or one exact actor such as `compaction:12`) and `tool` params, a filter card in the Audit log's style, "N of M change sets", and page links that keep the filters (`ChangeSet.filtered`). No migration: the kind and actor filters use the existing indexes, and the tool filter scans the feed.
 - **A "?" keyboard help on every page.** One dialog in the layout, rendered from the locale, with an "Everywhere" section and the page's own (Home, Search, Explore, Review); Esc or Close closes it and focus goes back. It ignores keys typed in a field and any modifier but Shift, and while it (or any modal) is open, Review's keys don't act on the page behind it. No other shortcut is new.
+- **System › Graph stats** (`/system/stats`), operator only, after Background jobs in the sidebar and linked from Background jobs' totals line: the totals as chips, the fact status mix, the graph per project (entities, active facts, and the active relations touching it, which count in both projects for a cross-project relation, plus a Global row), the entity types, the relation types (active and ended), the most connected entities, the god nodes (an empty state says when there are none), the recently updated entities and the latest maintenance reports, every entity linked to Explore.
 
 ### Changed
+- **One stats service.** `GraphStats` now sits behind the `get_graph_stats` tool, `GET /api/v1/maintenance/stats`, Background jobs' totals line and the new page: three copies of the same queries became one, with the output unchanged (an exact-JSON spec pins both answers). `GetGraphStatsTool::GOD_NODE_DEGREE_THRESHOLD` stays as an alias of `GraphStats::GOD_NODE_DEGREE_THRESHOLD`.
 - Review's own "?" help (built in its Stimulus controller) is gone: its keys are now Review's section of the shared overlay.
 
 ## [1.99.0] - 2026-12-09

@@ -51,6 +51,7 @@
         %li= ui_nav_link t("system.nav.telemetry"), main_app.system_telemetry_path, testid: "nav-telemetry", current: section == :telemetry
         %li= ui_nav_link t("system.nav.embeddings"), main_app.system_embeddings_path, testid: "nav-embeddings", current: section == :embeddings
         %li= ui_nav_link t("system.nav.jobs"), main_app.system_jobs_path, testid: "nav-system-background-jobs", current: section == :jobs
+        %li= ui_nav_link t("system.nav.stats"), main_app.system_stats_path, testid: "nav-system-stats", current: section == :stats
         %li= ui_nav_link t("system.nav.queue"), main_app.mission_control_jobs_path, testid: "nav-jobs", current: section == :queue,
           data: { turbo: false }
         %li= ui_nav_link t("system.nav.api_docs"), "/api-docs/index.html", testid: "nav-api-docs", data: { turbo: false }

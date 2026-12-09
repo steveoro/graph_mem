@@ -107,6 +107,8 @@ RSpec.describe "Keyboard help", type: :system do
   it "opens for a guest on Search" do
     enable_guest!
     sign_in_through_form(username: "guest", password: OperatorAuthHelpers::TEST_GUEST_PASSWORD)
+    # Signed in only once the login lands on Search; a visit before that could reach the login page.
+    expect(page).to have_current_path(search_path, wait: 5)
     visit search_path
     wait_for_stimulus
 
