@@ -31,11 +31,11 @@ class GraphSearch
     MAX_QUERY_LENGTH = 500
     # Exact mode loads at most this many LIKE candidates before its exact Ruby check.
     EXACT_SCAN_LIMIT = 1_000
-    # The columns a result row shows (never the embedding).
     # A query that is one id: digits with at most one leading "#" (the id lookup).
     ID_QUERY = /\A#?(\d{1,19})\z/
     # The id column is a signed bigint.
     MAX_ID = (2**63) - 1
+    # The columns a result row shows (never the embedding).
     ROW_COLUMNS = %i[id name entity_type aliases description project_id memory_observations_count created_at updated_at].freeze
     TYPE_OPTIONS_LIMIT = 50
 
