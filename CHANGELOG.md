@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.1] - 2026-12-15
+
+**Housekeeping.** A resumed `tree_walk` no longer skips entities after an auto-merge, the adoption eval's Claude Code sessions can't write to graph_mem any more, and `bin/agent-install` prints the shared `~/.agents/skills` layout and a Devin section. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); no migration, no setting.
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. No migration, nothing to run.
+- A compaction run left in `tree_walk` whose cursor entity is gone (merged away before this release, or deleted) starts that phase over once: it repeats entities, never skips one.
+- graph_mem-sql: the format and its `max_schema` are as in 1.100.0, so a script exported on 1.100.0 still imports here.
+- Optional: move the skills to the shared layout with `bin/agent-install` ([docs/quick_setup.md](docs/quick_setup.md) §5). The skill's text is unchanged.
+
+### Fixed
+- **A resumed `tree_walk` never skips an entity after a merge.** `DreamStateCompactor#cursor_start_index` resumes a phase after `cursor_entity_id`, and when that entity was gone it fell back to the first id above it, which assumes a list in id order. `tree_walk`'s list is breadth-first, and it is the phase that auto-merges, so after a merge removed the cursor entity the next batch could start anywhere (a new spec's walk skipped four of the five entities left after the merge). Now, after an auto-merge in a phase whose list isn't in id order, the compactor builds the list again, moves the cursor to the entity just before the first one the phase hasn't processed (a merged entity's children move under the survivor, which can come earlier in the list) or clears it when that one opens the list, and ends the batch. A cursor entity missing when a batch starts (deleted between batches) starts such a phase over. `orphans` and `relationship_discovery`, whose lists are in id order (`CompactionTraversal::ID_SORTED_PHASES`, checked by a spec against the lists), resume as before.
+- **The adoption eval's write tools are denied for real.** `script/adoption_eval/run_eval.sh`'s Claude Code sessions passed `--allowedTools` with the read tools only, but that flag only adds permissions: a user-level allow rule such as `mcp__graph_mem__*` let `graph_write` through to the real server. The sessions now also pass `--disallowedTools` for `graph_write`, `graph_edit` and `graph_delete` (`WRITE_TOOLS`, next to `READ_TOOLS`); a deny rule beats any allow rule. The Cursor sessions already denied them.
+- **`persist_attempts` counts every write-tool call** (`script/adoption_eval/summarize.rb`), denied or not, once per call id. It counted denials only, so a write that went through counted 0. Same column.
+
+### Changed
+- **`bin/agent-install`: the shared skills layout and a Devin section.** A shared step, printed before the host blocks, removes older copies and links the skills into `~/.agents/skills`, the one user-level skills folder, from this checkout, so a `git pull` updates them (`cp -r` where the checkout won't stay). Claude Code, which reads only `~/.claude/skills`, gets one link per skill there and the rule as a link to `docs/rules/graph_mem_user_rule.md`. Cursor reads the shared folder, so there is no `~/.cursor/skills` copy any more. The rule paste and both hooks are unchanged. The new `== Devin ==` block (`--devin`; the default prints Claude Code, Cursor, then Devin) copies the rule into `~/.codeium/windsurf/memories/global_rules.md` (the Devin CLI and Devin Desktop) and `~/.codeium/windsurf-next/memories/global_rules.md` (Devin Desktop Next), appended when the file holds other rules, with no hook, and checks with `devin rules list` and `devin skills list`. Still print-only.
+
+### Documentation
+- The review guidance and fact placement plan (shipped 1.96.1) moves to [docs/plans/done/](docs/plans/done/review-guidance-and-fact-placement-plan.md), with a "Checked (2026-12-15)" section of counts, and the agent-CLI follow-ups plan (1.98.0) to [docs/plans/done/](docs/plans/done/agent-cli-followups-plan.md).
+- [docs/protocol_compat.md](docs/protocol_compat.md#server-instructions-reach-the-model): graph_mem's server instructions reach the model in Claude Code and the Cursor CLI 2026.11.19, not in the Devin CLI 3000.17.16 (probes of 2026-12-15).
+- [docs/dream_state.md](docs/dream_state.md#batch-processing-and-cursor) (the cursor when its entity is gone), [docs/quick_setup.md](docs/quick_setup.md) §5, [docs/rules/README.md](docs/rules/README.md), the README, and [auto-adoption-tests.md](docs/plans/done/auto-adoption-tests.md) (`--disallowedTools` in the run command).
+
 ## [1.100.0] - 2026-12-09
 
 **Three UI additions and one stats service.** Search opens an entity by its id, System › Activity filters its feed and every page has a "?" keyboard help (#239), and System › Graph stats shows what the graph holds, read from one stats service that the `get_graph_stats` tool, the REST stats endpoint and Background jobs' totals line share now (output unchanged). No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); no migration, no setting.
