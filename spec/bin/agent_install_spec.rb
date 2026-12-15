@@ -95,7 +95,9 @@ RSpec.describe "bin/agent-install" do
     expect(out).not_to include("== Claude Code ==", "== Cursor ==", "hooks")
     expect(out).to include(
       "Devin reads ~/.agents/skills", "not a link", "Devin CLI 3000.17.16", "server",
+      "[ -s ~/.codeium/windsurf/memories/global_rules.md ] || " \
       "cp docs/rules/graph_mem_user_rule.md ~/.codeium/windsurf/memories/global_rules.md",
+      "[ -s ~/.codeium/windsurf-next/memories/global_rules.md ] || " \
       "cp docs/rules/graph_mem_user_rule.md ~/.codeium/windsurf-next/memories/global_rules.md",
       "{ echo; cat docs/rules/graph_mem_user_rule.md; } >> ~/.codeium/windsurf/memories/global_rules.md",
       "There is no hook step for Devin.", "devin rules list", "devin skills list"
@@ -126,7 +128,7 @@ RSpec.describe "bin/agent-install" do
   it "names only repo files that exist, and no absolute path but the repo root's" do
     out, = run_install
 
-    sources = out.scan(/^ +cp (?:-r )?(\S+) ~\//).flatten
+    sources = out.scan(/^ +(?:\[ -s \S+ \] \|\| )?cp (?:-r )?(\S+) ~\//).flatten
     linked = out.scan(/^ +ln -s "#{Regexp.escape(root)}\/(\S+)" ~\//).flatten
     expect(sources).to include("skills/graph-mem-mcp-toolset", "skills/project-scan", "docs/rules/graph_mem_user_rule.md")
     expect(linked).to contain_exactly("skills/graph-mem-mcp-toolset", "skills/project-scan", "docs/rules/graph_mem_user_rule.md")

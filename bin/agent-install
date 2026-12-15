@@ -162,14 +162,14 @@ class AgentInstall
          matters more here: on Devin CLI 3000.17.16 (checked 2026-12-15), graph_mem's server
          instructions don't reach the model, so the rule and the skill's description are its only
          always-on guidance. There is no hook step for Devin.
-         The Devin CLI and Devin Desktop:
+         The Devin CLI and Devin Desktop (each copy runs only when global_rules.md is missing or empty):
            mkdir -p ~/.codeium/windsurf/memories
-           cp #{RULE} ~/.codeium/windsurf/memories/global_rules.md
+           [ -s ~/.codeium/windsurf/memories/global_rules.md ] || cp #{RULE} ~/.codeium/windsurf/memories/global_rules.md
          Devin Desktop Next:
            mkdir -p ~/.codeium/windsurf-next/memories
-           cp #{RULE} ~/.codeium/windsurf-next/memories/global_rules.md
-         If a global_rules.md already holds other rules, append the graph_mem section instead of
-         overwriting the file:
+           [ -s ~/.codeium/windsurf-next/memories/global_rules.md ] || cp #{RULE} ~/.codeium/windsurf-next/memories/global_rules.md
+         If a global_rules.md already held other rules, the copy left it as it was: append the
+         graph_mem section instead (windsurf-next for Devin Desktop Next):
            { echo; cat #{RULE}; } >> ~/.codeium/windsurf/memories/global_rules.md
          After a git pull that changes the rule, replace that section with the new text.
 
