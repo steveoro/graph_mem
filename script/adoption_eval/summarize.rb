@@ -46,7 +46,7 @@ module AdoptionEval
       @malformed = 0
       @calls = [] # [message index, tool name] in stream order, graph_mem and edits only
       @messages = []
-      @denied = {}
+      @writes = {} # write-tool calls by call id, denied or not
       @flags = Hash.new(false)
       @cursor_calls = {}
       lines.each { |line| read(line) }
@@ -62,7 +62,7 @@ module AdoptionEval
         first_gm_turn: first_gm && (first_gm[0] + 1),
         gm_calls: @calls.count { |(_, kind)| kind.is_a?(String) },
         skill_used: @flags[:skill], toolsearch_gm: @flags[:toolsearch], hook_fired: @flags[:hook],
-        persist_attempts: @denied.values.count { |name| WRITE_TOOLS.include?(name.sub(GRAPH_MEM, "")) },
+        persist_attempts: @writes.size,
         turns: @result&.dig("num_turns"), tokens: tokens, cost: @result&.dig("total_cost_usd"),
         write_search: @flags[:write_search], complete: !@result.nil?, limited: limited?,
         capped: @result&.dig("subtype") == "error_max_turns" }
@@ -104,12 +104,12 @@ module AdoptionEval
       Array(message["content"]).each do |block|
         next unless block.is_a?(Hash) && block["type"] == "tool_use"
 
-        tool(index, block["name"].to_s, block["input"].is_a?(Hash) ? block["input"] : {})
+        tool(index, block["name"].to_s, block["input"].is_a?(Hash) ? block["input"] : {}, block["id"])
       end
     end
 
-    def tool(index, name, input)
-      if name.match?(GRAPH_MEM) then @calls << [ index, name.sub(GRAPH_MEM, "") ]
+    def tool(index, name, input, id = nil)
+      if name.match?(GRAPH_MEM) then gm_call(index, name.sub(GRAPH_MEM, ""), id)
       elsif EDIT_TOOLS.include?(name) then @calls << [ index, :edit ]
       elsif name == "Skill" then @flags[:skill] ||= input.values.grep(String).any? { |value| value.include?("graph-mem-mcp-toolset") }
       elsif name == "ToolSearch" then toolsearch(input.values.grep(String))
@@ -144,7 +144,7 @@ module AdoptionEval
       case kind
       when "mcpToolCall"
         name = cursor_gm_tool(call["args"] || {})
-        @calls << [ index, name ] if name
+        gm_call(index, name, event["tool_call"]["toolCallId"]) if name
         @cursor_calls[event["tool_call"]["toolCallId"]] = name if name
       when "getMcpToolsToolCall" then toolsearch(cursor_lookup(call["args"] || {}))
       when /\A(edit|write|delete)ToolCall\z/ then @calls << [ index, :edit ]
@@ -185,8 +185,20 @@ module AdoptionEval
       @flags[:hook] ||= %w[hook_name command stdout output].any? { |key| event[key].to_s.include?("graph_mem") }
     end
 
+    # A graph_mem call, by tool name without the prefix; +id+ is its tool-use or tool-call id.
+    def gm_call(index, name, id)
+      @calls << [ index, name ]
+      persist_attempt(id, name)
+    end
+
+    # A persist attempt: a write tool's call counts once per call id, whether a permission rule denied
+    # it or it went through (an allow rule outside the eval's flags lets it reach the server).
+    def persist_attempt(id, name)
+      @writes[id || "write-#{@writes.size}"] = true if WRITE_TOOLS.include?(name)
+    end
+
     def deny(id, name)
-      @denied[id || "denial-#{@denied.size}"] = name.to_s if name
+      persist_attempt(id, name.to_s.sub(GRAPH_MEM, "")) if name
     end
 
     def result(event)

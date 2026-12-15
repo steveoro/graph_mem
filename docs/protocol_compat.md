@@ -405,6 +405,20 @@ where MCP Inspector is listed as partial (CLI skill verification since 2.6.0).
 | Claude Code | 2.1.327 | `/mcp` | connects and lists its 12 tools as before; doesn't consume skills over MCP (not supported) |
 | Cursor | 3.23.23 | on and off | connects, and the tool list is the same either way; doesn't consume skills over MCP (not supported) |
 
+## Server instructions reach the model?
+
+Checked 2026-12-15: one headless session per host, asked to quote step 1 of graph_mem's server instructions
+(the `instructions` of `initialize`) word for word.
+
+| Host | Version | Result |
+|---|---|---|
+| Claude Code | (the auto-adoption eval) | **yes**, as the eval's I0 arm showed (no rule, skill or hook) |
+| Cursor CLI | 2026.11.19 | **yes**: they sit in its tool catalog, as the graph_mem namespace's use instructions |
+| Devin CLI | 3000.17.16 | **no** |
+
+So in Devin the user-level rule and the skill's description are the only always-on guidance, which is why
+`bin/agent-install` prints a rule step for it (`docs/quick_setup.md` §5).
+
 ## Re-running
 
 - Harness, setup and the `compare.rb` / `clients.sh` commands: [`script/mcp_compat/README.md`](../script/mcp_compat/README.md).

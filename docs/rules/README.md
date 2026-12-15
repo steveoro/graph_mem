@@ -13,7 +13,7 @@ rule file for every agent in this repo) and `docs/development.md`.
 | File | What it is |
 |---|---|
 | `graph_mem_mcp_rules.md` | The `AGENTS.md` snippet (10 lines): when to use the graph_mem skill. |
-| `graph_mem_user_rule.md` | The user-level rule (9 lines), for `~/.claude/rules/` or Cursor's User Rules: graph_mem in every repository. |
+| `graph_mem_user_rule.md` | The user-level rule (9 lines), for `~/.claude/rules/`, Cursor's User Rules or Devin's `global_rules.md`: graph_mem in every repository. |
 | `general_coding_rules.md` | Optional, project-agnostic coding rules; also plain Markdown for `AGENTS.md`. |
 | `../../script/agent_hooks/` | The SessionStart reminder hooks: `graph_mem_session_start.sh` (Claude Code) and `graph_mem_session_start_cursor.sh` (Cursor). |
 | `../../skills/graph-mem-mcp-toolset/` | The skill, with its `references/` (tool and maintenance reference, loaded only when needed). |
@@ -21,15 +21,20 @@ rule file for every agent in this repo) and `docs/development.md`.
 
 ## Install once per machine (user level, recommended)
 
-Run `bin/agent-install` from the repo root and follow its output (`--claude` or `--cursor`
-for one host). It prints the commands and writes nothing itself:
+Run `bin/agent-install` from the repo root and follow its output (`--claude`, `--cursor` or
+`--devin` for one host). It prints the commands and writes nothing itself:
 
-- Claude Code: the skills into `~/.claude/skills/`, `graph_mem_user_rule.md` as
-  `~/.claude/rules/graph-mem.md`, the hook into `~/.claude/hooks/` plus its `SessionStart`
-  entry for `~/.claude/settings.json`.
-- Cursor: the skill (Cursor also reads `~/.claude/skills/`), the rule pasted in Settings >
-  Customize > Rules > User Rules, the hook into `~/.cursor/hooks/` plus its `sessionStart`
-  entry for `~/.cursor/hooks.json`.
+- Every host: the skills in `~/.agents/skills/`, the one shared folder, as links to this
+  checkout (a `git pull` updates them). Cursor and Devin read it as it is.
+- Claude Code: one link per skill in `~/.claude/skills/` (it reads only that folder), a link
+  to `graph_mem_user_rule.md` at `~/.claude/rules/graph-mem.md`, the hook into
+  `~/.claude/hooks/` plus its `SessionStart` entry for `~/.claude/settings.json`.
+- Cursor: the rule pasted in Settings > Customize > Rules > User Rules, the hook into
+  `~/.cursor/hooks/` plus its `sessionStart` entry for `~/.cursor/hooks.json`.
+- Devin: a copy of the rule (not a link: Devin's apps edit it) in
+  `~/.codeium/windsurf/memories/global_rules.md` (the Devin CLI and Devin Desktop) and
+  `~/.codeium/windsurf-next/memories/global_rules.md` (Devin Desktop Next), appended when the
+  file holds other rules. No hook.
 
 The hook prints a short static reminder only when the server answers on
 `$GRAPH_MEM_URL/up` (default `http://localhost:3030`), and is silent otherwise. It's on by

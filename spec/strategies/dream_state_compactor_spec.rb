@@ -253,4 +253,121 @@ RSpec.describe DreamStateCompactor, type: :model do
       expect(MemoryEntity.where(id: [ pending_entity.id, twin.id ]).count).to eq(2)
     end
   end
+
+  # tree_walk's list is breadth-first from the Project roots, not in id order, and it is the phase
+  # that auto-merges: a merge removes an entity and moves edges, so the next batch's list changes.
+  describe "resuming the tree walk", :with_test_embeddings do
+    before { stub_const("#{described_class}::BATCH_SIZE", 1) }
+
+    def ids(*entities) = entities.map(&:id)
+
+    def tree_walk_ids = CompactionTraversal.new.entity_ids_for_phase("tree_walk")
+
+    # One embedding and one distinctive fact for both, so processing +merged+ (the lower id)
+    # auto-merges it into +survivor+, which holds one more fact and so is the one kept.
+    def twins!(merged, survivor)
+      [ merged, survivor ].each do |entity|
+        MemoryObservation.create!(memory_entity: entity, content: "SynthFeature batches gadget frames before the nightly export run.")
+      end
+      MemoryObservation.create!(memory_entity: survivor, content: "SynthFeature keeps its gadget frames for a week.")
+      [ merged, survivor ].each { |entity| assign_test_embedding!(entity, 1.0, 0.0) }
+    end
+
+    # Runs the run's batches while it stays in +phase+, a new compactor per batch, as the job does.
+    #
+    # @return [Array<Integer>] the entity ids processed, in order
+    def walk!(phase = "tree_walk")
+      visited = []
+      30.times do
+        break unless run.reload.running? && run.phase == phase
+
+        compactor = described_class.new(run: run)
+        allow(compactor).to receive(:process_entity_for_phase).and_wrap_original do |original, *args|
+          visited << args.last
+          original.call(*args)
+        end
+        compactor.process_batch!
+      end
+      visited
+    end
+
+    context "with a walk that isn't in id order" do
+      # The project, its hubs, hub A's children, then hub B's: the late tasks hang one level down
+      # under hub B, with lower ids than hub A's children.
+      let!(:hub_a) { fs_member!(project, "SynthHubA") }
+      let!(:hub_b) { fs_member!(project, "SynthHubB") }
+      let!(:late_tasks) { Array.new(3) { |i| fs_member!(hub_b, "SynthLateTask#{i + 1}", "Task") } }
+      let!(:feature) { fs_member!(hub_a, "SynthFeature", "Task") }
+      let!(:feature_copy) { fs_member!(hub_a, "SynthFeatureCopy", "Task") }
+      let!(:last_task) { fs_member!(hub_b, "SynthLastTask", "Task") }
+
+      it "resumes after a merge removed the cursor entity without skipping the entities after it" do
+        twins!(feature, feature_copy)
+        expect(tree_walk_ids).to eq(ids(project, hub_a, hub_b, feature, feature_copy, *late_tasks, last_task))
+
+        visited = walk!
+
+        expect(MemoryEntity.exists?(feature.id)).to be(false) # merged into its copy while the cursor held it
+        expect(visited).to eq(ids(project, hub_a, hub_b, feature, feature_copy, *late_tasks, last_task))
+      end
+
+      it "starts the phase over when the cursor entity was deleted between batches" do
+        run.update!(cursor_entity_id: late_tasks[1].id)
+        late_tasks[1].destroy!
+
+        expect(walk!).to eq(ids(project, hub_a, hub_b, feature, feature_copy, late_tasks[0], late_tasks[2], last_task))
+      end
+    end
+
+    # The merged feature's child moves under the copy, which the walk passed before the hub: in the
+    # rebuilt list the child comes before the step the walk processed just ahead of the feature.
+    context "when the merge moves a child ahead of the processed entities" do
+      let!(:step) { MemoryEntity.create!(name: "SynthStepOne", entity_type: "Task") }
+      let!(:feature) { MemoryEntity.create!(name: "SynthFeature", entity_type: "Task") }
+      let!(:feature_copy) { fs_member!(project, "SynthFeatureCopy", "Task") }
+      let!(:hub) { fs_member!(project, "SynthHub") }
+      let!(:step_two) do
+        fs_member!(hub, step)
+        fs_member!(hub, feature)
+        fs_member!(hub, "SynthStepTwo", "Task")
+      end
+      let!(:child) { fs_member!(feature, "SynthFeatureChild", "Task") }
+
+      before { twins!(feature, feature_copy) }
+
+      [ 1, 6 ].each do |size|
+        it "goes back to the child, then repeats what follows it (batches of #{size})" do
+          stub_const("#{described_class}::BATCH_SIZE", size)
+          expect(tree_walk_ids).to eq(ids(project, feature_copy, hub, step, feature, step_two, child))
+
+          visited = walk!
+
+          expect(tree_walk_ids).to eq(ids(project, feature_copy, hub, child, step, step_two))
+          expect(visited).to eq(ids(project, feature_copy, hub, step, feature, child, step, step_two))
+        end
+      end
+    end
+
+    it "clears the cursor when the merged entity was the first of the list, so the phase starts over" do
+      project.destroy! # with no Project, the walk lists the entities by id
+      feature = MemoryEntity.create!(name: "SynthFeature", entity_type: "Task")
+      feature_copy = MemoryEntity.create!(name: "SynthFeatureCopy", entity_type: "Task")
+      other = MemoryEntity.create!(name: "SynthService", entity_type: "Task")
+      twins!(feature, feature_copy)
+
+      described_class.new(run: run).process_batch!
+
+      expect(MemoryEntity.exists?(feature.id)).to be(false)
+      expect(run.reload.cursor_entity_id).to be_nil
+      expect(walk!).to eq(ids(feature_copy, other))
+    end
+
+    it "resumes an id-sorted phase after the missing cursor's id, as before" do
+      tasks = Array.new(4) { |i| MemoryEntity.create!(name: "SynthService#{i + 1}", entity_type: "Task") }
+      run.update!(phase: "relationship_discovery", cursor_entity_id: tasks[1].id)
+      tasks[1].destroy!
+
+      expect(walk!("relationship_discovery")).to eq(ids(tasks[2], tasks[3]))
+    end
+  end
 end

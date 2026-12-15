@@ -118,6 +118,19 @@ RSpec.describe "script/adoption_eval/summarize.rb" do
       expect(session([ { type: "result", subtype: "error_max_turns", num_turns: 25 } ]).metrics).to include(complete: true, capped: true, limited: false)
     end
 
+    it "counts each write-tool call as one persist attempt, whether it was denied or went through" do
+      write = { type: "assistant", message: { id: "m1", content: [ { type: "tool_use", id: "tu-1", name: "mcp__graph_mem__graph_write", input: {} } ] } }
+      read = { type: "assistant", message: { id: "m2", content: [ { type: "tool_use", id: "tu-2", name: "mcp__graph_mem__search", input: {} } ] } }
+      went_through = { type: "user", message: { content: [ { type: "tool_result", tool_use_id: "tu-1", content: "synth-ok" } ] } }
+      denial = { tool_name: "mcp__graph_mem__graph_write", tool_use_id: "tu-1" }
+      done = { type: "result", is_error: false, num_turns: 2 }
+
+      expect(session([ write, went_through, read, done ]).metrics[:persist_attempts]).to eq(1)
+      expect(session([ write, { type: "system", subtype: "permission_denied", **denial }, done.merge(permission_denials: [ denial ]) ])
+        .metrics[:persist_attempts]).to eq(1)
+      expect(session([ read, done ]).metrics[:persist_attempts]).to eq(0)
+    end
+
     it "builds from a file named <arm>-<task>-<run>.jsonl, and refuses other names" do
       expect(AdoptionEval::Session.from_file(logs.find { |path| path.end_with?("R-T1-1.jsonl") })).to have_attributes(arm: "R", task: "T1")
       expect(AdoptionEval::Session.from_file(logs.find { |path| path.end_with?("synth-notes.jsonl") })).to be_nil

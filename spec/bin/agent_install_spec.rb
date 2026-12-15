@@ -6,7 +6,8 @@ require "open3"
 require "tmpdir"
 
 # Auto-adoption A5 (1.90.0): bin/agent-install is print-only (plan decision D2). Run under a
-# throwaway HOME, it prints the Claude Code and Cursor blocks and writes nothing anywhere.
+# throwaway HOME, it prints the shared skills step, then the Claude Code, Cursor and Devin blocks
+# (1.100.1), and writes nothing anywhere.
 RSpec.describe "bin/agent-install" do
   let(:root) { File.expand_path("../..", __dir__) }
   let(:script) { File.join(root, "bin/agent-install") }
@@ -28,25 +29,43 @@ RSpec.describe "bin/agent-install" do
     out.to_enum(:scan, /^( *)\{\n.*?^\1\}$/m).map { JSON.parse(Regexp.last_match(0)) }
   end
 
-  it "prints the Claude Code block, then the Cursor block, and leaves HOME empty" do
+  it "prints the shared skills, then the Claude Code, Cursor and Devin blocks, and leaves HOME empty" do
     out, err, status = run_install
 
     expect(status).to be_success
     expect(err).to be_empty
-    expect(out.index("== Claude Code ==")).to be < out.index("== Cursor ==")
+    headings = [ "== The skills, shared by every host ==", "== Claude Code ==", "== Cursor ==", "== Devin ==" ]
+    expect(headings.map { |heading| out.index(heading) }).to eq(headings.map { |heading| out.index(heading) }.compact.sort)
     expect(out).to include(%(cd "#{root}")) # quoted: the repo path may hold a space
     expect(Dir.children(@home)).to be_empty
   end
 
-  it "--claude: the folders, the copies, the hook settings and the checks" do
+  it "prints the shared skills step for any one host: the folder, the old copies, links to this checkout" do
+    { "--claude" => "== Claude Code ==", "--cursor" => "== Cursor ==", "--devin" => "== Devin ==" }.each do |host, heading|
+      out, _err, status = run_install(host)
+
+      expect(status).to be_success
+      expect(out.index("== The skills, shared by every host ==")).to be < out.index(heading)
+      expect(out).to include(
+        "mkdir -p ~/.agents/skills",
+        "rm -r ~/.agents/skills/graph-mem-mcp-toolset", "rm -r ~/.cursor/skills/graph-mem-mcp-toolset",
+        "rm -r ~/.claude/skills/graph-mem-mcp-toolset",
+        %(ln -s "#{root}/skills/graph-mem-mcp-toolset" ~/.agents/skills/), %(ln -s "#{root}/skills/project-scan" ~/.agents/skills/),
+        "cp -r skills/graph-mem-mcp-toolset ~/.agents/skills/", "cp -r skills/project-scan ~/.agents/skills/"
+      )
+    end
+  end
+
+  it "--claude: the folders, the links, the hook settings and the checks" do
     out, _err, status = run_install("--claude")
 
     expect(status).to be_success
-    expect(out).not_to include("== Cursor ==")
+    expect(out).not_to include("== Cursor ==", "== Devin ==")
     expect(out).to include(
       "mkdir -p ~/.claude/rules ~/.claude/skills ~/.claude/hooks",
-      "cp -r skills/graph-mem-mcp-toolset ~/.claude/skills/",
-      "cp docs/rules/graph_mem_user_rule.md ~/.claude/rules/graph-mem.md",
+      "ln -s ~/.agents/skills/graph-mem-mcp-toolset ~/.claude/skills/",
+      "ln -s ~/.agents/skills/project-scan ~/.claude/skills/",
+      %(ln -s "#{root}/docs/rules/graph_mem_user_rule.md" ~/.claude/rules/graph-mem.md),
       "cp script/agent_hooks/graph_mem_session_start.sh ~/.claude/hooks/",
       "/memory", "/skills", "/context", '"alwaysLoad": true', "To leave it out"
     )
@@ -62,10 +81,28 @@ RSpec.describe "bin/agent-install" do
     rule = File.read(File.join(root, "docs/rules/graph_mem_user_rule.md"))
 
     expect(status).to be_success
-    expect(out).not_to include("== Claude Code ==")
-    expect(out).to include("~/.cursor/skills/", "Customize > Rules", "cp script/agent_hooks/graph_mem_session_start_cursor.sh ~/.cursor/hooks/")
+    expect(out).not_to include("== Claude Code ==", "== Devin ==")
+    expect(out).to include("Cursor reads ~/.agents/skills", "Customize > Rules", "cp script/agent_hooks/graph_mem_session_start_cursor.sh ~/.cursor/hooks/")
+    expect(out).not_to include("cp -r skills/graph-mem-mcp-toolset ~/.cursor/skills/")
     rule.lines.map(&:strip).reject(&:empty?).each { |line| expect(out).to include(line) }
     expect(json_blocks(out)).to eq([ "version" => 1, "hooks" => { "sessionStart" => [ { "command" => "./hooks/graph_mem_session_start_cursor.sh" } ] } ])
+  end
+
+  it "--devin: the skill from the shared folder, the rule as a copy for each Devin app, no hook, the checks" do
+    out, _err, status = run_install("--devin")
+
+    expect(status).to be_success
+    expect(out).not_to include("== Claude Code ==", "== Cursor ==", "hooks")
+    expect(out).to include(
+      "Devin reads ~/.agents/skills", "not a link", "Devin CLI 3000.17.16", "server",
+      "[ -s ~/.codeium/windsurf/memories/global_rules.md ] || " \
+      "cp docs/rules/graph_mem_user_rule.md ~/.codeium/windsurf/memories/global_rules.md",
+      "[ -s ~/.codeium/windsurf-next/memories/global_rules.md ] || " \
+      "cp docs/rules/graph_mem_user_rule.md ~/.codeium/windsurf-next/memories/global_rules.md",
+      "{ echo; cat docs/rules/graph_mem_user_rule.md; } >> ~/.codeium/windsurf/memories/global_rules.md",
+      "There is no hook step for Devin.", "devin rules list", "devin skills list"
+    )
+    expect(json_blocks(out)).to be_empty
   end
 
   it "--url: the Claude Code command's environment, and an edit of the copied script for Cursor" do
@@ -88,13 +125,16 @@ RSpec.describe "bin/agent-install" do
     end
   end
 
-  it "names only repo files that exist, and no absolute path but the repo root's cd" do
+  it "names only repo files that exist, and no absolute path but the repo root's" do
     out, = run_install
 
-    sources = out.scan(/^ +cp (?:-r )?(\S+) ~\//).flatten
-    expect(sources).to include("skills/graph-mem-mcp-toolset", "skills/project-scan")
-    sources.each { |path| expect(File.exist?(File.join(root, path))).to be(true), path }
-    expect(out.scan(%r{(?<![~\w.])/[\w.-]+/[\w./-]*}).uniq - [ root ]).to all(start_with("/memory", "/skills", "/context", "/up"))
+    sources = out.scan(/^ +(?:\[ -s \S+ \] \|\| )?cp (?:-r )?(\S+) ~\//).flatten
+    linked = out.scan(/^ +ln -s "#{Regexp.escape(root)}\/(\S+)" ~\//).flatten
+    expect(sources).to include("skills/graph-mem-mcp-toolset", "skills/project-scan", "docs/rules/graph_mem_user_rule.md")
+    expect(linked).to contain_exactly("skills/graph-mem-mcp-toolset", "skills/project-scan", "docs/rules/graph_mem_user_rule.md")
+    (sources + linked).each { |path| expect(File.exist?(File.join(root, path))).to be(true), path }
+    absolute = out.scan(%r{(?<![~\w.])/[\w.-]+/[\w./-]*}).uniq.reject { |path| path == root || path.start_with?("#{root}/") }
+    expect(absolute).to all(start_with("/memory", "/skills", "/context", "/up"))
     expect(out).not_to include("mcpServers", "X-MCP-Client")
   end
 
@@ -102,7 +142,7 @@ RSpec.describe "bin/agent-install" do
     out, _err, status = run_install("--help")
 
     expect(status).to be_success
-    expect(out).to include("--claude", "--cursor", "--url URL", "writes nothing")
+    expect(out).to include("--claude", "--cursor", "--devin", "--url URL", "writes nothing")
   end
 
   it "requires only the standard library and touches no home path in code" do

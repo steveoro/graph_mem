@@ -116,6 +116,18 @@ RSpec.describe CompactionTraversal, type: :model do
       it "returns the list the per-entity walk returned" do
         expect(traversal.entity_ids_for_phase("tree_walk")).to eq(reference_walk.call)
       end
+
+      # A phase marked id-sorted resumes a missing cursor after its id: the mark must match the list.
+      it "marks as id-sorted exactly the entity phases whose list comes out in id order" do
+        sorted = CompactionRun::ENTITY_PHASES.select do |phase|
+          ids = traversal.entity_ids_for_phase(phase)
+          ids.size > 1 && ids == ids.sort
+        end
+
+        expect(sorted).to match_array(CompactionTraversal::ID_SORTED_PHASES)
+        expect(CompactionTraversal.id_sorted?("tree_walk")).to be(false)
+        expect(CompactionTraversal.id_sorted?(:relationship_discovery)).to be(true)
+      end
     end
 
     context "with the real child types" do
