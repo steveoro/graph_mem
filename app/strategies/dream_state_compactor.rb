@@ -82,16 +82,17 @@ class DreamStateCompactor
     return process_dependency_edges_batch! if phase == DependencyEdgesPhase::PHASE
 
     entity_ids = @traversal.entity_ids_for_phase(phase)
-    start_idx = cursor_start_index(entity_ids)
+    start_idx = cursor_start_index(phase, entity_ids)
 
     if start_idx >= entity_ids.length
       advance_phase!(phase)
       return @run.reload.status == "completed" ? :completed : :continued
     end
 
-    entity_ids[start_idx, BATCH_SIZE].each do |entity_id|
+    entity_ids[start_idx, BATCH_SIZE].each.with_index(start_idx) do |entity_id, index|
       @run.update!(cursor_entity_id: entity_id)
       @run.increment_stat!("entities_processed")
+      @auto_merged = false
 
       begin
         self.class.with_membership_lock(phase) do
@@ -104,6 +105,8 @@ class DreamStateCompactor
         @run.increment_stat!("entity_errors")
       end
 
+      reshaped = @auto_merged && !CompactionTraversal.id_sorted?(phase)
+      rewind_cursor!(phase, entity_ids.first(index + 1)) if reshaped
       flush_review_queue!
       broadcast_progress(phase, entity_id)
 
@@ -113,6 +116,8 @@ class DreamStateCompactor
         broadcast_operation(message: "Compaction paused")
         return :paused
       end
+      # The rest of this list is stale: the next batch builds it again and starts after the cursor.
+      return :continued if reshaped
     end
 
     if start_idx + BATCH_SIZE >= entity_ids.length
@@ -127,14 +132,42 @@ class DreamStateCompactor
 
   private
 
-  def cursor_start_index(entity_ids)
-    return 0 if @run.cursor_entity_id.blank?
+  # Where a batch starts in the phase's list: right after the cursor entity. When that entity is gone
+  # (deleted between batches, or merged away by a run from before 1.100.1), a list in id order
+  # (CompactionTraversal::ID_SORTED_PHASES) resumes after the cursor's id. Any other list starts over:
+  # the entity's place in it is lost, and starting over repeats entities but never skips one. This
+  # compactor's own merges don't leave the cursor on a missing entity (#rewind_cursor!).
+  #
+  # @param phase [String] the run's phase
+  # @param entity_ids [Array<Integer>] the phase's list (CompactionTraversal#entity_ids_for_phase)
+  # @return [Integer] the index of the batch's first entity; the list's length when none is left
+  def cursor_start_index(phase, entity_ids)
+    cursor = @run.cursor_entity_id
+    return 0 if cursor.blank?
 
-    idx = entity_ids.index(@run.cursor_entity_id)
+    idx = entity_ids.index(cursor)
     return idx + 1 if idx
+    return 0 unless CompactionTraversal.id_sorted?(phase)
 
-    # Cursor entity may have been deleted (e.g. merged away). Resume after its id.
-    entity_ids.bsearch_index { |id| id > @run.cursor_entity_id } || entity_ids.length
+    entity_ids.bsearch_index { |id| id > cursor } || entity_ids.length
+  end
+
+  # After an auto-merge in a phase whose list isn't in id order (tree_walk). The merge removed an
+  # entity, maybe the one just processed, and moved its edges: in the list built again, a merged
+  # entity's children hang under the survivor, which can come before entities already processed. The
+  # cursor moves to the entity just before the first one of that list the phase hasn't processed, so
+  # the next batch starts there; it may repeat entities, never skip one. When that first one opens
+  # the list, the cursor clears and the phase starts over.
+  #
+  # @param phase [String] the batch's phase
+  # @param processed_ids [Array<Integer>] the batch's list up to the entity just processed, all of
+  #   them processed by this phase
+  # @return [void]
+  def rewind_cursor!(phase, processed_ids)
+    processed = processed_ids.to_set
+    rebuilt = @traversal.entity_ids_for_phase(phase)
+    first_unprocessed = rebuilt.index { |id| !processed.include?(id) } || rebuilt.length
+    @run.update!(cursor_entity_id: first_unprocessed.zero? ? nil : rebuilt[first_unprocessed - 1])
   end
 
   def advance_phase!(phase)
@@ -296,6 +329,7 @@ class DreamStateCompactor
       # One change set per auto-merge, attributed to the run (undoable for 7 days).
       result = record_compaction_change("compaction.auto_merge", survivor) { @node_ops.merge_into(merged.id, survivor.id) }
       if result[:success]
+        @auto_merged = true # the phase's list changed (#rewind_cursor!)
         @run.increment_stat!("merges_auto")
         enqueue_embedding_backfill
         return
