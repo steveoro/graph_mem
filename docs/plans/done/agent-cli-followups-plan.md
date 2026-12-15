@@ -43,7 +43,7 @@ Steve turned Cloud on for the scratch project "LLM Judge Smoke Test" (id 744) fo
 
 - Worktree `.claude/worktrees/acf`, branch `claude/agent-cli-followups`, off `origin/main`.
 - Another agent works on vector PR D (#222), so rebase on `origin/main` before pushing. Only `CHANGELOG.md [Unreleased]` should conflict.
-- First commit: this plan as `docs/plans/agent-cli-followups-plan.md`, with the answers above. Then one commit per item.
+- First commit: this plan as `docs/plans/agent-cli-followups-plan.md` (now `docs/plans/done/agent-cli-followups-plan.md`, since 1.100.1), with the answers above. Then one commit per item.
 - Open the PR ready for review, not as a draft.
 - Commands: `source /usr/share/rvm/scripts/rvm && rvm use ruby-3.4.13@graph_mem && bundle exec …`; specs with `RAILS_ENV=test OLLAMA_URL=http://127.0.0.1:9`.
 

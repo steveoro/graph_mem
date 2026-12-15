@@ -1,6 +1,7 @@
 # Plan: Review guidance and fact placement
 
-> Status: built in 1.96.1, 2026-11-27 (see "As built (1.96.1)"). Draft written on `main` at 1.96.0. Steve asked for it on 2026-11-26 after an
+> Status: done. Built in 1.96.1, 2026-11-27 (see "As built (1.96.1)"), and its item 4 checked on 2026-12-15
+> (see "Checked (2026-12-15)"); moved to `done/` in 1.100.1. Draft written on `main` at 1.96.0. Steve asked for it on 2026-11-26 after an
 > "Outdated by a fact" row he couldn't place. He agreed to items 1-4 and asked for the plan once Dream
 > State R1b shipped. He answered the plan's four questions on 2026-11-27 (see "Answers"). The plan has
 > one PR and one kickoff.
@@ -227,6 +228,29 @@ facts have such a target.
   that both texts hold the same rule sentences.
 - **Measuring:** the PR body has the adoption-eval session and the counts query (`bin/rails runner -`,
   read-only, counts only).
+
+## Checked (2026-12-15)
+
+**Counts** (production, read-only, new since 2026-11-27):
+- source facts held by a Project root: **33%** (4 of 12), against 78% before;
+- new active facts held by a root: **17%** (16 of 93), against a 12% baseline that was measured over all
+  active facts, so not the same measure;
+- "Outdated by a fact" rows in the "unrelated (words)" class: **0** (18 new rows in all).
+
+**Where the root-held facts came from:**
+- Claude Code sessions put 0 of their 35 new facts on a root;
+- the root-held ones came from Cursor sessions, which had an older user-level skill copy until 2026-12-15,
+  and from the docs source facts;
+- recount in about two weeks.
+
+**The adoption-eval session** (one session, `opus`, on a synthetic Project): all four checks passed.
+- Two source facts, one per changed sentence, with `docs:` sources and `replaces:Redis`, landed on a new
+  Component, not on the Project.
+- It searched before creating the Component, and the server added the `part_of` edge.
+- Nothing new went on the root, and the tree stays at Project → Component.
+
+**The write gap:** in that session the writes weren't denied (the eval's write tools, fixed in 1.100.1: see
+[auto-adoption-tests.md](auto-adoption-tests.md)), so the synthetic entities were deleted afterwards.
 
 ## Order, size and version
 
