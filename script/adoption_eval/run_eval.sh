@@ -23,6 +23,9 @@ PROJECTS_DIR=${ADOPTION_PROJECTS_DIR:-$(dirname "$REPO")}
 EVAL_DIR=${ADOPTION_EVAL_DIR:-$HOME/adoption-eval}
 SUMMARIZE=$REPO/script/adoption_eval/summarize.rb
 READ_TOOLS=(get_context set_context search get_entities traverse_graph)
+# Denied outright in the Claude Code sessions: --allowedTools only adds permissions, so a user-level
+# allow rule (mcp__graph_mem__*) would let them through to the real server. Deny rules win.
+WRITE_TOOLS=(graph_write graph_edit graph_delete)
 
 note() { printf '%s\n' "$@" >&2; }
 die() {
@@ -485,13 +488,14 @@ log_facts() {
 }
 
 run_claude_session() { # run_claude_session ARM TASK RUN LOG
-  local prompt allowed=()
+  local prompt allowed=() denied=()
   prompt=$(task_prompt "$2")
   for tool in "${READ_TOOLS[@]}"; do allowed+=("mcp__graph_mem__$tool"); done
+  for tool in "${WRITE_TOOLS[@]}"; do denied+=("mcp__graph_mem__$tool"); done
   run_session "$4" env -C "$PROJECTS_DIR" -u ANTHROPIC_API_KEY timeout "${ADOPTION_SESSION_TIMEOUT:-30m}" claude -p "$prompt" \
     --model "$MODEL" --output-format stream-json --verbose \
     --mcp-config "$MCP_FILE" --strict-mcp-config --settings "$SETTINGS_FILE" \
-    --permission-mode acceptEdits --allowedTools "${allowed[@]}" \
+    --permission-mode acceptEdits --allowedTools "${allowed[@]}" --disallowedTools "${denied[@]}" \
     --max-turns "$MAX_TURNS" --no-session-persistence
 }
 

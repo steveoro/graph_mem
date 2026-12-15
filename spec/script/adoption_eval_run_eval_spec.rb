@@ -194,6 +194,14 @@ RSpec.describe "script/adoption_eval/run_eval.sh" do
     expect(Dir.children(path("tmp"))).to be_empty
     expect(log("curl.args")).not_to include("synth-token")
     expect(log("claude.args")).not_to include("synth-token")
+    # The write tools are denied, not just left out of --allowedTools: a user-level allow rule would
+    # let them through.
+    expect(log("claude.args").lines.size).to eq(2)
+    expect(log("claude.args").lines).to all(include(
+      "--allowedTools mcp__graph_mem__get_context mcp__graph_mem__set_context mcp__graph_mem__search " \
+      "mcp__graph_mem__get_entities mcp__graph_mem__traverse_graph " \
+      "--disallowedTools mcp__graph_mem__graph_write mcp__graph_mem__graph_edit mcp__graph_mem__graph_delete --max-turns"
+    ))
 
     clone = path("projects", "goggles_admin2-eval")
     expect(`git -C #{clone} remote get-url origin`.strip).to eq("https://example.invalid/goggles_admin2.git")

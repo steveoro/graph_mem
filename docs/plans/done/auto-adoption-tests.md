@@ -53,8 +53,10 @@ Each task has a convention that graph_mem may already hold (versioning, changelo
 
 Flags checked against the current [CLI reference](https://code.claude.com/docs/en/cli-reference) and
 [headless docs](https://code.claude.com/docs/en/headless): `-p`, `--output-format stream-json` (needs `--verbose`),
-`--mcp-config` + `--strict-mcp-config`, `--settings`, `--allowedTools`, `--permission-mode`, `--max-turns`,
-`--no-session-persistence`, `--model`. `--allowedTools` takes one quoted rule per argument.
+`--mcp-config` + `--strict-mcp-config`, `--settings`, `--allowedTools`, `--disallowedTools`, `--permission-mode`,
+`--max-turns`, `--no-session-persistence`, `--model`. `--allowedTools` and `--disallowedTools` take one quoted rule
+per argument. `--allowedTools` alone isn't enough: it only adds permissions, so a user-level allow rule such as
+`mcp__graph_mem__*` lets a write tool through to the real server, while a deny rule beats any allow rule (1.100.1).
 
 ```bash
 # ARM, TASK, N, PROMPT, CLONE, MCP (mcp.json by default), SETTINGS (hooks file, see the arms) set by you
@@ -67,12 +69,13 @@ for i in $(seq 1 "$N"); do
     --permission-mode acceptEdits \
     --allowedTools "mcp__graph_mem__get_context" "mcp__graph_mem__set_context" "mcp__graph_mem__search" \
                    "mcp__graph_mem__get_entities" "mcp__graph_mem__traverse_graph" \
+    --disallowedTools "mcp__graph_mem__graph_write" "mcp__graph_mem__graph_edit" "mcp__graph_mem__graph_delete" \
     --max-turns 25 --no-session-persistence \
     > ~/adoption-eval/logs/"$ARM-$TASK-$i".jsonl 2>/dev/null
 done
 ```
 - Edits land in the scratch clone only (`acceptEdits`), and get reset before the next run.
-- graph_mem **write** tools aren't allowed. A `-p` run can't ask, so a `graph_write` / `graph_edit` attempt is
+- graph_mem **write** tools are denied (`--disallowedTools`). A `graph_write` / `graph_edit` attempt is
   denied and recorded in the stream (`permission_denied`, and `permission_denials` in the result). We count the
   attempt, and the graph stays untouched. Bash isn't allowed either, the same way in every arm.
 - `settings-nohook.json` is `{"hooks": {}}`; `settings-hook.json` adds the SessionStart hook (arm H). Every arm passes
@@ -89,7 +92,7 @@ done
 | `gm_calls` | graph_mem tool calls in the session |
 | `skill_used` | a `Skill` call naming `graph-mem-mcp-toolset` |
 | `toolsearch_gm` | a `ToolSearch` call whose query mentions graph_mem or one of its tool names |
-| `persist_attempts` | denied `graph_write` / `graph_edit` / `graph_delete` calls |
+| `persist_attempts` | `graph_write` / `graph_edit` / `graph_delete` calls, denied or not (denied only, before 1.100.1) |
 | `hook_fired` | a SessionStart hook event for the graph_mem hook script |
 | `turns`, `tokens`, `cost` | from the final `result` event: `num_turns`, `usage` (input, output and cache tokens), `total_cost_usd`; n/a when missing |
 
