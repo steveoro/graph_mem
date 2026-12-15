@@ -89,10 +89,11 @@ GraphMem ships agent-facing rules and a vendor-neutral skill:
 **Using GraphMem as an MCP toolset** (your agent talks to a running server):
 
 - `bin/agent-install` — prints how to install the skill, the user-level rule and
-  the SessionStart reminder hook once per machine, for Claude Code and Cursor
-  (it writes nothing; see `docs/quick_setup.md` §5)
+  the SessionStart reminder hook once per machine, for Claude Code, Cursor and
+  Devin, with the skills shared in `~/.agents/skills` (it writes nothing; see
+  `docs/quick_setup.md` §5)
 - `docs/rules/graph_mem_user_rule.md` — the user-level rule: graph_mem in every
-  repository (`~/.claude/rules/`, or Cursor's User Rules)
+  repository (`~/.claude/rules/`, Cursor's User Rules, or Devin's `global_rules.md`)
 - `script/agent_hooks/` — the SessionStart reminder hooks (Claude Code, Cursor)
 - `docs/rules/graph_mem_mcp_rules.md` — always-on rules to copy into your
   agent's rule set (per-agent install targets: `docs/rules/README.md`)

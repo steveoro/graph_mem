@@ -95,17 +95,24 @@ with `"X-MCP-Client": "devin"`. Refresh the tool list afterwards.
 From the graph_mem repo, run:
 
 ```bash
-bin/agent-install            # Claude Code, then Cursor; or --claude / --cursor for one
+bin/agent-install            # the shared skills, then Claude Code, Cursor and Devin; or --claude / --cursor / --devin
 ```
 
-It only prints: the commands to copy the skill, the user-level rule and the SessionStart reminder
-hook into `~/.claude/` (and `~/.cursor/` for Cursor), and the JSON to merge by hand into
-`~/.claude/settings.json` and `~/.cursor/hooks.json`. It writes nothing; follow its output. Once done,
-agents use graph_mem in **every** repository, whichever folder the session starts in.
+It only prints: the commands to link the skills, the user-level rule and the SessionStart reminder
+hook, and the JSON to merge by hand into `~/.claude/settings.json` and `~/.cursor/hooks.json`. It writes
+nothing; follow its output. Once done, agents use graph_mem in **every** repository, whichever folder
+the session starts in.
 
-- **The rule** (`docs/rules/graph_mem_user_rule.md`) goes to `~/.claude/rules/graph-mem.md`; in Cursor,
-  paste it in Settings > Customize > Rules > User Rules.
-- **The hook** (`script/agent_hooks/`) prints a short static reminder when the server answers on
+- **The skills** go in `~/.agents/skills`, the one shared folder, as links to this checkout, so a `git pull`
+  updates them. Cursor and Devin read that folder; Claude Code reads only `~/.claude/skills`, so it gets one
+  link per skill there (not the whole folder: Claude Code keeps folders of its own in it).
+- **The rule** (`docs/rules/graph_mem_user_rule.md`): for Claude Code, a link at `~/.claude/rules/graph-mem.md`;
+  in Cursor, paste it in Settings > Customize > Rules > User Rules; for Devin, a copy (Devin's apps edit the
+  file) in `~/.codeium/windsurf/memories/global_rules.md` (the Devin CLI and Devin Desktop) and
+  `~/.codeium/windsurf-next/memories/global_rules.md` (Devin Desktop Next), appended when the file already
+  holds other rules. In the Devin CLI, graph_mem's server instructions don't reach the model
+  ([protocol_compat.md](protocol_compat.md#server-instructions-reach-the-model)), so there the rule matters most.
+- **The hook** (`script/agent_hooks/`, Claude Code and Cursor) prints a short static reminder when the server answers on
   `http://localhost:3030/up`, and nothing otherwise. It's on by default; skip its steps to leave it out.
   If graph_mem runs elsewhere, pass `--url http://host:port`.
 - **Optional, Claude Code:** `"alwaysLoad": true` on the `graph_mem` server entry loads its tool definitions
@@ -128,8 +135,8 @@ there from the start.
 
 ## 6. Or install per project (fallback)
 
-For a teammate who doesn't install at user level, or an agent that reads only project files
-(Devin Desktop), copy the skill into each project, from the project root:
+For a teammate who doesn't install at user level, copy the skill into each project, from the
+project root:
 
 ```bash
 GM=~/Projects/graph_mem

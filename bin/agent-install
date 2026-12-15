@@ -3,13 +3,14 @@
 
 # Prints how to install graph_mem's agent guidance once per machine, at user level, so agents reach
 # for graph_mem in every repository (docs/plans/done/auto-adoption-plan.md, PR A): the skill, the
-# user-level rule and the SessionStart reminder hook, for Claude Code and for Cursor.
+# user-level rule and the SessionStart reminder hook, for Claude Code, Cursor and Devin. The skills
+# go in ~/.agents/skills, the one shared folder, as links to this checkout (1.100.1).
 #
 # Print-only: it writes nothing and reads nothing under ~/; it reads only this repo's files. You run
 # the printed commands yourself. MCP server config stays in docs/quick_setup.md §4.
 #
-#   bin/agent-install                  # Claude Code, then Cursor
-#   bin/agent-install --claude         # one host only (or --cursor)
+#   bin/agent-install                  # the shared skills, then Claude Code, Cursor and Devin
+#   bin/agent-install --claude         # the shared skills and one host only (or --cursor, --devin)
 #   bin/agent-install --url http://localhost:3031   # the server the hooks check
 #
 # Plain Ruby (stdlib only), no Rails.
@@ -24,6 +25,7 @@ class AgentInstall
   SKILL = "skills/graph-mem-mcp-toolset"
   SCAN_SKILL = "skills/project-scan"
   RULE = "docs/rules/graph_mem_user_rule.md"
+  SHARED_SKILLS = "~/.agents/skills"
   CLAUDE_HOOK = "script/agent_hooks/graph_mem_session_start.sh"
   CURSOR_HOOK = "script/agent_hooks/graph_mem_session_start_cursor.sh"
 
@@ -41,10 +43,10 @@ class AgentInstall
     end
   end
 
-  # @param hosts [Array<Symbol>] :claude and/or :cursor, in print order
-  # @return [String] the guidance for those hosts
+  # @param hosts [Array<Symbol>] :claude, :cursor and/or :devin, in print order
+  # @return [String] the shared skills step, then the guidance for those hosts
   def render(hosts)
-    ([ intro ] + hosts.map { |host| send(host) }).join("\n")
+    ([ intro, skills ] + hosts.map { |host| send(host) }).join("\n")
   end
 
   private
@@ -61,6 +63,33 @@ class AgentInstall
     TXT
   end
 
+  def skills
+    <<~TXT
+      == The skills, shared by every host ==
+
+      #{SHARED_SKILLS} is the one user-level skills folder. Cursor and Devin read it as it is;
+      Claude Code reads it through one link per skill (its block below). Cursor and Devin also read
+      ~/.claude/skills and list a skill found in both once.
+
+      1. The folder:
+           mkdir -p #{SHARED_SKILLS}
+
+      2. Remove older copies first, where there are any (removing a link there is fine too):
+           rm -r #{SHARED_SKILLS}/#{name(SKILL)}
+           rm -r ~/.cursor/skills/#{name(SKILL)}
+           rm -r ~/.claude/skills/#{name(SKILL)}
+         and the same for #{name(SCAN_SKILL)}, if you had it.
+
+      3. Link the skill to this checkout, so a git pull updates it (project-scan is optional: it scans
+         a project into the graph, only when asked):
+           ln -s "#{ROOT}/#{SKILL}" #{SHARED_SKILLS}/
+           ln -s "#{ROOT}/#{SCAN_SKILL}" #{SHARED_SKILLS}/
+         On a machine where this checkout won't stay, copy them instead:
+           cp -r #{SKILL} #{SHARED_SKILLS}/
+           cp -r #{SCAN_SKILL} #{SHARED_SKILLS}/
+    TXT
+  end
+
   def claude
     <<~TXT
       == Claude Code ==
@@ -68,13 +97,15 @@ class AgentInstall
       1. Folders:
            mkdir -p ~/.claude/rules ~/.claude/skills ~/.claude/hooks
 
-      2. The skill (project-scan is optional: it scans a project into the graph, only when asked):
-           cp -r #{SKILL} ~/.claude/skills/
-           cp -r #{SCAN_SKILL} ~/.claude/skills/
-         To update a copy later, remove it first (rm -r ~/.claude/skills/<name>), then copy again.
+      2. The skills: Claude Code reads only ~/.claude/skills, so link each one from #{SHARED_SKILLS}
+         (#{name(SCAN_SKILL)} only if you installed it). A link per skill, not the whole folder:
+         Claude Code keeps folders of its own there.
+           ln -s #{SHARED_SKILLS}/#{name(SKILL)} ~/.claude/skills/
+           ln -s #{SHARED_SKILLS}/#{name(SCAN_SKILL)} ~/.claude/skills/
 
-      3. The user-level rule (loaded in every session):
-           cp #{RULE} ~/.claude/rules/graph-mem.md
+      3. The user-level rule (loaded in every session), a link to this checkout's copy. Remove an older
+         copy first (rm ~/.claude/rules/graph-mem.md):
+           ln -s "#{ROOT}/#{RULE}" ~/.claude/rules/graph-mem.md
 
       4. The SessionStart reminder hook (on by default; it prints a short static reminder when the
          server answers, nothing otherwise). To leave it out, skip this step and step 5.
@@ -100,10 +131,8 @@ class AgentInstall
     <<~TXT
       == Cursor ==
 
-      1. The skill: Cursor also reads ~/.claude/skills/, so Claude Code's step 2 covers it. Without
-         Claude Code:
-           mkdir -p ~/.cursor/skills
-           cp -r #{SKILL} ~/.cursor/skills/
+      1. The skill: Cursor reads #{SHARED_SKILLS}, so the shared step covers it; no copy in
+         ~/.cursor/skills.
 
       2. The user rule: Cursor Settings > Customize > Rules > User Rules, paste this text:
 
@@ -122,6 +151,35 @@ class AgentInstall
          and look for that file.
     TXT
   end
+
+  def devin
+    <<~TXT
+      == Devin ==
+
+      1. The skill: Devin reads #{SHARED_SKILLS}, so the shared step covers it.
+
+      2. The user-level rule, as a copy (not a link: Devin's apps edit the file themselves). It
+         matters more here: on Devin CLI 3000.17.16 (checked 2026-12-15), graph_mem's server
+         instructions don't reach the model, so the rule and the skill's description are its only
+         always-on guidance. There is no hook step for Devin.
+         The Devin CLI and Devin Desktop:
+           mkdir -p ~/.codeium/windsurf/memories
+           cp #{RULE} ~/.codeium/windsurf/memories/global_rules.md
+         Devin Desktop Next:
+           mkdir -p ~/.codeium/windsurf-next/memories
+           cp #{RULE} ~/.codeium/windsurf-next/memories/global_rules.md
+         If a global_rules.md already holds other rules, append the graph_mem section instead of
+         overwriting the file:
+           { echo; cat #{RULE}; } >> ~/.codeium/windsurf/memories/global_rules.md
+         After a git pull that changes the rule, replace that section with the new text.
+
+      3. Check, from any repository:
+           devin rules list     lists the graph_mem rule
+           devin skills list    lists graph-mem-mcp-toolset, once
+    TXT
+  end
+
+  def name(path) = File.basename(path)
 
   def claude_settings
     command = "#{url_prefix}~/.claude/hooks/#{File.basename(CLAUDE_HOOK)}"
@@ -154,10 +212,11 @@ if $PROGRAM_NAME == __FILE__
   hosts = []
   url = AgentInstall::DEFAULT_URL
   parser = OptionParser.new do |opts|
-    opts.banner = "Usage: bin/agent-install [--claude] [--cursor] [--url URL]\n" \
+    opts.banner = "Usage: bin/agent-install [--claude] [--cursor] [--devin] [--url URL]\n" \
                   "Prints how to install graph_mem's skill, user rule and SessionStart hook; writes nothing."
-    opts.on("--claude", "Print the Claude Code block only") { hosts << :claude }
-    opts.on("--cursor", "Print the Cursor block only") { hosts << :cursor }
+    opts.on("--claude", "Print the Claude Code block only (after the shared skills)") { hosts << :claude }
+    opts.on("--cursor", "Print the Cursor block only (after the shared skills)") { hosts << :cursor }
+    opts.on("--devin", "Print the Devin block only (after the shared skills)") { hosts << :devin }
     opts.on("--url URL", "The graph_mem base URL the hook checks (default #{AgentInstall::DEFAULT_URL})") { |value| url = value }
     opts.on("-h", "--help", "Show this help") do
       puts opts
@@ -169,8 +228,8 @@ if $PROGRAM_NAME == __FILE__
     parser.parse!(ARGV)
     raise OptionParser::InvalidArgument, ARGV.join(" ") if ARGV.any?
 
-    hosts = %i[claude cursor] if hosts.empty?
-    puts AgentInstall.new(url: url).render(%i[claude cursor] & hosts)
+    hosts = %i[claude cursor devin] if hosts.empty?
+    puts AgentInstall.new(url: url).render(%i[claude cursor devin] & hosts)
   rescue OptionParser::ParseError, AgentInstall::InvalidUrl => e
     warn "bin/agent-install: #{e.message}"
     warn parser
