@@ -1,0 +1,120 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+require "open3"
+require "tmpdir"
+require Rails.root.join("script/knowledge_consolidation/cli").to_s
+
+# R4-0's guards (docs/plans/knowledge-consolidation-plan.md, "R4-0: the measuring run"): checked before
+# anything else. The run aborts in production and on any database whose name doesn't end in _r4copy,
+# refuses a MEASURE_DIR inside the repository, and runs with writes refused inside a transaction that
+# is always rolled back.
+RSpec.describe "script/knowledge_consolidation guards" do
+  let(:guard) { KnowledgeConsolidationMeasure::Guard }
+  let(:outside) { Dir.mktmpdir("kc-guard") }
+
+  after { FileUtils.remove_entry(outside) }
+
+  # Sets environment variables for the block, then puts the old values back.
+  def with_env(values)
+    saved = values.keys.to_h { |name| [ name, ENV.fetch(name, nil) ] }
+    values.each { |name, value| ENV[name] = value }
+    yield
+  ensure
+    saved.each { |name, value| value.nil? ? ENV.delete(name) : ENV[name] = value }
+  end
+
+  def check(env: "development", database: "graph_mem_r4copy", dir: outside)
+    guard.check!(env: env, database: database, measure_dir: dir, repo_root: Rails.root)
+  end
+
+  describe ".check!" do
+    it "passes on a database whose name ends in _r4copy, outside production, with MEASURE_DIR outside the repository" do
+      expect { check }.not_to raise_error
+      expect { check(dir: File.join(outside, "not", "yet", "there")) }.not_to raise_error
+    end
+
+    it "refuses production, whatever the database" do
+      expect { check(env: "production") }.to raise_error(KnowledgeConsolidationMeasure::Refused, /production/)
+    end
+
+    it "refuses a database whose name doesn't end in _r4copy, and never names it" do
+      %w[graph_mem graph_mem_test graph_mem_r4copy_b synth_r4copyx].each do |name|
+        expect { check(database: name) }.to raise_error(KnowledgeConsolidationMeasure::Refused) { |error| expect(error.message).not_to include(name) }
+      end
+    end
+
+    it "refuses a MEASURE_DIR inside the repository, existing or not, or reached through a link" do
+      link = File.join(outside, "into-repo")
+      File.symlink(Rails.root.join("tmp").to_s, link)
+
+      [ Rails.root.to_s, Rails.root.join("tmp").to_s, Rails.root.join("tmp/r4/measure").to_s, File.join(link, "measure") ].each do |dir|
+        expect { check(dir: dir) }.to raise_error(KnowledgeConsolidationMeasure::Refused, /MEASURE_DIR/)
+      end
+    end
+
+    it "refuses a MEASURE_DIR inside any git work tree" do
+      FileUtils.mkdir_p(File.join(outside, "synth-repo", ".git"))
+
+      expect { check(dir: File.join(outside, "synth-repo", "out")) }.to raise_error(KnowledgeConsolidationMeasure::Refused, /MEASURE_DIR/)
+      expect { check(dir: File.join(outside, "elsewhere")) }.not_to raise_error
+    end
+  end
+
+  describe ".read_only" do
+    it "refuses a write and rolls the block's transaction back" do
+      before = [ MemoryEntity.count, MemoryObservation.count ]
+
+      expect { guard.read_only { MemoryEntity.create!(name: "SynthApp", entity_type: "Project") } }.to raise_error(ActiveRecord::ReadOnlyError)
+      expect(guard.read_only { MemoryEntity.count }).to eq(before.first)
+      expect([ MemoryEntity.count, MemoryObservation.count ]).to eq(before)
+    end
+  end
+
+  describe "the command line" do
+    let(:out) { StringIO.new }
+    let(:err) { StringIO.new }
+
+    around { |example| with_env("MEASURE_DIR" => outside) { example.run } }
+
+    it "refuses the test database before anything else, and prints nothing on stdout" do
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm], out: out, err: err)).to eq(2)
+      expect(err.string).to include("_r4copy")
+      expect(out.string).to eq("")
+      expect(Dir.children(outside)).to be_empty
+    end
+
+    it "refuses production and a MEASURE_DIR inside the repository, on the copy too" do
+      allow(guard).to receive(:database_name).and_return("graph_mem_r4copy")
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("production"))
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm], out: out, err: err)).to eq(2)
+      expect(err.string).to include("production")
+
+      allow(Rails).to receive(:env).and_call_original
+      with_env("MEASURE_DIR" => Rails.root.join("tmp/r4-measure").to_s) do
+        expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm], out: out, err: err)).to eq(2)
+      end
+      expect(err.string).to include("MEASURE_DIR")
+      expect(out.string).to eq("")
+      expect(Rails.root.join("tmp/r4-measure")).not_to exist
+    end
+
+    it "refuses an unknown option or setting" do
+      allow(guard).to receive(:database_name).and_return("graph_mem_r4copy")
+
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --frobnicate], out: out, err: err)).to eq(2)
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --set SYNTH_BAR=3], out: out, err: err)).to eq(2)
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --set SPLIT_BAR=zero], out: out, err: err)).to eq(2)
+      expect(err.string).to include("SYNTH_BAR").and include("SPLIT_BAR must be")
+    end
+
+    it "aborts through bin/rails runner on the test database" do
+      stdout, stderr, status = Open3.capture3({ "RAILS_ENV" => "test", "MEASURE_DIR" => outside }, "bin/rails", "runner",
+                                              "script/knowledge_consolidation/measure.rb", "--dry-llm", chdir: Rails.root.to_s)
+
+      expect(status.exitstatus).to eq(2)
+      expect(stderr).to include("_r4copy")
+      expect(stdout).not_to include("R4-0")
+    end
+  end
+end

@@ -1,0 +1,120 @@
+# frozen_string_literal: true
+
+require "optparse"
+require "tmpdir"
+%w[config guard vocabulary prompts answer_parser scratch_store embedder asker graph_reader topic_tree placement pairs labels
+   runner report samples].each { |file| require_relative file }
+
+module KnowledgeConsolidationMeasure
+  # The command line of script/knowledge_consolidation/measure.rb: options, the guards (checked first),
+  # then the run inside Guard.read_only, the counts on `out` and the files in MEASURE_DIR.
+  #
+  #   KnowledgeConsolidationMeasure::CLI.run(%w[--max-calls 60]) # => 0, 1 (failed) or 2 (refused)
+  class CLI
+    DEFAULT_MAX_CALLS = 300
+    USAGE = <<~TEXT
+      Usage: bin/rails runner script/knowledge_consolidation/measure.rb [options]
+        --max-calls N     send at most N LLM requests (default #{DEFAULT_MAX_CALLS}); cached answers don't count
+        --project NAME    measure this Project root only (reported as "own")
+        --dry-llm         send nothing: count the batches and estimate their tokens
+        --kind-batches    also ask the kind-only batches (facts of the nodes at or under the bar)
+        --no-embed        no label embeddings: the mapping and the reuse by embedding are left out
+        --set NAME=VALUE  set a threshold (as its environment variable does): #{Config::DEFAULTS.keys.join(', ')}
+      MEASURE_DIR is the scratch folder for the caches and the samples (default: under the system temp dir).
+    TEXT
+
+    # @param argv [Array<String>]
+    # @param out [IO] the counts
+    # @param err [IO] refusals and failures
+    # @param client [#generate, nil] the LLM client (Llm::Router.client(:judge) when nil)
+    # @param embed [#call, nil, Symbol] text → vector; :default is EmbeddingService#embed
+    # @return [Integer] the exit status
+    def self.run(argv, out: $stdout, err: $stderr, client: nil, embed: :default)
+      new(argv, out: out, err: err, client: client, embed: embed).run
+    end
+
+    def initialize(argv, out:, err:, client:, embed:)
+      @argv = argv.dup
+      @out = out
+      @err = err
+      @client = client
+      @embed = embed
+    end
+
+    # @return [Integer]
+    def run
+      options = parse
+      return 0 if options[:help]
+
+      dir = ENV.fetch("MEASURE_DIR") { File.join(Dir.tmpdir, "graph_mem_r4_measure") }
+      Guard.check!(env: Rails.env, database: Guard.database_name, measure_dir: dir, repo_root: Rails.root)
+      config = Config.from(env: ENV, overrides: options[:set])
+      raise Refused, "refused: the judge chain has no usable provider (try --dry-llm)" unless options[:dry_llm] || Llm::Router.usable?(:judge)
+
+      measure(options, config, ScratchStore.new(dir))
+      0
+    rescue Refused, OptionParser::ParseError => e
+      @err.puts(e.message)
+      2
+    rescue StandardError => e
+      # Never the message: it may quote a statement or a name.
+      @err.puts("failed: #{e.class} at #{e.backtrace.to_a.first(3).map { |line| line[/[^\/]+:\d+/] }.join(' < ')}")
+      1
+    end
+
+    private
+
+    def measure(options, config, store)
+      embedder = Embedder.new(embed: embed_callable(options), store: store, model: EmbeddingConfig.resolved_config[:model])
+      result, labels = Guard.read_only do
+        options[:cloud_chain] = Llm::Router.cloud_chain?(:judge)
+        runner = Runner.new(config: config, options: options, client: @client || Llm::Router.client(:judge), embedder: embedder, store: store,
+                            chain: AppSettings.llm_chain_judge, request_options: request_options)
+        found = runner.call
+        [ found, Labels.new(runs: found.runs, vocabulary: found.vocabulary, config: config) ]
+      end
+      Report.new(result: result, config: config, options: options, embedder: embedder, labels: labels, out: @out).print
+      files = Samples.new(result: result, labels: labels, store: store).write
+      @out.puts
+      @out.puts "Files (real text, in MEASURE_DIR: never commit them):"
+      files.each { |path| @out.puts "  #{path}" }
+    end
+
+    def embed_callable(options)
+      return nil if options[:no_embed]
+      return @embed unless @embed == :default
+
+      ->(text) { EmbeddingService.instance.embed(text) }
+    end
+
+    def request_options
+      { num_ctx: SummarizationConfig.resolved_config[:num_ctx], num_predict: Asker::NUM_PREDICT, format: "json" }
+    end
+
+    def parse
+      options = { max_calls: DEFAULT_MAX_CALLS, set: {} }
+      parser = OptionParser.new do |opts|
+        opts.on("--max-calls N", Integer) { |value| options[:max_calls] = value }
+        opts.on("--project NAME", String) { |value| options[:project] = value }
+        opts.on("--dry-llm") { options[:dry_llm] = true }
+        opts.on("--kind-batches") { options[:kind_batches] = true }
+        opts.on("--no-embed") { options[:no_embed] = true }
+        opts.on("--set NAME=VALUE", String) do |value|
+          name, setting = value.split("=", 2)
+          raise OptionParser::InvalidArgument, "--set #{name}" if setting.nil?
+
+          options[:set][name.strip] = setting
+        end
+        opts.on("-h", "--help") do
+          @out.puts(USAGE)
+          options[:help] = true
+        end
+      end
+      rest = parser.parse(@argv.reject { |arg| arg == "--" })
+      raise OptionParser::InvalidArgument, rest.first unless rest.empty?
+      raise OptionParser::InvalidArgument, "--max-calls must be 0 or more" if options[:max_calls].negative?
+
+      options
+    end
+  end
+end
