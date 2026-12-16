@@ -11,8 +11,8 @@
 > full path, and the leaf label is an alias shared across projects, so one topic can be compared across projects
 > (R4-4's goal). Existing entities move under the root's topics already in R4-1, which splits into two PRs for review.
 > The depth limit is 5, there is no daily budget, and the first week holds to one project. A2, item 9's wording, is
-> approved as text in this plan's PR, and A5 at R4-4's kickoff. One new question: the anonymizer would mask the label
-> aliases in cloud prompts, so A6 proposes to leave Topic aliases out of its dictionary.
+> approved as text in this plan's PR, and A5 at R4-4's kickoff. The anonymizer would mask the label aliases in cloud
+> prompts, so it leaves Topic aliases out of its dictionary (A6, approved the same day, answer 13).
 >
 > **Part 0, Steve's own steps, no code:** on System › Background jobs › Relation vocabulary, **Ignore** the "part of"
 > verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System › Settings › Review
@@ -215,7 +215,7 @@ What they say:
 
   So a label may not contain "|", "," or ";" (the separators) nor " › ". The import's review seeds and relationship
   discovery leave Topics out, as they leave Project roots out today. The anonymizer's dictionary keeps a Topic's name
-  and leaves its aliases out, if Steve agrees (approval item A6, "Questions for Steve"): the name, a full path, is
+  and leaves its aliases out (approval item A6, approved, answer 13): the name, a full path, is
   masked as every member's is, and a project's or a person's name inside a label is still masked by that name's own
   entry. One `search` for "factory" with `entity_types: ["Topic"]` then returns the factories topic of every project,
   each named by its path, each row with its project; "factories" matches the names. R4-4's comparison across projects
@@ -766,7 +766,7 @@ db/structure.sql` is checked for lost `vector(768)` lines, as always.
   block below it (item 5). Approved in that form (answer 6).
 - **A5. R4-4's retrieval output**, at its own kickoff.
 - **A6. The anonymizer leaves Topic aliases out** (item 1): `Llm::Anonymizer::Dictionary.build` adds a Topic's name
-  and not its aliases. A change to the anonymizer, so Steve's call ("Questions for Steve"); R4-1a.
+  and not its aliases. A change to the anonymizer, so Steve's call: approved (answer 13); R4-1a.
 
 No gem. Nothing in the lockdown or the cloud gate changes, and the anonymizer only by A6.
 
@@ -857,7 +857,7 @@ the pass's digest and of the review queue's new rows.
   - the exclusions: `app/services/discovery_knowledge_types.rb`, `app/services/entity_merge_evidence.rb`,
     `app/services/fact_keywords/term_index.rb`, `app/strategies/relationship_discovery_strategy.rb`,
     `app/services/sql_import/review_seeds.rb`, `app/models/memory_observation.rb` (`invalidate_keywords`);
-  - the anonymizer, if A6 is approved: `app/services/llm/anonymizer/dictionary.rb`.
+  - the anonymizer (A6): `app/services/llm/anonymizer/dictionary.rb`.
 - **Specs:**
   - the classifier: statements only in data segments; strict parsing (an id outside the batch, a repeated id, a bad
     label, a label with "|", "," or " › ", a bad kind); attempts; the tree carried to the next batch;
@@ -1008,25 +1008,16 @@ Steve, 2026-12-16, the plan's eight questions:
     pass comes first and is shorter.
 12. **One project first:** `knowledge_consolidation_projects` set to this repository's own Project for the first
     week, then cleared after a look at the digests.
+13. **The anonymizer leaves Topic aliases out** (A6, asked after the revision): `Llm::Anonymizer::Dictionary.build`
+    adds a Topic's name and not its aliases. A label is a topic word the LLM chose, as `LlmWords`' keywords are, and
+    a project's, entity's or person's name inside a label stays masked by that name's own entry. A cloud judge prompt
+    about SynthApp reads "Specs build records with randomized factories", with "SynthApp" still masked, and `search`
+    for "factory" finds every project's factories topic through its alias.
 
 ## Questions for Steve
 
-The answers above settle the first draft's eight questions. The R4-1 split, the shared labels' gate rule and the
-long-name rule follow from them and are written in items 1, 2 and "Order, size and version". Answer 8 raises one new
-question:
-
-1. **May the anonymizer leave Topic aliases out?** The anonymizer masks every name and alias of a prompt's projects
-   (`Llm::Anonymizer::Dictionary.build`), so a Topic's label alias ("testing", "factory") would be masked in every
-   cloud prompt of its project, the judge's and the scan's included, and Level 0's lists would reach the cloud as
-   placeholders. Recommendation: the dictionary adds a Topic's name and not its aliases (approval item A6, R4-1a). A
-   label is a topic word the LLM chose, as `LlmWords`' keywords are, which the anonymizer doesn't mask either; a
-   project's, entity's or person's name inside a label stays masked by that name's own entry. The alternative: no
-   anonymizer change, and the label kept somewhere else than `aliases` (a column of `consolidation_nodes`), which
-   `search` doesn't read, so R4-4 would have to add a search of its own for it. Outcome with the recommendation: a
-   cloud judge prompt about SynthApp reads "Specs build records with randomized factories", with "SynthApp" still
-   masked; `search` for "factory" finds every project's factories topic through its alias.
-
-R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
+None is open. The answers above settle the first draft's eight questions and the one the revision raised (answer
+13). R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 
 ## What stays out
 
