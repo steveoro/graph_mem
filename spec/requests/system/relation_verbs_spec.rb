@@ -143,6 +143,39 @@ RSpec.describe "System › Background jobs › Relation vocabulary: verbs", type
     expect(candidate.reload).to have_attributes(status: "confirmed", relation_type: "depends_on", direction: "from")
   end
 
+  # 1.100.2: the two radios read by role, so they differ even when both ends of the shape have the same class; the
+  # shape (or the one type pair) stays as a hint, and an example fact under the legend names the two ends.
+  it "labels Change…'s directions by role, with the type pair as a hint and an example fact naming both ends" do
+    service = MemoryEntity.create!(name: "SynthService", entity_type: "Service")
+    MaintenanceReport.create!(report_type: RelationDiscoveryRun::REPORT_TYPE,
+                              data: { "source_ref" => 1, "finished_at" => Time.current.iso8601,
+                                      "candidates" => [ [ step.id, service.id, fact.id, "set up", "knowledge_code" ] ] })
+
+    get system_edit_relation_verb_path(candidate)
+
+    fieldsets = html.css("[data-testid='relation-verb-edit'] fieldset")
+    expect(fieldsets.size).to eq(2)
+    fieldsets.each do |fieldset|
+      expect(fieldset.css("label").map { |label| label.text.squish })
+        .to eq([ "the fact's entity → the entity it names (Step → Service)", "the entity it names → the fact's entity (Service → Step)" ])
+      expect(fieldset.at_css("[data-testid='relation-verb-example']").text.squish)
+        .to eq("In “Set up SynthService for the lookups.”, the fact's entity is SynthStep and the entity it names is SynthService.")
+    end
+  end
+
+  it "keeps the two directions apart when both ends have the same class, with the shape as the hint" do
+    work = RelationVerb.create!(verb: "unblock", shape: "knowledge_knowledge", status: "candidate", uses: 4, holders: 3,
+                                type_pairs: { "Step > Task" => 2, "Task > Step" => 2 }, example_observation_ids: [ fact.id ])
+
+    get system_edit_relation_verb_path(work)
+
+    labels = html.css("[data-testid='relation-verb-edit'] fieldset").first.css("label").map { |label| label.text.squish }
+    expect(labels).to eq([ "the fact's entity → the entity it names (knowledge → knowledge)",
+                           "the entity it names → the fact's entity (knowledge → knowledge)" ])
+    expect(labels.uniq.size).to eq(2)
+    expect(html.at_css("[data-testid='relation-verb-example']").text.squish).to eq("In “Set up SynthService for the lookups.”, the fact's entity is SynthStep.")
+  end
+
   it "creates a new type with its gloss, then lists the unmapped types spelled near it with Map here" do
     near = MemoryRelation.create!(from_entity: step, to_entity: MemoryEntity.create!(name: "SynthService", entity_type: "Service"),
                                   relation_type: "synth_placeholder")

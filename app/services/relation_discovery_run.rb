@@ -20,6 +20,9 @@ class RelationDiscoveryRun
   MAX_EXAMPLES = 3
   # A candidate edge, as stored in the report.
   CANDIDATE_FIELDS = %i[holder_id mentioned_id observation_id verb shape].freeze
+  # One of a verb's example facts and the entity it names (`mentioned` nil when the newest run's candidates
+  # don't hold it, or it is gone); the fact's own entity is `fact.memory_entity`.
+  Example = Data.define(:fact, :mentioned)
 
   class << self
     # Adds one holder's counts to the run's report.
@@ -68,6 +71,27 @@ class RelationDiscoveryRun
 
     # @return [MaintenanceReport, nil] the newest finished report
     def latest = MaintenanceReport.by_type(REPORT_TYPE).recent.find { |report| report.data["finished_at"].present? }
+
+    # One of the verb's example facts with the entity it names, for Change… (1.100.2): the examples come from
+    # the newest finished run, so its candidate edges say which entity each one names. The first example
+    # whose named entity is still there wins, else the first fact still there.
+    #
+    #   RelationDiscoveryRun.example_for(verb) # => #<data Example fact=#<MemoryObservation …>, mentioned=#<MemoryEntity …>>
+    #
+    # @param verb [RelationVerb]
+    # @return [Example, nil] nil when none of its example facts is left
+    def example_for(verb)
+      ids = Array(verb.example_observation_ids).map(&:to_i)
+      facts = MemoryObservation.where(id: ids).includes(:memory_entity).index_by(&:id)
+      return if facts.empty?
+
+      named = Array(latest&.data&.fetch("candidates", nil)).each_with_object({}) do |(_, mentioned_id, observation_id, key, shape), found|
+        found[observation_id.to_i] ||= mentioned_id.to_i if key == verb.verb && shape == verb.shape
+      end
+      entities = MemoryEntity.where(id: named.values_at(*ids).compact).index_by(&:id)
+      id = ids.find { |candidate| facts[candidate] && entities[named[candidate]] } || ids.find { |candidate| facts[candidate] }
+      Example.new(fact: facts[id], mentioned: entities[named[id]])
+    end
 
     private
 

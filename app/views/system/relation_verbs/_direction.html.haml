@@ -1,0 +1,20 @@
+-# Change…'s Direction, in both forms (1.100.2): each radio reads by role, so the two always differ, even
+-# when both ends of the shape have the same class; the verb's one type pair, else its shape, is the hint
+-# (RelationVocabularyHelper#relation_verb_ends). An example fact under the legend names the two ends.
+- scope = "system.relation_types.verbs.edit"
+- holder, mentioned = relation_verb_ends(verb)
+%fieldset
+  %legend.ui-label= t("#{scope}.direction")
+  - if example
+    - fact = example.fact.content.to_s.squish.truncate(160)
+    - name = example.fact.memory_entity&.name || "##{example.fact.memory_entity_id}"
+    %p.system-hint{ data: { testid: "relation-verb-example" } }
+      - if example.mentioned
+        = t("#{scope}.example", fact: fact, holder: name, mentioned: example.mentioned.name)
+      - else
+        = t("#{scope}.example_holder", fact: fact, holder: name)
+  - { "from" => [ holder, mentioned ], "to" => [ mentioned, holder ] }.each do |direction, (from, to)|
+    %label
+      = radio_button_tag :direction, direction, selected == direction, id: "#{id_prefix}#{direction}"
+      = t("#{scope}.reads_#{direction}")
+      %span.system-hint= t("#{scope}.reads_hint", from: from, to: to)

@@ -136,4 +136,21 @@ RSpec.describe RelationDiscoveryRun do
     expect(waiting.reload).to have_attributes(uses: 0, status: "counting")
     expect(described_class.latest.data["source_ref"]).to eq(run.id)
   end
+
+  # 1.100.2, Change…: an example fact with the entity it names, from the newest finished run's candidate edges.
+  it "finds one of a verb's example facts with the entity it names, preferring one whose entity is still there" do
+    gone = fs_observe!(steps[0], "Added SynthGone.")
+    named = fs_observe!(steps[1], "Added SynthService.")
+    verb = RelationVerb.create!(verb: "add", shape: "knowledge_code", example_observation_ids: [ gone.id, named.id ])
+    MaintenanceReport.create!(report_type: described_class::REPORT_TYPE,
+                              data: { "source_ref" => run.id, "finished_at" => Time.current.iso8601,
+                                      "candidates" => [ [ steps[0].id, 0, gone.id, "add", "knowledge_code" ],
+                                                        [ steps[1].id, cache.id, named.id, "fix", "knowledge_code" ],
+                                                        [ steps[1].id, service.id, named.id, "add", "knowledge_code" ] ] })
+
+    expect(described_class.example_for(verb)).to have_attributes(fact: named, mentioned: service)
+    named.destroy!
+    expect(described_class.example_for(verb)).to have_attributes(fact: gone, mentioned: nil)
+    expect(described_class.example_for(RelationVerb.new(verb: "add", shape: "issue_code", example_observation_ids: [ named.id ]))).to be_nil
+  end
 end

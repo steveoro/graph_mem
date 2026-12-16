@@ -9,11 +9,13 @@ module System
 
     SCOPE = "system.relation_types.verbs"
 
-    # GET /system/jobs/relation_types/verbs/:id/edit: Change… (the types nearest the verb first, or a new type)
+    # GET /system/jobs/relation_types/verbs/:id/edit: Change… (the types nearest the verb first, or a new type),
+    # with one of the verb's example facts and the entity it names under each Direction (1.100.2)
     def edit
       @verb = RelationVerb.find(params[:id])
       @types = RelationVerbSuggestion.new.ordered_types(@verb)
       @direction = @verb.direction || @verb.suggested_direction || "from"
+      @example = RelationDiscoveryRun.example_for(@verb)
     end
 
     # PATCH /system/jobs/relation_types/verbs/:id (relation_type, direction; or new_type and gloss)
