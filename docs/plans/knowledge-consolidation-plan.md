@@ -10,13 +10,18 @@
 > the description block, the `consolidation` task and the bridge change are approved (A1, A3, A4). Topic names carry the
 > full path, and the leaf label is an alias shared across projects, so one topic can be compared across projects
 > (R4-4's goal). Existing entities move under the root's topics already in R4-1, which splits into PRs for review.
-> The depth limit is 5, there is no daily budget, and the first week holds to one project. A2, item 9's wording, is
-> approved as text in this plan's PR, and A5 at R4-4's kickoff. The anonymizer would mask the label aliases in cloud
-> prompts, so it leaves Topic aliases out of its dictionary (A6, approved the same day, answer 13).
+> The depth limit is 5, there is no daily budget, and the first week holds to one project. A2, item 9's wording, waits
+> for Steve's approval as text in this plan's PR, and A5 for R4-4's kickoff. The anonymizer would mask the label
+> aliases in cloud prompts, so it leaves Topic aliases out of its dictionary (A6, approved the same day, answer 13).
 >
 > **Revised again with answer 14:** a topic vocabulary, seeded with 48 common labels and grown with usage as the
 > relation vocabulary is (item 2). It adds a third table, `topic_labels`, for Steve's confirmation in this plan's PR,
 > a Topic vocabulary page and a third R4-1 PR. Two short questions are open.
+>
+> **Review round 1** (ten findings) is fixed in place: supersede chains and Undo, the cloud rule for labels, a record
+> of consolidation's own Topics, relatedness inside a tree, label paths in prompts, re-asking, holds after an Undo, the
+> call estimate, renames and merges of split nodes, and the status note. It adds question 3, on A6: three short
+> questions are open.
 >
 > **Part 0, Steve's own steps, no code:** on System › Background jobs › Relation vocabulary, **Ignore** the "part of"
 > verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System › Settings › Review
@@ -174,6 +179,7 @@ Production, read-only, 2026-12-16 (the outline's counts, without the entities' n
 | Tree depth | at most 3; 448 of 509 entities at depth 1 or 2 |
 | Facts held by a Project root | 446 (12%) |
 | The five longest fact lists | 186, 105, 104, 97, 80 |
+| Facts per entity | median 5, 90th percentile 12 |
 | Entities with more than 20 facts | 19 (8 with more than 50) |
 | "Outdated by a fact" rows, last 4 weeks | 22 |
 | of them at distance ≤ 0.15 | 10 approved, 2 dismissed, 6 pending |
@@ -219,12 +225,21 @@ What they say:
   - several readers split aliases on ";" too (`EntityTerms`, the anonymizer's dictionary, the import's review seeds).
 
   So a label may not contain "|", "," or ";" (the separators) nor " › ". The import's review seeds and relationship
-  discovery leave Topics out, as they leave Project roots out today. The anonymizer's dictionary keeps a Topic's name
-  and leaves its aliases out (approval item A6, approved, answer 13): the name, a full path, is
-  masked as every member's is, and a project's or a person's name inside a label is still masked by that name's own
-  entry. One `search` for "factory" with `entity_types: ["Topic"]` then returns the factory topic of every project,
-  each named by its path, each row with its project; "factories" finds them once R4-4 matches a query's singular form.
-  R4-4's comparison across projects builds on that.
+  discovery leave consolidation's Topics out, as they leave Project roots out today. The anonymizer's dictionary leaves
+  their aliases out (approval item A6, approved, answer 13), and a project's or a person's name inside a label is
+  still masked by that name's own entry. A6 as approved keeps a Topic's name as a term. `Dictionary#add_entry` adds a
+  name as one term, matched across word pieces joined by a space, "-", "_" or the term's own separators, so:
+  - a path sent as context reaches the cloud as one placeholder;
+  - a root topic's name over-masks ordinary text in every cloud prompt of its project, any task's: with "SynthApp ›
+    deployment" in the dictionary, "SynthApp deployment runs nightly" goes out as one ⟦ENT_…⟧ instead of a ⟦PRJ_…⟧
+    and "deployment".
+
+  So prompts carry a Topic's label path without the node's name ("testing › factory", items 2, 5, 6 and 7), and, if
+  Steve agrees (question 3, part of A6), the dictionary leaves consolidation's Topic names out too: a name is the node's
+  name, masked by the node's own entry (the project's by its PRJ entry, for a collapsed name), plus labels. One `search`
+  for "factory" with `entity_types: ["Topic"]` then returns the factory topic of every project, each named by its path,
+  each row with its project; "factories" finds them once R4-4 matches a query's singular form. R4-4's comparison across
+  projects builds on that.
 - **Long paths.** `MAX_TOPIC_DEPTH` is 5 (answer 10), so a name holds the split node's name and up to five labels:
   about 110 characters with 15-character labels under a 20-character node name, up to about 235 with 40-character
   labels, and past 255 under a long node name. The column holds 255 (`memory_entities.name`, `varchar(255)`). No page
@@ -237,7 +252,14 @@ What they say:
   R4-0 measures the lengths; R4-1a's kickoff looks at a 160-character name in Explore, Search and Review & Fix.
 - **Not in the vocabulary.** "Topic" stays out of `GraphVocabulary::ENTITY_TYPES` (`graph_vocabulary.rb:94`), so the
   `graph_write` and `graph_edit` schemas don't change, and an agent that creates a "Topic" itself gets `graph_write`'s
-  usual type hint. Only consolidation creates Topics, and only those listed in its state table (item 3) are its own.
+  usual type hint. Only the Topics consolidation records as its own (next bullet) are treated as Topics.
+- **Consolidation's own Topics are recorded.** Every Topic consolidation creates gets a `consolidation_nodes` row with
+  `topic` set, in the transaction that creates it (item 3). Every rule of this plan about "a Topic" reads that record
+  (`ConsolidationNode.topic_ids`, read once per pass or call), never `entity_type == "Topic"`: A6, the exclusions
+  below, flatten, the cleanup set, "a node is split", "a project has a tree", the vocabulary's counts. `graph_write`
+  accepts any type and only returns a `type_hint` (`GraphWriteService#type_hint_for`), so an agent may well write a
+  "Topic" of its own: that one is an ordinary entity, its name and aliases masked, a mention term, a merge candidate
+  and a scan's, as today.
 - **Ownership.** A Topic is `part_of` its parent: a Topic, an entity of the project, or the Project root. It is created
   as an agent's child is: the entity in the parent's project, then its `part_of` through
   `NodeOperationsStrategy#move_to_parent`, which takes `ProjectMembership`'s lock and syncs membership. Never inside a
@@ -246,27 +268,34 @@ What they say:
 - **Orphans.** A Topic always has a parent. If the parent is deleted, the Topic is an orphan like any entity: the
   orphan phase moves it under the Project whose name its name matches (a split node's name usually carries it,
   "SynthApp Conventions"), or queues it for review with suggested parents. No change there.
-- **Merges.** `EntityMergeEvidence.candidates_for` and `.qualifies?` return nothing for a Topic, as they do for a
-  Project: dream state never merges two Topics, even with the same alias. Consolidation reuses topics by its own rules
-  (item 3).
-- **Scans.** `DiscoveryKnowledgeTypes` always matches "Topic", whatever the setting says. That one change makes
+- **Merges.** `EntityMergeEvidence.candidates_for` and `.qualifies?` return nothing for one of consolidation's Topics,
+  as they do for a Project: dream state never merges two of them, even with the same alias. Consolidation reuses topics
+  by its own rules (item 3).
+- **Scans.** `DiscoveryKnowledgeTypes#entity?` always matches one of consolidation's Topics, whatever the setting says
+  (its callers all pass the entity; `match?`, on a type alone, doesn't change). That one change makes
   `ProjectScanner#mark_missing_entities` skip Topics and `ProjectScanValidator::Scope` leave their facts and edges
   alone, as for a Task (code item 13). R3's mention rule then counts a Topic's facts as knowledge, as it counted them
   on the hub they came from.
-- **Mentions.** `FactKeywords::TermIndex#project_entities` leaves Topics out, so neither a topic's name nor its alias is
-  ever a mention term.
+- **Mentions.** `FactKeywords::TermIndex#project_entities` leaves consolidation's Topics out, so neither such a topic's
+  name nor its alias is ever a mention term.
 - **Embeddings.** A Topic is embedded like any entity, from its name, aliases and description (its summary). Two
   projects' "factory" topics are nearer for sharing the alias.
 - **Exports.** A Topic travels in a graph_mem-sql export as an ordinary entity, with its aliases, `part_of`,
-  description and facts, so the format doesn't change. The state tables (items 2 and 3) don't travel: on a target with
-  consolidation on, the next pass finds the Topics, reuses them and rebuilds their state.
+  description and facts, so the format doesn't change. The state tables (items 2 and 3) don't travel. On the target,
+  the import claims an imported "Topic" as consolidation's (a `consolidation_nodes` row with `topic` set) when its name
+  has the shape only consolidation's naming gives: its parent's name, " › " and a label, or a collapsed path. It does
+  so before its review seeds run (`SqlImport::FollowUp`), so they don't pair two imported Topics that share a label.
+  Any other "Topic" stays an ordinary entity. The next pass reuses the claimed Topics and rebuilds their state.
 
 ## 2. Level 0: a topic path and a kind per fact
 
-**What is asked.** For each node (an entity, a Topic or a Project root), its facts in batches of 20. For each fact: its
-topic path, as specific as its content needs (1 to `MAX_TOPIC_DEPTH` labels, for example `architecture › MCP layer ›
-access control`), and its kind. One prompt asks both. Batching, scoping and the cloud gate work as in
-`FactKeywords::LlmWords`: one node per batch, so one project's facts per batch, scoped with `Llm::Scope.for_entities`.
+**What is asked.** For each node over the bar (an entity, a Topic or a Project root), and for new facts on a split
+node, its facts in batches of 20. For each fact: its topic path, as specific as its content needs (1 to
+`MAX_TOPIC_DEPTH` labels, for example `architecture › MCP layer › access control`), and its kind. One prompt asks
+both, one node per batch. A node under the bar needs only kinds: kind-only batches hold the facts of several such
+nodes of one project, 20 a batch, as `LlmWords` batches per project, and ask no path. Scoping and the cloud gate work
+as in `FactKeywords::LlmWords`: one project's facts per batch, scoped with `Llm::Scope.for_entities`. For a Topic, the
+`Entity:` segment holds its label path ("testing › factory"), not its name (item 1).
 
 **Which facts.** Every active fact of a project's members and root, except scan facts (code item 13): a scan rewrites
 those by entity, and they never move. Source facts are included. They move with their subject and keep their
@@ -317,6 +346,12 @@ trusted  [8]                data  ...
 
 A fact the answer leaves out, or a fact in a batch with no usable answer, stays pending. After 3 attempts it is stamped
 with no path and no kind, and it isn't asked again until its text changes.
+
+**When a fact is asked again.** For the node being classified, a fact is pending when it has no row, when its
+`content_sha` differs, or when its row's `node_id` is another node. The last case covers a fact an agent moved, or a
+merge carried (`#transfer_observations!`), onto a split node with its text unchanged. It also covers the facts of a
+Topic that passed the bar through filing: their rows still name the node they were first answered under, and their
+paths are cleared. Filing never changes `node_id`; a Topic over the bar is classified with itself as `node_id`.
 
 **The tree carried between batches.** Each batch shows the labels found so far for its node: the node's Topic
 children, then the labels of the answers already stored, with their counts, biggest first, at most 40. Batch 2 then
@@ -370,7 +405,8 @@ for two (answer 5). The third is for his confirmation in this plan's PR (questio
 | `variant_of_id` | the label a variant folds into |
 | `uses` | facts filed or answered under the label |
 | `holders` | split nodes the label occurs under |
-| `projects`, `project_ids` | the projects that use it: their count, and their ids (JSON) for the cloud rule below |
+| `projects` | the projects that use it, its counting variants included |
+| `own_project_ids` | the projects whose answers used its own words (JSON), for the cloud rule below |
 | `topics` | Topics named with it |
 | `counted_at` | the last count |
 | `decided_by`, `decided_at` | the operator's last Rename, Merge, Ignore or Restore |
@@ -397,13 +433,24 @@ an area first, then sub-topics, from the vocabulary, and for a new label only wh
   `VOCABULARY_IN_PROMPT` (80) with the seeds, the most used first;
 - the node's own labels so far ("Topics so far"), counting ones included, as before.
 
-A label that isn't adopted is one project's data, and it shows only in that project's prompts. An adopted label
-belongs to the vocabulary, but it still came from facts, so the cloud rule keeps a condition: a prompt that may go to
-the cloud (its project allowed, a cloud entry in its chain) shows only the adopted labels that at least
-`ADOPT_PROJECTS` (2) projects allowed to the cloud use, read from `project_ids` and the roots' `cloud_allowed` when the
-prompt is built. A prompt only Ollama can answer shows them all. The scope is the node's project alone
-(`Llm::Scope.for_entities([node])`): no other project is in it, and the first revision's scope over every project whose
-labels were shown goes away. The anonymizer masks a project's name inside a label, as in any data segment.
+**The cloud rule for labels.** A label is cloud-safe when it is a seed, a label the operator typed or picked on the
+page (his own text), or a learned label that a project allowed to the cloud used in its own words (`own_project_ids`,
+read with the roots' `cloud_allowed` when the prompt is built; folded variants' uses don't count). A label that isn't
+adopted is one project's data. Plainly:
+
+- a prompt that may go to the cloud (its project allowed, a cloud entry in its chain) carries its own project's labels
+  and cloud-safe labels, nothing else; a prompt only Ollama can answer carries every adopted label;
+- every list in a prompt ("Topics so far", the vocabulary, item 4's root topic labels) reads a Topic's first alias,
+  its label, never a second alias;
+- in a project allowed to the cloud, an answer's label is mapped (by key or by embedding) only onto a cloud-safe
+  label, and a fold or a rename gives its Topics only a cloud-safe label. Two counting labels counted together keep
+  the cloud-safe one's words when one of them is;
+- so adoption changes nothing for the cloud: a label adopted on cloud-off projects' uses alone, or borrowed by the
+  embedding match, never reaches a cloud prompt or a cloud-allowed project's Topics.
+
+The scope is the node's project alone (`Llm::Scope.for_entities([node])`): no other project is in it, and the first
+revision's scope over every project whose labels were shown goes away. The anonymizer masks a project's name inside a
+label, as in any data segment.
 
 **Mapping an answer's label** onto the vocabulary, with no LLM call, before a Topic is named:
 
@@ -412,6 +459,8 @@ labels were shown goes away. The anonymizer masks a project's name inside a labe
 2. else its embedding is within `LABEL_SHARE_DISTANCE` (0.10) of an adopted label's, and the next nearest is at least
    `VARIANT_MARGIN` (0.03) farther: that label;
 3. else the label is its own, and it is counted.
+
+In a project allowed to the cloud, steps 1 and 2 consider cloud-safe labels only (the cloud rule above).
 
 The embedding uses a fixed frame ("`<label>`, a topic of a software project" until R4-0 measures one, as R3-2
 measured its frame). Vectors are cached by text, as `RelationVerbSuggestion` caches its phrases, and Ollama computes
@@ -423,18 +472,19 @@ A Topic is named with the mapped label's form. Its aliases hold that label, then
 differed: "test factories" filed as "factory" gives the aliases "factory" and "test factory".
 
 **Growth (R4-1c).** At the end of each pass, `TopicLabelCount` recounts every label from the Topics and the pending
-answers. It writes `uses`, `holders`, `projects` and `topics` with `update_columns`: counts aren't audited, so a count
-never blocks an Undo. Then:
+answers. It writes `uses`, `holders`, `projects`, `own_project_ids` and `topics` with `update_columns`: counts aren't
+audited, so a count never blocks an Undo. Then:
 
 - a counting label with at least `ADOPT_USES` (10) uses, `ADOPT_HOLDERS` (3) holders and `ADOPT_PROJECTS` (2)
   projects is adopted, unless it holds a Project root's name or alias (such a label is that project's);
-- a counting label within the distance of an adopted label, by the margin rule, becomes its variant, and its Topics
-  take the canonical label. The pass renames each one (the last part of its name and its first alias, the old label
-  kept as the second alias) and the names of its descendants, whose paths hold it. When two siblings then end with
-  the same label, the variant Topic's facts and children move into the other, and the cleanup set deletes the empty
-  Topic (item 8). Each rename is in the pass's change set and is undone with it;
-- two counting labels within the distance count together under the more used one, so "feature flag" and "feature
-  toggle" reach the bar as one.
+- a counting label within the distance of an adopted label, by the margin rule, becomes its variant, and its Topics take
+  the canonical label (in a project allowed to the cloud, only a cloud-safe one; otherwise they keep theirs). The pass
+  renames each one (the last part of its name and its first alias, the old label kept as the second alias) and the names
+  of its descendants, whose paths hold it. When two siblings then end with the same label, the variant Topic's facts and
+  children move into the other, and the cleanup set deletes the empty Topic (item 8). Each rename is in the pass's
+  change set and is undone with it;
+- two counting labels within the distance count together under the more used one (the cloud-safe one, when only one
+  is), so "feature flag" and "feature toggle" reach the bar as one.
 
 With one project for the first week (answer 12), no learned label can be adopted: the seed does the work until the
 projects setting is cleared.
@@ -511,33 +561,68 @@ id, text, tags, source, perspective, dates, embedding and links. Unlike `#transf
 with `save!`, so each move is audited in the pass's change set and can be undone.
 
 - **The supersede chain moves together.** A replacement must sit on the same entity as the fact it supersedes (code
-  item 6), so a fact moves with every row of its `superseded_by` chain, both ways, inactive rows included. Other
-  inactive rows stay.
+  item 6), and `MemoryObservation#lifecycle_state_is_consistent` checks that on every `save!` of the superseded row.
+  So a fact moves with every row of its `superseded_by` chain, both ways, inactive rows included, and the Mover saves
+  the chain newest first: each replacement before the rows it supersedes, the one order the check accepts row by row.
+  If any row of a chain is skipped (Concurrency, below), the whole chain stays. Other inactive rows stay.
+- **The Undo of a chain.** `ChangeSetUndo::AuditInverse` inverts the newest audit row first, so it moves the oldest row
+  back first, while its replacement still sits on the Topic. The check raises, and the whole Undo is refused
+  (`audit_inverse_spec.rb` asserts that refusal for an ordinary set). So, for the observations of the sets that move
+  facts (`dream.consolidation`, and R4-1c's `topic_vocabulary.merge`), `AuditInverse` sets `restoring_audited_state`,
+  as it does for the undo of a lifecycle repair (`audit_inverse.rb:104`). It then checks each chain it touched once,
+  after its last inversion: every superseded row sits with its replacement, or the Undo is refused with a conflict.
+  Flatten moves chains as the Mover does and isn't undoable. R4-1a's kickoff also checks `#transfer_observations!`:
+  it saves a merge's facts in id order (`find_each`), oldest first, so a merge of an entity that holds a chain may trip
+  the same check today.
 - **`outdated_by_id`** must name a source fact of the same project. A move stays in the project, so the link holds.
 - **Review rows** keep their signatures (`fact:<id>|obs:<id>`, ids only). A pending `fact_supersede` or
   `contradiction` row whose two facts land in sibling topics is then dismissed by the review policies' subject check
-  (`ReviewPolicies::SubjectCheck`), when that policy is on, as for any siblings.
+  (`ReviewPolicies::SubjectCheck`), when that policy is on, as for any siblings. Facts on a node and on a Topic below
+  it are not siblings (next bullet).
+- **Relatedness inside a tree.** `FactKeywords::Relatedness` calls two holders siblings, and so two facts unrelated,
+  when no relation joins them directly (`siblings?`, `joined?`, `relatedness.rb:204-220`). A node and its grandchild
+  Topic aren't joined directly. So R4-1a extends `joined?`: two holders are also joined when one is a `part_of`
+  ancestor of the other and every entity between them is one of consolidation's Topics. Topics in different branches
+  stay siblings: that is the subject split item 7 relies on. The walk takes at most `MAX_TOPIC_DEPTH` steps, cached
+  per holder within a call. R4-2's leaf scope and R4-0's re-run of the 22 pairs use the same rule.
 - **Paths.** A move re-pends the keyword path (`invalidate_keywords`). The job recomputes the moved facts' paths at
   once with `FactKeywords.compute!` (no LLM), so pairing sees `["SynthApp", "SynthApp Conventions › testing", …]`
   right away. `invalidate_keywords` changes to clear the LLM words only when the text changes: the words depend on
   the text alone (`LlmWords`' prompt), and `FactKeywords.compute!` already re-pends them when a fact's mentions
   disappear (`fact_keywords.rb:45-49`). That spares about one `:summary` call per 20 moved facts, for merges too.
 - **Concurrency.** Each node's moves run in one short transaction. Each row is re-read with a lock and skipped when it
-  is no longer active, no longer on the node, or its text changed since the answer. An agent writing meanwhile loses
-  nothing.
+  is no longer active (a chain's inactive rows excepted), no longer on the node, or its text changed since the answer.
+  An agent writing meanwhile loses nothing.
 - **Duplicates.** `graph_write` checks exact duplicates on the same entity only, so an agent may write again, on a hub,
   a rule that now sits in a topic. The next pass files it into that topic, and the garbage collector's duplicate
   cleanup (same entity, same text) removes the copy.
 
-**A fact written later on a split node.** A node is split when it has Topic children of consolidation's. The next
-pass gives its new facts a Level 0 answer, with the node's tree in the prompt, and files each one down its path. A
-label that names an existing topic follows it. A new label waits on the node until `MIN_TOPIC_FACTS` facts share it.
-A fact that fits nothing stays on the node. A fact written directly on a Topic is already placed: Level 0 only gives
-it a kind, and the Topic is split when it passes the bar.
+**A fact written later on a split node.** A node is split when it has a Topic child with a `consolidation_nodes` row
+(item 1). The next pass gives its new facts a Level 0 answer, with the node's tree in the prompt, and files each one
+down its path. A label that names an existing topic follows it. A new label waits on the node until `MIN_TOPIC_FACTS`
+facts share it. A fact that fits nothing stays on the node. A fact written directly on a Topic is already placed:
+Level 0 only gives it a kind, and the Topic is split when it passes the bar.
 
 **State per node** (approval item A1, approved). A second table outside the graph tables, `consolidation_nodes`, one
-row per entity consolidation split or summarized: `memory_entity_id` (unique), `split_at`, `facts_digest`,
-`summary_digest`, `description_sha` (item 5) and `excluded_at` (set by flatten, item 8).
+row per entity consolidation split, summarized or created: `memory_entity_id` (unique), `topic` (set for a Topic
+consolidation created, item 1), `split_at`, `facts_digest`, `summary_digest`, `description_sha` (item 5),
+`excluded_at` and `excluded_reason` ("flatten" or "undo", item 8).
+
+**Renames of a split node.** Names follow their parents. Each pass checks consolidation's Topics top-down: a Topic's
+name must be its parent's current name, " › " and its label, or the collapsed form (item 1). One that isn't, but still
+ends with " › " and its label, is renamed with its descendants, in the pass's change set. So a renamed node, parent
+Topic or Project (for a collapsed name) renames its subtree at the next pass. Not frozen names: the name is the path an
+agent reads as a topic's place, and a tree whose old Topics say "SynthApp Conventions › …" while its new ones say
+"SynthKit Conventions › …" would mislead it. A Topic whose name an agent changed some other way keeps that name, and
+its children are named from it.
+
+**Merges of a split node.** A merge of a split node into another entity (`tree_walk`'s auto-merge, or by hand)
+re-points its Topic children's `part_of` edges to the survivor (`NodeOperationsStrategy#merge_locked!`), and deletes
+the merged node, whose `consolidation_nodes` row goes with it: its foreign key cascades, a hold included. The
+children's own rows stay, so they stay consolidation's. The next pass treats the survivor as split, writes its row,
+and joins two Topic children with the same label: the one with more facts wins (on a tie, the older, by id), the
+other's facts and children move into it, and the cleanup set deletes it once empty. The names then follow the
+survivor's (above).
 
 ## 4. The Project's own tree and re-parenting
 
@@ -563,10 +648,10 @@ gains levels without losing entities.
 
 **How an entity is placed.** One `:consolidation` call per 20 entities of a project, parsed as strictly as Level 0
 (item 2). Each entity goes in as data: its name, type and description (cut to 300 characters), with the root's topic
-labels so far. The answer is `{"<entity id>": {"path": ["<label>", ...]}}`, or no path. The entity moves under the
-deepest existing root Topic its path reaches. A first label that no root topic has yet creates one only when at least
-`MIN_TOPIC_FACTS` (3) facts and entities share it. An entity with no path, or alone with its label, stays under the
-root.
+labels so far (each root Topic's first alias, under item 2's cloud rule). The answer is
+`{"<entity id>": {"path": ["<label>", ...]}}`, or no path. The entity moves under the deepest existing root Topic its
+path reaches. A first label that no root topic has yet creates one only when at least `MIN_TOPIC_FACTS` (3) facts and
+entities share it. An entity with no path, or alone with its label, stays under the root.
 
 **The move** is `NodeOperationsStrategy#move_to_parent`, the entity with its subtree, inside the pass's change set.
 It stays in the project, so membership doesn't change and no name can collide. The old `part_of` is an audited
@@ -592,12 +677,12 @@ entities under it as well as its sub-topics (item 5).
 ## 5. Level 2: summaries
 
 **R4-1b, the node summaries and the index.** One LLM call per Topic whose content changed since its last summary: its
-path and facts in, `{"summary": "<1-3 sentences, at most 400 characters>"}` out. An answer of another shape, or longer
-than 600 characters, is dropped, and the Topic waits for the next pass. The summary is the Topic's `description`. A
-node with children of consolidation's (a split node, or a root Topic that entities moved under) gets an index, written
-with no LLM call, as a marked block below its description: one line per Topic child, its name and the first sentence
-of its summary; one line per entity consolidation moved under it, its name and type; then how many facts stay on the
-node. For "SynthApp Conventions", described as "Rules for SynthApp's code and releases.":
+label path ("testing › factory", item 1) and facts in, `{"summary": "<1-3 sentences, at most 400 characters>"}` out. An
+answer of another shape, or longer than 600 characters, is dropped, and the Topic waits for the next pass. The summary
+is the Topic's `description`. A node with children of consolidation's (a split node, or a root Topic that entities moved
+under) gets an index, written with no LLM call, as a marked block below its description: one line per Topic child, its
+name and the first sentence of its summary; one line per entity consolidation moved under it, its name and type; then
+how many facts stay on the node. For "SynthApp Conventions", described as "Rules for SynthApp's code and releases.":
 
 ```
 Rules for SynthApp's code and releases.
@@ -628,12 +713,16 @@ its children's `summary_digest`s. A node is summarized when `facts_digest` diffe
 summary stores the digest it was written from. A fact added, edited, retired or moved changes the digest of its node
 and, in R4-3, of every ancestor.
 
-**Call counts.** Level 0: about one call per 20 facts, once (under 190 for production's 3,784, fewer without the scan
-facts), then one per 20 new or edited facts. Placing entities (item 4): one call per 20 of a root's direct children,
-once (at most 23 for the 448 entities at depth 1 or 2; R4-0 counts the depth-1 ones), then one per 20 new ones.
-Level 2: one per Topic once (R4-0 counts the Topics; 19 entities are over the bar today, and with depth 5 the first
-draft's estimate of about 150 Topics grows to about 200), then one per changed Topic. R4-3 adds one per changed
-non-leaf, and one per 8 candidate links. A full first pass is about 400 calls (answer 11).
+**Call counts.** Level 0, once: production holds 3,784 facts on 509 entities (median 5 per entity, 90th percentile 12,
+19 over 20). One node per batch would cost the sum over nodes of ⌈facts / 20⌉: about 490 batches for the nodes under the
+bar, one each, and about 65 for the 19 over it (the five longest alone need 31), so about 555. With item 2's kind-only
+batches, the facts under the bar (about 2,700) take about 140 batches of 20, and the nodes over it about 65 with paths,
+plus the Topics asked again after filing (about 10 until R4-0 counts them): about 215, fewer without the scan facts.
+Then one per 20 new or edited facts. Placing entities (item 4): one call per 20 of a root's direct children, once (at
+most 23 for the 448 entities at depth 1 or 2; R4-0 counts the depth-1 ones), then one per 20 new ones. Level 2: one per
+Topic once (R4-0 counts the Topics; 19 entities are over the bar today, and with depth 5 the first draft's estimate of
+about 150 Topics grows to about 200), then one per changed Topic. R4-3 adds one per changed non-leaf, and one per 8
+candidate links. A full first pass is about 440 calls (answer 11).
 
 ## 6. Level 3: typed links between topics (R4-3)
 
@@ -642,12 +731,13 @@ embeddings, summaries included, are within `TOPIC_LINK_DISTANCE` (R4-3's kickoff
 3 nearest per Topic. A pair already joined by an edge (either way, any type, active or ended), or suppressed, is
 skipped.
 
-**The answer.** Batches of 8 pairs. Each pair goes in as two paths and two summaries (data segments), with the offered
-types and their glosses (trusted). The answer is
+**The answer.** Batches of 8 pairs. Each pair goes in as two label paths and two summaries (data segments), with the
+offered types and their glosses (trusted). The answer is
 `{"<pair id>": {"type": "<an offered type, or none>", "reason": "<one line>"}}`. The offered types are
 `RelationVocabulary.verb_types`: every known type but `part_of`, `relates_to` and their variants
-(`relation_vocabulary.rb:28-48`). Anything else counts as none. Example: "SynthApp › implementation › allowlist
-parsing" `implements` "SynthApp › architecture › access control".
+(`relation_vocabulary.rb:28-48`). Anything else counts as none. Example: the pair "implementation › allowlist parsing"
+and "architecture › access control" gives "SynthApp › implementation › allowlist parsing" `implements` "SynthApp ›
+architecture › access control".
 
 **Written under R3's rules, with R3's classes:**
 
@@ -670,11 +760,13 @@ parsing" `implements` "SynthApp › architecture › access control".
 
 ## 7. Use: pairing inside one topic (R4-2)
 
-Behind the same setting, for a project that has a tree (at least one Topic of consolidation's). For other projects, and
+Behind the same setting, for a project that has a tree (at least one Topic with a `consolidation_nodes` row). For
+other projects, and
 for global entities, pairing is today's, with Part 0's 0.20.
 
 - **`FactSupersede::Candidates`.** The vector query's scope is the fact's leaf: the holder's own facts, plus those of
-  its Topic descendants when the holder is a split node. The term searches (the operator's terms and the fact's
+  its Topic descendants when the holder is a split node. Item 3's ancestor rule keeps those pairs related at every
+  depth, so the paths don't skip them. The term searches (the operator's terms and the fact's
   `replaces:` tags) stay project-wide: a `replaces:` tag is how an agent says what a source fact replaces elsewhere,
   and it keeps working across topics.
 - **A source fact on a split node** isn't placed yet when `FactSupersedeJob` runs, on create. `Candidates` returns
@@ -682,7 +774,7 @@ for global entities, pairing is today's, with Part 0's 0.20.
   job (`SourceFact#fact_supersede_trigger?`). The wait is one idle period.
 - **`ContradictionDetector.scan`** pools the entity's own facts, plus its Topic descendants' when it is split, instead
   of every related entity's.
-- **The judge** gets the leaf's path and summary before the statements, as data segments: an LLM wrote both from
+- **The judge** gets the leaf's label path and summary before the statements, as data segments: an LLM wrote both from
   observation text, so they are never trusted text.
 - **Work logs are never outdated.** `LegacyGuard#check` returns `keep` for a work log: kind `work_log`, which includes
   every `perspective: "experience"` fact (today such a fact gets `context`). `ContradictionDetector` skips a pair where
@@ -707,7 +799,7 @@ Each pass works through, in order:
 1. new facts on split nodes (filing);
 2. nodes over the bar, biggest first, one project at a time (Level 0, then the split);
 3. the root's direct children (item 4), once the root's own facts are placed;
-4. kinds for the other facts;
+4. kinds for the other facts, in kind-only batches per project (item 2);
 5. summaries of the changed Topics;
 6. the vocabulary's count, adoptions and variants (item 2, R4-1c);
 7. in R4-3, branch summaries and links.
@@ -754,16 +846,24 @@ other sets. `KnowledgeConsolidationDigest.line`, as `RelationLinkDigest.line`, p
 added to `MaintenanceReport::INTERNAL_REPORT_TYPES` as `relation_discovery_run` is.
 
 - **Undo** restores the newest pass. Newest first, the fact moves and the entity moves are inverted, then the Topics'
-  descriptions and `part_of` edges, then the Topics themselves. It refuses, as for any set, once a later pass moved the
-  same facts or entities, or an agent wrote into one of its Topics (code item 12). Its spec covers both.
+  descriptions and `part_of` edges, then the Topics themselves; a supersede chain as item 3 says. It refuses, as for
+  any set, once a later pass moved the same facts or entities, or an agent wrote into one of its Topics (code item 12).
+  Its spec covers both.
+- **After an Undo**, `ChangeSetUndo` restores the graph, not the state tables: the facts' answers stay, so the next
+  pass would split the node again and the Undo would last one run. So the next pass reads the `dream.consolidation`
+  sets undone since its last run, as `RelationLinkReverts` reads R3's, and holds every node such a set split or filed
+  into: `excluded_at` set, `excluded_reason` "undo". A held node is never split or filed into, and the digest lists
+  it. `bin/rails graph_mem:knowledge_consolidation:include ENTITY_ID=<id>` releases a hold, flatten's too: it deletes
+  the node's `consolidation_facts` rows, so the next pass asks again.
 - **Flatten** is the way back when Undo can't be used:
-  `bin/rails graph_mem:knowledge_consolidation:flatten ENTITY_ID=<id>` moves every fact of the node's Topic subtree
-  back onto the node, moves every non-Topic entity under those Topics back to the node, deletes the empty Topics and
-  sets `excluded_at`, so no pass splits the node again. A root's id flattens the whole project. Its change set,
+  `bin/rails graph_mem:knowledge_consolidation:flatten ENTITY_ID=<id>` moves every fact of the node's subtree of
+  consolidation's Topics back onto the node (supersede chains as the Mover moves them), moves every other entity under
+  those Topics back to the node, deletes the emptied Topics and sets `excluded_at` (reason "flatten"), so no pass
+  splits the node again. A root's id flattens the whole project. Its change set,
   `dream.consolidation_flatten`, deletes entities, so it isn't undoable (`hard_delete`): it is the undo.
-- **An empty Topic** (agents moved or retired all its facts, and nothing is under it) is deleted by the next pass, in a
-  set of its own, `dream.consolidation_cleanup`, for the same reason: a delete in the pass's own set would make that
-  set not undoable.
+- **An empty Topic** of consolidation's (agents moved or retired all its facts, and nothing is under it) is deleted by
+  the next pass, in a set of its own, `dream.consolidation_cleanup`, for the same reason: a delete in the pass's own
+  set would make that set not undoable.
 
 **No review rows.** Consolidation writes none. What a pass couldn't do (a node with no progress, facts or entities left
 in place, a leaf over the bar at the depth limit) is in its digest and its report.
@@ -876,14 +976,16 @@ db/structure.sql` is checked for lost `vector(768)` lines, as always.
 - **A1. The migration:** tables outside the graph tables (item 10). Two approved (answer 5); the third,
   `topic_labels` (answer 14), for Steve's confirmation in this plan's PR (question 1).
 - **A2. The agent-facing wording** (item 9): the server instructions, the skill, the user rule, three prompts and
-  `get_context`'s `next_move`. MCP surface: Steve approves the text of item 9 in this plan's PR; it ships with R4-1b.
+  `get_context`'s `next_move`. MCP surface: the text of item 9 waits for Steve's approval in this plan's PR; it ships
+  with R4-1b.
 - **A3. The host bridge's task list:** `script/llm_bridge/bridge.py:49` gains "consolidation", with its README table and
   a test, and the bridge service restarts after the release. Approved (answer 7).
 - **A4. Descriptions of existing entities** written by consolidation: the description kept, the index as a marked
   block below it (item 5). Approved in that form (answer 6).
 - **A5. R4-4's retrieval output**, at its own kickoff.
 - **A6. The anonymizer leaves Topic aliases out** (item 1): `Llm::Anonymizer::Dictionary.build` adds a Topic's name
-  and not its aliases. A change to the anonymizer, so Steve's call: approved (answer 13); R4-1a.
+  and not its aliases, for consolidation's own Topics only. A change to the anonymizer, so Steve's call: approved
+  (answer 13); R4-1a. Review round 1 proposes leaving those Topics' names out too (question 3).
 
 No gem. Nothing in the lockdown or the cloud gate changes, and the anonymizer only by A6.
 
@@ -939,11 +1041,12 @@ the pass's digest and of the review queue's new rows.
      nested Project, Conventions), those that find a root topic (an existing one or a new one), the root topics that
      would hold only entities, the entities that move along in subtrees, and the deepest entity after the moves;
   8. the count of each kind;
-  9. the 22 "outdated" pairs re-run with the leaf scope: for each group (approved, dismissed, pending; near or far),
-     how many are still candidates at 0.20 and at 0.45;
+  9. the 22 "outdated" pairs re-run with the leaf scope and item 3's ancestor rule: for each group (approved,
+     dismissed, pending; near or far), how many are still candidates at 0.20 and at 0.45;
   10. the contradiction rows of the same 4 weeks: how many pair facts of two different holders, which the leaf scope
       would drop;
-  11. the calls of a full first pass: Level 0, entity placement and Level 2.
+  11. the calls of a full first pass: Level 0's batches per node over the bar (⌈facts / 20⌉ each) and its kind-only
+      batches per project, the Topics asked again after filing, entity placement and Level 2.
 - **The samples:** 50 facts from the two lists, 20 entity placements from this repository's own Project, and 20
   labels mapped onto the vocabulary by embedding, drawn with a fixed seed, each with its path (a fact's kind, a
   label's target). The lead scores each one right or wrong. Only the counts go into this plan.
@@ -974,7 +1077,8 @@ the pass's digest and of the review queue's new rows.
   - `app/services/knowledge_consolidation/`: `topic.rb` (the type, the separator, naming, the alias),
     `classifier.rb` (Level 0), `splitter.rb` (Level 1), `mover.rb`;
   - `app/services/topic_label_seed.rb`, `app/services/topic_label_match.rb` (the mapping);
-  - `app/jobs/knowledge_consolidation_job.rb`.
+  - `app/services/knowledge_consolidation/reverts.rb` (holds after an Undo);
+  - `app/jobs/knowledge_consolidation_job.rb`; `lib/tasks/knowledge_consolidation.rake` (include).
 - **Changed files:**
   - the run: `app/services/scheduled_run.rb`, `config/recurring.yml`;
   - the LLM: `app/services/llm/router.rb`, `app/services/llm/json_shape.rb`, `app/models/app_settings.rb`,
@@ -984,7 +1088,10 @@ the pass's digest and of the review queue's new rows.
     `app/models/maintenance_report.rb`, `app/services/sql_export/template.rb`, `db/structure.sql`;
   - the exclusions: `app/services/discovery_knowledge_types.rb`, `app/services/entity_merge_evidence.rb`,
     `app/services/fact_keywords/term_index.rb`, `app/strategies/relationship_discovery_strategy.rb`,
-    `app/services/sql_import/review_seeds.rb`, `app/models/memory_observation.rb` (`invalidate_keywords`);
+    `app/services/sql_import/review_seeds.rb`, `app/services/sql_import/follow_up.rb` (the claim),
+    `app/models/memory_observation.rb` (`invalidate_keywords`);
+  - relatedness and undo: `app/services/fact_keywords/relatedness.rb` (the ancestor rule),
+    `app/services/change_set_undo/audit_inverse.rb` (chains);
   - the anonymizer (A6): `app/services/llm/anonymizer/dictionary.rb`.
 - **Specs:**
   - the classifier: statements only in data segments; strict parsing (an id outside the batch, a repeated id, a bad
@@ -994,23 +1101,36 @@ the pass's digest and of the review queue's new rows.
     labels as data; a cloud-allowed project's prompt shows only the adopted labels two cloud-allowed projects use, a
     project not allowed sees them all, and the scope is the node's project alone; the mapping by key, by embedding
     within the distance and the margin, never a seed folded into a seed; the answer's own label kept as the second
-    alias;
+    alias; a cloud-off project's label never appears in a cloud-allowed project's prompt or Topics, whether through
+    a list, a second alias, a mapping, a fold or a rename; every list reads first aliases only;
   - the splitter: the bar, `MIN_TOPIC_FACTS`, no split without progress, the depth limit of 5, reuse by name, alias
     and embedding;
   - naming: the full path, the alias, a name over 160 characters collapsed with its leaf kept, a collision;
-  - the mover: in place and audited; the supersede chain together; scan facts never; a row changed meanwhile skipped;
-    counters; paths recomputed; LLM words kept;
+  - the mover: in place and audited; the supersede chain together, newest first, and skipped whole when one row is;
+    scan facts never; a row changed meanwhile skipped; counters; paths recomputed; LLM words kept;
+  - re-asking: a fact moved onto a split node with its text unchanged is asked again there; a Topic that passes the bar
+    through filing is classified with itself as `node_id`; kind-only batches mix small nodes of one project only;
+  - relatedness: facts on a node and on its grandchild Topic aren't unrelated; facts in sibling Topics are; an
+    ancestor through an entity that isn't consolidation's breaks the chain;
+  - renames and merges: a renamed split node renames its subtree at the next pass; an agent's own rename of a Topic
+    stays; after a merge, two Topic children with the same label are joined into the one with more facts;
   - the job: off does nothing; the per-pass cap; a stop between calls; 3 empty batches; one project per batch; a project
     not allowed to the cloud gets the chain's next entry; the projects setting; no start during a compaction run; the
     membership lock taken before the transaction;
-  - undo: after Undo of a `dream.consolidation` set the facts are back on the node and the Topics are gone; Undo is
-    refused after an agent's write into a Topic; the cleanup set;
-  - the exclusions: `mark_missing_entities` skips a Topic, the validator keeps its facts, `EntityMergeEvidence` never
+  - undo: after Undo of a `dream.consolidation` set the facts are back on the node and the Topics are gone; a 2-row
+    supersede chain moved and undone is back on the node and consistent; Undo is refused after an agent's write into a
+    Topic; the next pass holds the node (`excluded_reason` "undo") and doesn't split it, and include releases it; the
+    cleanup set;
+  - the exclusions, keyed on the record: an agent's own "Topic" is an ordinary entity (masked, a mention term, a
+    merge candidate, the scan's); an imported Topic of consolidation's shape is claimed before the review seeds run;
+    `mark_missing_entities` skips a Topic of consolidation's, the validator keeps its facts, `EntityMergeEvidence` never
     pairs two Topics with the same alias, nor does an import's review seeds, `TermIndex` leaves them out, and
     relationship discovery proposes no `depends_on` to a Topic whose label a fact holds; `search` for a shared alias
     with `entity_types: ["Topic"]` returns the topics of two synthetic projects;
-  - the anonymizer (A6): a prompt scoped to a project with Topics masks a Topic's name and not its label, and still
-    masks an entity's name inside a label;
+  - the anonymizer (A6): a prompt scoped to a project with Topics masks no label of consolidation's Topics and still
+    masks an entity's name inside a label; prompts carry label paths, not Topic names; with question 3's change, no
+    consolidation Topic name is a term, so "SynthApp deployment runs nightly" goes out as ⟦PRJ_…⟧ and "deployment
+    runs nightly" with the root topic "SynthApp › deployment" in scope; without it, the spec records the over-masking;
   - the snapshots byte-identical.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, the job, switched on there, splits
   the two lists as R4-0 measured, its labels hit the seed as R4-0 counted, and Undo of the newest pass restores them.
@@ -1020,7 +1140,7 @@ the pass's digest and of the review queue's new rows.
 - **Scope:** item 4's re-parenting, item 5's node summaries and index block, flatten (item 8), the digest, item 9's
   wording, the docs of item 10 but the vocabulary page's.
 - **New files:** `app/services/knowledge_consolidation/placer.rb` (item 4), `summarizer.rb` (Level 2 and the index),
-  `flatten.rb` (facts and entities back); `lib/tasks/knowledge_consolidation.rake`;
+  `flatten.rb` (facts and entities back), its task in `lib/tasks/knowledge_consolidation.rake`;
   `app/services/knowledge_consolidation_digest.rb`.
 - **Changed files:** `app/jobs/knowledge_consolidation_job.rb` (steps 3 and 5);
   `app/services/maintenance_dashboard_snapshot.rb`, `app/views/system/jobs/_dream_state_compactor_card.html.haml`; the
@@ -1159,11 +1279,12 @@ Steve, 2026-12-16, the plan's eight questions:
    topic, with the exclusions of item 4. R4-1 splits into PRs, one release (R4-1a to R4-1c since answer 14).
 10. **The depth limit is a constant, 5** (`MAX_TOPIC_DEPTH`). Long names collapse their middle levels (item 1).
 11. **No daily budget:** `llm_budget_consolidation_calls` defaults to 0, like the other tasks', and only
-    `CALLS_PER_RUN` applies. The first draft's "about 6 idle runs" becomes about 7 passes: a full first pass of
-    production is about 400 calls (under 190 for Level 0, at most 23 to place the depth-1 entities, and one summary
-    per Topic, about 200 at depth 5 until R4-0 counts them), at 60 a pass. At most four runs start a day, so that is
-    two days at best, about a week if only the nights are idle. With one project first (answer 12), that project's
-    pass comes first and is shorter.
+    `CALLS_PER_RUN` applies. The first draft's "about 6 idle runs" becomes about 8 passes: a full first pass of
+    production is about 440 calls (about 215 for Level 0 with kind-only batches, at most 23 to place the depth-1
+    entities, and one summary per Topic, about 200 at depth 5 until R4-0 counts them), at 60 a pass. Recomputed in
+    review round 1: one node per batch would have made it about 780 calls, 13 passes. At most four runs start a day,
+    so that is two days at best, about a week if only the nights are idle. With one project first (answer 12), that
+    project's pass comes first and is shorter.
 12. **One project first:** `knowledge_consolidation_projects` set to this repository's own Project for the first
     week, then cleared after a look at the digests.
 13. **The anonymizer leaves Topic aliases out** (A6, asked after the revision): `Llm::Anonymizer::Dictionary.build`
@@ -1180,7 +1301,7 @@ Steve, 2026-12-16, the plan's eight questions:
 ## Questions for Steve
 
 The answers above settle the first draft's eight questions and the one the revision raised (answer 13). Answer 14
-adds two points to confirm in this plan's PR:
+adds two points to confirm in this plan's PR, and review round 1 a third, on A6:
 
 1. **A third table, `topic_labels`?** Approval item A1 covered two tables; the vocabulary needs a third, outside the
    graph tables (item 2). Recommendation: yes. The alternative is a seed list in code and no growth: no counts, no
@@ -1193,6 +1314,15 @@ adds two points to confirm in this plan's PR:
    when "feature flag" passes 10 uses under 3 nodes in 2 projects, the next pass offers it in every prompt, and a
    project's "feature toggle" topics become "feature flag" in that pass's undoable change set; nothing reaches Review &
    Fix.
+
+3. **A6 for names too: may the dictionary leave consolidation's Topic names out?** A6 as approved keeps a Topic's
+   name as one dictionary term. A root topic's name then over-masks ordinary text in every cloud prompt of its
+   project, any task's (item 1). Recommendation: the dictionary adds neither the name nor the aliases of
+   consolidation's own Topics. A name is the node's name, masked by the node's own entry (or the project's name, by
+   its PRJ entry, for a collapsed name), plus labels, which A6 already leaves unmasked. An agent's own "Topic" stays
+   masked as any entity. The alternative: keep A6 as approved, and accept the over-masking; prompts carry label paths
+   either way. Outcome with the recommendation: with "SynthApp › deployment" in the graph, a cloud judge prompt reads
+   "⟦PRJ_3f9a⟧ deployment runs nightly", not "⟦ENT_7c21⟧ runs nightly".
 
 R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 

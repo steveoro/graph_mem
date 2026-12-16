@@ -130,7 +130,7 @@ The versions, as expected today (each kickoff confirms its own against `version.
 | **R1c** | Removal-style evidence rows | with R1b, in R1b-2 (shipped) | 1.96.0 |
 | **R2** | Relation lifecycle (`done/relation-lifecycle-plan.md`, three PRs) | after R1 | 1.97.0 |
 | **R3** | Relations from mentions (`done/relation-discovery-plan.md`, three PRs, then seven) | after the vector search plan's 1.98.0 | 1.99.0 |
-| **R4** | Knowledge consolidation: topics, summaries, typed links (`knowledge-consolidation-plan.md`, six PRs, R4-0 to R4-4 with R4-1 in two); the ranking ideas under "R4" below come after it | after R3 | 1.101.0 to 1.103.0 |
+| **R4** | Knowledge consolidation: topics, summaries, typed links (`knowledge-consolidation-plan.md`, seven PRs, R4-0 to R4-4 with R4-1 in three); the ranking ideas under "R4" below come after it | after R3 | 1.101.0 to 1.103.0 |
 
 Each PR has its own kickoff, the usual ~3,000-line stop and push-and-continue checkpoints. R1a is
 about the size of 1.92.0; R1b is smaller in code but touches membership-adjacent paths.
