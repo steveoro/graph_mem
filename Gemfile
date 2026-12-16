@@ -32,11 +32,12 @@ gem "solid_cable"
 
 gem "tailwindcss-rails", "~> 4.3"
 
-# The official MCP Ruby SDK serves MCP (docs/guides/migrating-fast-mcp-to-mcp-gem.md). Exact pin: one PR per upgrade (D14).
-gem "mcp", "1.13.1"
+# The official MCP Ruby SDK serves MCP (docs/guides/migrating-fast-mcp-to-mcp-gem.md).
+# [Steve, 2026-12-16] Commented out version pins to allow the core engine to be updated more frequently.
+gem "mcp" # , "1.13.1"
 # The tool `arguments` DSL (lib/graph_mem/mcp_schema) and resource URI templates.
-gem "dry-schema", "~> 1.14"
-gem "addressable", "~> 2.8"
+gem "dry-schema" # , "~> 1.14"
+gem "addressable" # , "~> 2.8"
 gem "haml-rails"
 gem "html2haml"
 gem "kaminari" # Pagination

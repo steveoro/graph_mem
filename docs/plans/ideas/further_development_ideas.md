@@ -2,6 +2,10 @@
 
 Open and unscheduled. Planned work lives in the plans next to this file.
 
+## Core engine principles
+1. Keep always Ruby MCP SDK up-to-date as often as possible as top priority (this idea should always stay here as a reminder rule).
+2. Keep the rest of the app stack on the latest and compatible versions available, including Rails and the Ruby interpreter too: at the start of every PR, run a `bundle update removing as many versions pins as possible. Use a version pin only as last resort when it's the only way to keep the build green and stable.
+
 ## Management UI
 - UI-8 polish still open and unscheduled: a command palette, saved searches, and dark mode (the light/dark theme switch). See `docs/plans/done/ui-dashboard-plan.md` §6 UI-8 and §7.
 - About 57 `graph.css` classes look unused (`graph-btn*`, `graph-modal*`, `graph-nav*`, `obs-card*`, `search-form__*`, `search-results-*`, `node-action-menu*`, `ctx-*` and others), left in place when the `dm-*` rules were removed in 1.99.0. Verify each by hand (views, helpers, Stimulus controllers, classes built from strings), then remove.
