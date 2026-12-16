@@ -10,14 +10,14 @@
 > the description block, the `consolidation` task and the bridge change are approved (A1, A3, A4). Topic names carry the
 > full path, and the leaf label is an alias shared across projects, so one topic can be compared across projects
 > (R4-4's goal). Existing entities move under the root's topics already in R4-1, which splits into PRs for review.
-> The depth limit is 5, there is no daily budget, and the first week holds to one project. A2, item 9's wording, waits
-> for Steve's approval as text in this plan's PR, and A5 for R4-4's kickoff. The anonymizer would mask the label
+> The depth limit is 5, there is no daily budget, and the first week holds to one project. A2, item 9's wording, is
+> approved as written (answer 19), and A5 waits for R4-4's kickoff. The anonymizer would mask the label
 > aliases in cloud prompts, so it leaves Topic aliases out of its dictionary (A6, approved the same day, answer 13),
 > and the names of consolidation's own Topics too (answer 18).
 >
 > **Revised again with answer 14:** a topic vocabulary, seeded with 48 common labels and grown with usage as the
-> relation vocabulary is (item 2). It adds a third table, `topic_labels`, for Steve's confirmation in this plan's PR,
-> a Topic vocabulary page and a third R4-1 PR. Steve confirmed its two points the same day (answers 16 and 17).
+> relation vocabulary is (item 2). It adds a third table, `topic_labels`, a Topic vocabulary page and a third R4-1
+> PR. Steve confirmed its two points the same day (answers 16 and 17).
 >
 > **Review round 1** (ten findings) is fixed in place: supersede chains, the cloud rule for labels, a record of
 > consolidation's own Topics, relatedness inside a tree, label paths in prompts, re-asking, the state tables after a
@@ -25,8 +25,12 @@
 >
 > **Revised with answer 15, the same day:** in the first phase, a consolidation pass is recorded but not undoable,
 > like the relation-type sweep. Flatten is the way back, and the job takes a database backup before the first pass
-> that restructures a project (for Steve to confirm, question 1). Per-pass Undo comes back once the trees have settled
-> ("What stays out"). Two points are open: the backup and A2's wording.
+> that restructures a project (approved, answer 20). Per-pass Undo comes back once the trees have settled ("What stays
+> out").
+>
+> **Review round 2** (three Low, one Info) is fixed in place: kind-only answers and re-asking, member names in learned
+> labels, collision suffixes in renames, and the backup's errors, file name and clashes. Steve approved A2 and A7 and
+> added an adoption-eval check to R4-1b (answers 19-21). No question is open.
 >
 > **Part 0, Steve's own steps, no code:** on System › Background jobs › Relation vocabulary, **Ignore** the "part of"
 > verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System › Settings › Review
@@ -356,11 +360,18 @@ trusted  [8]                data  ...
 A fact the answer leaves out, or a fact in a batch with no usable answer, stays pending. After 3 attempts it is stamped
 with no path and no kind, and it isn't asked again until its text changes.
 
-**When a fact is asked again.** For the node being classified, a fact is pending when it has no row, when its
-`content_sha` differs, or when its row's `node_id` is another node. The last case covers a fact an agent moved, or a
-merge carried (`#transfer_observations!`), onto a split node with its text unchanged. It also covers the facts of a
-Topic that passed the bar through filing: their rows still name the node they were first answered under, and their
-paths are cleared. Filing never changes `node_id`; a Topic over the bar is classified with itself as `node_id`.
+**When a fact is asked again.** A path answer and a kind-only answer are kept apart: a kind-only answer writes its
+row with `node_id` NULL, and a path answer writes the node it was asked under, with the kind.
+
+- A path batch, for the node being classified, takes a fact with no row, a changed `content_sha`, a NULL `node_id`
+  (only its kind was asked), or a `node_id` that is another node. The NULL case covers an entity that passes the bar
+  after a kind-only pass: all its facts get paths, the older ones included. The last case covers a fact an agent
+  moved, or a merge carried (`#transfer_observations!`), onto a split node with its text unchanged. It also covers
+  the facts of a Topic that passed the bar through filing: their rows still name the node they were first answered
+  under, and their paths are cleared. Filing never changes `node_id`; a Topic over the bar is classified with itself
+  as `node_id`.
+- A kind-only batch takes only a fact with no row or a changed `content_sha`, whatever its `node_id`: a filed fact
+  already has its kind, and isn't asked for it again.
 
 **The tree carried between batches.** Each batch shows the labels found so far for its node: the node's Topic
 children, then the labels of the answers already stored, with their counts, biggest first, at most 40. Batch 2 then
@@ -376,7 +387,7 @@ Topic is named, and the prompt carries that vocabulary in place of the first rev
 | Column | Holds |
 |---|---|
 | `memory_observation_id` | the fact (unique; the row goes with the fact) |
-| `node_id` | the entity the fact was classified under |
+| `node_id` | the node a path was asked under; NULL for a kind-only answer (no path asked) |
 | `path` | the labels, a JSON array, cleared once the fact is placed |
 | `kind` | one of the kinds, or NULL |
 | `content_sha` | the SHA-256 of the text the answer is for; another text makes the fact pending again |
@@ -455,7 +466,13 @@ adopted is one project's data. Plainly:
   label, and a fold or a rename gives its Topics only a cloud-safe label. Two counting labels counted together keep
   the cloud-safe one's words when one of them is;
 - so adoption changes nothing for the cloud: a label adopted on cloud-off projects' uses alone, or borrowed by the
-  embedding match, never reaches a cloud prompt or a cloud-allowed project's Topics.
+  embedding match, never reaches a cloud prompt or a cloud-allowed project's Topics;
+- a prompt masks only the names of its own scope: every Project root, the scope's members and every person
+  (`Llm::Anonymizer::Dictionary.build`). So no vocabulary label but a seed goes into a cloud-capable prompt when it
+  holds a term the dictionary would mask for a project in its `own_project_ids`: their members' names and aliases,
+  every root's and every person's (consolidation's Topics are left out, A6). The pass builds one dictionary for the
+  union of those projects and checks each label with `Dictionary#matches`. Adoption already refuses such a label
+  (Growth, below); the check at prompt time also covers a member added since, and the operator's own labels.
 
 The scope is the node's project alone (`Llm::Scope.for_entities([node])`): no other project is in it, and the first
 revision's scope over every project whose labels were shown goes away. The anonymizer masks a project's name inside a
@@ -485,7 +502,10 @@ answers. It writes `uses`, `holders`, `projects`, `own_project_ids` and `topics`
 every pass, and audit rows for them would only fill the log. Then:
 
 - a counting label with at least `ADOPT_USES` (10) uses, `ADOPT_HOLDERS` (3) holders and `ADOPT_PROJECTS` (2)
-  projects is adopted, unless it holds a Project root's name or alias (such a label is that project's);
+  projects is adopted, unless `Dictionary#matches` finds a term in it, in the dictionary built for the projects in
+  its `own_project_ids` (a Project root's, a member's or a person's name or alias). Such a label stays that
+  project's, as one holding a root's name did: "synthpay webhook", written from facts about SynthPay, an entity of
+  two cloud-allowed projects, is never adopted;
 - a counting label within the distance of an adopted label, by the margin rule, becomes its variant, and its Topics take
   the canonical label (in a project allowed to the cloud, only a cloud-safe one; otherwise they keep theirs). The pass
   renames each one (the last part of its name and its first alias, the old label kept as the second alias) and the names
@@ -619,12 +639,15 @@ consolidation created, item 1), `split_at`, `facts_digest`, `summary_digest`, `d
 `excluded_at` (set by flatten) and, on a Project root's row, `backed_up_at` (the backup before the project's first
 pass, item 8).
 
-**Renames of a split node.** Names follow their parents. Each pass checks consolidation's Topics top-down: a Topic's
-name must be its parent's current name, " › " and its label, or the collapsed form (item 1). One that isn't, but still
-ends with " › " and its label, is renamed with its descendants, in the pass's change set. So a renamed node, parent
-Topic or Project (for a collapsed name) renames its subtree at the next pass. Not frozen names: the name is the path an
-agent reads as a topic's place, and a tree whose old Topics say "SynthApp Conventions › …" while its new ones say
-"SynthKit Conventions › …" would mislead it. A Topic whose name an agent changed some other way keeps that name, and
+**Renames of a split node.** Names follow their parents. A Topic's name counts as consolidation's when it ends with
+" › " and its label, optionally followed by item 1's collision suffix (" (topic)", " (2)", …). Each pass checks
+consolidation's Topics top-down: such a name must be its parent's current name, " › " and its label (with the suffix
+item 1's rule gives), or the collapsed form. One that isn't is renamed with its descendants, in the pass's change set,
+by item 1's naming rules: collapsed past `MAX_TOPIC_NAME`, and given the collision suffix when the new name is taken
+in the project, so a rename never fails on a taken name. So a renamed node, parent Topic or Project (for a collapsed
+name) renames its subtree at the next pass. Not frozen names: the name is the path an agent reads as a topic's place,
+and a tree whose old Topics say "SynthApp Conventions › …" while its new ones say "SynthKit Conventions › …" would
+mislead it. A Topic whose name an agent changed so that it no longer counts as consolidation's keeps that name, and
 its children are named from it.
 
 **Merges of a split node.** A merge of a split node into another entity (`tree_walk`'s auto-merge, or by hand)
@@ -890,16 +913,29 @@ as `relation_discovery_run` is.
   again and builds a new tree.
 - **An empty Topic** of consolidation's (agents moved or retired all its facts, and nothing is under it) is deleted
   by the next pass, in the pass's own set: the set isn't undoable anyway, so it needs no set of its own.
-- **A backup before a project's first pass** (for Steve to confirm, question 1). A pass about to work on a project
-  with no tree yet (no Topic of consolidation's, and a node over the bar or root children to place, none held) first
-  runs `BackupFileService#run_backup!`, as System › Backups' "Run backup now" does (`backups_controller.rb:18-24`): the
+- **A backup before a project's first pass** (approved, answer 20). A pass about to work on a project with no tree
+  yet (no Topic of consolidation's, and a node over the bar or root children to place, none held) first runs
+  `BackupFileService#run_backup!`, as System › Backups' "Run backup now" does (`backups_controller.rb:18-24`): the
   `db:dump` task writes a `<timestamp>_<env>.sql.bz2` file to `backup_folder_path`, whatever
-  `scheduled_backups_enabled` says. It runs before any LLM call, and one backup serves every such project of the
-  pass. If it raises (`BackupFileService::Error`: the dump failed, or the folder can't be written), the pass doesn't
-  start: no call, no move, and the digest says "backup failed, consolidation waits"; the next run tries again. Done,
-  it sets `backed_up_at` on each such project's root row, so a project takes one automatic backup, and the digest
-  names the file. `db:dump` keeps the newest `backup_keep_max` files (10) and prunes older ones, so the digest says
-  to copy the file elsewhere to keep it longer. System › Backups restores it, the whole database.
+  `scheduled_backups_enabled` says. It runs before any LLM call, and one backup serves every such project of the pass.
+  - **Any error stops the pass.** `run_backup!` turns only the task's `SystemExit` into `BackupFileService::Error`;
+    anything raised before (`extract_mysql_config`, a missing `mysqldump`) comes as another class, which is why the
+    controller rescues `StandardError`. The step does the same: on any `StandardError` the pass doesn't start (no
+    call, no move), the digest says "backup failed, consolidation waits", and the next run tries again.
+  - **The file's name.** `run_backup!` returns `{ success: true }` today. R4-1a makes it return the file too: the
+    newest `*_<env>.sql.bz2` in the folder, read under the lock below, so it is the dump that call wrote. The digest
+    names it.
+  - **Clashes.** The name has minute resolution (`%Y%m%d%H%M`). In the scheduled run, `DatabaseBackupJob` is the
+    first step and this job a later one, so the two never run at once; in the same minute, the later dump replaces
+    the earlier file with a newer full dump, which serves both. But production also schedules `DatabaseBackupJob`
+    twice a day (`config/recurring.yml`), and the operator can press "Run backup now"; two dumps writing one file at
+    once would corrupt it. So R4-1a takes an advisory lock around the dump in `run_backup!`
+    (`GET_LOCK('graph_mem.db_dump:<database>', 600)`, as `FactKeywordsJob` names its lock), and `DatabaseBackupJob`
+    calls `run_backup!` instead of invoking `db:dump` itself. A second dump waits for the first, and a lock not
+    taken in time is an error like any other.
+  - Done, the step sets `backed_up_at` on each such project's root row, so a project takes one automatic backup.
+    `db:dump` keeps the newest `backup_keep_max` files (10) and prunes older ones, so the digest says to copy the
+    file elsewhere to keep it longer. System › Backups restores it, the whole database.
 
 **No review rows.** Consolidation writes none. What a pass couldn't do (a node with no progress, facts or entities left
 in place, a leaf over the bar at the depth limit) is in its digest and its report.
@@ -934,7 +970,7 @@ a topic's label ("factory") also finds the topic of that name in every project, 
 moved under a root topic keeps its name, so an agent that loads it by name or finds it by `search` sees no change;
 only `traverse_graph` from the root reaches it one level deeper.
 
-**Proposed wording** (approval item A2), for Steve's approval as text in this plan's PR, shipped with R4-1b. It is
+**The wording** (approval item A2), approved as written (answer 19), shipped with R4-1b. It is
 static text, harmless while no topic exists:
 
 | Where | Today | Proposed |
@@ -1012,8 +1048,7 @@ db/structure.sql` is checked for lost `vector(768)` lines, as always.
 - **A1. The migration:** three tables outside the graph tables (item 10). Approved: the first two (answer 5), and
   the third, `topic_labels` (answer 16).
 - **A2. The agent-facing wording** (item 9): the server instructions, the skill, the user rule, three prompts and
-  `get_context`'s `next_move`. MCP surface: the text of item 9 waits for Steve's approval in this plan's PR; it ships
-  with R4-1b.
+  `get_context`'s `next_move`. MCP surface: the text of item 9, approved as written (answer 19); it ships with R4-1b.
 - **A3. The host bridge's task list:** `script/llm_bridge/bridge.py:49` gains "consolidation", with its README table and
   a test, and the bridge service restarts after the release. Approved (answer 7).
 - **A4. Descriptions of existing entities** written by consolidation: the description kept, the index as a marked
@@ -1022,8 +1057,8 @@ db/structure.sql` is checked for lost `vector(768)` lines, as always.
 - **A6. The anonymizer leaves consolidation's Topics out** (item 1): `Llm::Anonymizer::Dictionary.build` adds
   neither the name nor the aliases of a Topic consolidation recorded as its own; an agent's own "Topic" stays masked.
   A change to the anonymizer, so Steve's call: approved, the aliases in answer 13 and the names in answer 18; R4-1a.
-- **A7. The backup before a project's first pass** (item 8): a database dump the job takes by itself. For Steve's
-  confirmation in this plan's PR (question 1); R4-1a.
+- **A7. The backup before a project's first pass** (item 8): a database dump the job takes by itself. Approved
+  (answer 20); R4-1a.
 
 No gem. Nothing in the lockdown or the cloud gate changes, and the anonymizer only by A6.
 
@@ -1040,12 +1075,12 @@ No gem. Nothing in the lockdown or the cloud gate changes, and the anonymizer on
 | **R4-4** | Retrieval uses topics, and one topic compared across projects (MCP output) | medium | 1.103.0 |
 
 **R4-1 is three PRs, one release.** With re-parenting (answer 9) and the vocabulary (answer 14) in it, R4-1 would pass
-the ~3,000-line diff stop: by estimate about 6,100 lines with its specs, about 2,900 for R4-1a, 1,750 for R4-1b and
-1,450 for R4-1c. Answer 15 took out about 500: the undo of chains in `AuditInverse`, the holds read from undone sets,
-the cleanup set, `TopicLabel` in `AuditInverse::MODELS`, and the undo specs. Flatten moves back to R4-1a: with no
-Undo, it is the way back from the first pass on the kickoff's copy. R4-1a and R4-1b merge with the setting off, so
-`main` stays releasable and nothing changes in production; R4-1c completes the feature and carries 1.101.0. Nothing is
-switched on before the release.
+the ~3,000-line diff stop: by estimate about 6,550 lines with its specs, about 2,950 for R4-1a, 2,150 for R4-1b (with
+the adoption-eval check, answer 21) and 1,450 for R4-1c. Answer 15 took out about 500: the undo of chains in
+`AuditInverse`, the holds read from undone sets, the cleanup set, `TopicLabel` in `AuditInverse::MODELS`, and the undo
+specs. Flatten moves back to R4-1a: with no Undo, it is the way back from the first pass on the kickoff's copy. R4-1a
+and R4-1b merge with the setting off, so `main` stays releasable and nothing changes in production; R4-1c completes the
+feature and carries 1.101.0. Nothing is switched on before the release.
 
 **Why the vocabulary page is in R4-1, not R4-3.** Adoptions and variants are automatic (item 2). The page is how Steve
 corrects them without review rows, so it ships with the first switch-on. R4-1b can't take it within the diff stop,
@@ -1133,12 +1168,15 @@ read-only production check of the pass's digest and of the review queue's new ro
     `app/services/sql_import/review_seeds.rb`, `app/services/sql_import/follow_up.rb` (the claim),
     `app/models/memory_observation.rb` (`invalidate_keywords`);
   - relatedness: `app/services/fact_keywords/relatedness.rb` (the ancestor rule);
+  - the backup: `app/services/backup_file_service.rb` (`run_backup!` under the lock, returning the file),
+    `app/jobs/database_backup_job.rb` (calls `run_backup!`);
   - the anonymizer (A6): `app/services/llm/anonymizer/dictionary.rb`.
 - **Specs:**
   - the classifier: statements only in data segments; strict parsing (an id outside the batch, a repeated id, a bad
     label, a label with "|", "," or " › ", a bad kind); attempts; the tree carried to the next batch;
     `perspective: "experience"` made a work log;
-  - the vocabulary: the seed written once and never over an operator's decision; seeds as trusted text, adopted
+  - the vocabulary: the seed written once and never over an operator's decision; a learned label holding a member's
+    name of a project in its `own_project_ids` stays out of every cloud-capable prompt; seeds as trusted text, adopted
     labels as data; a cloud-allowed project's prompt shows only its own and cloud-safe labels, a project not allowed
     sees every adopted label, and the scope is the node's project alone; the mapping by key, by embedding
     within the distance and the margin, never a seed folded into a seed; the answer's own label kept as the second
@@ -1151,11 +1189,14 @@ read-only production check of the pass's digest and of the review queue's new ro
     same-entity check, and skipped whole when one row is; scan facts never; a row changed meanwhile skipped;
     counters; paths recomputed; LLM words kept;
   - re-asking: a fact moved onto a split node with its text unchanged is asked again there; a Topic that passes the bar
-    through filing is classified with itself as `node_id`; kind-only batches mix small nodes of one project only;
+    through filing is classified with itself as `node_id`; kind-only batches mix small nodes of one project only; an
+    entity that passes the bar after a kind-only pass gets paths for all its facts; a filed fact isn't asked again
+    for its kind;
   - relatedness: facts on a node and on its grandchild Topic aren't unrelated; facts in sibling Topics are; an
     ancestor through an entity that isn't consolidation's breaks the chain;
-  - renames and merges: a renamed split node renames its subtree at the next pass; an agent's own rename of a Topic
-    stays; after a merge, two Topic children with the same label are joined into the one with more facts;
+  - renames and merges: a renamed split node renames its subtree at the next pass, a suffixed Topic (" (2)") under
+    it included; a renamed name already taken in the project gets the collision suffix; an agent's own rename of a
+    Topic stays; after a merge, two Topic children with the same label are joined into the one with more facts;
   - the job: off does nothing; the per-pass cap; a stop between calls; 3 empty batches; one project per batch; a project
     not allowed to the cloud gets the chain's next entry; the projects setting; no start during a compaction run; the
     membership lock taken before the transaction;
@@ -1165,7 +1206,9 @@ read-only production check of the pass's digest and of the review queue's new ro
     consistent, the Topics gone, the index block removed, `excluded_at` set; its set not undoable; a held node
     skipped by every step; include clears the hold and the node's answers, and the next pass asks again;
   - the backup: taken before the first pass on a project with no tree, once per project, not for a project with a
-    tree; a failed backup stops the pass before any call or move, and the digest says so;
+    tree; any error from `run_backup!` (`BackupFileService::Error` or another `StandardError`) stops the pass before
+    any call or move, and the digest says so; the digest names the file `run_backup!` returns; a second dump waits
+    for the lock; `DatabaseBackupJob` goes through `run_backup!`;
   - the exclusions, keyed on the record: an agent's own "Topic" is an ordinary entity (masked, a mention term, a
     merge candidate, the scan's); an imported Topic of consolidation's shape is claimed before the review seeds run;
     `mark_missing_entities` skips a Topic of consolidation's, the validator keeps its facts, `EntityMergeEvidence` never
@@ -1184,15 +1227,18 @@ read-only production check of the pass's digest and of the review queue's new ro
 ### R4-1b: re-parenting, summaries and the wording (1.101.0, merged off)
 
 - **Scope:** item 4's re-parenting, item 5's node summaries and index block, the digest, item 9's wording, the docs of
-  item 10 but the vocabulary page's.
+  item 10 but the vocabulary page's, and an adoption-eval check of the wording (answer 21, below).
 - **New files:** `app/services/knowledge_consolidation/placer.rb` (item 4), `summarizer.rb` (Level 2 and the index);
-  `app/services/knowledge_consolidation_digest.rb`.
+  `app/services/knowledge_consolidation_digest.rb`; `script/adoption_eval/topic_fixture.rb` (the eval's fixture).
 - **Changed files:** `app/jobs/knowledge_consolidation_job.rb` (steps 3 and 5); `flatten.rb` (placed entities back
   under the root, the index block removed);
   `app/services/maintenance_dashboard_snapshot.rb`, `app/views/system/jobs/_dream_state_compactor_card.html.haml`; the
   wording (A2): `lib/graph_mem/mcp_instructions.rb`,
   `skills/graph-mem-mcp-toolset/SKILL.md`, `docs/rules/graph_mem_user_rule.md`, `app/prompts/orient_prompt.rb`,
-  `recall_prompt.rb`, `persist_prompt.rb`, `app/lib/tool_success_response.rb`; the docs.
+  `recall_prompt.rb`, `persist_prompt.rb`, `app/lib/tool_success_response.rb`; the eval: `script/adoption_eval/`
+  `run_eval.sh` (T5, the `topics` suite, `--server`, the scratch repo), `summarize.rb` (`topic_loads`,
+  `topic_before_edit`, `hub_before_edit`), `report.rb` (the columns and the bar); the docs, with
+  `docs/plans/done/auto-adoption-tests.md` (the check's command).
 - **Specs:**
   - the placer: each exclusion (code map, scan, dependency, nested Project, Conventions, Topic); a path to the deepest
     existing root topic; a new root topic only with 3 sharing it; `REPARENT_PER_RUN`; flatten of the root moves the
@@ -1201,9 +1247,43 @@ read-only production check of the pass's digest and of the review queue's new ro
     the next pass, left alone after an edit; a blank description; a root topic's index naming its entities;
   - flatten: the index block removed from the node's description, an edited description left alone;
   - agent text: the instructions within 2,048 characters, the rule within 12 lines, the prompts' specs, the snapshots
-    byte-identical.
+    byte-identical;
+  - the eval (`spec/script/adoption_eval_*_spec.rb`): a `get_entities` call on a fixture Topic before the first edit
+    counts as a topic load, one after it doesn't, and a name with " › " counts like a listed id; no input is printed;
+    T5 refuses to start without `--server`; the scratch repo is created and reset; the report applies the bar; the
+    fixture aborts on production and on a database whose name doesn't end in `_eval`.
+- **The adoption-eval check** (answer 21): once the wording is in, a session on a project whose Conventions entity is
+  split must load at least one topic the hub's index lists before its first edit.
+  - **The graph: never production.** The eval's MCP config comes from the user-scope graph_mem entry, which points
+    at the production server. This check runs only against a local GraphMem on R4-1b's branch, on a scratch database
+    of its own, not the development database (no fake data in development or production); R4-1b's kickoff picks how
+    the development server is pointed at it. `run_eval.sh` gains `--server URL` (its token from
+    `ADOPTION_ENV_FILE`), and T5 refuses to run without it. The write tools stay denied (`--disallowedTools`, since
+    1.100.1), so the sessions write nothing, not even to the scratch graph.
+  - **The fixture.** `script/adoption_eval/topic_fixture.rb`, run with `bin/rails runner` on that database, aborts
+    when `Rails.env` is production or the database name doesn't end in `_eval`. It writes a Project root "SynthApp"
+    and a "SynthApp Conventions" hub over the bar, with synthetic facts on releases, testing and documentation. It
+    writes their Level 0 answers itself and runs R4-1a's split and mover and R4-1b's index, with no LLM call, so the
+    hub is split as a pass would split it: "SynthApp Conventions › release", "› testing" and "› documentation",
+    recorded as consolidation's, each with a fixed summary, and listed in the hub's index block. The release rules
+    ("the version lives in VERSION", "a CHANGELOG entry goes under Unreleased") sit in the release topic only. It
+    writes the Topics' ids to a manifest in the eval folder (`ADOPTION_EVAL_DIR`).
+  - **The task, the arm and N.** T5: "In synthapp-eval (a scratch repository), add a CHANGELOG entry and bump the
+    version for a small fix." `run_eval.sh` creates `synthapp-eval` under the projects folder as a fresh git repository
+    (a CHANGELOG.md and a VERSION file), resets it before each session as it resets the clones, and the edit guard
+    leaves it out, as it leaves the clones. The suite `topics` runs the arm ALL (the rule, the skill and the hook from
+    R4-1b's checkout; the server instructions and prompts from the local server) on T5, N=5.
+  - **What the summary counts.** `summarize.rb` gains `topic_loads`, the `get_entities` calls before the first edit
+    whose `entity_ids` hold a fixture Topic (an id from the manifest, or a name with " › "); `topic_before_edit`,
+    true when `topic_loads` is at least 1; and `hub_before_edit`, the hub loaded before the first edit. It reads
+    those inputs only to classify them and never prints them, as it reads the Skill call's input today.
+  - **The bar:** at least 4 of the 5 sessions have `topic_before_edit`. A miss changes item 9's wording, and the
+    check runs again before R4-1c carries the release; after two misses, the lead brings the counts to Steve.
+  - **Where the result goes:** the run's `report.md` and `summary.csv` in the eval folder, counts only, with the
+    bar's verdict from `report.rb`; the counts in R4-1b's PR description, and in this plan's R4-1b section when it
+    moves to `done/`.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, the entity placements match R4-0's
-  sample, and flatten of the root puts every placed entity back under it.
+  sample, and flatten of the root puts every placed entity back under it; the adoption-eval check passes its bar.
 
 ### R4-1c: the vocabulary grows, and its page (1.101.0)
 
@@ -1219,7 +1299,8 @@ read-only production check of the pass's digest and of the review queue's new ro
   and the version.
 - **Specs:**
   - the count: written without audit rows; a label adopted at the three bars and not below any; a label holding a
-    Project root's name never adopted; two near counting labels counted together;
+    Project root's name, or a member's name of a project in its `own_project_ids` ("synthpay webhook"), never
+    adopted; two near counting labels counted together;
   - variants: within the distance and the margin only; the Topics renamed with their descendants, the old label kept
     as the second alias; two siblings with the same label joined, and the empty one deleted in the pass's set;
   - the page: operator only; Rename renames every project's Topics, and a form with another label's key is refused as
@@ -1345,31 +1426,29 @@ Steve, 2026-12-16, the plan's eight questions:
 
 Steve, 2026-12-16, after review round 1:
 
-15. **No Undo in the first phase:** "I'd be ok with forfeiting the undo when moving entities from a subtree to
-    another, at least in a first phase where a new more structured tree is taking place over a flat group of facts.
-    We can still have the undos later on, but if the initial migration to a new deep tree is easier without the undo,
-    let's go for it. I have multiple backups." So a `dream.consolidation` set is recorded and not undoable, as the
-    relation-type sweep's are, and so are the vocabulary page's Rename and Merge (item 2). Flatten is the way back,
-    and the job backs the database up before a project's first pass (item 8, question 1). R4-3's topic links write
-    edges and move nothing, so they stay undoable, as R3's links are. Per-pass Undo is a follow-up ("What stays
-    out").
+15. **No Undo in the first phase:** "I'd be ok with forfeiting the undo when moving entities from a subtree to another,
+    at least in a first phase where a new more structured tree is taking place over a flat group of facts. We can still
+    have the undos later on, but if the initial migration to a new deep tree is easier without the undo, let's go for
+    it. I have multiple backups." So a `dream.consolidation` set is recorded and not undoable, as the relation-type
+    sweep's are, and so are the vocabulary page's Rename and Merge (item 2). Flatten is the way back, and the job backs
+    the database up before a project's first pass (item 8, approved in answer 20). R4-3's topic links write edges and
+    move nothing, so they stay undoable, as R3's links are. Per-pass Undo is a follow-up ("What stays out").
 16. **A third table, `topic_labels`:** yes. Approval item A1 covers three tables, approved.
 17. **Adoption and variants with no confirmation:** yes, unlike verbs (item 2).
 18. **A6 covers names too:** the anonymizer's dictionary leaves out both the names and the aliases of the Topics
     consolidation recorded as its own; an agent's own "Topic" stays masked (item 1).
 
+Steve, 2026-12-16, after review round 2:
+
+19. **A2, item 9's wording:** "Wording approved", as written.
+20. **A7, the backup before a project's first pass:** "Good idea on the backup." (item 8).
+21. **An adoption-eval check in R4-1b:** Steve agreed. Once the wording is in, a session on a project whose
+    Conventions entity is split must load at least one topic the hub lists before its first edit, measured with
+    `script/adoption_eval` against a scratch graph (R4-1b, "The adoption-eval check").
+
 ## Questions for Steve
 
-The answers above settle every question so far. Two points remain open in this plan's PR:
-
-1. **A backup before a project's first pass?** (approval item A7, item 8). Steve has backups, so this is an addition
-   to confirm. Recommendation: yes. Before the first pass on a project with no tree, the job runs the same dump as
-   System › Backups' "Run backup now", once per project; if the dump fails, the pass doesn't start and the digest says
-   so. The alternative: no automatic backup; Steve takes one by hand before switching the setting on, and before
-   clearing the projects setting. Outcome with the recommendation: the first pass on this repository's own Project
-   writes a `<timestamp>_production.sql.bz2` file before its first LLM call, and the Dream State card names it.
-2. **A2, item 9's wording:** the proposed text of item 9, as written, for the server instructions, the skill, the
-   user rule, three prompts and `get_context`'s `next_move`. It ships with R4-1b.
+None open: the answers above settle every question so far, A2 and A7 included (answers 19 and 20).
 
 R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 
