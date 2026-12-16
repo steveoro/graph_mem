@@ -23,13 +23,14 @@
           - %w[table action id entity detail fields].each do |column|
             %th{ scope: "col" }= column == "id" ? "#" : t("#{scope}.#{column}")
       %tbody
+        - graph_link_preload(entities: page.filter_map { |row| row["id"] if row["table"] == "memory_entities" }) if links
         - page.each do |row|
           %tr{ data: { testid: "sql-import-row" } }
             %td= t("#{scope}.tables.#{row['table']}", default: row["table"])
             %td= t("#{scope}.actions.#{row['action']}", default: row["action"])
             %td
               - if links && row["table"] == "memory_entities" && row["id"]
-                = link_to row["id"], explore_path(entity_id: row["id"]), class: "projects-link"
+                = entity_graph_link(row["id"], name: row["id"].to_s, class: "projects-link")
               - else
                 = row["id"] || "—"
             %td= row["entity"]

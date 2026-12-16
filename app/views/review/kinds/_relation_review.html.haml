@@ -19,7 +19,9 @@
   %p{ data: { testid: "relation-review-scope" } }= t("#{scope}.swap", effect: CompactionReviewApplier::RelationRetypeDependency.scope_effect(library, library.project_id))
 %h4= t("#{scope}.evidence")
 %ul{ data: { testid: "relation-review-evidence" } }
-  %li= t("#{scope}.fact", id: evidence["observation_id"], entity: evidence["entity_name"], excerpt: evidence["excerpt"])
+  %li
+    = t("#{scope}.fact", id: evidence["observation_id"], entity: evidence["entity_name"], excerpt: evidence["excerpt"])
+    = fact_graph_link(evidence["observation_id"])
 - unless MemoryObservation.active.exists?(id: evidence["observation_id"].to_i)
   %p.review-warning= t("#{scope}.fact_inactive", id: evidence["observation_id"])
 %p.review-hint{ data: { testid: "relation-review-hint" } }= t("#{scope}.hint")

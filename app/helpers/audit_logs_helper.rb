@@ -35,13 +35,19 @@ module AuditLogsHelper
                 class: "ui-badge #{css}")
   end
 
+  # The audited record: an entity links to Explore, a fact (1.100.2) gets its "show in graph" link after its
+  # text (GraphLinksHelper); a gone record is its label alone.
+  #
+  # @param log [AuditLog]
+  # @return [ActiveSupport::SafeBuffer, String]
   def audit_log_record_label(log)
     label = "#{log.auditable_type}##{log.auditable_id}"
 
-    if log.auditable_type == "MemoryEntity" && MemoryEntity.exists?(log.auditable_id)
-      link_to label, explore_path(entity_id: log.auditable_id), class: "system-link"
+    if log.auditable_type == "MemoryEntity"
+      entity_graph_link(log.auditable_id, name: label)
     elsif log.auditable.present?
-      safe_join([ label, tag.br, content_tag(:span, audit_log_auditable_name(log.auditable), class: "system-hint") ])
+      fact = fact_graph_link(log.auditable) if log.auditable.is_a?(MemoryObservation)
+      safe_join([ label, tag.br, content_tag(:span, audit_log_auditable_name(log.auditable), class: "system-hint"), (" " if fact), fact ].compact)
     else
       label
     end

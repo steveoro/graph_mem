@@ -2,7 +2,8 @@
 - data = @report.data.to_h
 - counts = data["counts"].to_h
 - at = ->(iso) { iso.present? ? l(Time.zone.parse(iso.to_s), format: :short) : t("#{scope}.report.unfinished") }
-- entity = ->(id) { id ? link_to(@names[id] || "##{id}", explore_path(entity_id: id), class: "system-link") : "—" }
+- graph_link_preload(entities: @names.keys)
+- entity = ->(id) { id ? entity_graph_link(id, name: @names[id]) : "—" }
 - content_for :title, t("#{scope}.report.title", id: @report.id)
 - content_for :page_header do
   = ui_page_header(t("#{scope}.report.title", id: @report.id), subtitle: t("#{scope}.report.subtitle")) do

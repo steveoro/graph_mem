@@ -29,7 +29,8 @@
               = observation.content.truncate(300)
               - if observation.fact_tagged?
                 %span.ui-badge.ui-badge--ok source fact
-            %td= observation.memory_entity.name
+              = fact_graph_link(observation, entity: observation.memory_entity)
+            %td= entity_graph_link(observation.memory_entity)
             %td
               = entry.project_name || "no project"
               - unless entry.scoped

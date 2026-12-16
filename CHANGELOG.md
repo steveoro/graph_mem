@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.2] - 2026-12-16
+
+**UI review polish.** A confirmed or suspended relation verb can be taken back with Ignore, Change… reads each direction by role with an example, every Review & Fix row shows its id (and the search finds it), and a "show in graph" link opens Explore on a fact or an entity wherever the UI names one. The `mcp` gem is 1.14.0. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); no migration, no setting.
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. No migration, nothing to run.
+- graph_mem-sql: the format and its `max_schema` are as in 1.100.0, so a script exported on 1.100.1 still imports here.
+
+### Added
+- **Ignore for a confirmed or suspended verb** (System › Background jobs › Relation vocabulary), when it isn't a seed verb: a seed verb keeps Suspend only (`RelationVerbDecision.ignore` answers `:seed_verb`). Dream state keeps counting it and writes no more edges for it. Its `relation_type` and `direction` are cleared: only confirmed and suspended rows carry a mapping, and `RelationTypeDecision.remove` refuses a learned type while any verb row maps to it, so a kept mapping would pin a type nothing applies. Nothing already written changes: the edges it wrote stay, and so does a learned type created for it (removable from Mappings once no verb maps to it). The confirm says so.
+- **Review & Fix row ids.** Every suggestion shows its id (`#939`), small, muted and selectable (`ReviewHelper#review_row_id`): on its line (outside the open link), in the detail pane's meta line, on the row and group confirm cards (the ids a group card takes, then those it leaves out), on the "Done" line after an action and in Resolved. The search box finds a pending row by `#939` or `939`: that row first, then the rows whose text matches, as before.
+- **"Show in graph" links** (`GraphLinksHelper`): `entity_graph_link(entity_or_id, name:, icon:)` opens Explore centred on the entity and its neighbours, `fact_graph_link(observation_or_id, entity:, text:)` also opens the entity's panel at the fact. They leave any Turbo Frame, and a gone entity or fact renders its text alone (nothing for an icon link), never an error; a list reads its ids in two queries (`graph_link_preload`). Used on Review & Fix (the fact cards of Outdated by a fact, contradictions, lifecycle repairs and relation reviews; the scan review kinds; a stale-memory row's entity and facts; each row line: its fact, else its anchor entity; Resolved), Find & supersede (the entity and the fact), Search's snippets, the audit log (a fact's row) and the Relation vocabulary (a candidate's example facts, Change…'s example, the last pass's edges and facts). System › Activity names no fact (a change set's summary is text), so it has none.
+- **Explore opens at a fact** (`/explore?observation_id=41`): the fact's entity's neighbourhood, with the panel at the fact, on its page (`EntityPanel`'s `focus`; obsolete facts shown when it is one), marked and focused, which scrolls it into view (Turbo's frame autofocus: no JavaScript change). With an `entity_id`, only a fact of that entity counts. After loading, the URL keeps the entity only.
+
+### Changed
+- **Change… reads each direction by role**: "the fact's entity → the entity it names" and "the entity it names → the fact's entity", in both forms (one `_direction` partial), so the two choices differ even when both ends of the shape have the same class (knowledge → knowledge). The verb's type pair when it has only one ("Step → Service"), else its shape, stays as a hint, and one of its example facts under Direction names the fact's entity and the entity it names (`RelationDiscoveryRun.example_for`, from the newest finished run's candidate edges).
+- **An ignored verb has Change…** (it was read-only): it is confirmed with the new mapping, stamped, and its `resumed_at` set now, so the edges and removals of its earlier mapping don't count against it (as after Resume). Change… on a confirmed or suspended verb is as before.
+- Every ad-hoc link to `explore_path(entity_id:)` uses the helper (Search's and the entity panel's Open in Explore, the audit log, Graph stats, the Relation vocabulary's unmapped examples and sweep report, an SQL import's rows), so a gone entity is plain text there instead of a link into Explore.
+
+### Documentation
+- The [UI guide](docs/guides/ui-guide.md) (Search, Explore's show in graph, Review & Fix's row ids and links, Find & supersede, the audit log, the Relation vocabulary's Ignore and Change…) and [docs/dream_state.md](docs/dream_state.md#relation-vocabulary-card).
+
+### Dependencies
+- `bundle update`: `mcp` 1.13.1 → 1.14.0, and the Gemfile no longer pins `mcp` (it was an exact pin), `dry-schema` or `addressable`. Also bigdecimal 4.1.4, bootsnap 1.27.0, crass 1.0.10, date 3.7.0, erb 6.1.0, json 3.3.1, net-imap 0.6.9, rbs 4.3.0, reline 0.8.0, selenium-webdriver 4.55.0, thruster 0.1.29 and a few more; no code change, and the MCP snapshots and handshakes are unchanged.
+
 ## [1.100.1] - 2026-12-15
 
 **Housekeeping.** A resumed `tree_walk` no longer skips entities after an auto-merge, the adoption eval's Claude Code sessions can't write to graph_mem any more, and `bin/agent-install` prints the shared `~/.agents/skills` layout and a Devin section. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); no migration, no setting.

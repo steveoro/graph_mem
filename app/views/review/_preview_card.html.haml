@@ -2,7 +2,7 @@
 -# 1.96.1: each action has a caption under it (ReviewHelper#review_action).
 = turbo_frame_tag "review-detail" do
   %section.ui-card.review-preview{ data: { testid: "review-preview-card" } }
-    %h2= "#{review_apply_label(row.kind)}: #{review_row_title(row)}"
+    %h2= safe_join([ "#{review_apply_label(row.kind)}: #{review_row_title(row)}", review_row_id(row) ], " ")
     = render "review/effects", preview: preview
     .review-detail__actions
       - if preview[:ok] && row.kind == "fact_supersede"

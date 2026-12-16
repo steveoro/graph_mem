@@ -61,7 +61,7 @@ module ReviewResponses
     dom = helpers.review_group_dom_id(key)
     group = ReviewDigest.new.group_for(key)
     [
-      turbo_stream.update("review-detail", partial: "review/detail_done"),
+      turbo_stream.update("review-detail", partial: "review/detail_done", locals: { row: row }),
       group ? turbo_stream.update("#{dom}-meta", partial: "review/group_meta", locals: { group: group }) : turbo_stream.remove(dom)
     ]
   end

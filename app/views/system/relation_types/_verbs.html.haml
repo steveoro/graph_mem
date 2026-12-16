@@ -1,6 +1,8 @@
 -# The verbs of the Relation vocabulary (R3-2): candidates with Confirm, Change… and Ignore; confirmed
--# with Suspend and Change…; suspended with Resume and Change…; counting and ignored, read-only. Before
--# the first dream-state run's counting has written the seed, one line says so instead.
+-# with Suspend and Change…; suspended with Resume and Change…; since 1.100.2 a confirmed or suspended verb
+-# that isn't a seed verb also has Ignore (its confirm says what stays), and an ignored one Change…, which
+-# confirms it again. Counting, read-only. Before the first dream-state run's counting has written the
+-# seed, one line says so instead.
 - scope = "system.relation_types.verbs"
 - pct = ->(verb) { (100.0 * verb.uses / [ @verb_totals[verb.verb].to_i, 1 ].max).round }
 %section.ui-card#relation-verbs{ "aria-labelledby": "relation-verbs-title", data: { testid: "relation-verbs" } }
@@ -42,8 +44,9 @@
                     %ul.system-list{ data: { testid: "relation-verb-examples" } }
                       - Array(verb.example_observation_ids).filter_map { |id| @examples[id] }.each do |fact|
                         %li
-                          = link_to(fact.memory_entity&.name || "##{fact.memory_entity_id}", explore_path(entity_id: fact.memory_entity_id), class: "system-link")
+                          = entity_graph_link(fact.memory_entity || fact.memory_entity_id)
                           = ": #{fact.content.to_s.squish.truncate(160)}"
+                          = fact_graph_link(fact, entity: fact.memory_entity)
                 %td{ data: { testid: "relation-verb-mapping" } }
                   - if verb.relation_type.present?
                     %span.system-mono= relation_mapping_label(verb)
@@ -67,11 +70,15 @@
                     - if status == "candidate" && verb.suggested_type.present?
                       = button_to t("#{scope}.confirm"), system_confirm_relation_verb_path(verb), method: :post, class: "ui-btn ui-btn-primary",
                         data: { testid: "btn-confirm-relation-verb" }
-                    - if %w[candidate confirmed suspended].include?(status)
+                    - if %w[candidate confirmed suspended ignored].include?(status)
                       = link_to t("#{scope}.change"), system_edit_relation_verb_path(verb), class: "ui-btn", data: { testid: "btn-change-relation-verb" }
                     - { "candidate" => "ignore", "confirmed" => "suspend", "suspended" => "resume" }.slice(status).each_value do |action|
                       = button_to t("#{scope}.#{action}"), send(:"system_#{action}_relation_verb_path", verb), method: :post, class: "ui-btn",
                         data: { testid: "btn-#{action}-relation-verb" }
+                    - if %w[confirmed suspended].include?(status) && verb.source != "seed"
+                      = button_to t("#{scope}.ignore"), system_ignore_relation_verb_path(verb), method: :post, class: "ui-btn",
+                        data: { testid: "btn-ignore-relation-verb",
+                                turbo_confirm: t("#{scope}.ignore_confirm", verb: verb.verb, shape: relation_shape_label(verb.shape), type: verb.relation_type) }
     - if %w[counting ignored].include?(status)
       %details.system-card__details{ data: { testid: "relation-verbs-#{status}-details" } }
         %summary= t("#{scope}.statuses.#{status}", count: rows.size)

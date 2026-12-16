@@ -21,12 +21,16 @@
   .ui-card.review-contradiction__side{ data: { testid: "fact-supersede-fact" } }
     -# 1.85.0: a contradiction-fallback row's "fact" is a newer observation, not a tagged source fact.
     - fact_label = payload["origin"] == FactSupersede::ContradictionFallback::ORIGIN ? "Newer observation" : "Source fact"
-    %h4= "#{fact_label} ##{payload['fact_observation_id']} · #{fact&.memory_entity&.name || payload['fact_entity_name']}"
+    %h4
+      = "#{fact_label} ##{payload['fact_observation_id']} · #{fact&.memory_entity&.name || payload['fact_entity_name']}"
+      = fact_graph_link(fact, entity: fact&.memory_entity)
     %p= (fact&.content || payload["fact_content"]).to_s.truncate(300)
     %p.review-hint= fact ? "#{fact.status} · #{fact.source}" : "gone"
     = render "review/kinds/keyword_path", observation: fact, shared: shared
   .ui-card.review-contradiction__side{ data: { testid: "fact-supersede-observation" } }
-    %h4= "##{payload['observation_id']} · #{observation&.memory_entity&.name || payload['entity_name']} (#{payload['project_name'] || 'no project'})"
+    %h4
+      = "##{payload['observation_id']} · #{observation&.memory_entity&.name || payload['entity_name']} (#{payload['project_name'] || 'no project'})"
+      = fact_graph_link(observation, entity: observation&.memory_entity)
     %p= (observation&.content || payload["content"]).to_s.truncate(300)
     %p.review-hint= observation ? [ observation.status, observation.source, observation.perspective ].compact_blank.join(" · ") : "gone"
     = render "review/kinds/keyword_path", observation: observation, shared: shared

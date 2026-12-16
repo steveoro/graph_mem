@@ -11,6 +11,44 @@ module ReviewHelper
   APPLY_LABELS = { "lifecycle_corruption" => "ui.review.lifecycle_corruption.repair",
                    "relation_review" => "ui.review.relation_review.end" }.freeze
 
+  # A review row's id (1.100.2), small, muted and selectable, on its line, in the detail pane, the confirm
+  # cards, the done line and Resolved; the search box finds a row by it (`#939` or `939`).
+  #
+  #   review_row_id(row) # => <span class="review-row__id" data-testid="review-row-id">#939</span>
+  #
+  # @param row [MaintenanceReportRow, Hash] a row, or a group preview's row hash (`:id`)
+  # @return [ActiveSupport::SafeBuffer]
+  def review_row_id(row)
+    tag.span("##{row.is_a?(Hash) ? row[:id] : row.id}", class: "review-row__id", data: { testid: "review-row-id" })
+  end
+
+  # The fact a row is about (1.100.2), for its "show in graph" link: the observation it would change (an
+  # Outdated by a fact candidate, a contradiction's first side, a move, a delete, a lifecycle repair).
+  #
+  # @param row [MaintenanceReportRow]
+  # @return [Integer, nil]
+  def review_row_fact_id(row)
+    payload = row.effective_payload
+    (payload["observation_id"] || payload["observation_id_1"] || payload.dig("payload", "observation_id")).to_s[/\A\d+\z/]&.to_i
+  end
+
+  # A row line's "show in graph" icon (1.100.2, GraphLinksHelper): its fact, else (or when the fact is gone) its
+  # anchor entity; nothing when both are gone.
+  #
+  # @param row [MaintenanceReportRow]
+  # @return [ActiveSupport::SafeBuffer, String]
+  def review_row_graph_link(row)
+    fact_graph_link(review_row_fact_id(row)).presence || entity_graph_link(row.anchor_entity_id, icon: true)
+  end
+
+  # Reads the facts and anchor entities of a list of rows in two queries, before their lines are drawn.
+  #
+  # @param rows [Enumerable<MaintenanceReportRow>]
+  # @return [nil]
+  def review_graph_link_preload(rows)
+    graph_link_preload(observations: rows.filter_map { |row| review_row_fact_id(row) }, entities: rows.filter_map(&:anchor_entity_id))
+  end
+
   # One side of a contradiction with the tokens that differ from the other side in <mark> (1.92.0).
   # The text is escaped piece by piece (safe_join); a token past the 300-character cut isn't marked.
   #

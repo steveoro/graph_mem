@@ -63,6 +63,8 @@
   .explore-layout
     -# Inline height: the canvas needs one even where the Tailwind build is absent (CI).
     .explore-canvas.ui-card{ style: "height: 70vh;", data: { explore_target: "canvas", testid: "explore-canvas" } }
-    = turbo_frame_tag "entity-panel", class: "explore-panel", data: { explore_target: "panel", testid: "entity-panel" } do
+    -# 1.100.2: a fact's link opens the panel at the fact (EntitiesController#panel's observation_id).
+    = turbo_frame_tag "entity-panel", class: "explore-panel", data: { explore_target: "panel", testid: "entity-panel" },
+      src: (entity_panel_path(@explore[:entity_id], observation_id: @explore[:observation_id]) if @explore[:observation_id]) do
       %p.search-panel__hint= t("explore.panel_hint")
 = render "explore/dialog_host"

@@ -1,12 +1,16 @@
 -# One suggestion in a group or a search result. 1.96.1: the list stays one line; each action
--# carries its caption as a title (ReviewHelper#review_action_caption).
+-# carries its caption as a title (ReviewHelper#review_action_caption). 1.100.2: its id comes first,
+-# outside the link, so it can be selected.
 - choice = ReviewRowClassifier::CHOICE_KINDS.include?(row.kind)
 - confirm = choice || !ReviewRowClassifier::SAFE_BULK_KINDS.include?(row.kind)
 %div.review-row{ id: dom_id(row), data: { review_keys_target: "item", row_uuid: row.row_uuid, testid: "review-row" } }
-  = link_to review_row_path(row.row_uuid), class: "review-row__open", data: { turbo_frame: "review-detail", review_keys_action: "open" } do
-    %span.ui-badge= review_kind_label(row.kind)
-    %span= review_row_title(row)
-    %span.review-row__meta= "priority #{row.priority}#{row.confidence ? " · #{format('%.2f', row.confidence)}" : ''} · #{row.status}"
+  .review-row__main
+    = review_row_id(row)
+    = link_to review_row_path(row.row_uuid), class: "review-row__open", data: { turbo_frame: "review-detail", review_keys_action: "open" } do
+      %span.ui-badge= review_kind_label(row.kind)
+      %span= review_row_title(row)
+      %span.review-row__meta= "priority #{row.priority}#{row.confidence ? " · #{format('%.2f', row.confidence)}" : ''} · #{row.status}"
+    = review_row_graph_link(row)
   .review-row__actions
     - if choice
       = link_to (row.kind == "fact_supersede" ? "Supersede or retire…" : "Choose a side"), review_row_path(row.row_uuid), class: "ui-btn",

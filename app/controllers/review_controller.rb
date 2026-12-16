@@ -173,11 +173,16 @@ class ReviewController < ApplicationController
     @change_sets = ChangeSet.where(uuid: uuids).index_by(&:uuid)
   end
 
-  # Values-only search over at most SEARCH_SCAN_CAP rows, highest priority first (Decision 8).
+  # Values-only search over at most SEARCH_SCAN_CAP rows, highest priority first (Decision 8). A query that is
+  # one id (`#939` or `939`, 1.100.2) puts that active row first, then the rows whose values match the text.
   def load_search
     scanned = active_scope.order(priority: :desc, id: :asc).limit(CompactionReviewService::Queries::SEARCH_SCAN_CAP).to_a
     @search_capped = scanned.size == CompactionReviewService::Queries::SEARCH_SCAN_CAP
-    @rows = Kaminari.paginate_array(CompactionReviewService.send(:filter_by_query, scanned, @q)).page(params[:page]).per(25)
+    found = CompactionReviewService.send(:filter_by_query, scanned, @q)
+    id = @q[/\A#?(\d{1,18})\z/, 1]
+    by_id = id && active_scope.find_by(id: id)
+    found = [ by_id, *found.reject { |row| row.id == by_id.id } ] if by_id
+    @rows = Kaminari.paginate_array(found).page(params[:page]).per(25)
   end
 
   def active_scope = MaintenanceReportRow.active.where(report_type: REPORT_TYPES)
