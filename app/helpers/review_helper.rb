@@ -11,6 +11,17 @@ module ReviewHelper
   APPLY_LABELS = { "lifecycle_corruption" => "ui.review.lifecycle_corruption.repair",
                    "relation_review" => "ui.review.relation_review.end" }.freeze
 
+  # A review row's id (1.100.2), small, muted and selectable, on its line, in the detail pane, the confirm
+  # cards, the done line and Resolved; the search box finds a row by it (`#939` or `939`).
+  #
+  #   review_row_id(row) # => <span class="review-row__id" data-testid="review-row-id">#939</span>
+  #
+  # @param row [MaintenanceReportRow, Hash] a row, or a group preview's row hash (`:id`)
+  # @return [ActiveSupport::SafeBuffer]
+  def review_row_id(row)
+    tag.span("##{row.is_a?(Hash) ? row[:id] : row.id}", class: "review-row__id", data: { testid: "review-row-id" })
+  end
+
   # One side of a contradiction with the tokens that differ from the other side in <mark> (1.92.0).
   # The text is escaped piece by piece (safe_join); a token past the 300-character cut isn't marked.
   #

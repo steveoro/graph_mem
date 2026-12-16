@@ -135,7 +135,7 @@ class ReviewGroupActions
     end
 
     def describe(row)
-      { row_uuid: row.row_uuid, kind: row.kind, status: row.status, priority: row.priority, confidence: row.confidence&.to_f }
+      { id: row.id, row_uuid: row.row_uuid, kind: row.kind, status: row.status, priority: row.priority, confidence: row.confidence&.to_f }
     end
 
     def effects(rows, op)

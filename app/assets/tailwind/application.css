@@ -595,6 +595,21 @@
     outline-offset: 2px;
   }
 
+  /* The row's id (1.100.2) and its link, on the row line. */
+  .review-row__main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .review-row__id {
+    color: var(--color-ui-text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    user-select: all;
+  }
+
   .review-row__open {
     display: flex;
     flex-wrap: wrap;
