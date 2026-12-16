@@ -80,6 +80,10 @@ en:
               what: "Keep the first / second side of a contradiction"
     toasts:
       dismiss: "Dismiss"
+    # 1.100.2: GraphLinksHelper's icon links (aria-label and title).
+    graph_link:
+      entity: "Show %{name} in the graph"
+      fact: "Show fact #%{id} in the graph"
     changes:
       undo: "Undo"
       conflicts: "%{message}: %{conflicts}"

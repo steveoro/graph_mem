@@ -1,4 +1,6 @@
+-# One observation snippet of a Search result; 1.100.2: with its "show in graph" link (GraphLinksHelper).
 %li.search-result__snippet{ data: { testid: "search-snippet" } }
   = highlight_snippet(observation.content, tokens)
   - unless observation.status == MemoryObservation::ACTIVE_STATUS
     %span.ui-badge.search-result__obsolete= t("search.results.obsolete")
+  = fact_graph_link(observation, entity: local_assigns[:entity])

@@ -1,7 +1,8 @@
 - content_for :title, t("system.stats.title")
 - content_for :page_header, ui_page_header(t("system.stats.title"), subtitle: t("system.stats.subtitle"))
--# An entity's name, linked to Explore; the type is plain text.
-- entity_link = ->(entity_id, name) { link_to(name, explore_path(entity_id: entity_id), class: "system-link") }
+-# An entity's name, linked to Explore (GraphLinksHelper, its entities read in one query); the type is plain text.
+- graph_link_preload(entities: [ *@most_connected, *@god_nodes, *@recently_updated ].map { |row| row[:id] })
+- entity_link = ->(entity_id, name) { entity_graph_link(entity_id, name: name) }
 
 .system-page{ data: { testid: "graph-stats" } }
   %section.system-stats{ data: { testid: "stats-totals" } }

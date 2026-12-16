@@ -1,8 +1,11 @@
 - ids = Array(payload["observation_ids"])
 - observations = MemoryObservation.where(id: ids).index_by(&:id)
+-# 1.100.2: the entity's name and each fact link to Explore (GraphLinksHelper).
 %p
   %span.ui-badge= payload["signal"].to_s.humanize
-  = "#{payload['entity_name'] || "##{payload['entity_id']}"}: #{ids.size} observation(s) flagged. #{payload['reason']}"
+  = safe_join([ entity_graph_link(payload["entity_id"], name: payload["entity_name"]), ": #{ids.size} observation(s) flagged. #{payload['reason']}" ])
 %ul
   - ids.first(10).each do |id|
-    %li= "##{id}: #{observations[id.to_i]&.content.to_s.truncate(120).presence || '(missing)'}"
+    %li
+      = "##{id}: #{observations[id.to_i]&.content.to_s.truncate(120).presence || '(missing)'}"
+      = fact_graph_link(observations[id.to_i])

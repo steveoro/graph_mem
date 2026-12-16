@@ -23,8 +23,7 @@
     %span= t("search.results.relations", count: row.relation_count.to_i)
   - if row.snippets.any?
     %ul.search-result__snippets
-      = render partial: "search/snippet", collection: row.snippets, as: :observation, locals: { tokens: tokens }
+      = render partial: "search/snippet", collection: row.snippets, as: :observation, locals: { tokens: tokens, entity: entity }
   - elsif entity.description.present?
     %p.search-result__snippet= highlight_snippet(entity.description, tokens)
-  = link_to t("search.results.open_explore"), explore_path(entity_id: entity.id), class: "search-result__explore",
-    data: { turbo_frame: "_top" }
+  = entity_graph_link(entity, name: t("search.results.open_explore"), class: "search-result__explore")

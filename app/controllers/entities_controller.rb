@@ -12,6 +12,7 @@ class EntitiesController < ApplicationController
     entity = MemoryEntity.find_by(id: params[:id])
     return render(:missing, status: :not_found) unless entity
 
-    @panel = EntityPanel.new(entity, include_obsolete: params[:obsolete] == "1", page: params[:page])
+    focus = EntityIdList.id(params[:observation_id]).then { |id| id && entity.memory_observations.find_by(id: id) }
+    @panel = EntityPanel.new(entity, include_obsolete: params[:obsolete] == "1", page: params[:page], focus: focus)
   end
 end

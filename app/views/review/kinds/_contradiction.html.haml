@@ -12,7 +12,9 @@
   - ids.each_with_index do |id, index|
     - observation = sides[id]
     .ui-card.review-contradiction__side{ data: { testid: "contradiction-side-#{index + 1}" } }
-      %h4= "##{id} · #{observation&.memory_entity&.name || payload["entity_name_#{index + 1}"]}"
+      %h4
+        = "##{id} · #{observation&.memory_entity&.name || payload["entity_name_#{index + 1}"]}"
+        = fact_graph_link(observation, entity: observation&.memory_entity)
       - if diff
         %p{ data: { testid: "contradiction-text-#{index + 1}" } }= review_diff_text(observation.content, diff[index])
         %p.review-sr-only= t("ui.review.contradiction.differs", own: diff[index].map(&:text).join(", ").presence || "—", other: diff[1 - index].map(&:text).join(", ").presence || "—")

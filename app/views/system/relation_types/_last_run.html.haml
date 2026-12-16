@@ -24,12 +24,14 @@
             %tr{ data: { testid: "relation-link", relation_id: relation.id } }
               %td.system-mono= link.verb
               %td
-                = link_to(relation.from_entity&.name || "##{relation.from_entity_id}", explore_path(entity_id: relation.from_entity_id), class: "system-link")
+                = entity_graph_link(relation.from_entity || relation.from_entity_id)
                 %span.system-mono= " #{relation.relation_type} "
-                = link_to(relation.to_entity&.name || "##{relation.to_entity_id}", explore_path(entity_id: relation.to_entity_id), class: "system-link")
+                = entity_graph_link(relation.to_entity || relation.to_entity_id)
                 - if relation.ended?
                   %span.ui-badge= t("#{scope}.ended")
-              %td= link.fact ? link.fact.content.to_s.squish.truncate(160) : t("#{scope}.fact_gone")
+              %td
+                = link.fact ? link.fact.content.to_s.squish.truncate(160) : t("#{scope}.fact_gone")
+                = fact_graph_link(link.fact)
               %td
                 = button_to t("#{scope}.remove"), system_relation_link_path(relation), method: :delete, class: "ui-btn",
                   data: { testid: "btn-remove-relation-link", turbo_confirm: t("#{scope}.remove_confirm") }

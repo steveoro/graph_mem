@@ -5,6 +5,7 @@
 # ways, grouped by type, its ended relations under their own heading (R2-3), and its recent change sets.
 #
 #   panel = EntityPanel.new(entity, include_obsolete: false, page: 1)
+#   EntityPanel.new(entity, focus: fact) # 1.100.2: the page the fact sits on, obsolete ones shown when it is one
 #   panel.observations       # => first 10 active observations, highest trust first
 #   panel.relations[:outgoing] # => { "depends_on" => [<MemoryRelation>, ...] } (active, 20 per type at most)
 #   panel.ended_relations    # => the latest ended relations, both ways (20 at most; ended_count counts them all)
@@ -16,16 +17,19 @@ class EntityPanel
   RELATIONS_LOAD_LIMIT = 500
   RECENT_CHANGES = 5
 
-  attr_reader :entity, :include_obsolete
+  attr_reader :entity, :include_obsolete, :focus
 
   # @param entity [MemoryEntity]
   # @param include_obsolete [Boolean] also obsolete and superseded observations
   # @param page [Integer, String] observation page, 1-based; anything else is 1, and past the end
   #   it is the last page (so a huge page never becomes a huge OFFSET)
-  def initialize(entity, include_obsolete: false, page: 1)
+  # @param focus [MemoryObservation, nil] one of the entity's facts to open the panel at (1.100.2, a "show in
+  #   graph" link): its page replaces `page`, and obsolete ones are shown when it is one
+  def initialize(entity, include_obsolete: false, page: 1, focus: nil)
     @entity = entity
-    @include_obsolete = include_obsolete
-    @requested_page = [ page.to_s.match?(/\A\d+\z/) ? page.to_i : 1, 1 ].max
+    @focus = focus if focus&.memory_entity_id == entity.id
+    @include_obsolete = include_obsolete || (@focus.present? && !@focus.active?)
+    @requested_page = @focus ? page_of(@focus) : [ page.to_s.match?(/\A\d+\z/) ? page.to_i : 1, 1 ].max
   end
 
   # @return [Integer] the page shown, between 1 and the last page

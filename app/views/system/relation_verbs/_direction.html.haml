@@ -7,12 +7,13 @@
   %legend.ui-label= t("#{scope}.direction")
   - if example
     - fact = example.fact.content.to_s.squish.truncate(160)
-    - name = example.fact.memory_entity&.name || "##{example.fact.memory_entity_id}"
+    - holder_link = entity_graph_link(example.fact.memory_entity || example.fact.memory_entity_id)
     %p.system-hint{ data: { testid: "relation-verb-example" } }
       - if example.mentioned
-        = t("#{scope}.example", fact: fact, holder: name, mentioned: example.mentioned.name)
+        = t("#{scope}.example_html", fact: fact, holder: holder_link, mentioned: entity_graph_link(example.mentioned))
       - else
-        = t("#{scope}.example_holder", fact: fact, holder: name)
+        = t("#{scope}.example_holder_html", fact: fact, holder: holder_link)
+      = fact_graph_link(example.fact, entity: example.fact.memory_entity)
   - { "from" => [ holder, mentioned ], "to" => [ mentioned, holder ] }.each do |direction, (from, to)|
     %label
       = radio_button_tag :direction, direction, selected == direction, id: "#{id_prefix}#{direction}"

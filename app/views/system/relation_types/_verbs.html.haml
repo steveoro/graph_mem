@@ -44,8 +44,9 @@
                     %ul.system-list{ data: { testid: "relation-verb-examples" } }
                       - Array(verb.example_observation_ids).filter_map { |id| @examples[id] }.each do |fact|
                         %li
-                          = link_to(fact.memory_entity&.name || "##{fact.memory_entity_id}", explore_path(entity_id: fact.memory_entity_id), class: "system-link")
+                          = entity_graph_link(fact.memory_entity || fact.memory_entity_id)
                           = ": #{fact.content.to_s.squish.truncate(160)}"
+                          = fact_graph_link(fact, entity: fact.memory_entity)
                 %td{ data: { testid: "relation-verb-mapping" } }
                   - if verb.relation_type.present?
                     %span.system-mono= relation_mapping_label(verb)

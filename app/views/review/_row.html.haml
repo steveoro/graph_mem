@@ -10,6 +10,7 @@
       %span.ui-badge= review_kind_label(row.kind)
       %span= review_row_title(row)
       %span.review-row__meta= "priority #{row.priority}#{row.confidence ? " · #{format('%.2f', row.confidence)}" : ''} · #{row.status}"
+    = review_row_graph_link(row)
   .review-row__actions
     - if choice
       = link_to (row.kind == "fact_supersede" ? "Supersede or retire…" : "Choose a side"), review_row_path(row.row_uuid), class: "ui-btn",

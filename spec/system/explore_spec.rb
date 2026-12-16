@@ -54,6 +54,22 @@ RSpec.describe "Explore", type: :system do
       expect([ border.call(alpha.id), border.call(router.id) ]).to all(satisfy { |color| color != "rgb(255,255,0)" })
     end
 
+    # 1.100.2: a fact's "show in graph" link opens the neighbourhood with the panel at the fact, focused.
+    it "opens at a fact: its entity's neighbourhood, the panel marking and focusing the fact" do
+      fact = MemoryObservation.find_by!(memory_entity: widget)
+
+      visit explore_path(observation_id: fact.id)
+      wait_for_nodes(3)
+
+      within("turbo-frame#entity-panel") do
+        expect(page).to have_css(".entity-panel__observation--focus[data-observation-id='#{fact.id}']", text: "SynthWidget renders synthetic tiles.")
+      end
+      page.document.synchronize do
+        evaluate_script("document.activeElement?.dataset?.observationId") == fact.id.to_s || raise(Capybara::ExpectationNotMet, "not focused yet")
+      end
+      expect(csp_console_errors).to be_empty
+    end
+
     it "adds an observation from the panel, shows the toast, and undoes it" do
       visit explore_path(entity_id: widget.id)
       wait_for_nodes(3)

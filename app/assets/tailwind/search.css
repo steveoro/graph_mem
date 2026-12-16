@@ -327,6 +327,15 @@
     gap: 0.125rem;
   }
 
+  /* The fact a "show in graph" link opened the panel at (1.100.2). */
+  .entity-panel__observation--focus {
+    background: var(--color-ui-accent-soft);
+    border-radius: 0.25rem;
+    padding: 0.25rem;
+    outline: 2px solid var(--color-ui-accent);
+    outline-offset: 1px;
+  }
+
   .entity-panel__meta,
   .entity-panel__empty {
     font-size: 0.75rem;

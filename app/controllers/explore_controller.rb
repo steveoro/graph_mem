@@ -7,6 +7,8 @@
 #
 #   GET /explore?project_id=7 | ?entity_id=42&depth=2 | ?ids=1,2,3 | ?scope=full, each with &ended=1 to
 #   draw ended relations too (R2-3)
+#   GET /explore?observation_id=41 (1.100.2, GraphLinksHelper#fact_graph_link): the fact's entity's
+#   neighbourhood, its panel open at the fact; with an entity_id, only a fact of that entity
 class ExploreController < ApplicationController
   allow_guest :show
 
@@ -21,12 +23,14 @@ class ExploreController < ApplicationController
 
   private
 
-  # @return [Hash] scope, entity_id, project_id, ids (a comma-separated string), depth, include_ended
+  # @return [Hash] scope, entity_id, project_id, ids (a comma-separated string), depth, include_ended, and
+  #   observation_id (the fact the panel opens at, in the entity scope only)
   def start_view
     depth = params[:depth].to_s == "2" ? 2 : 1
     ids = EntityIdList.parse(params[:ids])
     project_id = EntityIdList.id(params[:project_id])
-    entity_id = EntityIdList.id(params[:entity_id])
+    fact = EntityIdList.id(params[:observation_id]).then { |id| id && MemoryObservation.find_by(id: id) }
+    entity_id = EntityIdList.id(params[:entity_id]) || fact&.memory_entity_id
     scope = if ids then "search"
     elsif project_id then "project"
     elsif entity_id then "entity"
@@ -34,6 +38,7 @@ class ExploreController < ApplicationController
     else "root"
     end
     { scope: scope, entity_id: (entity_id if scope == "entity"), project_id: (project_id if scope == "project"),
-      ids: (ids&.join(",") if scope == "search"), depth: depth, include_ended: params[:ended].to_s == "1" }
+      ids: (ids&.join(",") if scope == "search"), depth: depth, include_ended: params[:ended].to_s == "1",
+      observation_id: (fact.id if scope == "entity" && fact&.memory_entity_id == entity_id) }
   end
 end

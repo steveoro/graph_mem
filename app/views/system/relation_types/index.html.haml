@@ -46,6 +46,7 @@
               - %w[type count examples actions].each do |column|
                 %th{ scope: "col" }= t("#{scope}.columns.#{column}")
           %tbody
+            - graph_link_preload(entities: @rows.flat_map { |row| row.examples.flat_map { |example| [ example.from_id, example.to_id ] } })
             - @rows.each_with_index do |row, index|
               - field_id = "relation_type_target_#{index}"
               %tr{ data: { testid: "unmapped-relation-type", type: row.type } }
@@ -58,9 +59,9 @@
                   %ul.system-list
                     - row.examples.each do |example|
                       %li{ data: { testid: "unmapped-relation-type-example" } }
-                        = link_to(example.from_name || "##{example.from_id}", explore_path(entity_id: example.from_id), class: "system-link")
+                        = entity_graph_link(example.from_id, name: example.from_name)
                         %span.system-mono= "—#{example.relation_type}→"
-                        = link_to(example.to_name || "##{example.to_id}", explore_path(entity_id: example.to_id), class: "system-link")
+                        = entity_graph_link(example.to_id, name: example.to_name)
                 %td
                   .system-actions
                     = form_with url: system_map_relation_type_path, method: :post, class: "system-inline-form" do
