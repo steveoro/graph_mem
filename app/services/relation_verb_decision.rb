@@ -7,16 +7,24 @@
 #   never part_of or relates_to, nor a variant of either (answer 31: ownership stays with agents, the
 #   scan and the orphan phase);
 # - **change**: a new mapping, a code type, a learned one or a new type (RelationVocabulary.create_type);
-#   a candidate is confirmed with it, a confirmed or suspended verb keeps its status;
-# - **ignore**: a candidate is counted, never applied (`ignored`);
+#   a candidate is confirmed with it, a confirmed or suspended verb keeps its status, and an ignored one
+#   is confirmed again with `resumed_at` set now (1.100.2: the edges and removals of its earlier mapping
+#   don't count against the new one, as after resume);
+# - **ignore**: a candidate, or (1.100.2) a confirmed or suspended verb that isn't a seed verb, is counted,
+#   never applied (`ignored`). Its mapping (`relation_type`, `direction`) is cleared: only confirmed and
+#   suspended rows carry one, and a learned type is removable from Mappings once no verb maps to it
+#   (RelationTypeDecision.remove). Nothing already written changes: the learned type stays, and so do the
+#   edges the verb wrote. A seed verb keeps Suspend only;
 # - **suspend** / **resume**: a confirmed verb stops, and starts again with `resumed_at` set now.
 #
 #   RelationVerbDecision.confirm(row) # => #<data Result ok=true, key=:confirmed>
 class RelationVerbDecision
   Result = Data.define(:ok, :key)
   # The statuses each action starts from.
-  FROM = { confirm: %w[candidate], change: %w[candidate confirmed suspended], ignore: %w[candidate],
+  FROM = { confirm: %w[candidate], change: %w[candidate confirmed suspended ignored], ignore: %w[candidate confirmed suspended],
            suspend: %w[confirmed], resume: %w[suspended] }.freeze
+  # The statuses #change confirms (the others keep theirs).
+  CONFIRMED_BY_CHANGE = %w[candidate ignored].freeze
 
   class << self
     # @param row [RelationVerb]
@@ -35,7 +43,8 @@ class RelationVerbDecision
     # @param direction [String]
     # @param new_type [String, nil] a type to create, with `gloss`
     # @param gloss [String, nil]
-    # @return [Result] :confirmed or :changed, a refusal of #confirm, or one of RelationVocabulary.create_type
+    # @return [Result] :confirmed (a candidate or an ignored verb) or :changed, a refusal of #confirm, or one of
+    #   RelationVocabulary.create_type
     def change(row, relation_type:, direction:, new_type: nil, gloss: nil)
       decide(row, :change) do
         if new_type.present?
@@ -44,13 +53,19 @@ class RelationVerbDecision
 
           relation_type = created.type
         end
-        mapping(row, relation_type, direction, status: row.status == "candidate" ? "confirmed" : row.status)
+        mapping(row, relation_type, direction, status: CONFIRMED_BY_CHANGE.include?(row.status) ? "confirmed" : row.status)
       end
     end
 
     # @param row [RelationVerb]
-    # @return [Result] :ignored or :wrong_status
-    def ignore(row) = decide(row, :ignore) { save(row, :ignored, status: "ignored") }
+    # @return [Result] :ignored, :wrong_status, or :seed_verb for a seed verb (it keeps Suspend)
+    def ignore(row)
+      decide(row, :ignore) do
+        next Result.new(ok: false, key: :seed_verb) if row.source == "seed"
+
+        save(row, :ignored, status: "ignored", relation_type: nil, direction: nil)
+      end
+    end
 
     # @param row [RelationVerb]
     # @return [Result] :suspended or :wrong_status
@@ -76,9 +91,10 @@ class RelationVerbDecision
       return Result.new(ok: false, key: :unknown_type) unless RelationVocabulary.include?(relation_type)
       return Result.new(ok: false, key: :bad_direction) unless RelationVerb::DIRECTIONS.include?(direction)
 
-      stamp = status == "confirmed" && row.status == "candidate" ? { confirmed_by: Current.actor, confirmed_at: Time.current } : {}
-      save(row, row.status == "candidate" ? :confirmed : :changed, status: status, relation_type: relation_type,
-                                                                   direction: direction, **stamp)
+      confirming = status == "confirmed" && CONFIRMED_BY_CHANGE.include?(row.status)
+      stamp = confirming ? { confirmed_by: Current.actor, confirmed_at: Time.current } : {}
+      stamp[:resumed_at] = Time.current if confirming && row.status == "ignored"
+      save(row, confirming ? :confirmed : :changed, status: status, relation_type: relation_type, direction: direction, **stamp)
     end
 
     def save(row, key, **attributes)

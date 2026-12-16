@@ -74,10 +74,58 @@ RSpec.describe "System › Background jobs › Relation vocabulary: verbs", type
     expect(candidate.reload.status).to eq("suspended")
     post system_resume_relation_verb_path(candidate)
     expect(candidate.reload).to have_attributes(status: "confirmed", resumed_at: be_present)
-    post system_ignore_relation_verb_path(candidate)
+    post system_resume_relation_verb_path(candidate)
     follow_redirect!
     expect(toast("alert")).to include("changed meanwhile")
     expect(MemoryRelation.count).to eq(relations)
+  end
+
+  # 1.100.2: a confirmed or suspended verb that isn't a seed verb can be ignored; the confirm says what stays.
+  # An ignored verb comes back through Change….
+  it "offers Ignore on confirmed and suspended learned verbs, never on a seed verb, and Change… on an ignored one" do
+    RelationVerbSeed.ensure!
+    candidate.update!(status: "confirmed", relation_type: "implements", direction: "to")
+    RelationVerb.create!(verb: "wire", shape: "knowledge_code", status: "suspended", relation_type: "implements", direction: "to")
+    RelationVerb.create!(verb: "graze", shape: "issue_code", status: "ignored", uses: 2, holders: 2)
+    RelationVerb.find_by!(verb: "fix", shape: "knowledge_issue").update!(status: "suspended")
+
+    get system_relation_types_path
+
+    ignore = row("set up").at_css("[data-testid='btn-ignore-relation-verb']")
+    expect(ignore).to be_present
+    expect(ignore["data-turbo-confirm"]).to include("Ignore set up (knowledge → code)?", "implements", "edges it already wrote stay")
+    expect(row("wire").at_css("[data-testid='btn-ignore-relation-verb']")).to be_present
+    expect(row("add").at_css("[data-testid='btn-ignore-relation-verb']")).to be_nil
+    expect(row("fix", "knowledge_issue").at_css("[data-testid='btn-ignore-relation-verb']")).to be_nil
+    expect(row("fix", "knowledge_issue").at_css("[data-testid='btn-resume-relation-verb']")).to be_present
+    ignored = row("graze", "issue_code")
+    expect(ignored["data-status"]).to eq("ignored")
+    expect(ignored.at_css("[data-testid='btn-change-relation-verb']")["href"]).to eq(system_edit_relation_verb_path(RelationVerb.find_by!(verb: "graze")))
+  end
+
+  it "ignores a confirmed learned verb, keeps the edges it wrote, refuses a seed verb, and maps it again from Change…" do
+    RelationVerbSeed.ensure!
+    candidate.update!(status: "confirmed", relation_type: "implements", direction: "to")
+    service = MemoryEntity.create!(name: "SynthService", entity_type: "Service")
+    edge = MemoryRelation.create!(from_entity: service, to_entity: step, relation_type: "implements")
+
+    post system_ignore_relation_verb_path(candidate)
+    follow_redirect!
+
+    expect(toast("notice")).to include("set up (knowledge → code) is ignored")
+    expect(candidate.reload).to have_attributes(status: "ignored", relation_type: nil, direction: nil)
+    expect(MemoryRelation.exists?(edge.id)).to be(true)
+
+    seed = RelationVerb.find_by!(verb: "add", shape: "knowledge_code")
+    post system_ignore_relation_verb_path(seed)
+    follow_redirect!
+    expect(toast("alert")).to include("add (knowledge → code) is a seed verb")
+    expect(seed.reload.status).to eq("confirmed")
+
+    patch system_relation_verb_path(candidate), params: { relation_type: "depends_on", direction: "from" }
+    follow_redirect!
+    expect(toast("notice")).to include("set up (knowledge → code) is confirmed as depends_on.")
+    expect(candidate.reload).to have_attributes(status: "confirmed", relation_type: "depends_on", direction: "from")
   end
 
   it "changes the mapping from Change…, nearest types first, never offering part_of or relates_to" do

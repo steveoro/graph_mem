@@ -158,6 +158,7 @@ en:
         confirm: "Confirm"
         change: "Change…"
         ignore: "Ignore"
+        ignore_confirm: "Ignore %{verb} (%{shape})? Dream state keeps counting it but writes no more edges for it, and its mapping to %{type} is cleared (Change… maps it again). The edges it already wrote stay: remove a wrong one in Explore. A learned type stays in Mappings."
         suspend: "Suspend"
         resume: "Resume"
         columns:
@@ -178,6 +179,7 @@ en:
           suspended: "%{verb} (%{shape}) is suspended."
           resumed: "%{verb} (%{shape}) is confirmed again; its counts restart now."
           wrong_status: "%{verb} (%{shape}) changed meanwhile. Nothing was done."
+          seed_verb: "%{verb} (%{shape}) is a seed verb: suspend it instead. Nothing was done."
           no_type: "%{verb} (%{shape}) has no suggestion: pick a type with Change…."
           unknown_type: "%{type} isn't a known relation type. Nothing was done."
           bad_direction: "Pick a direction. Nothing was done."
