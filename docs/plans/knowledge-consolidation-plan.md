@@ -12,16 +12,21 @@
 > (R4-4's goal). Existing entities move under the root's topics already in R4-1, which splits into PRs for review.
 > The depth limit is 5, there is no daily budget, and the first week holds to one project. A2, item 9's wording, waits
 > for Steve's approval as text in this plan's PR, and A5 for R4-4's kickoff. The anonymizer would mask the label
-> aliases in cloud prompts, so it leaves Topic aliases out of its dictionary (A6, approved the same day, answer 13).
+> aliases in cloud prompts, so it leaves Topic aliases out of its dictionary (A6, approved the same day, answer 13),
+> and the names of consolidation's own Topics too (answer 18).
 >
 > **Revised again with answer 14:** a topic vocabulary, seeded with 48 common labels and grown with usage as the
 > relation vocabulary is (item 2). It adds a third table, `topic_labels`, for Steve's confirmation in this plan's PR,
-> a Topic vocabulary page and a third R4-1 PR. Two short questions are open.
+> a Topic vocabulary page and a third R4-1 PR. Steve confirmed its two points the same day (answers 16 and 17).
 >
-> **Review round 1** (ten findings) is fixed in place: supersede chains and Undo, the cloud rule for labels, a record
-> of consolidation's own Topics, relatedness inside a tree, label paths in prompts, re-asking, holds after an Undo, the
-> call estimate, renames and merges of split nodes, and the status note. It adds question 3, on A6: three short
-> questions are open.
+> **Review round 1** (ten findings) is fixed in place: supersede chains, the cloud rule for labels, a record of
+> consolidation's own Topics, relatedness inside a tree, label paths in prompts, re-asking, the state tables after a
+> way back, the call estimate, renames and merges of split nodes, and the status note.
+>
+> **Revised with answer 15, the same day:** in the first phase, a consolidation pass is recorded but not undoable,
+> like the relation-type sweep. Flatten is the way back, and the job takes a database backup before the first pass
+> that restructures a project (for Steve to confirm, question 1). Per-pass Undo comes back once the trees have settled
+> ("What stays out"). Two points are open: the backup and A2's wording.
 >
 > **Part 0, Steve's own steps, no code:** on System › Background jobs › Relation vocabulary, **Ignore** the "part of"
 > verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System › Settings › Review
@@ -48,8 +53,9 @@ says which project it belongs to, rarely what it is about.
 **R4's goal:** every fact belongs to a topic. Topics are entities with a summary. They form a tree under the entity
 whose facts they sort, topics under topics, to a depth limit. Branches get summaries built bottom-up, and topics in
 different branches are joined by typed relations. Pairing for "outdated" and "contradiction" happens only inside one
-topic. All of it runs at idle time and is applied automatically, in undoable change sets with a digest, as R3's
-relation links are. It writes no review rows.
+topic. All of it runs at idle time and is applied automatically, in change sets with a digest, as R3's relation
+links are. In the first phase those change sets aren't undoable: flatten is the way back (answer 15). It writes no
+review rows.
 
 ### What the code does today
 
@@ -112,6 +118,10 @@ relation links are. It writes no review rows.
     all-or-nothing: it refuses when a later change touched any of the set's records (`:38-58`), and when an entity the
     set created now has facts or relations (`:81`, `:148-151`). A delete of an entity or a fact outside a merge makes
     a set not undoable (`ChangeSet::Context`, `hard_delete`). The audit undo window is 30 days (`change_set.rb:41`).
+    A kind listed in `ChangeSet::NOT_UNDOABLE_KINDS` starts not undoable, with its reason (`change_set.rb:24-37`,
+    `context.rb:41`): today only `dream.relation_types`, reason `relation_canonicalization`. Its audit rows are still
+    written. System › Activity's Undo column then shows "not undoable: " and the reason's label
+    (`ReviewResponses::NOT_UNDOABLE`) in place of the button (`app/views/system/activity/index.html.haml:58-67`).
 13. **Scans.** `ProjectScanner#mark_missing_entities` (`project_scanner.rb:603-641`) queues a `delete_entity` review
     row for each entity of the subtree that the scan didn't find and that holds no active fact, unless it is a
     knowledge entity (`DiscoveryKnowledgeTypes`, the `discovery_knowledge_types` setting, `app_settings.rb:222-224`).
@@ -156,9 +166,10 @@ Each is corrected in the design below.
      and feeding R3's mention links (code item 2);
    - `tree_walk` could auto-merge two Topics of different branches: same type, near names (code item 8);
    - level-3 links between topics would widen `ContradictionDetector`'s pool (code item 4).
-9. **Undo is narrower than "undoable".** A pass's change set can be undone only while it is the newest change to its
-   records and no agent has written into its topics (code item 12). A real way back needs a flatten operation
-   (item 8).
+9. **Undo is narrower than "undoable".** A pass's change set could be undone only while it is the newest change to
+   its records and no agent has written into its topics (code item 12), and the undo of a supersede chain fails (item
+   3). A real way back needs a flatten operation (item 8). Since answer 15, the first phase has no per-pass Undo at
+   all.
 10. **Moves cost LLM calls.** Each moved fact with no mention re-pends its LLM words (code item 6): about one
     `:summary` call per 20 moved facts, unless the model stops clearing the words on a move (item 3).
 11. **The skill's shallow-tree rule** contradicts decision 4 (code item 14). It is reworded for the entities agents
@@ -226,17 +237,15 @@ What they say:
 
   So a label may not contain "|", "," or ";" (the separators) nor " › ". The import's review seeds and relationship
   discovery leave consolidation's Topics out, as they leave Project roots out today. The anonymizer's dictionary leaves
-  their aliases out (approval item A6, approved, answer 13), and a project's or a person's name inside a label is
-  still masked by that name's own entry. A6 as approved keeps a Topic's name as a term. `Dictionary#add_entry` adds a
-  name as one term, matched across word pieces joined by a space, "-", "_" or the term's own separators, so:
-  - a path sent as context reaches the cloud as one placeholder;
-  - a root topic's name over-masks ordinary text in every cloud prompt of its project, any task's: with "SynthApp ›
-    deployment" in the dictionary, "SynthApp deployment runs nightly" goes out as one ⟦ENT_…⟧ instead of a ⟦PRJ_…⟧
-    and "deployment".
-
-  So prompts carry a Topic's label path without the node's name ("testing › factory", items 2, 5, 6 and 7), and, if
-  Steve agrees (question 3, part of A6), the dictionary leaves consolidation's Topic names out too: a name is the node's
-  name, masked by the node's own entry (the project's by its PRJ entry, for a collapsed name), plus labels. One `search`
+  out both their names and their aliases (approval item A6, approved, answers 13 and 18); a project's or a person's
+  name inside a label is still masked by that name's own entry, and an agent's own "Topic" stays masked as any entity.
+  Kept as a term, a name would mask badly: `Dictionary#add_entry` adds a name as one term, matched across word pieces
+  joined by a space, "-", "_" or the term's own separators. A path sent as context would reach the cloud as one
+  placeholder, and a root topic's name would over-mask ordinary text in every cloud prompt of its project: with
+  "SynthApp › deployment" as a term, "SynthApp deployment runs nightly" would go out as one ⟦ENT_…⟧ instead of a
+  ⟦PRJ_…⟧ and "deployment". A Topic's name is the node's name, masked by the node's own entry (the project's by its
+  PRJ entry, for a collapsed name), plus labels. Prompts carry a Topic's label path without the node's name all the
+  same ("testing › factory", items 2, 5, 6 and 7). One `search`
   for "factory" with `entity_types: ["Topic"]` then returns the factory topic of every project, each named by its path,
   each row with its project; "factories" finds them once R4-4 matches a query's singular form. R4-4's comparison across
   projects builds on that.
@@ -255,11 +264,11 @@ What they say:
   usual type hint. Only the Topics consolidation records as its own (next bullet) are treated as Topics.
 - **Consolidation's own Topics are recorded.** Every Topic consolidation creates gets a `consolidation_nodes` row with
   `topic` set, in the transaction that creates it (item 3). Every rule of this plan about "a Topic" reads that record
-  (`ConsolidationNode.topic_ids`, read once per pass or call), never `entity_type == "Topic"`: A6, the exclusions
-  below, flatten, the cleanup set, "a node is split", "a project has a tree", the vocabulary's counts. `graph_write`
-  accepts any type and only returns a `type_hint` (`GraphWriteService#type_hint_for`), so an agent may well write a
-  "Topic" of its own: that one is an ordinary entity, its name and aliases masked, a mention term, a merge candidate
-  and a scan's, as today.
+  (`ConsolidationNode.topic_ids`, read once per pass or call), never `entity_type == "Topic"`: A6, the exclusions below,
+  flatten, the deletion of empty Topics, "a node is split", "a project has a tree", the vocabulary's counts.
+  `graph_write` accepts any type and only returns a `type_hint` (`GraphWriteService#type_hint_for`), so an agent may
+  well write a "Topic" of its own: that one is an ordinary entity, its name and aliases masked, a mention term, a merge
+  candidate and a scan's, as today.
 - **Ownership.** A Topic is `part_of` its parent: a Topic, an entity of the project, or the Project root. It is created
   as an agent's child is: the entity in the parent's project, then its `part_of` through
   `NodeOperationsStrategy#move_to_parent`, which takes `ProjectMembership`'s lock and syncs membership. Never inside a
@@ -392,8 +401,8 @@ page. Where the code makes labels differ:
 - `RelationVerbSuggestion` embeds a phrase frame measured at R3-2's start; labels need their own frame, measured by
   R4-0.
 
-**The table**, `topic_labels`: a third table outside the graph tables, under approval item A1, which Steve approved
-for two (answer 5). The third is for his confirmation in this plan's PR (question 1).
+**The table**, `topic_labels`: a third table outside the graph tables, under approval item A1, approved for two
+(answer 5) and for the third (answer 16).
 
 | Column | Holds |
 |---|---|
@@ -472,8 +481,8 @@ A Topic is named with the mapped label's form. Its aliases hold that label, then
 differed: "test factories" filed as "factory" gives the aliases "factory" and "test factory".
 
 **Growth (R4-1c).** At the end of each pass, `TopicLabelCount` recounts every label from the Topics and the pending
-answers. It writes `uses`, `holders`, `projects`, `own_project_ids` and `topics` with `update_columns`: counts aren't
-audited, so a count never blocks an Undo. Then:
+answers. It writes `uses`, `holders`, `projects`, `own_project_ids` and `topics` with `update_columns`: counts change
+every pass, and audit rows for them would only fill the log. Then:
 
 - a counting label with at least `ADOPT_USES` (10) uses, `ADOPT_HOLDERS` (3) holders and `ADOPT_PROJECTS` (2)
   projects is adopted, unless it holds a Project root's name or alias (such a label is that project's);
@@ -481,8 +490,8 @@ audited, so a count never blocks an Undo. Then:
   the canonical label (in a project allowed to the cloud, only a cloud-safe one; otherwise they keep theirs). The pass
   renames each one (the last part of its name and its first alias, the old label kept as the second alias) and the names
   of its descendants, whose paths hold it. When two siblings then end with the same label, the variant Topic's facts and
-  children move into the other, and the cleanup set deletes the empty Topic (item 8). Each rename is in the pass's
-  change set and is undone with it;
+  children move into the other, and the pass deletes the empty Topic (item 8). Each rename is in the pass's change
+  set;
 - two counting labels within the distance count together under the more used one (the cloud-safe one, when only one
   is), so "feature flag" and "feature toggle" reach the bar as one.
 
@@ -491,8 +500,8 @@ projects setting is cleared.
 
 **No confirmation, unlike verbs.** A verb waits for Confirm because a confirmed verb writes typed edges between
 entities, which agents read as facts about the code. A label names a Topic: a wrong one is easy to see and to fix with
-Rename or Merge on the page, or with Undo of the pass. So adoption and variants are automatic, and nothing about labels
-reaches Review & Fix. Steve can overturn this (question 2): candidates would then wait on the page, as verbs do.
+Rename on the page, or with flatten. So adoption and variants are automatic, and nothing about labels reaches Review &
+Fix (answer 17).
 
 **Exports.** The vocabulary doesn't travel: a target writes the seed on its first pass and learns its own labels.
 Topic names and aliases travel as data.
@@ -511,21 +520,21 @@ the vocabulary.
 - **Merge into** another label: the label becomes the other's variant, and its Topics take the other's label as in
   the growth rule (a sibling with the same label takes the facts and children).
 - **Ignore** a counting label: never adopted, never offered in a prompt, never a variant's target; its Topics keep
-  their names. **Restore** puts it back to counting. A status change, as a verb's Ignore is: no change set.
+  their names. **Restore** puts an ignored or a merged label back to counting, as the operator's decision
+  (`decided_by`): no pass folds it into another label again. A status change, as a verb's Ignore is: no change set.
 
 Rename and Merge are each one change set, `topic_vocabulary.rename` and `topic_vocabulary.merge`, listed on
-System › Activity with an Undo. Where `ChangeSetUndo` allows it, and where it doesn't:
+System › Activity. They follow the passes' first-phase rule (answer 15): recorded, not undoable. They are the
+operator's own actions, but each rewrites the Topics of every project, as a pass's variants do, and a Merge moves
+facts and children between Topics. An Undo would also need `TopicLabel` in `ChangeSetUndo::AuditInverse::MODELS`
+(`MemoryEntity`, `MemoryObservation` and `MemoryRelation` only today), or the next pass would merge the label again.
+So both kinds join `ChangeSet::NOT_UNDOABLE_KINDS` with the passes' reason (item 8), and `TopicLabel` includes
+`Auditable` for the record only. The page asks for a confirmation that says so. The way back:
 
-- the Topics' names, aliases and descriptions, and the facts and edges a merge moves, are audited graph rows, which
-  `ChangeSetUndo::AuditInverse` restores;
-- a `topic_labels` row is not a graph row. `AuditInverse::MODELS` holds `MemoryEntity`, `MemoryObservation` and
-  `MemoryRelation` only, and an undo refuses any other type ("Can't undo a … change"). Without its label row, an
-  undone Merge would be merged again by the next pass, as an undone relation-type sweep would be canonicalized again
-  (why `dream.relation_types` isn't undoable, `change_set.rb:26-29`). So `TopicLabel` includes `Auditable` and joins
-  `AuditInverse::MODELS`, and the counts stay out of the audit (`update_columns`, above);
-- a Merge that emptied a Topic can be undone until the next pass deletes that Topic (the cleanup set isn't undoable,
-  item 8). After that, flatten the node and let the next pass rebuild it;
-- the usual limits hold: 30 days, and no later change to the same Topics or labels.
+- a Rename: Rename again; the old label is still each Topic's second alias;
+- a Merge, or a variant a pass folded: **Restore** on the merged label clears `variant_of_id`, and no pass folds it
+  again; then flatten the nodes whose Topics were joined and include them (item 8), so the next pass files their
+  facts again.
 
 ## 3. Level 1: the recursive split
 
@@ -557,23 +566,24 @@ target, a scan fact, a fact out of attempts. The digest counts them per node, an
 stay (item 5).
 
 **Moves.** `KnowledgeConsolidation::Mover` moves a fact in place, as `#transfer_observations!` does: the row keeps its
-id, text, tags, source, perspective, dates, embedding and links. Unlike `#transfer_observations!`, it saves each row
-with `save!`, so each move is audited in the pass's change set and can be undone.
+id, text, tags, source, perspective, dates, embedding and links. Like `#transfer_observations!`, it saves each row with
+`save!`. The pass's change set isn't undoable (answer 15), but `save!` per row stays: each move gets its audit row in
+the pass's set, the record of where every fact went; the model's checks run, the same-entity check (next bullet)
+among them; and the counters stay right. A bulk `update_all` would skip all three, and at about 3,800 facts the time
+saved is small.
 
 - **The supersede chain moves together.** A replacement must sit on the same entity as the fact it supersedes (code
-  item 6), and `MemoryObservation#lifecycle_state_is_consistent` checks that on every `save!` of the superseded row.
-  So a fact moves with every row of its `superseded_by` chain, both ways, inactive rows included, and the Mover saves
-  the chain newest first: each replacement before the rows it supersedes, the one order the check accepts row by row.
-  If any row of a chain is skipped (Concurrency, below), the whole chain stays. Other inactive rows stay.
-- **The Undo of a chain.** `ChangeSetUndo::AuditInverse` inverts the newest audit row first, so it moves the oldest row
-  back first, while its replacement still sits on the Topic. The check raises, and the whole Undo is refused
-  (`audit_inverse_spec.rb` asserts that refusal for an ordinary set). So, for the observations of the sets that move
-  facts (`dream.consolidation`, and R4-1c's `topic_vocabulary.merge`), `AuditInverse` sets `restoring_audited_state`,
-  as it does for the undo of a lifecycle repair (`audit_inverse.rb:104`). It then checks each chain it touched once,
-  after its last inversion: every superseded row sits with its replacement, or the Undo is refused with a conflict.
-  Flatten moves chains as the Mover does and isn't undoable. R4-1a's kickoff also checks `#transfer_observations!`:
-  it saves a merge's facts in id order (`find_each`), oldest first, so a merge of an entity that holds a chain may trip
-  the same check today.
+  item 6). `MemoryObservation#lifecycle_state_is_consistent` checks it on each save of the superseded row only
+  (`memory_observation.rb:253-258`); a replacement's own save checks nothing about the rows it supersedes. So a fact
+  moves with every row of its `superseded_by` chain, both ways, inactive rows included, in one transaction, and the
+  Mover saves the chain newest first: the active replacement, then each row it supersedes, each re-read with its lock
+  just before its save, so the check reads the replacement where it now sits. Each save then passes on its own, and
+  no flag is needed. Should R4-1a's kickoff find a chain that order can't serve, the fallback is to set
+  `restoring_audited_state` on the chain's rows and check the whole chain once, after its last move, in the same
+  transaction, rolling it back on a mismatch. If any row of a chain is skipped (Concurrency, below), the whole chain
+  stays. Flatten moves chains back the same way (item 8). Other inactive rows stay. R4-1a's kickoff also checks
+  `#transfer_observations!`: it saves a merge's facts in id order (`find_each`), oldest first, so a merge of an entity
+  that holds a chain may trip the same check today.
 - **`outdated_by_id`** must name a source fact of the same project. A move stays in the project, so the link holds.
 - **Review rows** keep their signatures (`fact:<id>|obs:<id>`, ids only). A pending `fact_supersede` or
   `contradiction` row whose two facts land in sibling topics is then dismissed by the review policies' subject check
@@ -606,7 +616,8 @@ Level 0 only gives it a kind, and the Topic is split when it passes the bar.
 **State per node** (approval item A1, approved). A second table outside the graph tables, `consolidation_nodes`, one
 row per entity consolidation split, summarized or created: `memory_entity_id` (unique), `topic` (set for a Topic
 consolidation created, item 1), `split_at`, `facts_digest`, `summary_digest`, `description_sha` (item 5),
-`excluded_at` and `excluded_reason` ("flatten" or "undo", item 8).
+`excluded_at` (set by flatten) and, on a Project root's row, `backed_up_at` (the backup before the project's first
+pass, item 8).
 
 **Renames of a split node.** Names follow their parents. Each pass checks consolidation's Topics top-down: a Topic's
 name must be its parent's current name, " › " and its label, or the collapsed form (item 1). One that isn't, but still
@@ -621,8 +632,8 @@ re-points its Topic children's `part_of` edges to the survivor (`NodeOperationsS
 the merged node, whose `consolidation_nodes` row goes with it: its foreign key cascades, a hold included. The
 children's own rows stay, so they stay consolidation's. The next pass treats the survivor as split, writes its row,
 and joins two Topic children with the same label: the one with more facts wins (on a tie, the older, by id), the
-other's facts and children move into it, and the cleanup set deletes it once empty. The names then follow the
-survivor's (above).
+other's facts and children move into it, and the pass deletes it once empty. The names then follow the survivor's
+(above).
 
 ## 4. The Project's own tree and re-parenting
 
@@ -655,8 +666,9 @@ entities share it. An entity with no path, or alone with its label, stays under 
 
 **The move** is `NodeOperationsStrategy#move_to_parent`, the entity with its subtree, inside the pass's change set.
 It stays in the project, so membership doesn't change and no name can collide. The old `part_of` is an audited
-delete and the new one an audited create; Undo inverts both, newest first (`AuditInverse#invert_delete` re-creates the
-old edge with its id). At most `REPARENT_PER_RUN` (25) entities move per pass, so a wrong pass stays small.
+delete and the new one an audited create, in the pass's set, which isn't undoable (answer 15): flatten of the root
+moves the entity back under the root, where every placed entity came from. At most `REPARENT_PER_RUN` (25) entities
+move per pass, so a wrong pass stays small.
 
 **What changes for readers.** An entity's name, facts and keyword paths don't change: a path holds the root and the
 holder, not the chain. Its place does: Explore and `traverse_graph` reach it one level deeper, under its topic, and a
@@ -667,8 +679,9 @@ entities under it as well as its sub-topics (item 5).
 
 **Risks, and what holds them:**
 
-- **A wrong placement:** the per-pass cap; Undo of the newest pass; flatten (item 8), which also moves every
-  non-Topic entity under a Topic back to the nearest non-Topic ancestor; R4-0's scored sample before any of it runs.
+- **A wrong placement:** the per-pass cap; flatten (item 8), which moves every entity under one of consolidation's
+  Topics back to the Topic's nearest ancestor that isn't one; the backup before the project's first pass; R4-0's
+  scored sample before any of it runs.
 - **Agents that know an entity by its place:** they find entities by name and by `search`, which don't change; the
   skill's wording says that graph_mem may move a Project's direct children (item 9).
 - **The membership lock:** a batch of moves holds it briefly (item 8, "Writes"), never across an LLM call.
@@ -837,33 +850,56 @@ the gate; the anonymizer's one change is A6 (item 1). A global entity (no projec
 facts are answered or out of attempts, and summaries wait. The pass ends after 3 empty batches, and the digest says
 "LLM unavailable, N facts pending". Nothing fails, and no row is written.
 
-**One change set per pass, a digest, Undo.** Each pass is one `ChangeSet.record(kind: "dream.consolidation")`, actor
-`knowledge_consolidation:<report id>` (as R3's `compaction:<run id>`), with a summary such as "Consolidation: 120 facts
-filed into 14 topics and 9 entities moved in SynthApp, 9 summaries, 6 facts left in place". A pass that stops and
-resumes opens a new set. System › Activity lists each set with its Undo, and Home's Recent activity shows it with the
-other sets. `KnowledgeConsolidationDigest.line`, as `RelationLinkDigest.line`, puts the newest on the Dream State card
-(System › Background jobs). The counts go to an internal `MaintenanceReport` of type `knowledge_consolidation_run`,
-added to `MaintenanceReport::INTERNAL_REPORT_TYPES` as `relation_discovery_run` is.
+**One change set per pass and a digest; no Undo in the first phase.** Each pass is one
+`ChangeSet.record(kind: "dream.consolidation")`, actor `knowledge_consolidation:<report id>` (as R3's
+`compaction:<run id>`), with a summary such as "Consolidation: 120 facts filed into 14 topics and 9 entities moved in
+SynthApp, 9 summaries, 6 facts left in place". A pass that stops and resumes opens a new set. System › Activity lists
+each set, and Home's Recent activity shows it with the other sets. `KnowledgeConsolidationDigest.line`, as
+`RelationLinkDigest.line`, puts the newest on the Dream State card (System › Background jobs). The counts go to an
+internal `MaintenanceReport` of type `knowledge_consolidation_run`, added to `MaintenanceReport::INTERNAL_REPORT_TYPES`
+as `relation_discovery_run` is.
 
-- **Undo** restores the newest pass. Newest first, the fact moves and the entity moves are inverted, then the Topics'
-  descriptions and `part_of` edges, then the Topics themselves; a supersede chain as item 3 says. It refuses, as for
-  any set, once a later pass moved the same facts or entities, or an agent wrote into one of its Topics (code item 12).
-  Its spec covers both.
-- **After an Undo**, `ChangeSetUndo` restores the graph, not the state tables: the facts' answers stay, so the next
-  pass would split the node again and the Undo would last one run. So the next pass reads the `dream.consolidation`
-  sets undone since its last run, as `RelationLinkReverts` reads R3's, and holds every node such a set split or filed
-  into: `excluded_at` set, `excluded_reason` "undo". A held node is never split or filed into, and the digest lists
-  it. `bin/rails graph_mem:knowledge_consolidation:include ENTITY_ID=<id>` releases a hold, flatten's too: it deletes
-  the node's `consolidation_facts` rows, so the next pass asks again.
-- **Flatten** is the way back when Undo can't be used:
-  `bin/rails graph_mem:knowledge_consolidation:flatten ENTITY_ID=<id>` moves every fact of the node's subtree of
-  consolidation's Topics back onto the node (supersede chains as the Mover moves them), moves every other entity under
-  those Topics back to the node, deletes the emptied Topics and sets `excluded_at` (reason "flatten"), so no pass
-  splits the node again. A root's id flattens the whole project. Its change set,
-  `dream.consolidation_flatten`, deletes entities, so it isn't undoable (`hard_delete`): it is the undo.
-- **An empty Topic** of consolidation's (agents moved or retired all its facts, and nothing is under it) is deleted by
-  the next pass, in a set of its own, `dream.consolidation_cleanup`, for the same reason: a delete in the pass's own
-  set would make that set not undoable.
+- **Recorded, not undoable** (answer 15), as the relation-type sweep's sets are (code item 12).
+  `dream.consolidation` joins `ChangeSet::NOT_UNDOABLE_KINDS` with a new reason, `topic_restructure`, added to
+  `NOT_UNDOABLE_REASONS`, `NOT_UNDOABLE_EXPLANATIONS` and `ReviewResponses::NOT_UNDOABLE`. `ChangeSet::Context`
+  starts each such set with strategy `none`, so `undoable?` is false. Every write still has its audit row in the set
+  (Audit log). System › Activity's Undo column shows "not undoable: topics restructured, flatten is the way back"
+  and no button, and an undo request gets the explanation. The vocabulary page's two kinds share the reason (item 2).
+- **Flatten** is the way back, for one node or a whole project:
+  `bin/rails graph_mem:knowledge_consolidation:flatten ENTITY_ID=<id>`. Given a split node, it works on the Topics of
+  consolidation's under it; given a Project root, on every such Topic of the project. Each fact on one of them moves
+  to the Topic's nearest ancestor that isn't one, the node it was split from, supersede chains newest first as the
+  Mover moves them (item 3). Each other entity under one moves there too. Then the emptied Topics are deleted, and the
+  marked index block is removed from each node's description, unless someone edited it since (`description_sha`,
+  item 5): an edited description is left alone, as a pass leaves it. Flatten reads the tree as it is now, not the audit
+  rows: it needs no replay in reverse order, and no later write blocks it. Its change set,
+  `dream.consolidation_flatten`, deletes entities, so it isn't undoable (`hard_delete`).
+  - What it restores: every fact on the node it was split from, with its id, text and links (keyword paths
+    recomputed, LLM words kept); every entity placed under a root topic back under the root, where placement took it
+    from (item 4); each node's description as it was before the index block, when nobody edited it since.
+  - What it can't: a fact or an entity an agent put on a Topic goes to the node, not where it came from; the Topics'
+    summaries, ids and edges (R4-3's links, an agent's relations to a Topic) go with the Topics, their deletes in the
+    flatten set's audit rows; review rows the subject check dismissed while facts sat in sibling topics stay
+    dismissed, and `FactSupersede` decisions made in a leaf stay; the state tables' earlier rows (next bullet).
+- **The state tables after flatten.** Flatten sets `excluded_at` on the node's `consolidation_nodes` row (for a
+  project, on the root's and every flattened node's), and the deleted Topics' rows go with them (the foreign key
+  cascades). The facts keep their `consolidation_facts` rows, so their kinds still serve R4-2. A held node is skipped
+  by every step: no Level 0, filing, split, placement or summary, so the next pass doesn't redo the split. The digest
+  lists held nodes. `bin/rails graph_mem:knowledge_consolidation:include ENTITY_ID=<id>` releases a hold: it clears
+  `excluded_at` and deletes the `consolidation_facts` rows of the facts on the node, so the next pass asks Level 0
+  again and builds a new tree.
+- **An empty Topic** of consolidation's (agents moved or retired all its facts, and nothing is under it) is deleted
+  by the next pass, in the pass's own set: the set isn't undoable anyway, so it needs no set of its own.
+- **A backup before a project's first pass** (for Steve to confirm, question 1). A pass about to work on a project
+  with no tree yet (no Topic of consolidation's, and a node over the bar or root children to place, none held) first
+  runs `BackupFileService#run_backup!`, as System › Backups' "Run backup now" does (`backups_controller.rb:18-24`): the
+  `db:dump` task writes a `<timestamp>_<env>.sql.bz2` file to `backup_folder_path`, whatever
+  `scheduled_backups_enabled` says. It runs before any LLM call, and one backup serves every such project of the
+  pass. If it raises (`BackupFileService::Error`: the dump failed, or the folder can't be written), the pass doesn't
+  start: no call, no move, and the digest says "backup failed, consolidation waits"; the next run tries again. Done,
+  it sets `backed_up_at` on each such project's root row, so a project takes one automatic backup, and the digest
+  names the file. `db:dump` keeps the newest `backup_keep_max` files (10) and prunes older ones, so the digest says
+  to copy the file elsewhere to keep it longer. System › Backups restores it, the whole database.
 
 **No review rows.** Consolidation writes none. What a pass couldn't do (a node with no progress, facts or entities left
 in place, a leaf over the bar at the depth limit) is in its digest and its report.
@@ -950,17 +986,17 @@ removed: 12, 9 and 22. R4-4 is the only PR that may change a snapshot, if it add
 | `CALLS_PER_RUN` | 60 | LLM calls per pass |
 | `REPARENT_PER_RUN` | 25 | entities moved per pass (item 4) |
 
-**Migration** (R4-1a, approval item A1, approved for two tables: answer 5): `consolidation_facts` and
+**Migration** (R4-1a, approval item A1, approved: answers 5 and 16): `consolidation_facts` and
 `consolidation_nodes` (items 2 and 3), with foreign keys to `memory_observations` and `memory_entities`, `ON DELETE
-CASCADE`, and `topic_labels` (item 2, answer 14), the third table, for Steve's confirmation in this plan's PR
-(question 1). Its `variant_of_id` points into the same table. No graph table changes,
+CASCADE`, and `topic_labels` (item 2, answer 14), the third table. Its `variant_of_id` points into the same table. No
+graph table changes,
 so v2's `MAX_SCHEMA` moves (`spec/services/sql_export/template_spec.rb` requires that or a new format). `git diff
 db/structure.sql` is checked for lost `vector(768)` lines, as always.
 
 **Docs:**
 
-- [`dream_state.md`](../dream_state.md): a "Knowledge consolidation" section (what runs, when, the digest, Undo,
-  flatten, re-parenting, the topic vocabulary);
+- [`dream_state.md`](../dream_state.md): a "Knowledge consolidation" section (what runs, when, the digest, no
+  Undo in the first phase, flatten and include, the backup, re-parenting, the topic vocabulary);
 - [`architecture.md`](../architecture.md): the Topic entity, its alias and the job;
 - [`app_settings_reference.md`](../app_settings_reference.md): the settings;
 - [`agent_cli_backends.md`](../agent_cli_backends.md) and `script/llm_bridge/README.md`: the fourth task;
@@ -973,8 +1009,8 @@ db/structure.sql` is checked for lost `vector(768)` lines, as always.
 
 ## 11. Approval items
 
-- **A1. The migration:** tables outside the graph tables (item 10). Two approved (answer 5); the third,
-  `topic_labels` (answer 14), for Steve's confirmation in this plan's PR (question 1).
+- **A1. The migration:** three tables outside the graph tables (item 10). Approved: the first two (answer 5), and
+  the third, `topic_labels` (answer 16).
 - **A2. The agent-facing wording** (item 9): the server instructions, the skill, the user rule, three prompts and
   `get_context`'s `next_move`. MCP surface: the text of item 9 waits for Steve's approval in this plan's PR; it ships
   with R4-1b.
@@ -983,9 +1019,11 @@ db/structure.sql` is checked for lost `vector(768)` lines, as always.
 - **A4. Descriptions of existing entities** written by consolidation: the description kept, the index as a marked
   block below it (item 5). Approved in that form (answer 6).
 - **A5. R4-4's retrieval output**, at its own kickoff.
-- **A6. The anonymizer leaves Topic aliases out** (item 1): `Llm::Anonymizer::Dictionary.build` adds a Topic's name
-  and not its aliases, for consolidation's own Topics only. A change to the anonymizer, so Steve's call: approved
-  (answer 13); R4-1a. Review round 1 proposes leaving those Topics' names out too (question 3).
+- **A6. The anonymizer leaves consolidation's Topics out** (item 1): `Llm::Anonymizer::Dictionary.build` adds
+  neither the name nor the aliases of a Topic consolidation recorded as its own; an agent's own "Topic" stays masked.
+  A change to the anonymizer, so Steve's call: approved, the aliases in answer 13 and the names in answer 18; R4-1a.
+- **A7. The backup before a project's first pass** (item 8): a database dump the job takes by itself. For Steve's
+  confirmation in this plan's PR (question 1); R4-1a.
 
 No gem. Nothing in the lockdown or the cloud gate changes, and the anonymizer only by A6.
 
@@ -994,27 +1032,29 @@ No gem. Nothing in the lockdown or the cloud gate changes, and the anonymizer on
 | PR | What | Size | Version |
 |---|---|---|---|
 | **R4-0** | The measuring script, run on a copy; its counts written into this plan | small | none |
-| **R4-1a** | The Topic entity and its alias, Level 0 with the seed vocabulary, the split and the fact moves, the state tables, the job, the LLM task and the bridge, change set, Undo, the exclusions, the anonymizer (A6), the setting (off) | large | 1.101.0 (merged off, no release) |
-| **R4-1b** | Re-parenting existing entities, node summaries and the index block, flatten, the digest on the card, the wording | large | 1.101.0 (merged off, no release) |
-| **R4-1c** | The vocabulary grows (counts, adoptions, variants, renames) and its page (Rename, Merge, Ignore), with Undo for its sets | medium | 1.101.0 (carries the release) |
+| **R4-1a** | The Topic entity and its alias, Level 0 with the seed vocabulary, the split and the fact moves, the state tables, the job, the LLM task and the bridge, the change set (not undoable), flatten and include, the backup, the exclusions, the anonymizer (A6), the setting (off) | large | 1.101.0 (merged off, no release) |
+| **R4-1b** | Re-parenting existing entities, node summaries and the index block, the digest on the card, the wording | large | 1.101.0 (merged off, no release) |
+| **R4-1c** | The vocabulary grows (counts, adoptions, variants, renames) and its page (Rename, Merge, Ignore); its sets not undoable | medium | 1.101.0 (carries the release) |
 | **R4-2** | Pairing inside one leaf; work logs kept; the judge's context | medium | 1.101.0, or 1.101.1 if 1.101.0 ships first |
 | **R4-3** | Branch summaries; typed links between topics | medium | 1.102.0 |
 | **R4-4** | Retrieval uses topics, and one topic compared across projects (MCP output) | medium | 1.103.0 |
 
 **R4-1 is three PRs, one release.** With re-parenting (answer 9) and the vocabulary (answer 14) in it, R4-1 would pass
-the ~3,000-line diff stop: by estimate about 6,600 lines with its specs, about 2,900 for R4-1a, 2,100 for R4-1b (flatten
-moves there to make room for the seed in R4-1a) and 1,600 for R4-1c. R4-1a and R4-1b merge with the setting off, so
+the ~3,000-line diff stop: by estimate about 6,100 lines with its specs, about 2,900 for R4-1a, 1,750 for R4-1b and
+1,450 for R4-1c. Answer 15 took out about 500: the undo of chains in `AuditInverse`, the holds read from undone sets,
+the cleanup set, `TopicLabel` in `AuditInverse::MODELS`, and the undo specs. Flatten moves back to R4-1a: with no
+Undo, it is the way back from the first pass on the kickoff's copy. R4-1a and R4-1b merge with the setting off, so
 `main` stays releasable and nothing changes in production; R4-1c completes the feature and carries 1.101.0. Nothing is
 switched on before the release.
 
 **Why the vocabulary page is in R4-1, not R4-3.** Adoptions and variants are automatic (item 2). The page is how Steve
 corrects them without review rows, so it ships with the first switch-on. R4-1b can't take it within the diff stop,
-hence R4-1c. In R4-3 (1.102.0), a wrong variant could only be fixed by Undo of its pass or by flatten for a release.
+hence R4-1c. In R4-3 (1.102.0), a wrong variant could only be fixed by flatten for a release.
 
 Each PR has its own kickoff, the usual ~3,000-line stop and push-and-continue checkpoints. Specs use synthetic fixtures
 only. Each code PR runs the full suite and rubocop, keeps the MCP snapshots byte-identical unless it is the approved
-surface change, and has an undo spec per change-set kind it adds. After each release: a read-only production check of
-the pass's digest and of the review queue's new rows.
+surface change, and has a spec per change-set kind it adds: its Undo, or that it isn't undoable. After each release: a
+read-only production check of the pass's digest and of the review queue's new rows.
 
 ### R4-0: the measuring run (no release)
 
@@ -1070,44 +1110,46 @@ the pass's digest and of the review queue's new rows.
 ### R4-1a: topics and fact moves (1.101.0, merged off)
 
 - **Scope:** items 1-3 (of item 2's vocabulary: the table, the seed, the prompt and the mapping), item 4's root
-  topics, item 8 but flatten, and the migration.
+  topics, item 8 (flatten, include and the backup included), and the migration.
 - **New files:**
   - `db/migrate/<timestamp>_create_consolidation_state.rb` (the three tables); `app/models/consolidation_fact.rb`,
     `app/models/consolidation_node.rb`, `app/models/topic_label.rb`;
   - `app/services/knowledge_consolidation/`: `topic.rb` (the type, the separator, naming, the alias),
     `classifier.rb` (Level 0), `splitter.rb` (Level 1), `mover.rb`;
   - `app/services/topic_label_seed.rb`, `app/services/topic_label_match.rb` (the mapping);
-  - `app/services/knowledge_consolidation/reverts.rb` (holds after an Undo);
-  - `app/jobs/knowledge_consolidation_job.rb`; `lib/tasks/knowledge_consolidation.rake` (include).
+  - `app/services/knowledge_consolidation/flatten.rb` (facts and entities back, the hold),
+    `app/services/knowledge_consolidation/backup.rb` (the backup before a project's first pass);
+  - `app/jobs/knowledge_consolidation_job.rb`; `lib/tasks/knowledge_consolidation.rake` (flatten and include).
 - **Changed files:**
   - the run: `app/services/scheduled_run.rb`, `config/recurring.yml`;
   - the LLM: `app/services/llm/router.rb`, `app/services/llm/json_shape.rb`, `app/models/app_settings.rb`,
     `app/services/settings_schema.rb`, `config/locales/system_settings.en.yml`; `script/llm_bridge/bridge.py`, its
     README and `script/llm_bridge/test/test_bridge.py` (A3);
-  - the records: `app/models/change_set.rb` (three kinds), `config/locales/change_sets.en.yml`,
+  - the records: `app/models/change_set.rb` (two kinds, `dream.consolidation` in `NOT_UNDOABLE_KINDS` with its
+    reason), `app/controllers/concerns/review_responses.rb` (the reason's label), `config/locales/change_sets.en.yml`,
     `app/models/maintenance_report.rb`, `app/services/sql_export/template.rb`, `db/structure.sql`;
   - the exclusions: `app/services/discovery_knowledge_types.rb`, `app/services/entity_merge_evidence.rb`,
     `app/services/fact_keywords/term_index.rb`, `app/strategies/relationship_discovery_strategy.rb`,
     `app/services/sql_import/review_seeds.rb`, `app/services/sql_import/follow_up.rb` (the claim),
     `app/models/memory_observation.rb` (`invalidate_keywords`);
-  - relatedness and undo: `app/services/fact_keywords/relatedness.rb` (the ancestor rule),
-    `app/services/change_set_undo/audit_inverse.rb` (chains);
+  - relatedness: `app/services/fact_keywords/relatedness.rb` (the ancestor rule);
   - the anonymizer (A6): `app/services/llm/anonymizer/dictionary.rb`.
 - **Specs:**
   - the classifier: statements only in data segments; strict parsing (an id outside the batch, a repeated id, a bad
     label, a label with "|", "," or " › ", a bad kind); attempts; the tree carried to the next batch;
     `perspective: "experience"` made a work log;
   - the vocabulary: the seed written once and never over an operator's decision; seeds as trusted text, adopted
-    labels as data; a cloud-allowed project's prompt shows only the adopted labels two cloud-allowed projects use, a
-    project not allowed sees them all, and the scope is the node's project alone; the mapping by key, by embedding
+    labels as data; a cloud-allowed project's prompt shows only its own and cloud-safe labels, a project not allowed
+    sees every adopted label, and the scope is the node's project alone; the mapping by key, by embedding
     within the distance and the margin, never a seed folded into a seed; the answer's own label kept as the second
     alias; a cloud-off project's label never appears in a cloud-allowed project's prompt or Topics, whether through
     a list, a second alias, a mapping, a fold or a rename; every list reads first aliases only;
   - the splitter: the bar, `MIN_TOPIC_FACTS`, no split without progress, the depth limit of 5, reuse by name, alias
     and embedding;
   - naming: the full path, the alias, a name over 160 characters collapsed with its leaf kept, a collision;
-  - the mover: in place and audited; the supersede chain together, newest first, and skipped whole when one row is;
-    scan facts never; a row changed meanwhile skipped; counters; paths recomputed; LLM words kept;
+  - the mover: in place and audited; a 2-row supersede chain moved together, newest first, each save passing the
+    same-entity check, and skipped whole when one row is; scan facts never; a row changed meanwhile skipped;
+    counters; paths recomputed; LLM words kept;
   - re-asking: a fact moved onto a split node with its text unchanged is asked again there; a Topic that passes the bar
     through filing is classified with itself as `node_id`; kind-only batches mix small nodes of one project only;
   - relatedness: facts on a node and on its grandchild Topic aren't unrelated; facts in sibling Topics are; an
@@ -1117,47 +1159,51 @@ the pass's digest and of the review queue's new rows.
   - the job: off does nothing; the per-pass cap; a stop between calls; 3 empty batches; one project per batch; a project
     not allowed to the cloud gets the chain's next entry; the projects setting; no start during a compaction run; the
     membership lock taken before the transaction;
-  - undo: after Undo of a `dream.consolidation` set the facts are back on the node and the Topics are gone; a 2-row
-    supersede chain moved and undone is back on the node and consistent; Undo is refused after an agent's write into a
-    Topic; the next pass holds the node (`excluded_reason` "undo") and doesn't split it, and include releases it; the
-    cleanup set;
+  - the set: a `dream.consolidation` set has its audit rows, is not undoable with reason `topic_restructure`, and
+    System › Activity shows the reason and no Undo button; an empty Topic deleted in the pass's own set;
+  - flatten: per node and per project, facts and entities back on the node, a 2-row supersede chain back and
+    consistent, the Topics gone, the index block removed, `excluded_at` set; its set not undoable; a held node
+    skipped by every step; include clears the hold and the node's answers, and the next pass asks again;
+  - the backup: taken before the first pass on a project with no tree, once per project, not for a project with a
+    tree; a failed backup stops the pass before any call or move, and the digest says so;
   - the exclusions, keyed on the record: an agent's own "Topic" is an ordinary entity (masked, a mention term, a
     merge candidate, the scan's); an imported Topic of consolidation's shape is claimed before the review seeds run;
     `mark_missing_entities` skips a Topic of consolidation's, the validator keeps its facts, `EntityMergeEvidence` never
     pairs two Topics with the same alias, nor does an import's review seeds, `TermIndex` leaves them out, and
     relationship discovery proposes no `depends_on` to a Topic whose label a fact holds; `search` for a shared alias
     with `entity_types: ["Topic"]` returns the topics of two synthetic projects;
-  - the anonymizer (A6): a prompt scoped to a project with Topics masks no label of consolidation's Topics and still
-    masks an entity's name inside a label; prompts carry label paths, not Topic names; with question 3's change, no
-    consolidation Topic name is a term, so "SynthApp deployment runs nightly" goes out as ⟦PRJ_…⟧ and "deployment
-    runs nightly" with the root topic "SynthApp › deployment" in scope; without it, the spec records the over-masking;
+  - the anonymizer (A6): a prompt scoped to a project with Topics masks no label and no name of consolidation's
+    Topics, still masks an entity's name inside a label, and masks an agent's own "Topic"; prompts carry label paths,
+    not Topic names; "SynthApp deployment runs nightly" goes out as ⟦PRJ_…⟧ and "deployment runs nightly" with the
+    root topic "SynthApp › deployment" in scope;
   - the snapshots byte-identical.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, the job, switched on there, splits
-  the two lists as R4-0 measured, its labels hit the seed as R4-0 counted, and Undo of the newest pass restores them.
+  the two lists as R4-0 measured, its labels hit the seed as R4-0 counted, the backup file exists before the first
+  move, and flatten restores both lists, per node and for the project.
 
-### R4-1b: re-parenting, summaries, flatten and the wording (1.101.0, merged off)
+### R4-1b: re-parenting, summaries and the wording (1.101.0, merged off)
 
-- **Scope:** item 4's re-parenting, item 5's node summaries and index block, flatten (item 8), the digest, item 9's
-  wording, the docs of item 10 but the vocabulary page's.
-- **New files:** `app/services/knowledge_consolidation/placer.rb` (item 4), `summarizer.rb` (Level 2 and the index),
-  `flatten.rb` (facts and entities back), its task in `lib/tasks/knowledge_consolidation.rake`;
+- **Scope:** item 4's re-parenting, item 5's node summaries and index block, the digest, item 9's wording, the docs of
+  item 10 but the vocabulary page's.
+- **New files:** `app/services/knowledge_consolidation/placer.rb` (item 4), `summarizer.rb` (Level 2 and the index);
   `app/services/knowledge_consolidation_digest.rb`.
-- **Changed files:** `app/jobs/knowledge_consolidation_job.rb` (steps 3 and 5);
+- **Changed files:** `app/jobs/knowledge_consolidation_job.rb` (steps 3 and 5); `flatten.rb` (placed entities back
+  under the root, the index block removed);
   `app/services/maintenance_dashboard_snapshot.rb`, `app/views/system/jobs/_dream_state_compactor_card.html.haml`; the
   wording (A2): `lib/graph_mem/mcp_instructions.rb`,
   `skills/graph-mem-mcp-toolset/SKILL.md`, `docs/rules/graph_mem_user_rule.md`, `app/prompts/orient_prompt.rb`,
   `recall_prompt.rb`, `persist_prompt.rb`, `app/lib/tool_success_response.rb`; the docs.
 - **Specs:**
   - the placer: each exclusion (code map, scan, dependency, nested Project, Conventions, Topic); a path to the deepest
-    existing root topic; a new root topic only with 3 sharing it; `REPARENT_PER_RUN`; Undo re-creates the old
-    `part_of` with its id; flatten moves the entity back; a later scan doesn't move it back;
+    existing root topic; a new root topic only with 3 sharing it; `REPARENT_PER_RUN`; flatten of the root moves the
+    entity back under the root; a later scan doesn't move it back;
   - the summarizer: the answer's shape and length; the digest; the index block added below a description, replaced on
     the next pass, left alone after an edit; a blank description; a root topic's index naming its entities;
-  - flatten: facts and entities back on the node, the Topics gone, `excluded_at` set, its set not undoable;
+  - flatten: the index block removed from the node's description, an edited description left alone;
   - agent text: the instructions within 2,048 characters, the rule within 12 lines, the prompts' specs, the snapshots
     byte-identical.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, the entity placements match R4-0's
-  sample, Undo of a pass with entity moves restores the old parents, and flatten restores a node.
+  sample, and flatten of the root puts every placed entity back under it.
 
 ### R4-1c: the vocabulary grows, and its page (1.101.0)
 
@@ -1166,8 +1212,8 @@ the pass's digest and of the review queue's new rows.
   `app/services/topic_label_rename.rb` (Rename and Merge); `app/controllers/system/topic_labels_controller.rb`,
   `app/views/system/topic_labels/index.html.haml`, `app/views/system/jobs/_topic_labels_card.html.haml`,
   `config/locales/system_topic_labels.en.yml`.
-- **Changed files:** `app/jobs/knowledge_consolidation_job.rb` (step 6); `app/models/topic_label.rb` (`Auditable`),
-  `app/services/change_set_undo/audit_inverse.rb` (`MODELS`); `app/models/change_set.rb` (two kinds),
+- **Changed files:** `app/jobs/knowledge_consolidation_job.rb` (step 6); `app/models/topic_label.rb` (`Auditable`);
+  `app/models/change_set.rb` (two kinds, in `NOT_UNDOABLE_KINDS`),
   `config/locales/change_sets.en.yml`; `config/routes.rb`, `app/views/system/jobs/_cards.html.haml`,
   `app/services/maintenance_dashboard_snapshot.rb`; `docs/guides/ui-guide.md`, `docs/dream_state.md`; the CHANGELOG
   and the version.
@@ -1175,14 +1221,13 @@ the pass's digest and of the review queue's new rows.
   - the count: written without audit rows; a label adopted at the three bars and not below any; a label holding a
     Project root's name never adopted; two near counting labels counted together;
   - variants: within the distance and the margin only; the Topics renamed with their descendants, the old label kept
-    as the second alias; two siblings with the same label joined, the empty one left to the cleanup set; Undo of the
-    pass restores the names and the label row;
+    as the second alias; two siblings with the same label joined, and the empty one deleted in the pass's set;
   - the page: operator only; Rename renames every project's Topics, and a form with another label's key is refused as
-    a Merge; Merge; Ignore and Restore write no change set; Undo of a Rename and of a Merge restores the Topics and
-    the label row, and is refused once the cleanup set deleted a Topic the Merge emptied;
+    a Merge; Merge; Ignore and Restore write no change set, and Restore clears a merged label's `variant_of_id`; the
+    Rename and Merge sets have audit rows, including the label row's, and are not undoable;
   - the card's counts.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, a full pass adopts and folds the
-  labels R4-0 listed, and Undo of a Merge made on the page restores its Topics and its label.
+  labels R4-0 listed, and a Merge made on the page is reversed by Restore, flatten and include.
 
 ### R4-2: pairing inside one topic (1.101.0 or 1.101.1)
 
@@ -1295,34 +1340,36 @@ Steve, 2026-12-16, the plan's eight questions:
 14. **A topic vocabulary that grows with usage** (asked after the revision): "a list of standardized or common topic
     labels to be increased with usage, like we did with relations". Item 2's "The topic vocabulary": 48 seed labels,
     an area first and sub-topics below in every Level 0 prompt, learned labels adopted at a bar and near ones folded
-    in as variants, and a Topic vocabulary page with Rename, Merge and Ignore (R4-1c). Questions 1 and 2 below
-    confirm the two points it adds.
+    in as variants, and a Topic vocabulary page with Rename, Merge and Ignore (R4-1c). Answers 16 and 17 confirm
+    the two points it adds.
+
+Steve, 2026-12-16, after review round 1:
+
+15. **No Undo in the first phase:** "I'd be ok with forfeiting the undo when moving entities from a subtree to
+    another, at least in a first phase where a new more structured tree is taking place over a flat group of facts.
+    We can still have the undos later on, but if the initial migration to a new deep tree is easier without the undo,
+    let's go for it. I have multiple backups." So a `dream.consolidation` set is recorded and not undoable, as the
+    relation-type sweep's are, and so are the vocabulary page's Rename and Merge (item 2). Flatten is the way back,
+    and the job backs the database up before a project's first pass (item 8, question 1). R4-3's topic links write
+    edges and move nothing, so they stay undoable, as R3's links are. Per-pass Undo is a follow-up ("What stays
+    out").
+16. **A third table, `topic_labels`:** yes. Approval item A1 covers three tables, approved.
+17. **Adoption and variants with no confirmation:** yes, unlike verbs (item 2).
+18. **A6 covers names too:** the anonymizer's dictionary leaves out both the names and the aliases of the Topics
+    consolidation recorded as its own; an agent's own "Topic" stays masked (item 1).
 
 ## Questions for Steve
 
-The answers above settle the first draft's eight questions and the one the revision raised (answer 13). Answer 14
-adds two points to confirm in this plan's PR, and review round 1 a third, on A6:
+The answers above settle every question so far. Two points remain open in this plan's PR:
 
-1. **A third table, `topic_labels`?** Approval item A1 covered two tables; the vocabulary needs a third, outside the
-   graph tables (item 2). Recommendation: yes. The alternative is a seed list in code and no growth: no counts, no
-   adoptions, no page. Outcome with the recommendation: the migration creates three tables, exports don't change, and
-   System › Background jobs shows a Topic vocabulary card with "48 adopted (48 seed) · 0 counting" before the first
-   pass.
-2. **Adoption and variants with no confirmation?** Recommendation: yes, unlike verbs: a label names a Topic and
-   writes no typed edge, and Rename, Merge and Undo fix a wrong one. The alternative: a learned label that reaches the
-   bar waits on the page for Confirm, as a verb does, and a variant is only suggested. Outcome with the recommendation:
-   when "feature flag" passes 10 uses under 3 nodes in 2 projects, the next pass offers it in every prompt, and a
-   project's "feature toggle" topics become "feature flag" in that pass's undoable change set; nothing reaches Review &
-   Fix.
-
-3. **A6 for names too: may the dictionary leave consolidation's Topic names out?** A6 as approved keeps a Topic's
-   name as one dictionary term. A root topic's name then over-masks ordinary text in every cloud prompt of its
-   project, any task's (item 1). Recommendation: the dictionary adds neither the name nor the aliases of
-   consolidation's own Topics. A name is the node's name, masked by the node's own entry (or the project's name, by
-   its PRJ entry, for a collapsed name), plus labels, which A6 already leaves unmasked. An agent's own "Topic" stays
-   masked as any entity. The alternative: keep A6 as approved, and accept the over-masking; prompts carry label paths
-   either way. Outcome with the recommendation: with "SynthApp › deployment" in the graph, a cloud judge prompt reads
-   "⟦PRJ_3f9a⟧ deployment runs nightly", not "⟦ENT_7c21⟧ runs nightly".
+1. **A backup before a project's first pass?** (approval item A7, item 8). Steve has backups, so this is an addition
+   to confirm. Recommendation: yes. Before the first pass on a project with no tree, the job runs the same dump as
+   System › Backups' "Run backup now", once per project; if the dump fails, the pass doesn't start and the digest says
+   so. The alternative: no automatic backup; Steve takes one by hand before switching the setting on, and before
+   clearing the projects setting. Outcome with the recommendation: the first pass on this repository's own Project
+   writes a `<timestamp>_production.sql.bz2` file before its first LLM call, and the Dream State card names it.
+2. **A2, item 9's wording:** the proposed text of item 9, as written, for the server instructions, the skill, the
+   user rule, three prompts and `get_context`'s `next_move`. It ships with R4-1b.
 
 R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 
@@ -1344,5 +1391,10 @@ R4-0's numbers may still move a threshold, which its kickoff brings back for agr
 - **"Topic" in the graph vocabulary** (`GraphVocabulary::ENTITY_TYPES`), and agents creating Topics.
 - **LLM calls inside a dream-state phase.**
 - **Changes to the lockdown or the cloud gate**, and to the anonymizer beyond A6.
+- **Undo of a consolidation pass** and of the vocabulary page's Rename and Merge (answer 15): a follow-up once the
+  trees have settled. It needs `ChangeSetUndo::AuditInverse` to restore a supersede chain (it inverts newest first,
+  so the oldest row moves back while its replacement still sits on the Topic), `TopicLabel` in
+  `AuditInverse::MODELS`, and a hold on the nodes of an undone set, read from the undone sets as `RelationLinkReverts`
+  reads R3's, so the next pass doesn't split them again.
 - **Retrieval changes before R4-4:** R4-1 to R4-3 change no read path of a tool. Besides item 9's wording, what agents
   see changes only through the data: moved facts and entities, Topic aliases and descriptions.
