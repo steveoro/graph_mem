@@ -2,8 +2,8 @@
 
 require "optparse"
 require "tmpdir"
-%w[config guard vocabulary prompts answer_parser scratch_store embedder asker graph_reader topic_tree placement pairs labels
-   runner report samples].each { |file| require_relative file }
+%w[config guard vocabulary prompts answer_parser scratch_store embedder asker graph_reader labeller label_reader pairs labels runner
+   samples report_labels report_use report_bars report].each { |file| require_relative file }
 
 module KnowledgeConsolidationMeasure
   # The command line of script/knowledge_consolidation/measure.rb: options, the guards (checked first),
@@ -14,12 +14,14 @@ module KnowledgeConsolidationMeasure
     DEFAULT_MAX_CALLS = 300
     USAGE = <<~TEXT
       Usage: bin/rails runner script/knowledge_consolidation/measure.rb [options]
-        --max-calls N     send at most N LLM requests (default #{DEFAULT_MAX_CALLS}); cached answers don't count
-        --project NAME    measure this Project root only (reported as "own")
-        --dry-llm         send nothing: count the batches and estimate their tokens
-        --kind-batches    also ask the kind-only batches (facts of the nodes at or under the bar)
-        --no-embed        no label embeddings: the mapping and the reuse by embedding are left out
-        --set NAME=VALUE  set a threshold (as its environment variable does): #{Config::DEFAULTS.keys.join(', ')}
+        --max-calls N                send at most N LLM requests (default #{DEFAULT_MAX_CALLS}); cached answers don't count
+        --project NAME               measure this Project root only (reported as "own")
+        --dry-llm                    send nothing: count the batches and estimate their tokens
+        --no-embed                   no label embeddings: no theme maps by embedding
+        --production-cloud-off IDS   the Project root ids production keeps off the cloud (comma-separated), when the
+                                     copy's gate was switched on for them; the first measured gets the local probe
+        --example-row ID             the review row of the plan's example pair (item 6 and the pairing bar)
+        --set NAME=VALUE             set a threshold (as its environment variable does): #{Config::DEFAULTS.keys.join(', ')}
       MEASURE_DIR is the scratch folder for the caches and the samples (default: under the system temp dir).
     TEXT
 
@@ -66,15 +68,16 @@ module KnowledgeConsolidationMeasure
 
     def measure(options, config, store)
       embedder = Embedder.new(embed: embed_callable(options), store: store, model: EmbeddingConfig.resolved_config[:model])
-      result, labels = Guard.read_only do
+      result, labels, samples = Guard.read_only do
         options[:cloud_chain] = Llm::Router.cloud_chain?(:judge)
         runner = Runner.new(config: config, options: options, client: @client || Llm::Router.client(:judge), embedder: embedder, store: store,
                             chain: AppSettings.llm_chain_judge, request_options: request_options)
         found = runner.call
-        [ found, Labels.new(runs: found.runs, vocabulary: found.vocabulary, config: config) ]
+        labels = Labels.new(result: found, config: config)
+        [ found, labels, Samples.new(result: found, labels: labels, store: store) ]
       end
-      Report.new(result: result, config: config, options: options, embedder: embedder, labels: labels, out: @out).print
-      files = Samples.new(result: result, labels: labels, store: store).write
+      Report.new(result: result, config: config, options: options, embedder: embedder, labels: labels, samples: samples, out: @out).print
+      files = samples.write
       @out.puts
       @out.puts "Files (real text, in MEASURE_DIR: never commit them):"
       files.each { |path| @out.puts "  #{path}" }
@@ -97,8 +100,9 @@ module KnowledgeConsolidationMeasure
         opts.on("--max-calls N", Integer) { |value| options[:max_calls] = value }
         opts.on("--project NAME", String) { |value| options[:project] = value }
         opts.on("--dry-llm") { options[:dry_llm] = true }
-        opts.on("--kind-batches") { options[:kind_batches] = true }
         opts.on("--no-embed") { options[:no_embed] = true }
+        opts.on("--production-cloud-off IDS", Array) { |values| options[:production_cloud_off] = values.map { |value| Integer(value.strip, 10) } }
+        opts.on("--example-row ID", Integer) { |value| options[:example_row] = value }
         opts.on("--set NAME=VALUE", String) do |value|
           name, setting = value.split("=", 2)
           raise OptionParser::InvalidArgument, "--set #{name}" if setting.nil?
@@ -115,6 +119,8 @@ module KnowledgeConsolidationMeasure
       raise OptionParser::InvalidArgument, "--max-calls must be 0 or more" if options[:max_calls].negative?
 
       options
+    rescue ArgumentError # Integer() on an id given to --production-cloud-off
+      raise OptionParser::InvalidArgument, "--production-cloud-off takes Project root ids"
     end
   end
 end

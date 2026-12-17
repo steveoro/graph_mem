@@ -5,28 +5,34 @@ require "tmpdir"
 require Rails.root.join("script/knowledge_consolidation/cli").to_s
 require_relative "knowledge_consolidation_synth"
 
-# R4-0's measuring run end to end on synthetic projects (SynthApp, SynthShop) in the test database,
-# through the real Llm::Router judge client with a fake provider in place of Ollama, and synthetic
-# label vectors: the counts it prints, the files it writes to MEASURE_DIR, the cache that spares a
-# rerun, the cap, the dry run, no write, and no text on stdout. The database guard is stubbed to see
-# the test database as a copy: the guard spec covers the guard itself.
+# R4-0's measuring run for labels end to end on synthetic projects (SynthApp, SynthShop) in the test
+# database, through the real Llm::Router judge client with fake providers in place of Ollama and the
+# bridge, and synthetic label vectors: the counts it prints, the files it writes to MEASURE_DIR, the
+# cache that spares a rerun (and never reads an answer to another prompt version), the cap, the dry
+# run, the stop per project, the providers, the local probe, no write, and no text on stdout. The
+# database guard is stubbed to see the test database as a copy: the guard spec covers the guard itself.
 RSpec.describe "script/knowledge_consolidation/measure.rb" do
+  # The fake model's answer per fact, by a word of the statement: aspects and themes; a statement
+  # with none of the words is left out of the answer.
+  let(:fact_rules) do
+    { "factory" => [ %w[testing], [ "factories" ] ], "fixture" => [ %w[testing], [ "test fixtures" ] ], "release" => [ %w[release], [] ],
+      "retry" => [ %w[implementation], [ "retry policy" ] ], "backup" => [ %w[deployment], %w[backup container] ],
+      "allowlist" => [ %w[configuration security], [ "host allowlist" ] ],
+      "billing" => [ %w[implementation frobnication], [ "synth billing", "invoice" ] ], "queue" => [ %w[implementation], [ "queue depth" ] ],
+      "search" => [ [ "user interface" ], %w[search] ], "checkout" => [ %w[implementation], [ "cart total" ] ] }
+  end
+  # Per entity, by a word of its description.
+  let(:entity_rules) do
+    { "rules" => [ %w[convention], [] ], "payments" => [ %w[implementation], %w[billing] ], "jobs" => [ %w[implementation], [ "background job" ] ],
+      "pending" => [ [], [] ], "lookup" => [ [ "user interface" ], %w[search] ], "tables" => [ [ "data model" ], %w[schema] ],
+      "shop" => [ %w[implementation], %w[checkout] ] }
+  end
+
   let(:dir) { Dir.mktmpdir("kc-measure") }
   let(:out) { StringIO.new }
   let(:err) { StringIO.new }
-  let(:vectors) { KnowledgeConsolidationSynth::Vectors.new }
-  # The fake model's paths, by a word of the statement; a statement with none is left out of the answer.
-  let(:paths) do
-    { "factory" => %w[testing factory], "fixture" => %w[testing fixture], "release" => [ "release" ], "docs" => [ "documentation" ],
-      "backup" => %w[deployment backup], "container" => %w[deployment container], "allowlist" => [ "security" ],
-      "convention" => [ "conventions" ], "alpha" => [ "synth alpha" ], "beta" => [ "synth beta" ], "gamma" => [ "synth gamma" ],
-      "checkout" => [ "synth checkout" ], "spec" => [ "testing" ] }
-  end
-  let(:placements) do
-    { "Search" => %w[deployment backup], "Worker" => [ "background job" ], "Mailer" => [ "background job" ],
-      "Notifier" => [ "background job" ], "Cli" => [], "Core" => [ "testing" ] }
-  end
-  let(:provider) { FakeProvider.new { |prompt, **| { ok: true, text: answer(prompt), error: nil, latency_ms: 1.0 } } }
+  let(:vectors) { KnowledgeConsolidationSynth::Vectors.new("test fixtures" => [ "fixture", 0.04 ]) }
+  let(:provider) { FakeProvider.new(name: "ollama") { |prompt, **| { ok: true, text: answer(prompt), error: nil, latency_ms: 1.0 } } }
   let(:tables) do
     %w[memory_entities memory_observations memory_relations maintenance_reports maintenance_report_rows maintenance_report_suppressions
        audit_logs change_sets settings]
@@ -52,72 +58,65 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
     out.truncate(0)
     out.rewind
     status = with_env("MEASURE_DIR" => dir) do
-      with_llm_provider(provider) { KnowledgeConsolidationMeasure::CLI.run(args, out: out, err: err, embed: vectors) }
+      with_llm_provider(provider) { KnowledgeConsolidationMeasure::CLI.run(args.map(&:to_s), out: out, err: err, embed: vectors) }
     end
     expect([ status, err.string ]).to eq([ 0, "" ])
     out.string
   end
 
-  # The answer a model would give: a path per statement it can place, a kind per statement.
+  # The answer a model would give: labels per statement or entity it knows a word of, a kind per statement.
   def answer(prompt)
-    if prompt.include?("You file the entities")
-      entries = prompt.scan(/^\[(\d+)\] (\{.*\})$/).map { |id, json| [ id.to_i, JSON.parse(json)["name"] ] }
-      return JSON.generate(entries.map { |id, name| { id: id, path: placements.find { |word, _| name.include?(word) }&.last || [] } })
+    entries = if prompt.include?("You label the entities")
+      prompt.scan(/^\[(\d+)\] (\{.*\})$/).filter_map do |id, json|
+        rule = entity_rules.find { |word, _| JSON.parse(json)["description"].include?(word) }&.last
+        rule && { id: id.to_i, aspects: rule[0], themes: rule[1] }
+      end
+    else
+      prompt.scan(/^\[(\d+)\] (.*)$/).filter_map do |id, text|
+        rule = fact_rules.find { |word, _| text.include?(word) }&.last
+        rule && { id: id.to_i, aspects: rule[0], themes: rule[1], kind: text.include?("release") ? "decision" : "rule" }
+      end
     end
-
-    entries = prompt.scan(/^\[(\d+)\] (.*)$/).filter_map do |id, text|
-      path = paths.find { |word, _| text.include?(word) }&.last
-      kind = text.include?("release") ? "decision" : "rule"
-      next { id: id.to_i, kind: kind } if prompt.start_with?("For each fact give its kind")
-
-      path && { id: id.to_i, path: path, kind: kind }
-    end
-    JSON.generate(facts: entries)
+    JSON.generate(answers: entries)
   end
 
   def facts!(entity, word, count, **attributes)
-    Array.new(count) { |index| fs_observe!(entity, "SynthApp #{word} note #{index} for #{entity.name}", **attributes) }
+    Array.new(count) { |index| fs_observe!(entity, "#{word} note #{index} of the synth app", **attributes) }
   end
 
   def build_synth_app
     @root = fs_project!("SynthApp")
-    @hub = fs_member!(@root, "SynthApp Conventions", "BestPractice")
-    facts!(@hub, "factory", 6)
-    facts!(@hub, "fixture", 6)
-    facts!(@hub, "release", 9)
+    @hub = fs_member!(@root, "SynthApp Conventions", "BestPractice", description: "holds the team rules")
+    { "factory" => 6, "fixture" => 6, "release" => 5 }.each { |word, count| facts!(@hub, word, count) }
     facts!(@hub, "release", 1, perspective: "experience")
-    facts!(@hub, "docs", 4)
-    facts!(@hub, "misc", 4)
-    @export = facts!(@root, "backup", 5).first
-    facts!(@root, "container", 5)
-    facts!(@root, "allowlist", 7)
-    facts!(@root, "convention", 4)
-    %w[alpha beta gamma].each { |word| facts!(@root, word, 1) }
-    @source = fs_fact!(@root, "SynthApp allowlist must name the reverse proxy")
+    { "retry" => 3, "misc" => 2 }.each { |word, count| facts!(@hub, word, count) }
+    @export = facts!(@root, "backup", 3).first
+    facts!(@root, "allowlist", 2)
+    @source = fs_fact!(@root, "the allowlist must name the reverse proxy")
     @outdated = facts!(@root, "allowlist", 1, status: "obsolete", obsoleted_at: Time.current, obsolescence_reason: "synth").first
-    @search = fs_member!(@root, "SynthApp Search", "Feature")
-    facts!(@search, "search", 2)
-    worker = fs_member!(@root, "SynthApp Worker")
-    facts!(fs_member!(worker, "SynthApp Worker Queue"), "queue", 1)
-    %w[Mailer Notifier Cli].each { |name| fs_member!(@root, "SynthApp #{name}") }
-    fs_member!(@root, "SynthLib", "Gem")
-    models = fs_member!(@root, "SynthApp Models")
-    fs_observe!(models, "SynthApp models scanned", source: "project_scan:synth:reconcile")
-    fs_member!(@root, MemoryEntity.create!(name: "SynthSub", entity_type: "Project"))
+    billing = fs_member!(@root, "SynthBilling", description: "payments and invoices")
+    facts!(billing, "billing", 3)
+    worker = fs_member!(@root, "SynthApp Worker", description: "runs jobs")
+    MemoryRelation.create!(from_entity: worker, to_entity: billing, relation_type: "depends_on")
+    facts!(fs_member!(worker, "SynthApp Worker Queue", description: "holds pending items"), "queue", 1)
+    @search = fs_member!(@root, "SynthApp Search", "Feature", description: "lookup of records")
+    facts!(@search, "search", 1)
+    models = fs_member!(@root, "SynthApp Models", description: "the tables")
+    fs_observe!(models, "models scanned", source: "project_scan:synth:reconcile")
     review_rows
   end
 
   def build_synth_shop
-    shop = fs_project!("SynthShop")
-    core = fs_member!(shop, "SynthShop Core")
-    facts!(core, "checkout", 12)
-    facts!(core, "spec", 10)
+    @shop = fs_project!("SynthShop")
+    core = fs_member!(@shop, "SynthShop Core", description: "the shop core")
+    facts!(core, "checkout", 4)
+    facts!(core, "factory", 2)
   end
 
   def review_rows
     row("fact_supersede", "approved", { "fact_observation_id" => @source.id, "observation_id" => @outdated.id, "signals" => { "distance" => 0.1 } })
-    row("fact_supersede", "active", { "fact_observation_id" => @source.id, "observation_id" => @export.id, "signals" => { "distance" => 0.41 } })
-    release = @hub.memory_observations.find_by!("content LIKE ?", "%release note 0%")
+    @example = row("fact_supersede", "active", { "fact_observation_id" => @source.id, "observation_id" => @export.id, "signals" => { "distance" => 0.41 } })
+    release = @hub.memory_observations.find_by!("content LIKE ?", "release note 0%")
     row("contradiction", "dismissed", { "observation_id_1" => release.id, "observation_id_2" => @search.memory_observations.first.id, "distance" => 0.2 })
     row("fact_supersede", "approved", { "fact_observation_id" => @source.id, "observation_id" => @export.id }, created_at: 40.days.ago)
   end
@@ -129,64 +128,97 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
 
   # The lines of item `number`, without its title.
   def section(text, number)
-    text.split(/^(?=\d+\. )/).find { |part| part.start_with?("#{number}. ") }.lines.drop(1).map(&:strip)
+    text.split(/^(?=\d+\. )/).find { |part| part.start_with?("#{number}. ") }.lines.drop(1).map(&:strip).reject(&:empty?)
   end
 
-  # A table's rows as hashes by column (a first cell may hold a space: "project 1").
-  def rows(text, number)
-    header, *rows = section(text, number).take_while { |line| !line.empty? }.select { |line| line.include?("  ") }.map(&:split)
-    rows.map { |cells| header.zip([ cells.first(cells.size - header.size + 1).join(" "), *cells.last(header.size - 1) ]).to_h }
+  # The rows, as hashes by column, of item `number`'s table whose header holds `column` (cells are two spaces apart).
+  def table(text, number, column)
+    lines = section(text, number)
+    start = lines.index { |line| line.split(/\s{2,}/).include?(column) }
+    header = lines[start].split(/\s{2,}/)
+    lines.drop(start + 1).map { |line| line.split(/\s{2,}/) }.take_while { |cells| cells.size == header.size }.map { |cells| header.zip(cells).to_h }
   end
 
-  # A table's rows by their first cell.
-  def table(text, number) = rows(text, number).to_h { |row| [ row.values.first, row ] }
-
-  # Item 1's row for a project and a batch type.
-  def batches(text, project, batch) = rows(text, 1).find { |row| row["project"] == project && row["batch"] == batch }
+  # The row whose first cells are `firsts`.
+  def row_of(text, number, column, *firsts) = table(text, number, column).find { |row| row.values.first(firsts.size) == firsts }
 
   def snapshot
     tables.to_h { |table| [ table, ActiveRecord::Base.connection.select_value("SELECT COUNT(*) FROM #{table}") ] }
           .merge(touched: [ MemoryEntity.maximum(:updated_at), MemoryObservation.maximum(:updated_at), MemoryRelation.maximum(:updated_at) ])
   end
 
-  it "prints items 1-11 as counts, own project first, and writes nothing" do
+  it "prints items 1-5 as counts for the own project, and writes nothing" do
     before = snapshot
-    text = measure("--project", "SynthApp")
+    text = measure("--project", "SynthApp", "--example-row", @example.id)
 
     expect(snapshot).to eq(before)
-    expect(text).to include("sent 5 of at most 300", "projects: 1 (own first)")
-    expect(batches(text, "own", "path")).to include("nodes_over_bar" => "2", "facts_over_bar" => "55", "batches" => "4", "sent" => "4",
-                                                   "failed" => "0", "answered" => "52")
-    expect(batches(text, "own", "place")).to include("batches" => "1", "answered" => "5")
-    expect(table(text, 2)["list 1"]).to include("facts" => "30", "topics_l1" => "3", "topics_l2" => "0", "depth" => "1", "leaf_min" => "4",
-                                                "leaf_median" => "10", "leaf_max" => "12", "in_place" => "4", "in_place_pct" => "13.3")
-    expect(table(text, 2)["list 2"]).to include("facts" => "25", "topics_l1" => "2", "in_place" => "3", "to_knowledge_child" => "4")
-    expect(table(text, 3)["own"]).to include("root_facts" => "25", "new_topic" => "18", "name_match" => "4", "of_which_knowledge_child" => "4",
-                                             "embedding_match" => "0", "in_place" => "3")
-    expect(table(text, 5)["area"]).to include("labels" => "9", "seed_by_key" => "6", "own" => "3", "own_no_vector" => "0", "seeds_unused" => "10")
-    expect(table(text, 5)["subtopic"]).to include("labels" => "4", "seed_by_key" => "4")
-    expect(section(text, 6).first).to match(/\Atopics 6; .* over MAX_TOPIC_NAME \(160\) 0\z/)
-    expect(table(text, 7)["own"]).to include("children" => "9", "excl_scan" => "1", "excl_dependency" => "1", "excl_project" => "1",
-                                             "excl_conventions" => "1", "eligible" => "5", "to_existing_topic" => "1", "to_new_topic" => "3",
-                                             "stay_no_path" => "1", "new_root_topics" => "1", "entity_only_topics" => "1", "moved_along" => "1",
-                                             "depth_before" => "2", "depth_after" => "3")
-    expect(section(text, 8).first).to include("rule 41, how_it_works 0, decision 9,", "work_log 1,", "includes 1 experience")
-    expect(section(text, 9).first).to eq("rows 2; a fact gone 0; found by a term 0")
-    expect(table(text, 9)["approved"]).to include("band" => "near", "rows" => "1", "today_le_0.20" => "1", "leaf_le_0.20" => "1")
-    expect(table(text, 9)["pending"]).to include("band" => "far", "today_le_0.20" => "0", "today_le_0.45" => "1", "leaf_le_0.45" => "0")
-    expect(section(text, 10).first).to include("rows 1;", "two holders today (the leaf scope drops them) 1;")
-    expect(table(text, 11)["own"]).to include("path_batches" => "4", "kind_batches" => "1", "placement_batches" => "1", "level2_topics" => "6",
-                                              "total" => "12", "complete" => "yes")
+    expect(text).to include("sent 3 of at most 300", "projects: 1 (own first)")
+    expect(row_of(text, 1, "prod_cloud", "own")).to include("prod_cloud" => "no", "facts" => "34", "measure_only" => "1", "entities" => "6",
+                                                           "fact_batches" => "2", "entity_batches" => "1", "sent" => "3", "not_asked" => "0",
+                                                           "facts_answered" => "32", "entities_answered" => "6", "status" => "complete")
+    expect(row_of(text, 1, "failed", "own")).to include("failed" => "0", "by_cloud" => "0", "by_local" => "3")
+    expect(section(text, 1).last).to eq("local probe: not run (the judge chain has no cloud entry: every batch above is the local model's)")
+    expect(row_of(text, 2, "answered", "own", "facts")).to include("answered" => "32", "none" => "0.0", "one" => "21.9", "two" => "59.4",
+                                                                   "three_plus" => "18.8", "with_aspect" => "100.0", "with_theme" => "78.1",
+                                                                   "two_themes" => "9.4", "aspect_and_theme" => "78.1")
+    expect(row_of(text, 2, "answered", "own", "entities")).to include("answered" => "6", "none" => "16.7", "two" => "66.7")
+    expect(row_of(text, 3, "seed_key", "own", "facts")).to include("themes" => "28", "distinct" => "8", "seed_key" => "13", "aspect_key" => "0",
+                                                                   "learned_key" => "1", "embedding" => "6", "new" => "8", "single_use" => "1",
+                                                                   "name_rule" => "3", "capped" => "1", "new_kept" => "3", "new_dropped" => "1",
+                                                                   "new_mean_per_batch" => "1.5", "new_max_per_batch" => "2", "aspects_outside" => "3")
+    expect(row_of(text, 3, "seed_key", "own", "entities")).to include("themes" => "4", "seed_key" => "3", "new" => "1", "new_kept" => "1")
+    expect(row_of(text, 3, "no_key", "own", "facts")).to include("no_key" => "14", "emb_le_0.05" => "6", "emb_le_0.05_margin" => "6",
+                                                                 "emb_le_0.15" => "6", "no_vector" => "0")
+    expect(section(text, 3)).to include("learned themes the bars would adopt (uses/holders/projects): start (10/3/2) 0; half (5/2/1) 0; double (20/6/4) 0")
+    expect(row_of(text, 4, "own_label", "own")).to include("entities" => "6", "own_label" => "5", "any_label" => "6", "root_children" => "5",
+                                                           "root_children_labelled" => "5", "facts_answered" => "32", "theme_by_inheritance_only" => "1",
+                                                           "scan_facts" => "1", "scan_facts_with_theme" => "1", "entity_labels" => "9",
+                                                           "repeat_hinted" => "0")
+    expect(table(text, 5, "largest_row")).to eq([ { "project" => "own", "list" => "L1", "facts" => "23", "labels" => "6", "rows" => "6",
+                                                    "largest_row" => "12", "no_own_label" => "2", "no_own_pct" => "8.7",
+                                                    "load_median_pct" => "26.1", "load_max_pct" => "52.2" } ])
   end
 
-  it "prints no fact text, label, entity or project name" do
-    text = measure("--set", "ADOPT_HOLDERS=1", "--set", "ADOPT_PROJECTS=1")
-    words = %w[testing factory fixture release documentation deployment backup container security background]
+  it "prints items 6-10 and the pass bars' inputs" do
+    text = measure("--project", "SynthApp", "--example-row", @example.id)
+
+    expect(section(text, 6).first).to eq("rows 2; a fact gone 0; not in the measured projects 0; both facts answered 2; found by a term 0")
+    expect(row_of(text, 6, "band", "approved", "near")).to include("rows" => "1", "today_le_0.20" => "1", "own_le_0.20" => "1",
+                                                                   "inherited_le_0.20" => "1", "any_le_0.20" => "1")
+    expect(row_of(text, 6, "band", "pending", "far")).to include("today_le_0.20" => "0", "today_le_0.45" => "1", "own_le_0.45" => "0",
+                                                                 "inherited_le_0.45" => "0", "any_le_0.45" => "0")
+    expect(section(text, 6)).to include("the example (pending, far), a candidate at 0.2/0.45: today no/yes; own no/no; inherited no/no; any no/no")
+    expect(row_of(text, 7, "share_own", "dismissed")).to include("rows" => "1", "share_own" => "0", "share_any" => "0", "kept_own" => "1",
+                                                                 "kept_inherited" => "1", "kept_any" => "0")
+    expect(row_of(text, 8, "entities", "factory", "all")).to include("projects" => "1", "facts" => "6", "entities" => "0")
+    expect(row_of(text, 8, "entities", "backup", "own")).to include("facts" => "3", "entities" => "0")
+    expect(row_of(text, 8, "entities", "migration", "all")).to include("projects" => "0", "facts" => "0")
+    expect(section(text, 9).first).to eq("rule 26, how_it_works 0, decision 5, location 0, fix 0, work_log 1, none 0 (work_log includes 1 experience facts)")
+    expect(row_of(text, 10, "summaries", "own")).to include("fact_batches" => "2", "entity_batches" => "1", "summaries" => "4", "total" => "7",
+                                                            "complete" => "yes")
+    expect(section(text, 10).last).to start_with("passes at CALLS_PER_RUN (60): all projects 1; the projects allowed to the cloud in production 0 (")
+    expect(section(text, 11)).to include(
+      a_string_starting_with("facts: score facts_sample.tsv, 29 facts"), a_string_starting_with("entities: score entities_sample.tsv, 6 answered"),
+      a_string_starting_with("mappings: score labels_sample.tsv, 1 of 1 themes"),
+      "fragmentation: theme assignments on facts on a seed or on a theme 3+ facts share 28 of 28 (100.0%; bar 70%): passed",
+      "fragmentation: new themes per 10 facts labelled 0.94 (3 new over 32 facts; bar 1.0): passed",
+      "long lists: L1 of own (23 facts): largest row 12 (bar 40), no own label 8.7% (bar 10%): passed",
+      "pairing, own: approved near pairs a candidate at 0.2, 1 of 1; the example a candidate at 0.45, no: passed",
+      "pairing: the narrowest way that passes (the variant R4-2 takes): own",
+      "calls: a full first pass of the projects allowed to the cloud in production 0 calls, 0 passes at CALLS_PER_RUN (bar 10): passed"
+    )
+  end
+
+  it "prints no fact text, learned label, entity or project name" do
+    text = measure
+    words = %w[testing fixture release deployment container security implementation invoice retry allowlist checkout billing schema convention note cart]
 
     expect(text).not_to match(/synth|graph.?mem/i)
     expect(text).not_to match(/\b(#{words.join('|')})\b/)
-    expect(text).to include("projects: 3 (own Project not found: none is labelled own)", "start (10/1/1) 1; half (5/1/1) 1; double (20/2/2) 0")
-    expect(table(text, 11).keys).to eq([ "project 1", "project 2", "project 3", "all" ])
+    expect(text).to include("projects: 2 (own Project not found: none is labelled own)")
+    expect(table(text, 1, "prod_cloud").map { |row| row["project"] }).to eq([ "project 1", "project 2" ])
+    expect(row_of(text, 8, "entities", "factory", "all")).to include("projects" => "2", "facts" => "8")
+    expect(table(text, 10, "summaries").map { |row| row["project"] }).to eq([ "project 1", "project 2", "all", "prod_cloud" ])
   end
 
   it "writes the samples and the labels to MEASURE_DIR only, readable by the owner alone" do
@@ -197,69 +229,115 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
     expect(files.map { |path| File.stat(path).mode & 0o777 }.uniq).to eq([ 0o600 ])
     expect(File.stat(File.dirname(files.first)).mode & 0o777).to eq(0o700)
     facts = File.readlines(files.first)
-    expect(facts.size).to eq(51)
-    expect(facts.first.split("\t")).to start_with("list", "fact_id", "kind", "path")
-    expect(File.read(files.first)).to include("SynthApp Conventions › testing")
-    expect(File.readlines(files[1]).size).to eq(6)
-    expect(File.read(files[1])).to include("SynthApp › background job")
+    expect(facts.size).to eq(30)
+    expect(facts.first.split("\t")).to start_with("list", "fact_id", "entity", "kind", "aspects", "themes")
+    expect(File.read(files.first)).to include("SynthApp Conventions", "testing\tfixture\ttest fixtures")
+    expect(File.readlines(files[1]).size).to eq(7)
+    expect(File.read(files[2]).lines.last.split("\t").first(2)).to eq([ "test fixtures", "fixture" ])
+    expect(File.readlines(files[3]).size).to eq(21)
     expect(File.readlines(files.last).size).to eq(4)
   end
 
-  it "answers a rerun from the cache, and stops at --max-calls" do
+  it "answers a rerun from the cache, never from an answer to another prompt version, and stops at --max-calls" do
     measure("--project", "SynthApp")
-    expect(provider.calls.size).to eq(5)
+    expect(provider.calls.size).to eq(3)
+    key = KnowledgeConsolidationMeasure::ScratchStore.key("answer", "labels-1", "ollama", "chain", provider.calls.first.prompt)
+    expect(KnowledgeConsolidationMeasure::ScratchStore.new(dir).cached(:answers)[key]).to include("p" => "ollama")
 
     again = measure("--project", "SynthApp")
-    expect(provider.calls.size).to eq(5)
+    expect(provider.calls.size).to eq(3)
     expect(again).to include("sent 0 of at most 300")
-    expect(batches(again, "own", "path")).to include("cached" => "4", "sent" => "0")
+    expect(row_of(again, 1, "prod_cloud", "own")).to include("cached" => "3", "sent" => "0", "status" => "complete")
+    expect(row_of(again, 1, "failed", "own")).to include("by_local" => "3")
 
-    capped = FakeProvider.new { |prompt, **| { ok: true, text: answer(prompt), error: nil, latency_ms: 1.0 } }
+    old = FakeProvider.new(name: "ollama") { |prompt, **| { ok: true, text: answer(prompt), error: nil, latency_ms: 1.0 } }
     FileUtils.rm_rf(File.join(dir, "cache"))
-    text = measure("--project", "SynthApp", "--max-calls", "1", provider: capped)
-    expect(capped.calls.size).to eq(1)
-    expect(text).to include("stopped: cap")
-    expect(table(text, 11)["own"]).to include("complete" => "no")
+    store = KnowledgeConsolidationMeasure::ScratchStore.new(dir)
+    provider.calls.each { |call| store.remember(:answers, KnowledgeConsolidationMeasure::ScratchStore.key("answer", "ollama", call.prompt), answer(call.prompt)) }
+    capped = measure("--project", "SynthApp", "--max-calls", "1", provider: old)
+    expect(old.calls.size).to eq(1)
+    expect(capped).to include("stopped: cap")
+    expect(row_of(capped, 1, "prod_cloud", "own")).to include("sent" => "1", "not_asked" => "2", "status" => "cap")
+    expect(row_of(capped, 10, "summaries", "own")).to include("complete" => "no")
   end
 
   it "sends nothing with --dry-llm and still counts the batches of a full first pass" do
-    text = measure("--project", "SynthApp", "--dry-llm", "--kind-batches")
+    text = measure("--project", "SynthApp", "--dry-llm")
 
     expect(provider.calls).to be_empty
     expect(text).to include("dry run, nothing sent")
-    expect(batches(text, "own", "path")).to include("batches" => "4", "not_asked" => "4", "answered" => "0")
-    expect(batches(text, "own", "kind")).to include("batches" => "1", "not_asked" => "1")
-    expect(table(text, 11)["own"]).to include("path_batches" => "4", "kind_batches" => "1", "level2_topics" => "0")
+    expect(row_of(text, 1, "prod_cloud", "own")).to include("fact_batches" => "2", "entity_batches" => "1", "not_asked" => "3",
+                                                           "facts_answered" => "0", "status" => "dry")
+    expect(row_of(text, 10, "summaries", "own")).to include("fact_batches" => "2", "entity_batches" => "1", "summaries" => "0", "total" => "3")
   end
 
-  it "asks the kind-only batches last with --kind-batches" do
-    text = measure("--project", "SynthApp", "--kind-batches")
+  it "stops a project after three failures in a row, counts them by class, never the message, and goes on with the next project" do
+    log = fs_project!("SynthLog")
+    facts!(fs_member!(log, "SynthLog Store", description: "stores lines"), "log line", 45)
+    sent = 0
+    failing = FakeProvider.new(name: "ollama") do |prompt, **|
+      next { ok: true, text: answer(prompt), error: nil, latency_ms: 1.0 } unless prompt.include?("log line")
 
-    expect(provider.calls.size).to eq(6)
-    expect(provider.calls.last.prompt).to start_with("For each fact give its kind")
-    expect(section(text, 8).first).to include("rule ")
-  end
+      sent += 1
+      raise Timeout::Error, "SynthLog secret statement" if sent == 3
 
-  it "counts a failing model by error class, never its message, and stops after three failures in a row" do
-    failing = FakeProvider.new { |*| raise "SynthApp secret statement" }
-    text = measure("--project", "SynthApp", provider: failing)
+      { ok: true, text: sent == 1 ? "  " : "synth, not JSON", error: nil, latency_ms: 1.0 }
+    end
+    text = measure(provider: failing)
 
-    expect(failing.calls.size).to eq(3)
-    expect(text).to include("stopped: llm_unavailable")
+    expect(sent).to eq(3)
+    expect(text).to include("projects stopped after 3 failures in a row: 1", "llm errors: Timeout::Error 1")
     expect(text).not_to include("secret")
+    expect(row_of(text, 1, "prod_cloud", "project 1")).to include("fact_batches" => "3", "entity_batches" => "1", "sent" => "3",
+                                                                 "not_asked" => "1", "status" => "stopped")
+    expect(row_of(text, 1, "failed", "project 1")).to include("failed" => "3", "empty" => "1", "parse" => "1", "timeout" => "1", "refused" => "0")
+    expect(table(text, 1, "prod_cloud").map { |row| row["status"] }).to eq(%w[stopped complete complete])
+  end
+
+  context "with a cloud entry before the local model" do
+    let(:cloud) { FakeProvider.new(name: "agent_cli", cloud: true) { |prompt, **| { ok: true, text: answer(prompt), error: nil, latency_ms: 1.0 } } }
+
+    before do
+      AppSettings.llm_chain_judge = "agent_cli,ollama"
+      Llm::Registry.override(:agent_cli, cloud)
+    end
+
+    it "counts the answers by provider, and sends the local probe of a project production keeps off the cloud to the local model only" do
+      [ @root, @shop ].each { |root| root.update!(cloud_allowed: true) }
+      text = measure("--production-cloud-off", @shop.id)
+
+      expect(table(text, 1, "prod_cloud").map { |row| row.values_at("project", "prod_cloud", "copy_cloud") }).to eq([ [ "project 1", "yes", "yes" ],
+                                                                                                                       [ "project 2", "no", "yes" ] ])
+      expect(table(text, 1, "failed").map { |row| row.values_at("project", "by_cloud", "by_local") }).to eq([ [ "project 1", "3", "0" ], [ "project 2", "2", "0" ] ])
+      expect(section(text, 1).last).to start_with("local probe on project 2 (production keeps it off the cloud; the cloud refused for these calls): " \
+                                                  "batches 1, sent 1, cached 0, usable answers 1 (by_local 1, by_cloud 0)")
+      expect([ cloud.calls.size, provider.calls.size ]).to eq([ 5, 1 ])
+      expect(row_of(text, 10, "summaries", "prod_cloud")).to include("total" => "7")
+    end
+
+    it "counts a cloud refusal as its own class when the chain has no local entry" do
+      AppSettings.llm_chain_judge = "agent_cli"
+      @root.update!(cloud_allowed: true)
+      text = measure
+
+      expect(row_of(text, 1, "failed", "project 1")).to include("failed" => "0", "by_cloud" => "3")
+      expect(row_of(text, 1, "failed", "project 2")).to include("failed" => "2", "refused" => "2", "by_cloud" => "0")
+      expect(text).to include("failure codes: cloud_not_allowed 2")
+      expect(provider.calls).to be_empty
+    end
   end
 
   it "takes this repository's own Project first when no --project is given" do
     own = fs_project!(Rails.application.class.module_parent_name.underscore)
     fs_observe!(own, "synth own note")
+    store = KnowledgeConsolidationMeasure::ScratchStore.new(dir)
     runner = KnowledgeConsolidationMeasure::Runner.new(
       config: KnowledgeConsolidationMeasure::Config.from(env: {}), options: { max_calls: 0, dry_llm: true }, client: nil,
-      embedder: KnowledgeConsolidationMeasure::Embedder.new(embed: nil, store: KnowledgeConsolidationMeasure::ScratchStore.new(dir), model: "m"),
-      store: KnowledgeConsolidationMeasure::ScratchStore.new(dir), chain: "ollama", request_options: {}
+      embedder: KnowledgeConsolidationMeasure::Embedder.new(embed: nil, store: store, model: "m"), store: store, chain: "ollama", request_options: {}
     )
 
     runs = KnowledgeConsolidationMeasure::Guard.read_only { runner.call }.runs
     expect(runs.map { |run| [ run.label, run.data.root.id ] }.first).to eq([ "own", own.id ])
-    expect(runs.map(&:label)).to eq([ "own", "project 1", "project 2", "project 3" ])
+    expect(runs.map(&:label)).to eq([ "own", "project 1", "project 2" ])
   end
 end

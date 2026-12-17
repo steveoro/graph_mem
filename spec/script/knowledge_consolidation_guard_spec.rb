@@ -5,7 +5,7 @@ require "open3"
 require "tmpdir"
 require Rails.root.join("script/knowledge_consolidation/cli").to_s
 
-# R4-0's guards (docs/plans/knowledge-consolidation-plan.md, "R4-0: the measuring run"): checked before
+# R4-0's guards (docs/plans/knowledge-consolidation-plan.md, "R4-0: the measuring run for labels"): checked before
 # anything else. The run aborts in production and on any database whose name doesn't end in _r4copy,
 # refuses a MEASURE_DIR inside the repository, and runs with writes refused inside a transaction that
 # is always rolled back.
@@ -103,9 +103,12 @@ RSpec.describe "script/knowledge_consolidation guards" do
       allow(guard).to receive(:database_name).and_return("graph_mem_r4copy")
 
       expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --frobnicate], out: out, err: err)).to eq(2)
-      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --set SYNTH_BAR=3], out: out, err: err)).to eq(2)
-      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --set SPLIT_BAR=zero], out: out, err: err)).to eq(2)
-      expect(err.string).to include("SYNTH_BAR").and include("SPLIT_BAR must be")
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --kind-batches], out: out, err: err)).to eq(2)
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --set SPLIT_BAR=20], out: out, err: err)).to eq(2)
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --set MAX_THEMES=zero], out: out, err: err)).to eq(2)
+      expect(KnowledgeConsolidationMeasure::CLI.run(%w[--dry-llm --production-cloud-off 7,synth], out: out, err: err)).to eq(2)
+      expect(err.string).to include("SPLIT_BAR").and include("MAX_THEMES must be").and include("--production-cloud-off takes Project root ids")
+      expect(out.string).to eq("")
     end
 
     it "aborts through bin/rails runner on the test database" do

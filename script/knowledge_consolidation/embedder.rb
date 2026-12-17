@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidationMeasure
-  # Label vectors for the mapping and the topic reuse (plan items 2 and 3). Labels are new text, so
+  # Label vectors for the mapping by embedding (plan item 4). Labels are new text, so
   # they have no stored vector: each text is embedded once through the given callable
   # (EmbeddingService#embed, the copy's embedding endpoint), then read from the scratch cache, so a
   # rerun doesn't ask again. The first failure turns embedding off for the rest of the run.

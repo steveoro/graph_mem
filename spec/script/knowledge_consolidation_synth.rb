@@ -3,8 +3,8 @@
 # Synthetic stand-ins for the knowledge consolidation measuring specs
 # (spec/script/knowledge_consolidation_*_spec.rb): no LLM, no embedding endpoint.
 module KnowledgeConsolidationSynth
-  # Distances between labels, read from a table by label (a framed label's text before its comma, a
-  # topic text's last " › " part); 1.0 for any other pair. Stands in for the Embedder.
+  # Distances between labels, read from a table by label (a framed label's text before its comma);
+  # 1.0 for any other pair. Stands in for the Embedder.
   class Distances
     # @param table [Hash{Array(String, String) => Float}]
     def initialize(table)
@@ -16,7 +16,7 @@ module KnowledgeConsolidationSynth
 
     private
 
-    def label(text) = text.split(",").first.split(" › ").last
+    def label(text) = text.split(",").first
   end
 
   # Vectors for the real Embedder: one axis per label (as Distances reads it), and a label of `near`
@@ -33,7 +33,7 @@ module KnowledgeConsolidationSynth
     # @param text [String]
     # @return [Array<Float>]
     def call(text)
-      label = text.split(",").first.split(" › ").last
+      label = text.split(",").first
       partner, distance = @near[label]
       return axis(label) unless partner
 

@@ -10,8 +10,8 @@ module KnowledgeConsolidationMeasure
   # may hold real fact text, so folders are 0700 and files 0600.
   #
   #   store = ScratchStore.new("/tmp/graph_mem_r4_measure")
-  #   store.cached(:answers)                 # => { "<sha>" => "[{\"id\": 7, ...}]" }
-  #   store.remember(:answers, sha, text)
+  #   store.cached(:answers)                 # => { "<sha>" => { "t" => "[{\"id\": 7, ...}]", "p" => "ollama" } }
+  #   store.remember(:answers, sha, { "t" => text, "p" => provider })
   #   store.write_tsv("facts.tsv", %w[id text], rows) # => the file's path
   class ScratchStore
     CACHES = { answers: "answers.jsonl", vectors: "vectors.jsonl" }.freeze

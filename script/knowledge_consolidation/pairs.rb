@@ -1,16 +1,15 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidationMeasure
-  # Items 9 and 10: the review rows of the last WINDOW_DAYS, read only. An "outdated by a fact" pair is
-  # re-run with the leaf scope (plan item 7): it stays a candidate when the observation sits on the
-  # source fact's holder after the dry run, or on a Topic under it (item 3's ancestor rule keeps those
-  # related), within the distance; a pair a search term found stays one (the term search stays
-  # project-wide). A contradiction pair is dropped by the leaf scope unless one fact's holder is the
-  # other's, or a Topic under it.
+  # Items 6 and 7: the review rows of the last WINDOW_DAYS, read only, re-run under "share a theme"
+  # (plan item 7): two facts pair only when they share a theme, if both have one; a fact with none pairs
+  # as today. Three ways (LabelReader::WAYS): own themes; own and inherited themes; any label. An
+  # "outdated" pair a search term found stays a candidate (Candidate#unrelated? lets it through); the
+  # others stay one within the distance and when they pair.
   #
   #   pairs = Pairs.load(now: Time.current)
   #   pairs.fact_ids # => Set[…], loaded as measure-only facts when inactive
-  #   pairs.measure(locate) # => per-row results; `locate` maps a fact id to its node after the dry run
+  #   pairs.measure(reader) # => per-row results
   class Pairs
     WINDOW_DAYS = 28
     KINDS = %w[fact_supersede contradiction].freeze
@@ -73,36 +72,36 @@ module KnowledgeConsolidationMeasure
       self
     end
 
-    # @param locate [#call] fact id → [node after the dry run (TopicTree::Node), or nil when the fact is gone]
-    # @param holders [Hash{Integer => Integer}] fact id → its entity id today
-    # @return [Array<Hash>] per pair: `pair`, `missing`, `same_holder_today`, `in_leaf`, and per bar
-    #   `today` / `leaf` (fact_supersede: still a candidate)
-    def measure(locate, holders)
+    # @param reader [LabelReader]
+    # @return [Array<Hash>] per pair: `pair`, `gone` (a fact no longer exists), `measured` (a fact is in a
+    #   measured project), `answered` (both facts answered); when measured, per way `{ share:, kept: }`
+    #   and per bar `{ today:, <way>: }` (still a candidate)
+    def measure(reader)
+      existing = MemoryObservation.where(id: fact_ids.to_a).pluck(:id).to_set
       @pairs.map do |pair|
-        first_node = locate.call(pair.first)
-        second_node = locate.call(pair.second)
-        missing = first_node.nil? || second_node.nil?
-        result = { pair: pair, missing: missing, same_holder_today: !missing && holders[pair.first] == holders[pair.second] }
-        next result if missing
+        ids = [ pair.first, pair.second ]
+        gone = ids.any? { |id| id.nil? || !existing.include?(id) }
+        result = { pair: pair, gone: gone, measured: !gone && ids.any? { |id| reader.located?(id) }, answered: ids.all? { |id| reader.answered?(id) } }
+        next result unless result[:measured]
 
-        in_leaf = pair.kind == "fact_supersede" ? in_leaf?(first_node, second_node) : in_leaf?(first_node, second_node) || in_leaf?(second_node, first_node)
-        result.merge(in_leaf: in_leaf, **BARS.to_h { |bar| [ bar, candidate(pair, bar, in_leaf) ] })
+        ways = LabelReader::WAYS.to_h { |way| [ way, pairing(reader, pair, way) ] }
+        result.merge(ways: ways, **BARS.to_h { |bar| [ bar, candidates(pair, bar, ways) ] })
       end
-    end
-
-    # @param holder [TopicTree::Node] the source fact's
-    # @param other [TopicTree::Node] the observation's
-    # @return [Boolean] the other sits on the holder or on a Topic under it
-    def in_leaf?(holder, other)
-      other.equal?(holder) || other.topic_ancestors.any? { |topic| topic.equal?(holder) } ||
-        (other.topic? && other.top.equal?(holder))
     end
 
     private
 
-    def candidate(pair, bar, in_leaf)
+    # @return [Hash] `share` (both have keys and share one) and `kept` (they pair: share one, or either has none)
+    def pairing(reader, pair, way)
+      first = reader.fact_keys(pair.first, way)
+      second = reader.fact_keys(pair.second, way)
+      share = first.intersect?(second)
+      { share: share, kept: share || first.empty? || second.empty? }
+    end
+
+    def candidates(pair, bar, ways)
       today = pair.term || (!pair.distance.nil? && pair.distance <= bar)
-      { today: today, leaf: pair.term || (today && in_leaf) }
+      { today: today, **ways.transform_values { |way| pair.term || (today && way[:kept]) } }
     end
 
     def stored_distance(first, second)

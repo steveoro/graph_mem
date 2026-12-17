@@ -1,48 +1,57 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidationMeasure
-  # The seed vocabulary, the label rules and the mapping of an answer's label onto the vocabulary
-  # (plan item 2, "The topic vocabulary"), with no LLM call: by key, else by embedding within
-  # LABEL_SHARE_DISTANCE when the second nearest seed is VARIANT_MARGIN farther, else the label is its own.
-  # R4-0 has no `topic_labels` table, so the vocabulary is the seed alone.
+  # The topic vocabulary of a dry run (plan items 2 and 4): the seed's 16 aspects (a closed list) and
+  # 32 themes, plus the themes the run's answers make, kept in memory (R4-0 has no `topic_labels`
+  # table). An answer's theme maps with no LLM call: by key onto any label (a seed theme, an aspect,
+  # a theme learned earlier in the run), else by embedding onto a seed theme within
+  # LABEL_SHARE_DISTANCE when the second nearest is VARIANT_MARGIN farther, else it is new. No learned
+  # theme is adopted during the run, so the embedding targets are the seed's themes only.
   #
   #   vocabulary = Vocabulary.new(config: config, embedder: embedder)
   #   Vocabulary.clean_label(" Test  Factories ") # => "test factories"
   #   Vocabulary.key("User factories")            # => "user factory"
-  #   vocabulary.map("tests").how                 # => :embedding (onto "testing"), :key or :own
+  #   vocabulary.map("factories").how             # => :seed_key (also :aspect_key, :learned_key, :embedding, :new)
+  #   vocabulary.learn("retry policy")            # => #<data Label key="retry policy", group=:theme, source=:learned>
   class Vocabulary
-    AREAS = [ "architecture", "implementation", "testing", "deployment", "convention", "data model", "security",
-              "performance", "configuration", "documentation", "release", "ci", "dependency", "monitoring",
-              "user interface", "api" ].freeze
-    SUBTOPICS = [ "factory", "fixture", "mock", "migration", "schema", "validation", "routing", "controller", "view",
-                  "background job", "scheduling", "cache", "search", "authentication", "authorization", "logging",
-                  "error handling", "email", "file upload", "localization", "command line", "container", "backup",
-                  "environment variable", "secret", "linting", "code review", "changelog", "versioning", "branching",
-                  "pull request", "upgrade" ].freeze
-    SEEDS = (AREAS + SUBTOPICS).freeze
+    ASPECTS = [ "architecture", "implementation", "testing", "deployment", "convention", "data model", "security",
+                "performance", "configuration", "documentation", "release", "ci", "dependency", "monitoring",
+                "user interface", "api" ].freeze
+    THEMES = [ "factory", "fixture", "mock", "migration", "schema", "validation", "routing", "controller", "view",
+               "background job", "scheduling", "cache", "search", "authentication", "authorization", "logging",
+               "error handling", "email", "file upload", "localization", "command line", "container", "backup",
+               "environment variable", "secret", "linting", "code review", "changelog", "versioning", "branching",
+               "pull request", "upgrade" ].freeze
+    SEEDS = (ASPECTS + THEMES).freeze
     # The kinds, as stored (`KnowledgeConsolidation::KINDS` in R4-1a).
     KINDS = %w[rule how_it_works decision location fix work_log].freeze
     MAX_LABEL = 40
-    # The alias separators and the path separator: never inside a label.
-    FORBIDDEN = [ "|", ",", ";", " › " ].freeze
-    PATH_SEPARATOR = " › "
-    # Distances item 5 counts the embedding mapping at.
+    # They separate lists in prompts and on the page: never inside a label.
+    FORBIDDEN = [ "|", ",", ";" ].freeze
+    # Distances item 3 counts the mapping by embedding at.
     MAPPING_DISTANCES = [ 0.05, 0.10, 0.15 ].freeze
+    # How an answer's theme maps (Mapping#how).
+    HOWS = %i[seed_key aspect_key learned_key embedding new].freeze
 
-    # @!attribute label [String] the answer's label
-    # @!attribute key [String] its key
-    # @!attribute target [String, nil] the seed it maps onto (nil when it is its own)
-    # @!attribute how [Symbol] :key, :embedding or :own
-    # @!attribute nearest [String, nil] the nearest seed by embedding (nil without vectors, or for :key)
-    # @!attribute distance [Float, nil] the nearest seed's distance
-    # @!attribute second [Float, nil] the second nearest seed's distance
-    Mapping = Data.define(:label, :key, :target, :how, :nearest, :distance, :second) do
-      # @return [String] the form a Topic is named with: the seed's, else the label's own
-      def form = target || label
+    # One label: a seed (aspect or theme) or a theme the run learned.
+    Label = Data.define(:key, :label, :group, :source) do
+      # @return [Boolean]
+      def seed? = source == :seed
 
-      # @return [String] the key Topics compare by
-      def form_key = Vocabulary.key(form)
+      # @return [Boolean]
+      def theme? = group == :theme
+    end
 
+    # How one answer's theme reads in the vocabulary as it was when the batch was answered.
+    #
+    # @!attribute theme [String] the answer's form
+    # @!attribute key [String]
+    # @!attribute how [Symbol] one of HOWS
+    # @!attribute target [Label, nil] the label it maps onto (nil when :new)
+    # @!attribute nearest [Label, nil] the nearest seed theme by embedding (nil when matched by key, or without vectors)
+    # @!attribute distance [Float, nil] its distance
+    # @!attribute second [Float, nil] the second nearest seed theme's distance
+    Mapping = Data.define(:theme, :key, :how, :target, :nearest, :distance, :second) do
       # @param distance [Float]
       # @param margin [Float, nil] nil: no margin rule
       # @return [Boolean] whether the embedding would map it at that distance
@@ -51,6 +60,9 @@ module KnowledgeConsolidationMeasure
 
         margin.nil? || second.nil? || (second - self.distance) >= margin
       end
+
+      # @return [Boolean] matched by key (a seed, an aspect or a learned theme)
+      def by_key? = %i[seed_key aspect_key learned_key].include?(how)
     end
 
     # @param raw [Object] one label of an answer
@@ -64,16 +76,6 @@ module KnowledgeConsolidationMeasure
       return nil if FORBIDDEN.any? { |separator| label.include?(separator) }
 
       label
-    end
-
-    # @param raw [Object] an answer's path
-    # @param depth [Integer] MAX_TOPIC_DEPTH
-    # @return [Array<String>, nil] its first `depth` valid labels; nil when none is valid
-    def self.clean_path(raw, depth)
-      return nil unless raw.is_a?(Array)
-
-      labels = raw.filter_map { |label| clean_label(label) }.first(depth)
-      labels.empty? ? nil : labels
     end
 
     # @param raw [Object] an answer's kind
@@ -91,30 +93,58 @@ module KnowledgeConsolidationMeasure
     def self.key(label) = FactKeywords::LlmWords.key(label)
 
     # @param config [Config]
-    # @param embedder [Embedder]
+    # @param embedder [Embedder, #distance]
     def initialize(config:, embedder:)
       @config = config
       @embedder = embedder
-      @by_key = SEEDS.index_by { |seed| self.class.key(seed) }
-      @mappings = {}
-    end
-
-    # @param seed [String]
-    # @return [Symbol] :area or :subtopic
-    def group_of(seed) = AREAS.include?(seed) ? :area : :subtopic
-
-    # @param label [String] a clean label
-    # @return [Mapping] cached by key
-    def map(label)
-      key = self.class.key(label)
-      @mappings[key] ||= begin
-        seed = @by_key[key]
-        seed ? Mapping.new(label: label, key: key, target: seed, how: :key, nearest: nil, distance: nil, second: nil) : by_embedding(label, key)
+      @labels = SEEDS.to_h do |seed|
+        [ self.class.key(seed), Label.new(key: self.class.key(seed), label: seed, group: ASPECTS.include?(seed) ? :aspect : :theme, source: :seed) ]
       end
+      @nearest = {}
     end
 
-    # @return [Array<Mapping>] every label mapped so far
-    def mappings = @mappings.values
+    # @return [Array<Label>] every label: the seeds, then the learned themes in the order learned
+    def labels = @labels.values
+
+    # @return [Array<Label>] the themes the run learned
+    def learned = labels.reject(&:seed?)
+
+    # @param key [String]
+    # @return [Label, nil]
+    def fetch(key) = @labels[key]
+
+    # @param raw [String] a clean label
+    # @return [Label, nil] the aspect with that key (aspects are closed: nothing else is one)
+    def aspect(raw)
+      label = @labels[self.class.key(raw)]
+      label if label&.group == :aspect
+    end
+
+    # @param key [String]
+    # @return [Boolean] the key of a seed, aspect or theme
+    def seed_key?(key) = @labels[key]&.seed? || false
+
+    # @param theme [String] a clean theme
+    # @return [Mapping] against the vocabulary as it is now
+    def map(theme)
+      key = self.class.key(theme)
+      found = @labels[key]
+      if found
+        how = found.seed? ? (found.theme? ? :seed_key : :aspect_key) : :learned_key
+        return Mapping.new(theme: theme, key: key, how: how, target: found, nearest: nil, distance: nil, second: nil)
+      end
+
+      nearest, distance, second = nearest_seed_theme(theme, key)
+      mapping = Mapping.new(theme: theme, key: key, how: :new, target: nil, nearest: nearest, distance: distance, second: second)
+      mapping.maps_at?(@config.label_share_distance, @config.variant_margin) ? mapping.with(how: :embedding, target: nearest) : mapping
+    end
+
+    # @param theme [String] a clean theme no label has
+    # @return [Label] the new theme (a `counting` row, `source: learned`, in R4-1a), or the label its key has
+    def learn(theme)
+      key = self.class.key(theme)
+      @labels[key] ||= Label.new(key: key, label: theme, group: :theme, source: :learned)
+    end
 
     # @param left [String] a clean label
     # @param right [String] a clean label
@@ -125,14 +155,14 @@ module KnowledgeConsolidationMeasure
 
     private
 
-    def by_embedding(label, key)
-      ranked = SEEDS.filter_map { |seed| (distance = label_distance(label, seed)) && [ seed, distance ] }.sort_by { |seed, distance| [ distance, seed ] }
-      nearest, distance = ranked.first
-      second = ranked[1]&.last
-      mapping = Mapping.new(label: label, key: key, target: nil, how: :own, nearest: nearest, distance: distance, second: second)
-      return mapping unless mapping.maps_at?(@config.label_share_distance, @config.variant_margin)
-
-      mapping.with(target: nearest, how: :embedding)
+    # @return [Array(Label, Float, Float)] the nearest seed theme, its distance and the second nearest's; nils without vectors
+    def nearest_seed_theme(theme, key)
+      @nearest[key] ||= begin
+        ranked = labels.select { |label| label.seed? && label.theme? }
+                       .filter_map { |label| (distance = label_distance(theme, label.label)) && [ label, distance ] }
+                       .sort_by { |label, distance| [ distance, label.key ] }
+        [ ranked.dig(0, 0), ranked.dig(0, 1), ranked.dig(1, 1) ]
+      end
     end
   end
 end

@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
-# R4-0, the measuring run of the knowledge consolidation plan (docs/plans/knowledge-consolidation-plan.md,
-# "R4-0: the measuring run"): Level 0, the split and the entity placement as a dry run in memory, on a
-# copy of production restored into a scratch database whose name ends in `_r4copy`. It aborts in
-# production and on any other database, writes nothing to the database (writes refused, and a
-# transaction always rolled back), and prints counts only; the samples and the labels go to files in
-# MEASURE_DIR, outside the repository.
+# R4-0, the measuring run for labels of the knowledge consolidation plan
+# (docs/plans/knowledge-consolidation-plan.md, "R4-0: the measuring run for labels"): Level 0 (labels
+# and a kind per fact) and the entity labels as a dry run in memory, on a copy of production restored
+# into a scratch database whose name ends in `_r4copy`. It aborts in production and on any other
+# database, writes nothing to the database (writes refused, and a transaction always rolled back), and
+# prints counts only; the samples and the labels go to files in MEASURE_DIR, outside the repository.
 #
-#   MEASURE_DIR=<scratch folder> bin/rails runner script/knowledge_consolidation/measure.rb --max-calls 60
+#   MEASURE_DIR=<scratch folder> bin/rails runner script/knowledge_consolidation/measure.rb --max-calls 400 \
+#     --production-cloud-off <ids> --example-row <id>
 #   bin/rails runner script/knowledge_consolidation/measure.rb --dry-llm
 #   bin/rails runner script/knowledge_consolidation/measure.rb --help
 #

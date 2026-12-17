@@ -1,29 +1,37 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidationMeasure
-  # Wires one measuring run (plan, "R4-0: the measuring run"): per project, own first, Level 0 for the
-  # nodes over the bar (biggest first) and their split, then the root's direct children; with
-  # --kind-batches, the kind-only batches last; then the review pairs. Reads only; the CLI wraps it in
-  # Guard.read_only.
+  # Wires one measuring run (plan, "R4-0: the measuring run for labels"): per project, this
+  # repository's own first and then the others by size, the fact batches (Level 0: labels and a kind),
+  # then the entity batches (labels, with the neighbours' hint); for one project production keeps off
+  # the cloud, the local model's first PROBE_BATCHES fact batches with the cloud refused for those calls;
+  # then the review pairs. Reads only; the CLI wraps it in Guard.read_only.
   #
-  #   result = Runner.new(config: config, options: options, client: client, embedder: embedder, store: store).call
+  #   result = Runner.new(config: config, options: options, client: client, embedder: embedder, store: store, chain: "ollama",
+  #                       request_options: {}).call
   #   result.runs.first.label # => "own"
   class Runner
     # One project's dry run.
-    Run = Struct.new(:label, :data, :tree, :answers, :over, :placement, keyword_init: true)
+    #
+    # @!attribute label [String] "own" or "project N"
+    # @!attribute data [GraphReader::Project]
+    # @!attribute copy_cloud [Boolean] the copy's gate for the project (cloud_allowed)
+    # @!attribute prod_cloud [Boolean] allowed to the cloud in production (the copy's gate, less --production-cloud-off)
+    # @!attribute probe [Boolean] the local probe ran on it
+    Run = Struct.new(:label, :data, :copy_cloud, :prod_cloud, :probe, keyword_init: true)
     # @!attribute runs [Array<Run>]
     # @!attribute pairs [Array<Hash>] Pairs#measure's rows
     # @!attribute own [Boolean] whether this repository's own Project was found
     # @!attribute vocabulary [Vocabulary]
+    # @!attribute labeller [Labeller]
+    # @!attribute reader [LabelReader]
     # @!attribute asker [Asker]
-    Result = Data.define(:runs, :pairs, :own, :vocabulary, :asker)
-    # Stands in for an entity outside every split node, for the pairs.
-    Loose = Data.define(:id, :name)
-    # Labels a Level 0 prompt's "Topics so far" shows at most.
-    MAX_TOPICS_SO_FAR = 40
+    Result = Data.define(:runs, :pairs, :own, :vocabulary, :labeller, :reader, :asker)
+    # The local model's batches the probe sends (plan, R4-0 "Order").
+    PROBE_BATCHES = 5
 
     # @param config [Config]
-    # @param options [Hash] :project, :dry_llm, :kind_batches, :max_calls
+    # @param options [Hash] :project, :dry_llm, :max_calls, :production_cloud_off (root ids), :cloud_chain
     # @param client [#generate]
     # @param embedder [Embedder]
     # @param store [ScratchStore]
@@ -34,22 +42,24 @@ module KnowledgeConsolidationMeasure
       @config = config
       @options = options
       @vocabulary = Vocabulary.new(config: config, embedder: embedder)
+      @labeller = Labeller.new(vocabulary: @vocabulary, config: config)
       @asker = Asker.new(client: client, store: store, max_calls: options.fetch(:max_calls), dry: options[:dry_llm], chain: chain,
                          options: request_options)
-      @embedder = embedder
       @now = now
-      @knowledge_types = DiscoveryKnowledgeTypes.current
+      @cloud_off = Array(options[:production_cloud_off]).to_set
     end
 
     # @return [Result]
-    # @raise [Refused] when --project names no Project root
+    # @raise [Refused] when --project names no Project root, or --production-cloud-off an id that is no Project root
     def call
       pairs = Pairs.load(now: @now).fill_distances
       roots, own = ordered_roots
-      runs = roots.each_with_index.map { |root, index| measure(root, own && index.zero? ? "own" : "project #{own ? index : index + 1}", pairs) }
-      runs.each { |run| kind_batches(run) } if @options[:kind_batches]
-      holders = MemoryObservation.where(id: pairs.fact_ids.to_a).pluck(:id, :memory_entity_id).to_h
-      Result.new(runs: runs, pairs: pairs.measure(locator(runs, holders), holders), own: own, vocabulary: @vocabulary, asker: @asker)
+      probe_id = probe_root_id(roots)
+      runs = roots.each_with_index.map do |root, index|
+        measure(root, own && index.zero? ? "own" : "project #{own ? index : index + 1}", pairs, probe: root.id == probe_id)
+      end
+      reader = LabelReader.new(runs: runs, labeller: @labeller)
+      Result.new(runs: runs, pairs: pairs.measure(reader), own: own, vocabulary: @vocabulary, labeller: @labeller, reader: reader, asker: @asker)
     end
 
     private
@@ -57,6 +67,9 @@ module KnowledgeConsolidationMeasure
     # @return [Array(Array<MemoryEntity>, Boolean)] the roots in order, and whether the first is this repository's own
     def ordered_roots
       roots = GraphReader.roots
+      unknown = @cloud_off - roots.to_set(&:id)
+      raise Refused, "refused: --production-cloud-off holds an id that is no Project root" if unknown.any?
+
       if @options[:project]
         chosen = roots.find { |root| root.name.to_s.casecmp?(@options[:project].to_s.strip) }
         raise Refused, "refused: no Project root has the name given to --project" unless chosen
@@ -71,108 +84,75 @@ module KnowledgeConsolidationMeasure
 
     def name_key(name) = name.to_s.downcase.gsub(/[^\p{L}\p{N}]/, "")
 
-    def measure(root, label, pairs)
+    # @return [Integer, nil] the first root, in run order, production keeps off the cloud; nil without a
+    #   cloud entry in the chain (every batch is the local model's already)
+    def probe_root_id(roots)
+      return nil unless @options[:cloud_chain]
+
+      roots.find { |root| @cloud_off.include?(root.id) }&.id
+    end
+
+    def measure(root, label, pairs, probe:)
       data = GraphReader.load(root, extra_fact_ids: pairs.fact_ids)
-      answers = {}
-      tree = TopicTree.new(config: @config, vocabulary: @vocabulary, embedder: @embedder, facts: data.facts, answers: answers,
-                           knowledge: ->(id) { knowledge_children(data, id) }, reasker: ->(topic, ids) { ask_again(label, data, topic, ids) })
-      over = data.nodes_over_bar(@config.split_bar)
-      over.each do |entity, ids|
-        all = ids + data.measure_only(entity.id)
-        classify(label, data, entity, all, answers)
-        tree.split!(entity, all)
+      name_rule = NameRule.new(data.members, @vocabulary)
+      @asker.start(label)
+      first = fact_batches(label, data, name_rule)
+      first.each { |prompt, ids| ask(local_copy(prompt), [ label, :probe ], ids, kinds: true, route: :local) } if probe
+      entity_batches(label, data, name_rule)
+      Run.new(label: label, data: data, copy_cloud: root.cloud_allowed?, prod_cloud: root.cloud_allowed? && !@cloud_off.include?(root.id), probe: probe)
+    end
+
+    # Level 0, BATCH_SIZE facts a batch, grouped by entity.
+    #
+    # @return [Array<Array(Llm::Prompt, Array<Integer>)>] the first PROBE_BATCHES prompts, for the local probe
+    def fact_batches(label, data, name_rule)
+      first = []
+      data.fact_order.each_slice(Config::BATCH_SIZE) do |ids|
+        chunks = ids.chunk_while { |a, b| data.facts.fetch(a).entity_id == data.facts.fetch(b).entity_id }.to_a
+        groups = chunks.map do |chunk|
+          { entity: data.entities.fetch(data.facts.fetch(chunk.first).entity_id).name,
+            facts: chunk.map { |id| { id: id, text: data.facts.fetch(id).text } } }
+        end
+        prompt = Prompts.facts(groups: groups, themes: @labeller.project_themes(label), config: @config)
+        first << [ prompt, ids ] if first.size < PROBE_BATCHES
+        scope = Llm::Scope.for_entities(chunks.map { |chunk| data.entities.fetch(data.facts.fetch(chunk.first).entity_id) })
+        parsed = ask(prompt.scoped(scope), [ label, :facts ], ids, kinds: true)
+        @labeller.apply(project: label, target: :fact, ids: ids, parsed: parsed, name_rule: name_rule) if parsed
       end
-      placement = Placement.new(config: @config, vocabulary: @vocabulary, tree: tree, data: data,
-                                ask: ->(entities, topics) { place(label, data.root, entities, topics) }).call
-      Run.new(label: label, data: data, tree: tree, answers: answers, over: over, placement: placement)
+      first
     end
 
-    # Level 0 for one node, BATCH_SIZE facts a batch, the labels so far carried to the next batch.
-    def classify(label, data, entity, ids, answers)
-      ids.each_slice(Config::BATCH_SIZE) do |batch|
-        prompt = Prompts.level0(entity: entity.name.to_s, topics: topics_text(ids.filter_map { |id| answers.dig(id, :path) }),
-                                facts: batch.map { |id| { id: id, text: data.facts.fetch(id).text } }, depth: @config.max_topic_depth,
-                                seeds: @config.vocabulary_in_prompt)
-        parsed = ask(prompt.scoped(Llm::Scope.for_entities([ entity ])), [ label, :path ], batch, :path)
-        parsed&.entries&.each { |id, entry| answers[id] = entry }
-      end
-    end
-
-    # A Topic over the bar that its stored paths don't split, asked with its label path as the entity.
-    def ask_again(label, data, topic, ids)
-      paths = {}
-      ids.each_slice(Config::BATCH_SIZE) do |batch|
-        prompt = Prompts.level0(entity: topic.label_path, topics: topics_text(paths.values.compact),
-                                facts: batch.map { |id| { id: id, text: data.facts.fetch(id).text } }, depth: @config.max_topic_depth,
-                                seeds: @config.vocabulary_in_prompt)
-        parsed = ask(prompt.scoped(Llm::Scope.for_entities([ topic.top.entity ])), [ label, :reask ], batch, :path)
-        parsed&.entries&.each { |id, entry| paths[id] = entry[:path] }
-      end
-      paths
-    end
-
-    def place(label, root, entities, topics)
-      entries = entities.map { |entity| { id: entity.id, name: entity.name, type: entity.entity_type, description: entity.description } }
-      prompt = Prompts.placement(topics: topics, entities: entries, depth: @config.max_topic_depth, seeds: @config.vocabulary_in_prompt)
-      parsed = ask(prompt.scoped(Llm::Scope.for_entities([ root ])), [ label, :place ], entities.map(&:id), :place)
-      parsed ? parsed.entries.transform_values { |entry| entry[:path] } : {}
-    end
-
-    def kind_batches(run)
-      run.data.facts_under_bar(@config.split_bar).each_slice(Config::BATCH_SIZE) do |batch|
-        facts = batch.map { |id| run.data.facts.fetch(id) }
-        scope = Llm::Scope.for_entities(facts.map { |fact| run.data.entities.fetch(fact.entity_id) }.uniq)
-        parsed = ask(Prompts.kinds(facts: facts.map { |fact| { id: fact.id, text: fact.text } }).scoped(scope), [ run.label, :kind ], batch, :kind)
-        parsed&.entries&.each { |id, entry| run.answers[id] ||= entry }
+    # Labels per member, BATCH_SIZE a batch, each with its parent and up to HINT_NEIGHBOURS neighbours.
+    def entity_batches(label, data, name_rule)
+      data.members.each_slice(Config::BATCH_SIZE) do |entities|
+        hinted = {}
+        entries = entities.map do |entity|
+          near = data.neighbours(entity.id).first(@config.hint_neighbours)
+          hinted[entity.id] = near.flat_map { |other_id, *| @labeller.labels_of(:entity, other_id).map(&:key) }.to_set
+          neighbours = near.map do |other_id, type, direction|
+            { name: data.entities.fetch(other_id).name.to_s, relation: type, direction: direction,
+              labels: @labeller.labels_of(:entity, other_id).map(&:label) }
+          end
+          { id: entity.id, name: entity.name, type: entity.entity_type, description: entity.description,
+            parent: data.entities[data.parent_of[entity.id]]&.name, neighbours: neighbours }
+        end
+        prompt = Prompts.entities(entities: entries, themes: @labeller.project_themes(label), config: @config)
+        parsed = ask(prompt.scoped(Llm::Scope.for_entities(entities)), [ label, :entities ], entities.map(&:id), kinds: false)
+        @labeller.apply(project: label, target: :entity, ids: entities.map(&:id), parsed: parsed, name_rule: name_rule, hinted: hinted) if parsed
       end
     end
 
-    def ask(prompt, tag, ids, mode)
-      parsed = @asker.ask(prompt, tag) { |text| AnswerParser.parse(text, ids, mode: mode, depth: @config.max_topic_depth) }
-      @asker.stats[tag].answered += parsed.entries.size if parsed
-      parsed
+    # The same text with a scope no project allows (unscoped data: Llm::CloudGate refuses it), so the
+    # chain's cloud entry refuses these calls, nothing is sent to the cloud, and the next entry, the
+    # local model, answers: the copy's gate is off for those calls only, and nothing is written.
+    def local_copy(prompt)
+      copy = Llm::Prompt.new
+      prompt.segments.each { |segment| copy.public_send(segment.kind, segment.text) }
+      copy.scoped(Llm::Scope.new(-> { nil }))
     end
 
-    # "testing (12): factory, fixture; release (9)": first labels by use, biggest first, each with its
-    # second labels, at most MAX_TOPICS_SO_FAR labels in all (one per key).
-    def topics_text(paths)
-      firsts = paths.group_by { |path| Vocabulary.key(path.first) }.sort_by { |key, list| [ -list.size, key ] }
-      room = MAX_TOPICS_SO_FAR
-      parts = []
-      firsts.each do |_key, list|
-        break if room <= 0
-
-        room -= 1
-        subs = list.filter_map { |path| path[1] }.uniq { |sub| Vocabulary.key(sub) }.first(room)
-        room -= subs.size
-        parts << "#{list.first.first} (#{list.size})#{subs.any? ? ": #{subs.join(', ')}" : ''}"
-      end
-      parts.join("; ")
-    end
-
-    # @return [Array<Array(MemoryEntity, String)>] the entity's knowledge children with their name's key
-    #   once the node's and the project's names are taken out
-    def knowledge_children(data, id)
-      node = data.entities.fetch(id)
-      Array(data.children_of[id]).filter_map do |child_id|
-        child = data.entities.fetch(child_id)
-        next unless @knowledge_types.entity?(child)
-
-        rest = [ node.name, data.root.name ].compact.uniq.reduce(child.name.to_s) { |name, part| name.gsub(/#{Regexp.escape(part.to_s)}/i, " ") }.squish
-        rest.empty? ? nil : [ child, Vocabulary.key(rest) ]
-      end
-    end
-
-    def locator(runs, holders)
-      loose = {}
-      lambda do |fact_id|
-        node = runs.lazy.filter_map { |run| run.tree.holder_of(fact_id) }.first
-        next node if node
-
-        entity_id = holders[fact_id]
-        entity_id && (loose[entity_id] ||= TopicTree::Node.new(id: entity_id, entity: Loose.new(id: entity_id, name: ""), level: 0,
-                                                               children: [], facts: []))
-      end
+    def ask(prompt, tag, ids, kinds:, route: :chain)
+      @asker.ask(prompt, tag, route: route) { |text| AnswerParser.parse(text, ids, vocabulary: @vocabulary, config: @config, kinds: kinds) }
     end
   end
 end
