@@ -225,7 +225,7 @@ rows are for this repository's own Project:
 | Kinds answered | rule 133, how_it_works 36, work_log 23, decision 21, fix 18, location 15 |
 | Approved near "outdated" pairs the leaf-topic scope keeps | 1 of 10 (bar 10); the other 9 sit on two entities |
 | Projects not allowed to the cloud | 4 of 13, holding about 65% of the project facts |
-| The local small model on Level 0 prompts | 8 of 16 batches failed, with near-empty answers |
+| The local small model on the fact pass's prompts | 8 of 16 batches failed, with near-empty answers |
 
 What they say:
 
@@ -271,8 +271,8 @@ gives at most 2 aspects and 3 themes, an agent's write as many, and the operator
 **Who labels:**
 
 - the pass, at idle time: facts (item 2) and every member entity of a project (item 3);
-- the operator, on Explore's entity panel: adds a label to any entity, a Project root included, and removes an own
-  label from an entity or a fact (item 5, R4-1b);
+- the operator, on Explore's entity panel: adds a label to any entity, a Project root included, or to one of its
+  facts, and removes an own label from either (item 5, R4-1b);
 - agents, as they write a fact: `graph_write`'s `create_observation` takes `topics` (answer 26; item 5, "Labels on
   write"; R4-3b). Agents don't label entities, and `graph_edit` takes no labels.
 
@@ -328,8 +328,8 @@ entity). An assignment is created or deleted, never updated. Why not the existin
   tags already mean something. Entities have no tags at all (code items 5 and 6).
 - **Aliases** are names to their readers (code item 5): "testing" as an alias would be masked as an entity name in
   cloud prompts, matched by the import's alias fallback and seeded as a merge.
-- **A row that points at the label** makes the vocabulary's Rename, Merge and Ignore one-row changes, read through
-  whenever labels are read; a tag would mean rewriting every fact that carries it.
+- **A row that points at the label** makes the vocabulary's Rename, Merge and Ignore changes to `topic_labels` rows
+  only, read through whenever labels are read; a tag would mean rewriting every fact that carries it.
 
 **What follows the graph.** A fact or an entity deleted takes its assignments with it (the cascade). A merge carries
 the merged entity's facts with their ids (`#transfer_observations!`), so their labels follow; the merged entity's own
@@ -339,6 +339,21 @@ labels go with it. A superseded fact keeps its labels as history, and its replac
 **Whose labels the pass touches.** Only its own: a pass replaces a fact's or an entity's `pass` assignments and never
 removes an operator's or an agent's. Relabel (item 8) clears state rows, never assignments, so it keeps those too. An
 agent's label is the agent's statement about its own fact, as an operator's is his.
+
+**A label given twice is one row, the stronger origin's.** The unique keys hold one assignment per (label, fact) and
+per (label, entity), and the origins rank operator, then agent, then pass. A stronger origin's label takes the row:
+its add deletes the weaker row and creates its own, both recorded together (an assignment is never updated), so an
+Undo puts the weaker row back. An equal or weaker origin's leaves the row as it is. So:
+
+- the operator adds on Explore a label the entity or the fact holds from the pass or an agent: the row becomes his,
+  in the add's `explore.topic_label` set. Left as a `pass` row, it would be replaced at the next Relabel and the
+  label he just gave lost. An add of a label he already gave writes nothing and says so;
+- the pass answers a label the operator or an agent already gave: it writes nothing for it, and its replacement of
+  its own `pass` rows never reaches that row;
+- an agent gives a label the pass already gave: this can't happen, since `topics` go only on a fact the call creates
+  (a duplicate the call refuses or skips is not written, and neither are its labels), which no pass has answered yet.
+  The agent's row comes first, and the pass's later answer leaves it;
+- an import ranks the same way (step 3, below).
 
 **Exports carry labels** (answer 24), as a format v3 (below).
 
@@ -373,9 +388,11 @@ with cloud access off (code item 15), so the target's pass skips it (item 2).
    a variant here; a label ignored here drops its staged assignments (the target's operator hid it);
 2. else a theme becomes a new `counting` row (`source: learned`) with the staged key and form, and an aspect is
    dropped, since aspects are closed;
-3. each staged assignment, on its mapped fact or entity (`gm_map_observations`, `gm_map_entities`), is inserted unless
-   the same (label, fact) or (label, entity) is there already: an assignment is never updated, so the target's origin
-   stays;
+3. each staged assignment, on its mapped fact or entity (`gm_map_observations`, `gm_map_entities`), is inserted when
+   the target has no row for the same (label, fact) or (label, entity). When it has one, the stronger origin keeps it
+   ("A label given twice", above): a staged assignment of a stronger origin (an operator's over an agent's or the
+   pass's, an agent's over the pass's) deletes the target's row and inserts its own, each with its audit row, actor
+   `sql_import`; an equal or weaker one leaves the target's row and origin as they are;
 4. **a `pass` assignment is skipped for a fact or an entity the target's pass has already answered** (it has a state
    row here): that pass labelled it, and a second machine's answer would only add to it. The operator's and agents'
    are always inserted. A fact new here keeps the source's pass labels until the target's pass asks for it, which
@@ -419,9 +436,12 @@ imported reaches a cloud prompt before Steve allows the project; the prompt-time
 every label. The name rule isn't re-run on import: the label was made under it on the source, for the same project.
 
 **Its own PR, R4-1c,** medium, about 1,400 lines (about 720 of them v2's files copied into v3), after R4-1a and
-independent of R4-1b and R4-2. Inside R4-1b it would take that PR to about 3,700 lines, past the ~3,000 stop.
+independent of R4-1b and R4-2. Inside R4-1b it would take that PR to about 3,800 lines, past the ~3,000 stop.
 
-## 2. Level 0: labels and a kind per fact
+## 2. Labels and a kind per fact
+
+**The fact pass** asks the LLM for each fact's labels and kind (this item); the entity pass labels entities (item 3).
+Both run in the same job (item 8).
 
 **Which facts.** Every active fact of a project's members and root, except scan facts (a source starting with
 `project_scan`, or `RailsCodeMap::SOURCE`): a scan rewrites those by entity, so each rewrite would ask again, and they
@@ -498,7 +518,7 @@ attempts it is stamped with no labels and no kind, and it isn't asked again unti
 with a kind and no label is done: the LLM found nothing to label.
 
 **State per fact** (approval item A1; the table approved in answer 5, columns trimmed): `consolidation_facts`, one row
-per fact Level 0 has seen:
+per fact the fact pass has seen:
 
 | Column | Holds |
 |---|---|
@@ -516,7 +536,7 @@ fact's `pass` assignments with the new answer's, in its change set, and leaves t
 else re-asks: a label renamed or merged needs no new answer, since it is read through, and an Undo leaves the state
 rows, so the next pass doesn't redo what was undone (item 8). Relabel (item 8) clears state rows on purpose.
 
-**Cloud-off projects.** The first run measured the local model failing half its Level 0 batches with near-empty
+**Cloud-off projects.** The first run measured the local model failing half its fact batches with near-empty
 answers, and the four projects not allowed to the cloud hold about 65% of the project facts. Steve, 2026-12-16: "I'm
 ok with sending anonymized data on the cloud"; the gate stays his own switch per project, on the Projects page, and
 no code changes it (answer 29). So:
@@ -542,7 +562,7 @@ global entity.
 **The prompt.** 20 entities of one project per batch, each as data: its name, type, description (cut to 300
 characters), its `part_of` parent's name and, as a hint, up to `HINT_NEIGHBOURS` (5) entities of the same project that
 an active typed edge joins to it, each with its edge's type and the labels it has so far. The aspect list, the theme
-lists, the cap and the parsing are Level 0's; the answer has no kind:
+lists, the cap and the parsing are the fact pass's; the answer has no kind:
 `{"<entity id>": {"aspects": [...], "themes": [...]}}`. The name rule drops "billing" for an entity named "Billing":
 the entity is the thing, and its facts mention it already.
 
@@ -573,8 +593,8 @@ relations". The model is R3's relation vocabulary (code item 13). Where labels d
 
 | Column | Holds |
 |---|---|
-| `key` | the label as matching compares it (unique): `FactKeywords::LlmWords.key` of the whole label |
-| `label` | the form reads show: the key, until a Rename |
+| `key` | what every lookup compares (unique): `FactKeywords::LlmWords.key` of `label`, rewritten by a Rename |
+| `label` | the form reads and prompts show: the key itself, unless a Rename gave another form |
 | `label_group` | `aspect` or `theme` (the tree's `level_group`, `area` or `subtopic`) |
 | `status` | `counting`, `adopted`, `variant` or `ignored` |
 | `source` | `seed`, `learned` (an answer's or an import's), `agent` (first given by an agent's write), or `operator` |
@@ -616,6 +636,15 @@ and doesn't rename, merge or ignore them. A change to an aspect is a change to t
 
 An agent's write maps a name by the same three steps (`TopicLabelMatch`; item 5, "Labels on write"), and the label
 lookup reads the same cached vectors (item 5, "The label lookup").
+
+**Every lookup goes by key, through variants.** The answer mapping (above), the read tools' `topics` (item 5, "Matching
+a label"), `graph_write`'s `topics` and its fold (item 5, "Labels on write"), the label lookup (item 5, "The label
+lookup") and an import's mapping (item 1) all compare a name's `LlmWords.key` with `topic_labels.key`, a variant's
+included: the Ruby paths through `TopicLabelMatch`'s key step (R4-1a), the import by the same join in `06_labels.sql`.
+Each reads a variant as its canonical label: the end of its `variant_of_id` chain (a Merge can put a label that has
+variants under another), walked with a visited set as the `part_of` walk is, and in the import by a recursive query.
+`key` always matches the form shown, and a Rename keeps the old key as a variant (the page, below), so a name that found
+a label before a Rename still finds it after, and the new name finds it too.
 
 The embedding uses a fixed frame ("`<label>`, a topic of a software project" until R4-0 measures one). Vectors are
 cached by text, as `RelationVerbSuggestion` caches its phrases, and Ollama computes them (`EmbeddingService`): no cloud
@@ -677,17 +706,27 @@ counting and variant labels per group, and the last count. It links to `/system/
 variant, its canonical label. Operator only, like every System page; no MCP tool changes the vocabulary. The four
 actions apply to themes; aspects are listed with their counts and no action.
 
-- **Rename** a label: a new form, under item 2's rules. Every assignment reads the new form at once. A form whose key
-  is another label's is a Merge, and the page says so.
-- **Merge into** another label of the same group: the label becomes its variant.
+- **Rename** a label: a new form, under item 2's rules. The row keeps its id, so every assignment reads the new form
+  at once, and its `key` becomes the new form's, so every lookup finds the label by the name it shows. The old form
+  stays a name for it: a new row with the old key and form, `status: variant`, `source: operator`, `variant_of_id`
+  the renamed label. So after a Rename of "feature toggle" to "feature flag", an answer, a read's or a write's
+  `topics`, the lookup and an import reach the label by either name, and no second "feature toggle" starts counting.
+  A form with the same key (a change of case) changes `label` only. A form whose key is another label's, or a
+  variant's of another label, is refused, and the page offers **Merge into** that label's canonical one instead. A
+  Rename onto one of the label's own variants (its old form, for a Rename back) swaps the two in one transaction: the
+  variant row is deleted, the label takes its key and form, and a variant row is written for the form it leaves, so
+  both names keep finding it.
+- **Merge into** another label of the same group: the label becomes its variant. A Merge into a label whose chain
+  leads back to it (one of its own variants) is refused.
 - **Ignore** a label: never offered in a prompt, never a mapping's target, never read; its assignments stay in the
   table, hidden. **Restore** puts an ignored or merged label back (`counting`, or `adopted` for a seed) as the
   operator's decision: no pass folds it into another label again.
 
-Each is a change to one `topic_labels` row, recorded in `decided_by` and `decided_at` and reversed by its opposite
-(Rename back, Restore), as a verb's Ignore is: no change set. Since assignments point at the label, none of these
-writes a fact, an entity or an assignment. The tree's rewrites of every project's Topics, its not-undoable sets and
-its "Restore, then flatten and include" way back all go.
+Each is a change to the label's `topic_labels` row (a Rename also writes its old form's variant row, which a Rename back
+swaps), recorded in `decided_by` and `decided_at` and reversed by its opposite (Rename back, Restore), as a verb's
+Ignore is: no change set. Since assignments point at the label, none of these writes a fact, an entity or an assignment.
+The tree's rewrites of every project's Topics, its not-undoable sets and its "Restore, then flatten and include" way
+back all go.
 
 ## 5. Retrieval by topic, and labels on write (approval item A5; R4-3a, R4-3b, Explore in R4-1b)
 
@@ -712,7 +751,7 @@ And for the operator: Explore's topic filter and overlay.
 |---|---|---|---|---|
 | `get_entities` | all three | `topics`: only the facts with one of these labels | input | change |
 | `get_entities` | all three | `topics` and `topic_outline` per entity; `topics_unknown` | output | none |
-| `search` | all three | `topics` filter; with no `query`, a listing in a new mode `"topics"` | in, out | change |
+| `search` | all three | `topics` filter, `topics_unknown`; no `query`: new listing mode `"topics"` | in, out | change |
 | `search` | all three | `subtree_entity_id`: only this entity and its `part_of` descendants | input | change |
 | `search` | all three | `list_topics`: labels by name or meaning, in a new mode `"topic_list"` | in, out | change |
 | `get_context` | all three | `topics`: the context project's labels, with counts | output | none |
@@ -720,17 +759,20 @@ And for the operator: Explore's topic filter and overlay.
 | `graph_write` | default, maintenance | `topics`, `topics_mapped`, `topics_dropped` per fact written | output | none |
 | every other tool | | unchanged | | none |
 
-**Matching a label** is the same everywhere. Each requested label goes through `LlmWords.key` ("Factories" gives
-"factory"), then the vocabulary: a variant reads as its canonical label, and an ignored or unknown label matches
-nothing and is listed in `topics_unknown`. A fact matches when its own or inherited labels hold one of the requested
-ones; an entity, when its own or inherited labels do. At most `MAX_TOPICS` (10) labels per call, 1-40 characters each.
+**Matching a label** is the same in both read tools. Each requested label goes through `LlmWords.key` ("Factories"
+gives "factory"), then the vocabulary by key (item 4, "Every lookup goes by key"): a variant reads as its canonical
+label, and an ignored or unknown label matches nothing. Either is listed in the answer's `topics_unknown`, in
+`get_entities` and in `search` alike, with the `next_move` "call `search` with `list_topics: true` and a `query` to
+find the labels in use". (A write maps names its own way: "Labels on write", below.) A fact matches when its own
+or inherited labels hold one of the requested ones; an entity, when its own or inherited labels do. At most
+`MAX_TOPICS` (10) labels per call, 1-40 characters each.
 
 **`get_entities`:**
 
 - **input `topics`**, optional: only the facts that match. It combines with `query` (which ranks within them),
   `observation_limit`, `perspective`, the temporal window and `max_tokens`. When it leaves facts out,
-  `observations_truncated` is true. A label that matched nothing is listed in `topics_unknown`, with the `next_move`
-  "call `search` with `list_topics: true` and a `query` to find the labels in use".
+  `observations_truncated` is true. An unknown or ignored label is listed in `topics_unknown`, with its `next_move`
+  (above).
 - **output `topics`**, on each entity with labels: own and inherited, each with its group and origin, as
   `[{"label": "billing", "group": "theme", "from": "own"}, {"label": "implementation", "group": "aspect", "from":
   12}]` (12 being the id of the ancestor that carries it). Absent when the entity has none, so an unlabelled entity
@@ -759,6 +801,9 @@ get_entities(entity_ids: ["SynthApp Conventions"], topics: ["release"])
 
 - **input `topics`**, optional: a filter applied before ranking, as `entity_types` is (`SearchFilter`). An entity
   passes when its labels match or when it holds a matching fact, and the fact channels see matching facts only.
+- **output `topics_unknown`**, whenever `topics` is given (summary, subgraph and `"topics"` modes): the unknown or
+  ignored labels, with `get_entities`' `next_move` (above). The other labels filter as usual; when every requested
+  label is unknown, the filter matches nothing and nothing comes back but that `next_move`.
 - **with `query`**, the query ranks within the filter, in today's summary and subgraph modes.
 - **without `query`**, `topics` lists, in a new mode `"topics"`: the entities that pass, by the number of their
   matching facts, then by name, paged as today, each row `{entity_id, name, entity_type, project_id, topics,
@@ -803,6 +848,10 @@ its own, which no other use shares:
   "key"`), then a label whose form holds the query's words (`"name"`), then a label whose cached vector is within
   `LOOKUP_DISTANCE` (0.25 until R4-3a's kickoff measures it) of the query's, in item 4's frame (`"near"`, with
   `distance`). "release dates" finds "release" by name and "versioning" and "changelog" by meaning.
+- **nothing found:** a query no label matches (no key, name or `near` match, or no `near` channel while the embedding
+  service is down) returns an empty `results` and the `next_move` "No label matches these words; try other words, or
+  `list_topics: true` with no `query` for the labels most used." It names `search` only, which every profile has.
+  Without a `query` the list is never empty: a server or a project with no labels gets the seeds.
 - **each row**: `{label, group, uses, projects, variants, match}`, plus `facts` and `entities` in the project when
   `project_id` is given (the counts of `get_context`'s map). `variants` lists the forms folded into the label, and a
   query that matches a variant returns its canonical row. Paged as today: `per_page` 20 by default, at most 100.
@@ -855,10 +904,12 @@ project if they pass 50 ms.
   entities and the `part_of` ancestors that join them to the view. `GET /api/v1/graph_data` gains `topic` and
   `topic_mode` (its rswag entry in `swagger/v1/swagger.yaml`);
 - the entity panel lists the entity's labels, own and inherited with where from, and each fact's own labels. The
-  operator adds a label to the entity, from the vocabulary or as a new theme typed in (`source: operator`, adopted,
-  cloud-safe), removes an own label from the entity or from a fact, and presses **Relabel** to have the next pass ask
-  again for the entity and its facts (item 8). Each add or remove is an `explore.topic_label` change set, undoable as
-  any Explore edit;
+  operator adds a label to the entity or to one of its facts, from the vocabulary or as a new theme typed in
+  (`source: operator`, adopted, cloud-safe), removes an own label from either, and presses **Relabel** to have the
+  next pass ask again for the entity and its facts (item 8). A fact's add is how the operator moves a fact into an
+  outline row, since the outline counts facts' own labels only. An add of a label the entity or the fact holds from
+  the pass or an agent replaces that row with his (item 1, "A label given twice"). Each add or remove is an
+  `explore.topic_label` change set, undoable as any Explore edit;
 - a guest sees the labels, read-only.
 
 ### Labels on write (answer 26; R4-3b)
@@ -947,8 +998,10 @@ says: "Some `topics` were dropped (see `topics_dropped`); the facts are saved. U
 `search` with `list_topics: true` finds, or a general theme of 1-3 words."
 
 **Origin.** Each assignment is `source: agent`. The pass never removes it (item 1, "Whose labels the pass touches"); it
-still asks the fact for its kind and its own labels, and a label both give is one row, the agent's (the unique key).
-Relabel keeps it, as it keeps the operator's, and the operator removes it on Explore like any other.
+still asks the fact for its kind and its own labels, and a label both give is one row, the agent's: the agent's row
+comes first, since `topics` go only on a fact the call creates, and the pass writes nothing for a label a stronger
+origin holds (item 1, "A label given twice"). Relabel keeps it, as it keeps the operator's. The operator's add of the
+same label on Explore makes it his, and he removes it like any other.
 
 **Undo and audit.** The assignments are written inside the call's `graph.write` change set (code item 17).
 `TopicAssignment` is `Auditable` (R4-1a), so each has its audit row in that set, and the set's Undo removes them with
@@ -1048,7 +1101,7 @@ gets a development entry in `config/recurring.yml`, like `FactKeywordsJob`'s; pr
 **What a pass does,** one project at a time (only the projects item 2 allows, and those of
 `knowledge_consolidation_projects` when it is set):
 
-1. facts with no state row or a changed text (Level 0, item 2), the entities with the most such facts first;
+1. facts with no state row or a changed text (the fact pass, item 2), the entities with the most such facts first;
 2. entities with no state row or a changed name, type or description (item 3);
 3. in R4-3a, the summaries whose group's digest changed (item 6);
 4. in R4-1b, the vocabulary's count, adoptions and variants (item 4).
@@ -1095,7 +1148,11 @@ or removes has its audit row in the set. The set is undoable from System › Act
 days), as R3's link sets are:
 
 - `ChangeSetUndo::AuditInverse::MODELS` gains `TopicAssignment`; `invert_delete` re-creates a removed assignment with
-  its id, as it re-creates a relation, and skips one whose fact or entity is gone;
+  its id, as it re-creates a relation, and skips one whose fact or entity is gone, or whose (label, fact) or (label,
+  entity) is held again (a later pass, the operator or an agent gave it since). The label is there already, so the
+  re-create would only hit the unique key, and a conflict, as a relation that "exists again" raises, would block the
+  whole set. The rows are undone newest first (`AuditInverse#call`), so an Explore add's Undo removes the operator's
+  row before it puts back the row the add replaced;
 - an assignment is never updated, only created and deleted, so the only later change it can see is a removal (the
   operator's, or a cascade), which already did what the undo would do: `check_later_changes!` and `invert_create` skip
   it instead of refusing the whole set;
@@ -1213,7 +1270,7 @@ The tree's `topic_links_enabled` goes.
 
 | Constant | Start | What it bounds |
 |---|---|---|
-| `BATCH_SIZE` | 20 | facts or entities per Level 0 batch |
+| `BATCH_SIZE` | 20 | facts or entities per batch of the fact or entity pass |
 | `MAX_ASPECTS` / `MAX_THEMES` | 2 / 3 | labels the pass gives one fact or entity, and an agent's write one fact |
 | `NEW_THEMES_PER_BATCH` | 2 | new themes one batch, or one `graph_write` call, may add (items 2 and 5) |
 | `LABEL_SHARE_DISTANCE` | 0.10 | a theme's embedding against an adopted one's: closer maps or folds it (item 4) |
@@ -1274,8 +1331,10 @@ lines, as always.
   gains `topics` and two output fields, `search` gains `topics`, `subtree_entity_id` and the `"topics"` mode, and
   `get_context` gains `topics` (R4-3a); answer 26 adds `graph_write`'s `topics` (R4-3b); answer 32 adds `search`'s
   `list_topics` and the `"topic_list"` mode (R4-3a), `graph_write`'s `topics_mapped` and the 16 aspects in its
-  `topics` description (R4-3b). The three snapshots change in R4-3a and the default and maintenance ones again in
-  R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
+  `topics` description (R4-3b). Clarified on 2026-12-17 (review round 1), inside answer 23's surface: `search` lists
+  unknown and ignored labels in `topics_unknown`, with the same `next_move` as `get_entities`, and a
+  `list_topics` query that finds nothing returns an empty list with a `next_move`. The three snapshots change in
+  R4-3a and the default and maintenance ones again in R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
 - **A6. The anonymizer leaving Topics out:** falls. There are no Topic names or aliases, so the anonymizer doesn't
   change.
 - **A7. The backup before a project's first pass:** falls. Nothing moves, and each pass is undoable.
@@ -1292,16 +1351,16 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 |---|---|---|---|
 | **R4-0** | The measuring run for labels, on a copy | small | none |
 | **R4-1a** | Labels on facts and entities, the job, the task, Undo | large, about 2,700 | 1.101.0 (merged off) |
-| **R4-1b** | The vocabulary grows, its page, inheritance, Explore | large, about 2,300 | 1.101.0 (carries it) |
+| **R4-1b** | The vocabulary grows, its page, inheritance, Explore | large, about 2,400 | 1.101.0 (carries it) |
 | **R4-1c** | Labels in exports and imports, format v3 (answer 24) | medium, about 1,400 | 1.101.0, or 1.101.1 |
 | **R4-2** | Pairing by a shared theme | medium, about 800 | 1.101.0, or 1.101.1 |
-| **R4-3a** | Retrieval by topic (A5), the label lookup and the summaries | large, about 2,700 | 1.102.0 (merged) |
+| **R4-3a** | Retrieval by topic (A5), the label lookup and the summaries | large, about 2,750 | 1.102.0 (merged) |
 | **R4-3b** | Labels on write: `graph_write`'s `topics` (answer 26) | medium, about 850 | 1.102.0 (merged) |
 | **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,300 | 1.102.0 (carries it) |
 
 - **R4-0:** the measuring script, revised for labels and run again on a copy; its counts written into this plan.
-- **R4-1a:** the vocabulary's table, seed and mapping, the assignments and the two state tables, Level 0 for facts and
-  entities, the job, the LLM task and the bridge (A3), the undoable change set, Relabel, the cloud-off rule, the
+- **R4-1a:** the vocabulary's table, seed and mapping, the assignments and the two state tables, the fact pass and the
+  entity pass, the job, the LLM task and the bridge (A3), the undoable change set, Relabel, the cloud-off rule, the
   setting (off).
 - **R4-1b:** the vocabulary's growth and its page, the inheritance reader, Explore's topic filter, overlay and panel
   labels, the digest on the Dream State card.
@@ -1311,7 +1370,7 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 - **R4-2:** pairing by a shared theme, work logs kept, the judge's labels, `ThemeCheck`; 1.101.1 if 1.101.0 ships
   before it.
 - **R4-3a:** `get_entities`, `search` and `get_context` (A5), the label lookup (`list_topics`, answer 32, about 500
-  of its lines), the summaries, the outline-first setting, the snapshots. That leaves about 300 lines of margin to the
+  of its lines), the summaries, the outline-first setting, the snapshots. That leaves about 250 lines of margin to the
   stop: if the kickoff's estimate passes 3,000, the lookup moves to R4-3b (then about 1,350) and the release doesn't
   change.
 - **R4-3b:** `graph_write`'s `topics`: the mapping, the fold of near forms, the caps, the name and cloud rules, the
@@ -1320,14 +1379,14 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 - **R4-3c:** the wording (A2 and A8) and the adoption-eval check, T5 (load by topic) and T6 (label on write).
 
 **Two releases instead of three.** The tree train was seven PRs up to 1.103.0, with R4-1 alone at about 6,550 lines.
-Labels take about 5,000 for R4-1a and R4-1b, since nothing is moved, flattened or backed up, plus R4-1c's export; the
+Labels take about 5,100 for R4-1a and R4-1b, since nothing is moved, flattened or backed up, plus R4-1c's export; the
 typed links (the tree's R4-3) go; and the tree's R4-4, retrieval, becomes R4-3 and comes with its approval now. R4-1a
 merges with the setting off, so `main` stays releasable; R4-1b completes the feature, with Explore as Steve's view of
 the labels in the first week, and carries 1.101.0. R4-1c merges before it when ready, else it ships as 1.101.1 with
 R4-2 or alone. R4-2, R4-3a and R4-3b build on R4-1b and don't depend on each other (R4-3a and R4-3b share the default
 and maintenance snapshots: the second to merge regenerates them). R4-3c needs both R4-3 PRs' parameters.
 
-**Why R4-3 is three PRs.** Labels on write add about 850 lines. In R4-3a they would bring it to about 3,550, past the
+**Why R4-3 is three PRs.** Labels on write add about 850 lines. In R4-3a they would bring it to about 3,600, past the
 ~3,000-line stop; with the wording and the eval (R4-3c), to about 2,150, mixing a tool change with the text that tells
 agents about it, which the eval has to check as a whole. Alone, R4-3b is
 reviewed as the one change to a write tool, and 1.102.0 still carries the whole MCP change at once.
@@ -1383,7 +1442,8 @@ labels' check of item 5 ("Fragmentation").
   - entities: at least 18 of 20 with right labels, or rightly none;
   - mappings: at least 18 of 20 onto the right vocabulary label (no confirmation follows, so precision matters);
   - fragmentation: at least 70% of the theme assignments on a seed or on a theme at least 3 facts share, and at
-    most 1 new theme per 10 facts labelled (the first run: 44 of 259 distinct labels on a seed);
+    most 1 new theme per 10 facts labelled (the first run: 44 of 259 distinct labels on a seed, 33 by key and 11 by
+    embedding);
   - long lists: on the two longest, the largest outline row holds at most 40 facts (the tree's leaf bar), and at most
     10% of the facts have no own label (the tree left about 21% in place);
   - pairing: the example pair is not a candidate, and all 10 approved near pairs are, in the variant R4-2 takes;
@@ -1421,7 +1481,8 @@ labels' check of item 5 ("Fragmentation").
     outside the list, more than 2 aspects or 3 themes, a theme with "|", "," or ";", a bad kind); the name rule
     (an entity's name dropped, a seed kept); the cap (a third new theme dropped from every fact of the batch);
     attempts; `perspective: "experience"` made a work log; a changed text asked again, its `pass` assignments
-    replaced and the operator's and agents' kept;
+    replaced and the operator's and agents' kept; a label the operator or an agent already gave written by no second
+    row;
   - entities: members only, never a root or a global entity; code-map entities included; asked again after a changed
     description; the hint shows at most 5 neighbours of the same project, and a neighbour's label is never inherited;
   - the vocabulary: the seed written once and never over an operator's decision; seeds as trusted text, learned
@@ -1434,8 +1495,9 @@ labels' check of item 5 ("Fragmentation").
   - the job: off does nothing; the per-pass cap; a stop between calls; 3 empty batches; the projects setting; no
     start during a compaction run; a fact deleted or edited between the answer and the write is skipped;
   - the set and Undo: a `dream.consolidation` set has an audit row per assignment; its Undo removes the assignments it
-    created and restores those it replaced; an assignment removed since doesn't block it; after an Undo the next pass
-    doesn't ask the same facts again, and Relabel does, keeping the operator's and agents' assignments;
+    created and restores those it replaced; an assignment removed since doesn't block it; one given again since (by a
+    later pass, the operator or an agent) is skipped, not re-created, and the rest of the set is undone; after an Undo
+    the next pass doesn't ask the same facts again, and Relabel does, keeping the operator's and agents' assignments;
   - the graph: a fact or an entity deleted takes its assignments; a merge carries its facts' labels; the `source`
     columns take `agent`; the snapshots byte-identical.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, the job, switched on there, labels
@@ -1464,13 +1526,18 @@ labels' check of item 5 ("Fragmentation").
     adopted; two near counting themes counted together; variants within the distance and the margin only; a fold
     writes only the label's row, and its assignments read as the canonical label; an `agent` assignment counted as
     its project's own words, as an answer's;
-  - the page: operator only; a Rename read through by every assignment, a form with another label's key refused as a
-    Merge; a Merge within one group only; Ignore hides a label everywhere and Restore brings it back; no action on an
-    aspect (the controller refuses one too); no change set;
+  - the page: operator only; a Rename read through by every assignment; after a Rename, the new name and the old one
+    (its variant row) both found by `TopicLabelMatch`'s key step, so by an answer's mapping, and no counting row made
+    for either; a form with another label's key, or its variant's, refused and
+    pointed to Merge; a Rename back onto the old form swapping the two; a variant of a merged label read as the end of
+    its chain; a Merge within one group only, and never into its own variant; Ignore hides a label everywhere and
+    Restore brings it back; no action on an aspect (the controller refuses one too); no change set;
   - inheritance: own plus ancestors, added up; `from` names the nearest carrier; an ended `part_of` carries nothing; a
     cycle stops the walk; a fact reads its entity's; a variant folded and an ignored label dropped;
   - Explore: the filter keeps matching entities and their ancestors; the highlight tells own from inherited; add and
-    remove are `explore.topic_label` sets with an Undo; Relabel clears the state rows; a guest can't edit;
+    remove, on the entity and on a fact, are `explore.topic_label` sets with an Undo; an add over a `pass` or an
+    `agent` row replaces it in the same set, its Undo puts that row back, and a Relabel after it keeps the operator's;
+    Relabel clears the state rows; a guest can't edit;
   - the card's counts.
 - **Done when:** the suite, rubocop and the snapshots pass; on the kickoff's copy, a full pass adopts and folds the
   themes R4-0 listed, a Merge made on the page is reversed by Restore, and Explore's filter on "testing" shows the
@@ -1493,12 +1560,14 @@ labels' check of item 5 ("Fragmentation").
   - the round trip, on two synthetic projects: pass, operator and agent assignments on facts and entities travel with
     their origin; a variant written as its canonical label; an ignored label's assignments left out; a ref's labels
     left out; summaries and state rows not in the file;
-  - the mapping: by group and key; onto the canonical label of a variant here; an ignored label here drops its
-    assignments; an unknown theme created `counting` with the staged form; an unknown aspect dropped; an assignment
-    already here left as it is, with its origin; a `pass` assignment skipped for a fact or an entity with a state row
-    here, an operator's and an agent's inserted; the seed written first on a target with no vocabulary;
-  - the record: an audit row per new assignment, actor `sql_import`; the report's counts per action, the skipped ones
-    with their reason; a dry run writes nothing, labels included;
+  - the mapping: by group and key; onto the canonical label of a variant here, through a chain, and onto a label renamed
+    here by its old key; an ignored label here drops its assignments; an unknown theme created `counting` with the
+    staged form; an unknown aspect dropped; an assignment already here kept by the stronger origin: an operator's or an
+    agent's over a `pass` row here replaces it, with two audit rows, and an equal or weaker one leaves it as it is, with
+    its origin; a `pass` assignment skipped for a fact or an entity with a state row here, an operator's and an agent's
+    inserted; the seed written first on a target with no vocabulary;
+  - the record: an audit row per new or replaced assignment, actor `sql_import`; the report's counts per action, the
+    skipped ones with their reason; a dry run writes nothing, labels included;
   - the guards: a bad group, a bad source, both or neither of the two keys, a label the form rules refuse;
   - the versions: v3 renders, drops every `gm_` table first and carries the ceiling in each place (`template_spec`);
     v2's and v3's `max_schema` both at the newest migration; a v2 script made before R4-1c still imports, with no
@@ -1538,21 +1607,24 @@ labels' check of item 5 ("Fragmentation").
   `app/services/sql_export/template.rb` (v2's and v3's `max_schema`), `db/structure.sql`; the three snapshots;
   `docs/mcp_tools.md`, `skills/graph-mem-mcp-toolset/references/tools.md`, `docs/data_exchange.md`.
 - **Specs:**
-  - `get_entities`: `topics` by an own label, an inherited one, a variant and a plural form; an unknown label in
-    `topics_unknown`; with `query`, `observation_limit` and `max_tokens`; the entity's `topics` with their origins;
-    the outline's rows, its counts, its null row and its summaries; no outline at 20 facts or fewer; outline-first
-    above the setting, and the full load at 0;
+  - `get_entities`: `topics` by an own label, an inherited one, a variant, a plural form, and a renamed label by its new
+    and its old name; an unknown and an ignored label in `topics_unknown`, with the `next_move`; with `query`,
+    `observation_limit` and `max_tokens`; the entity's `topics` with their origins; the outline's rows, its counts, its
+    null row and its summaries; no outline at 20 facts or fewer; outline-first above the setting, and the full load at
+    0;
   - `search`: `topics` with a query, in summary and subgraph modes; without one, the `"topics"` mode with
-    `project_id`, `entity_types` and `subtree_entity_id`; `subtree_entity_id` alone; temporal bounds still needing a
+    `project_id`, `entity_types` and `subtree_entity_id`; `topics_unknown` and its `next_move` in the three modes,
+    and empty results when every label is unknown; `subtree_entity_id` alone; temporal bounds still needing a
     query; across two synthetic projects, the User factory comparison;
   - `get_context`: the label counts, absent for a project with none;
-  - the lookup: `list_topics` with no query lists by use, with `project_id` by that project's facts first; with a
-    query, `key`, `name`, `variant` and `near` matches in that order, `near` within `LOOKUP_DISTANCE` only; a variant
-    only inside its canonical row; an ignored label never; a project with no labels gets the seeds and adopted labels;
-    a server with no vocabulary gets the seed's lists and writes nothing; the embedding service down skips `near`
-    and says so in `retrieval`; `list_topics` with `topics`, `include`, `entity_types`, `subtree_entity_id`,
-    `perspective`, `max_tokens` or a temporal bound refused with its message; the `topics_unknown` `next_move` names
-    the lookup;
+  - the lookup: `list_topics` with no query lists by use, with `project_id` by that project's facts first; with a query,
+    `key`, `name`, `variant` and `near` matches in that order, `near` within `LOOKUP_DISTANCE` only; a variant only
+    inside its canonical row; an ignored label never; a project with no labels gets the seeds and adopted labels; a
+    server with no vocabulary gets the seed's lists and writes nothing; a renamed label found by its new and its old
+    name, in one row; the embedding service down skips `near` and says so in `retrieval`; `list_topics` with `topics`,
+    `include`, `entity_types`, `subtree_entity_id`, `perspective`, `max_tokens` or a temporal bound refused with its
+    message; a query that finds nothing returns an empty list and its `next_move`; the `topics_unknown` `next_move`
+    names the lookup;
   - the summarizer: the answer's shape and length; the digest; a row deleted under the minimum;
   - a request spec over the three profiles; the snapshots changed by the new parameters, descriptions and the two
     `mode` values only.
@@ -1573,21 +1645,21 @@ labels' check of item 5 ("Fragmentation").
   `spec/fixtures/mcp/snapshots/default.json` and `maintenance.json`; `docs/mcp_tools.md`,
   `skills/graph-mem-mcp-toolset/references/tools.md`.
 - **Specs:**
-  - the mapping: a label's name, a plural form and a variant, in either group; a name near an adopted label stored
-    as it, in `topics_mapped`, and not counted as new; a name near two labels within the margin, or near a label that
-    isn't cloud-safe in a cloud-allowed project, kept as new; at most 6 names embedded per call; the embedding service
-    down: the first failure stops the call's embeddings, the name is kept as a new theme within the cap, and the
-    fact is written; any other name made a `counting` theme with `source: agent`; an ignored label dropped; the form
-    rules; for a new theme, the name rule (a member's name) and the dictionary (a Project root's name, a person's)
-    drop it, and a seed is kept; on a global entity's
-    fact, a known label kept and a new theme dropped; the caps in the order given (a third aspect, a fourth theme, a
-    third new theme in the call); everything dropped while the flag is off; the seed written first;
+  - the mapping: a label's name, a plural form and a variant, in either group; a renamed label by its new and its old
+    name, with no counting row made; a name near an adopted label stored as it, in `topics_mapped`, and not counted as
+    new; a name near two labels within the margin, or near a label that isn't cloud-safe in a cloud-allowed project,
+    kept as new; at most 6 names embedded per call; the embedding service down: the first failure stops the call's
+    embeddings, the name is kept as a new theme within the cap, and the fact is written; any other name made a
+    `counting` theme with `source: agent`; an ignored label dropped; the form rules; for a new theme, the name rule (a
+    member's name) and the dictionary (a Project root's name, a person's) drop it, and a seed is kept; on a global
+    entity's fact, a known label kept and a new theme dropped; the caps in the order given (a third aspect, a fourth
+    theme, a third new theme in the call); everything dropped while the flag is off; the seed written first;
   - the write: the fact is written whatever is dropped; `topics`, `topics_mapped` and `topics_dropped` in the result,
     and the `next_move`, naming the lookup, only when something was dropped; the description lists the seed's 16
     aspects; a `topics` that isn't a list of strings refused with the
     `validation` envelope; the `observations` array takes `topics` too; `create_entity` and `graph_edit` unchanged;
-  - the origin: `source: agent`; a pass over the fact keeps them and adds its own; a label both give is one row;
-    Relabel keeps them;
+  - the origin: `source: agent`; a pass over the fact keeps them and adds its own; a label both give is one row, the
+    agent's; a duplicate the call skips writes no label; Relabel keeps them;
   - Undo: the `graph.write` set has an audit row per assignment, and its Undo removes the fact and its assignments;
     the new label row stays;
   - the profiles: the default and maintenance snapshots differ by `graph_write`'s `topics` only, the readonly snapshot
