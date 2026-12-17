@@ -14,7 +14,10 @@
 #
 # LLM calls go through Llm::Router.client(:judge) (`:consolidation` comes with R4-1a), so the copy's
 # chain, cloud gate and anonymizer apply; label vectors come from the copy's embedding endpoint
-# (EmbeddingService). Both are cached in MEASURE_DIR, so a rerun doesn't ask twice.
+# (EmbeddingService). Both are cached in MEASURE_DIR, so a rerun doesn't ask twice. Each LLM request
+# waits `--timeout SECONDS` (30 to 600, default 300: a batch of 20 facts often takes the cloud CLI
+# about the 120 s summary timeout); the timeout isn't part of the cache key, so a rerun with a longer
+# one still reads the answers already cached.
 abort("Run it with bin/rails runner.") unless defined?(Rails)
 
 require_relative "cli"

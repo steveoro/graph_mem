@@ -2,7 +2,9 @@
 
 module KnowledgeConsolidationMeasure
   # The inputs of R4-0's pass bars (plan, "Pass bars"), each with the bar and, where the counts decide
-  # it, "passed" or "missed"; the samples' bars are scored by hand in MEASURE_DIR. Mixed into Report.
+  # it, "passed" or "missed", or "no verdict" when the input is missing (no theme or fact answered, no
+  # long list, no approved near pair, no project allowed to the cloud in production): an empty count
+  # never reads as passed. The samples' bars are scored by hand in MEASURE_DIR. Mixed into Report.
   module ReportBars
     # A theme on a non-seed label counts towards the fragmentation bar once this many facts share it.
     SHARED_FACTS = 3
@@ -26,14 +28,19 @@ module KnowledgeConsolidationMeasure
       [ fragmentation_bar, new_themes_bar, *long_list_bars, *pairing_bars, calls_bar ].each { |line| @out.puts "  #{line}" }
     end
 
-    def verdict(passed) = passed ? "passed" : "missed"
+    # @param passed [Boolean, nil] nil when the bar's input is missing
+    def verdict(passed)
+      return "no verdict" if passed.nil?
+
+      passed ? "passed" : "missed"
+    end
 
     def fragmentation_bar
       themes = @runs.flat_map { |run| answers(run, :fact) }.flat_map { |answer| answer.labels.select(&:theme?) }
       held = themes.count { |label| label.seed? || @labels[label.key]&.facts.to_i >= SHARED_FACTS }
       share = percent(held, themes.size)
       "fragmentation: theme assignments on facts on a seed or on a theme #{SHARED_FACTS}+ facts share #{held} of #{themes.size} " \
-        "(#{share}%; bar #{FRAGMENTATION_PCT}%): #{verdict(themes.any? && share >= FRAGMENTATION_PCT)}"
+        "(#{share}%; bar #{FRAGMENTATION_PCT}%): #{verdict(themes.empty? ? nil : share >= FRAGMENTATION_PCT)}"
     end
 
     def new_themes_bar
@@ -41,13 +48,13 @@ module KnowledgeConsolidationMeasure
       facts = @runs.sum { |run| answers(run, :fact).size }
       rate = facts.zero? ? 0 : (10.0 * created / facts).round(2)
       "fragmentation: new themes per 10 facts labelled #{rate} (#{created} new over #{facts} facts; bar #{NEW_PER_TEN_FACTS}): " \
-        "#{verdict(facts.positive? && rate <= NEW_PER_TEN_FACTS)}"
+        "#{verdict(facts.zero? ? nil : rate <= NEW_PER_TEN_FACTS)}"
     end
 
     def long_list_bars
       run = @runs.first
       found = run ? lists(run).first(2) : []
-      return [ "long lists: no list over OUTLINE_MIN_FACTS in the first project" ] if found.empty?
+      return [ "long lists: no list over OUTLINE_MIN_FACTS in the first project: no verdict" ] if found.empty?
 
       found.each_with_index.map do |(_id, ids), index|
         row = outline(ids)
@@ -57,24 +64,28 @@ module KnowledgeConsolidationMeasure
       end
     end
 
-    # One line per way (bar: every approved near pair a candidate at 0.20, the example none at 0.45), then the narrowest that passes.
+    # One line per way (bar: every approved near pair a candidate at 0.20, the example none at 0.45), then the narrowest that passes;
+    # no verdict without the example measured or without an approved near pair.
     def pairing_bars
       near = pair_rows("fact_supersede").select { |row| row[:measured] && row[:pair].status == "approved" && row[:pair].band == "near" }
       example = example_row
       example = nil unless example&.dig(:measured) && example[:pair].kind == "fact_supersede"
+      given = example && near.any?
       passing = []
       lines = LabelReader::WAYS.map do |way|
         kept = near.count { |row| row[Pairs::BARS.first][way] }
         dropped = example && !example[Pairs::BARS.last][way]
-        passing << way if example && kept == near.size && dropped
+        passing << way if given && kept == near.size && dropped
         "pairing, #{way}: approved near pairs a candidate at #{Pairs::BARS.first}, #{kept} of #{near.size}; the example a candidate at " \
-          "#{Pairs::BARS.last}, #{example ? yes(!dropped) : 'not measured'}: #{example ? verdict(passing.include?(way)) : 'no verdict'}"
+          "#{Pairs::BARS.last}, #{example ? yes(!dropped) : 'not measured'}: #{verdict(given ? passing.include?(way) : nil)}"
       end
-      lines << "pairing: the narrowest way that passes (the variant R4-2 takes): #{passing.first || 'none'}"
+      lines << "pairing: the narrowest way that passes (the variant R4-2 takes): #{given ? passing.first || 'none' : 'no verdict'}"
     end
 
     def calls_bar
       rows = @runs.select(&:prod_cloud).map { |run| call_row(run) }
+      return "calls: no measured project is allowed to the cloud in production: no verdict" if rows.empty?
+
       count = passes(rows)
       "calls: a full first pass of the projects allowed to the cloud in production #{rows.sum { |row| row[5] }} calls, #{count} passes at " \
         "CALLS_PER_RUN (bar #{PASSES}): #{verdict(count <= PASSES)}#{rows.all? { |row| row.last == 'yes' } ? '' : ' (summaries from partial answers)'}"

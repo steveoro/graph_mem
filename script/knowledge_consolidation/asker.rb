@@ -103,7 +103,7 @@ module KnowledgeConsolidationMeasure
       text = prompt.to_s
       stats.batches += 1
       stats.est_in_tokens += estimate(text)
-      key = ScratchStore.key("answer", PROMPT_VERSION, @chain, route.to_s, text)
+      key = ScratchStore.key("answer", PROMPT_VERSION, @chain, route.to_s, text) # not the request options: a longer timeout reads the cache
       cached = from_cache(key, stats, &parse)
       return cached if cached
       return not_asked(stats) if @dry || stop_reason || (route == :chain && @stopped.include?(@project))

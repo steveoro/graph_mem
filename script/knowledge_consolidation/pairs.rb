@@ -58,17 +58,18 @@ module KnowledgeConsolidationMeasure
     # @return [Set<Integer>] every fact of every pair
     def fact_ids = @pairs.flat_map { |pair| [ pair.first, pair.second ] }.compact.to_set
 
-    # Fills in the distances the payloads lack from the stored vectors (a SELECT; nil without vectors).
+    # Fills in the distances the payloads lack from the stored vectors, in one SELECT over every such
+    # pair (nil when either fact has no vector yet).
     #
     # @return [self]
     def fill_distances
       return self unless EmbeddingService.vector_enabled?
 
-      @pairs = @pairs.map do |pair|
-        next pair if pair.distance || pair.first.nil? || pair.second.nil?
+      lacking = @pairs.select { |pair| lacks_distance?(pair) }
+      return self if lacking.empty?
 
-        pair.with(distance: stored_distance(pair.first, pair.second))
-      end
+      distances = stored_distances(lacking.map { |pair| [ pair.first, pair.second ] })
+      @pairs = @pairs.map { |pair| lacks_distance?(pair) ? pair.with(distance: distances[[ pair.first, pair.second ]]) : pair }
       self
     end
 
@@ -104,12 +105,19 @@ module KnowledgeConsolidationMeasure
       { today: today, **ways.transform_values { |way| pair.term || (today && way[:kept]) } }
     end
 
-    def stored_distance(first, second)
-      connection = ActiveRecord::Base.connection
-      sql = "SELECT VEC_DISTANCE_COSINE(a.embedding, b.embedding) FROM memory_observations a, memory_observations b " \
-            "WHERE a.id = ? AND b.id = ? AND a.embedded_at IS NOT NULL AND b.embedded_at IS NOT NULL"
-      value = connection.select_value(ActiveRecord::Base.sanitize_sql_array([ sql, Integer(first), Integer(second) ]))
-      value&.to_f&.round(4)
+    def lacks_distance?(pair) = pair.distance.nil? && !pair.first.nil? && !pair.second.nil?
+
+    # @param pairs [Array<Array(Integer, Integer)>]
+    # @return [Hash{Array(Integer, Integer) => Float}] the cosine distance per pair whose two facts both have a vector
+    def stored_distances(pairs)
+      ids = pairs.map { |first, second| [ Integer(first), Integer(second) ] }.uniq
+      # One row of bound ids per pair, joined to both facts by primary key.
+      wanted = Array.new(ids.size, "SELECT ? AS first_id, ? AS second_id").join(" UNION ALL ")
+      sql = "SELECT p.first_id, p.second_id, VEC_DISTANCE_COSINE(a.embedding, b.embedding) FROM (#{wanted}) p " \
+            "JOIN memory_observations a ON a.id = p.first_id JOIN memory_observations b ON b.id = p.second_id " \
+            "WHERE a.embedded_at IS NOT NULL AND b.embedded_at IS NOT NULL"
+      rows = ActiveRecord::Base.connection.select_rows(ActiveRecord::Base.sanitize_sql_array([ sql, *ids.flatten ]))
+      rows.to_h { |first, second, distance| [ [ first.to_i, second.to_i ], distance&.to_f&.round(4) ] }
     end
   end
 end

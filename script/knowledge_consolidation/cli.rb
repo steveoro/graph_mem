@@ -12,9 +12,15 @@ module KnowledgeConsolidationMeasure
   #   KnowledgeConsolidationMeasure::CLI.run(%w[--max-calls 60]) # => 0, 1 (failed) or 2 (refused)
   class CLI
     DEFAULT_MAX_CALLS = 300
+    # Each LLM request's timeout in seconds: a batch of BATCH_SIZE facts often takes the cloud CLI about
+    # the summary timeout (120 s by default), so the run takes a longer one. Not part of the answer cache key.
+    DEFAULT_TIMEOUT = 300
+    TIMEOUTS = (30..600)
     USAGE = <<~TEXT
       Usage: bin/rails runner script/knowledge_consolidation/measure.rb [options]
         --max-calls N                send at most N LLM requests (default #{DEFAULT_MAX_CALLS}); cached answers don't count
+        --timeout SECONDS            each LLM request's timeout, #{TIMEOUTS.min} to #{TIMEOUTS.max} (default #{DEFAULT_TIMEOUT}); a rerun with
+                                     another timeout still reads the cached answers
         --project NAME               measure this Project root only (reported as "own")
         --dry-llm                    send nothing: count the batches and estimate their tokens
         --no-embed                   no label embeddings: no theme maps by embedding
@@ -71,7 +77,7 @@ module KnowledgeConsolidationMeasure
       result, labels, samples = Guard.read_only do
         options[:cloud_chain] = Llm::Router.cloud_chain?(:judge)
         runner = Runner.new(config: config, options: options, client: @client || Llm::Router.client(:judge), embedder: embedder, store: store,
-                            chain: AppSettings.llm_chain_judge, request_options: request_options)
+                            chain: AppSettings.llm_chain_judge, request_options: request_options(options))
         found = runner.call
         labels = Labels.new(result: found, config: config)
         [ found, labels, Samples.new(result: found, labels: labels, store: store) ]
@@ -90,14 +96,16 @@ module KnowledgeConsolidationMeasure
       ->(text) { EmbeddingService.instance.embed(text) }
     end
 
-    def request_options
-      { num_ctx: SummarizationConfig.resolved_config[:num_ctx], num_predict: Asker::NUM_PREDICT, format: "json" }
+    # `timeout:` is this request's: Ollama's read timeout, the agent CLI's own timeout (the bridge allows up to 600 s).
+    def request_options(options)
+      { num_ctx: SummarizationConfig.resolved_config[:num_ctx], num_predict: Asker::NUM_PREDICT, format: "json", timeout: options[:timeout] }
     end
 
     def parse
-      options = { max_calls: DEFAULT_MAX_CALLS, set: {} }
+      options = { max_calls: DEFAULT_MAX_CALLS, timeout: DEFAULT_TIMEOUT, set: {} }
       parser = OptionParser.new do |opts|
         opts.on("--max-calls N", Integer) { |value| options[:max_calls] = value }
+        opts.on("--timeout SECONDS", Integer) { |value| options[:timeout] = value }
         opts.on("--project NAME", String) { |value| options[:project] = value }
         opts.on("--dry-llm") { options[:dry_llm] = true }
         opts.on("--no-embed") { options[:no_embed] = true }
@@ -117,6 +125,7 @@ module KnowledgeConsolidationMeasure
       rest = parser.parse(@argv.reject { |arg| arg == "--" })
       raise OptionParser::InvalidArgument, rest.first unless rest.empty?
       raise OptionParser::InvalidArgument, "--max-calls must be 0 or more" if options[:max_calls].negative?
+      raise OptionParser::InvalidArgument, "--timeout must be #{TIMEOUTS.min} to #{TIMEOUTS.max} seconds" unless TIMEOUTS.cover?(options[:timeout])
 
       options
     rescue ArgumentError # Integer() on an id given to --production-cloud-off

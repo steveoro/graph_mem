@@ -63,7 +63,7 @@ module KnowledgeConsolidationMeasure
       asker = @result.asker
       @out.puts "R4-0 knowledge consolidation measuring run (labels): a dry run, nothing written, counts only"
       @out.puts "settings: #{@config.to_h.map { |name, value| "#{name}=#{name == 'LABEL_FRAME' ? frame_text(value) : value}" }.join(' ')}"
-      @out.puts "llm (judge chain, cloud entry: #{yes(@options[:cloud_chain])}): " \
+      @out.puts "llm (judge chain, cloud entry: #{yes(@options[:cloud_chain])}, timeout #{@options[:timeout]}s): " \
                 "#{@options[:dry_llm] ? 'dry run, nothing sent' : "sent #{asker.calls} of at most #{@options[:max_calls]}"}; " \
                 "stopped: #{asker.stop_reason || 'no'}; projects stopped after #{Asker::STOP_AFTER_FAILURES} failures in a row: #{asker.stopped.size}"
       @out.puts "llm errors: #{tally_text(asker.errors)}; failure codes: #{tally_text(asker.codes)}"

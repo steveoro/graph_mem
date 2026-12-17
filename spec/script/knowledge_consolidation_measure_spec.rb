@@ -7,10 +7,11 @@ require_relative "knowledge_consolidation_synth"
 
 # R4-0's measuring run for labels end to end on synthetic projects (SynthApp, SynthShop) in the test
 # database, through the real Llm::Router judge client with fake providers in place of Ollama and the
-# bridge, and synthetic label vectors: the counts it prints, the files it writes to MEASURE_DIR, the
-# cache that spares a rerun (and never reads an answer to another prompt version), the cap, the dry
-# run, the stop per project, the providers, the local probe, no write, and no text on stdout. The
-# database guard is stubbed to see the test database as a copy: the guard spec covers the guard itself.
+# bridge, and synthetic label vectors: the counts it prints, the pass bars (no verdict on a missing
+# input), the files it writes to MEASURE_DIR, the cache that spares a rerun (and never reads an answer
+# to another prompt version, whatever the --timeout), the cap, the dry run, the stop per project, the
+# providers, the local probe, no write, and no text on stdout. The database guard is stubbed to see
+# the test database as a copy: the guard spec covers the guard itself.
 RSpec.describe "script/knowledge_consolidation/measure.rb" do
   # The fake model's answer per fact, by a word of the statement: aspects and themes; a statement
   # with none of the words is left out of the answer.
@@ -205,7 +206,25 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
       "long lists: L1 of own (23 facts): largest row 12 (bar 40), no own label 8.7% (bar 10%): passed",
       "pairing, own: approved near pairs a candidate at 0.2, 1 of 1; the example a candidate at 0.45, no: passed",
       "pairing: the narrowest way that passes (the variant R4-2 takes): own",
-      "calls: a full first pass of the projects allowed to the cloud in production 0 calls, 0 passes at CALLS_PER_RUN (bar 10): passed"
+      "calls: no measured project is allowed to the cloud in production: no verdict"
+    )
+  end
+
+  it "prints no verdict, never passed, on a bar whose input is missing" do
+    MaintenanceReportRow.where(kind: "fact_supersede", status: "approved").update_all(status: "dismissed")
+    text = measure("--project", "SynthApp", "--example-row", @example.id)
+
+    expect(section(text, 11)).to include(
+      "pairing, own: approved near pairs a candidate at 0.2, 0 of 0; the example a candidate at 0.45, no: no verdict",
+      "pairing: the narrowest way that passes (the variant R4-2 takes): no verdict"
+    )
+
+    shop = measure("--project", "SynthShop", "--dry-llm")
+    expect(section(shop, 11)).to include(
+      "fragmentation: theme assignments on facts on a seed or on a theme 3+ facts share 0 of 0 (0.0%; bar 70%): no verdict",
+      "fragmentation: new themes per 10 facts labelled 0 (0 new over 0 facts; bar 1.0): no verdict",
+      "long lists: no list over OUTLINE_MIN_FACTS in the first project: no verdict",
+      "calls: no measured project is allowed to the cloud in production: no verdict"
     )
   end
 
@@ -261,6 +280,21 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
     expect(row_of(capped, 10, "summaries", "own")).to include("complete" => "no")
   end
 
+  it "sends --timeout as each request's timeout (300 s by default), and a rerun with another timeout reads the cache" do
+    text = measure("--project", "SynthApp", "--timeout", "450")
+    expect(provider.calls.map(&:options)).to all(include(timeout: 450, num_predict: 2_048, format: "json"))
+    expect(provider.calls.size).to eq(3)
+    expect(text).to include("timeout 450s)")
+
+    again = measure("--project", "SynthApp")
+    expect(provider.calls.size).to eq(3)
+    expect(again).to include("timeout 300s)", "sent 0 of at most 300")
+
+    FileUtils.rm_rf(File.join(dir, "cache"))
+    measure("--project", "SynthApp")
+    expect(provider.calls.drop(3).map { |call| call.options[:timeout] }).to eq([ 300 ] * 3)
+  end
+
   it "sends nothing with --dry-llm and still counts the batches of a full first pass" do
     text = measure("--project", "SynthApp", "--dry-llm")
 
@@ -313,6 +347,8 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
                                                   "batches 1, sent 1, cached 0, usable answers 1 (by_local 1, by_cloud 0)")
       expect([ cloud.calls.size, provider.calls.size ]).to eq([ 5, 1 ])
       expect(row_of(text, 10, "summaries", "prod_cloud")).to include("total" => "7")
+      expect(section(text, 11)).to include("calls: a full first pass of the projects allowed to the cloud in production 7 calls, 1 passes at " \
+                                           "CALLS_PER_RUN (bar 10): passed")
     end
 
     it "counts a cloud refusal as its own class when the chain has no local entry" do
