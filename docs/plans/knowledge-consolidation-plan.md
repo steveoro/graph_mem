@@ -669,8 +669,9 @@ relation types' (`canonicalize_relation_types!`, `executor.rb:108`). That holds 
 run](../data_exchange.md#hand-runs) skips the executor's Ruby steps, this one with the seed's, and SQL can't compute the
 key (it singularizes the last word): it takes the file's keys, which the exporting app derived from the forms, as it
 takes the file's relation types. A small guard in the SQL covers both paths (R4-1c): a staged label whose key, all but
-its last word, isn't its form lowercased with "_" and "-" dropped is refused. It catches a key that belongs to another
-form, not a wrong singular, and doesn't refuse a plural form with its singular key, as an exact comparison would
+its last word, isn't its form lowercased with "_" and "-" dropped, or whose word count differs, is refused. It catches a
+key that belongs to another form of two or more words (a one-word key is all last word, so it goes unchecked), not a
+wrong singular, and doesn't refuse a plural form with its singular key, as an exact comparison would
 ("Feature flags", key "feature flag"). The report lists the labels a run created, and a Rename on the page recomputes a
 key. No second column (a separate key of the form) is needed: the row's `key` is the form's key, and every older key a
 Rename left is a variant row, which every lookup already reads.
@@ -1626,7 +1627,8 @@ labels' check of item 5 ("Fragmentation").
     report's counts per action, the skipped ones with their reason; a dry run writes nothing, labels included;
   - the guards: a bad group, a bad source, both or neither of the two keys, a label the form rules refuse; a staged
     `label_key` that isn't its `label`'s key recomputed before the merge in the app; a key that differs from its form
-    before the last word refused, in the app and in a hand run, and a plural form with its singular key accepted;
+    before the last word, or in its word count, refused, in the app and in a hand run; a plural form with its
+    singular key accepted; a one-word key is not checked;
   - the versions: v3 renders, drops every `gm_` table first and carries the ceiling in each place (`template_spec`);
     v2's and v3's `max_schema` both at the newest migration; a v2 script made before R4-1c still imports, with no
     labels; a v3 script is refused by a graph_mem that reads v1 and v2 only; a v2 script with an INSERT into a label
