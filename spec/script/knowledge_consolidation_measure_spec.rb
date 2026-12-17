@@ -203,7 +203,7 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
       a_string_starting_with("mappings: score labels_sample.tsv, 1 of 1 themes"),
       "fragmentation: theme assignments on facts on a seed or on a theme 3+ facts share 28 of 28 (100.0%; bar 70%): passed",
       "fragmentation: new themes per 10 facts labelled 0.94 (3 new over 32 facts; bar 1.0): passed",
-      "long lists: L1 of own (23 facts): largest row 12 (bar 40), no own label 8.7% (bar 10%): passed",
+      "long lists: L1 of own (23 facts, 21 answered): largest row 12 (bar 40), no own label 8.7% (bar 10%): passed",
       "pairing, own: approved near pairs a candidate at 0.2, 1 of 1; the example a candidate at 0.45, no: passed",
       "pairing: the narrowest way that passes (the variant R4-2 takes): own",
       "calls: no measured project is allowed to the cloud in production: no verdict"
@@ -300,6 +300,7 @@ RSpec.describe "script/knowledge_consolidation/measure.rb" do
 
     expect(provider.calls).to be_empty
     expect(text).to include("dry run, nothing sent")
+    expect(text).to include("long lists: L1 of own (23 facts, 0 answered): largest row 0 (bar 40), no own label 100.0% (bar 10%): no verdict")
     expect(row_of(text, 1, "prod_cloud", "own")).to include("fact_batches" => "2", "entity_batches" => "1", "not_asked" => "3",
                                                            "facts_answered" => "0", "status" => "dry")
     expect(row_of(text, 10, "summaries", "own")).to include("fact_batches" => "2", "entity_batches" => "1", "summaries" => "0", "total" => "3")

@@ -59,8 +59,10 @@ module KnowledgeConsolidationMeasure
       found.each_with_index.map do |(_id, ids), index|
         row = outline(ids)
         none = percent(row[:none], ids.size)
-        "long lists: L#{index + 1} of #{run.label} (#{ids.size} facts): largest row #{row[:largest]} (bar #{LARGEST_ROW}), no own label #{none}% " \
-          "(bar #{NO_OWN_PCT}%): #{verdict(row[:largest] <= LARGEST_ROW && none <= NO_OWN_PCT)}"
+        answered = ids.count { |id| @result.labeller.answer(:fact, id) }
+        # An unanswered fact counts as one with no own label: with none answered that is no measure.
+        "long lists: L#{index + 1} of #{run.label} (#{ids.size} facts, #{answered} answered): largest row #{row[:largest]} (bar #{LARGEST_ROW}), " \
+          "no own label #{none}% (bar #{NO_OWN_PCT}%): #{verdict(answered.zero? ? nil : row[:largest] <= LARGEST_ROW && none <= NO_OWN_PCT)}"
       end
     end
 
