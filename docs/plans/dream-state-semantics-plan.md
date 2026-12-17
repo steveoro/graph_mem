@@ -7,8 +7,10 @@
 > [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md) (draft, 2026-11-27, revised with Steve's answers on
 > 2026-12-01). **R3 has its plan**, [`relation-discovery-plan.md`](done/relation-discovery-plan.md) (draft, 2026-12-02,
 > on 1.97.0; shipped as 1.99.0). **R4 has its plan**, [`knowledge-consolidation-plan.md`](knowledge-consolidation-plan.md)
-> (draft, 2026-12-16, on 1.100.1): knowledge consolidation into topics, summaries and typed links. The ranking ideas
-> under "R4" below stay in this plan and come after it. Each PR below gets its own kickoff.
+> (draft, 2026-12-16, rewritten on 2026-12-17 around topic labels, its answers 22-33): topic labels on facts and
+> entities, inherited down `part_of`, summaries per topic, retrieval by topic and a label lookup, labels on what agents
+> write, labels in exports and pairing by a shared theme. The ranking ideas under "R4" below stay in this plan and
+> come after it. Each PR below gets its own kickoff.
 >
 > **Versions (2026-11-27):** 1.95.0 went to the first-run setup (#206, #207, its own plan), released
 > while R1b was in review, so R1b and R1c moved to **1.96.0** and R2 to **1.97.0**.
@@ -130,7 +132,7 @@ The versions, as expected today (each kickoff confirms its own against `version.
 | **R1c** | Removal-style evidence rows | with R1b, in R1b-2 (shipped) | 1.96.0 |
 | **R2** | Relation lifecycle (`done/relation-lifecycle-plan.md`, three PRs) | after R1 | 1.97.0 |
 | **R3** | Relations from mentions (`done/relation-discovery-plan.md`, three PRs, then seven) | after the vector search plan's 1.98.0 | 1.99.0 |
-| **R4** | Knowledge consolidation: topics, summaries, typed links (`knowledge-consolidation-plan.md`, seven PRs, R4-0 to R4-4 with R4-1 in three); the ranking ideas under "R4" below come after it | after R3 | 1.101.0 to 1.103.0 |
+| **R4** | Knowledge consolidation: topic labels, summaries, retrieval by topic (`knowledge-consolidation-plan.md`, eight PRs, R4-0 to R4-3 with R4-1 and R4-3 in three); the ranking ideas under "R4" below come after it | after R3 | 1.101.0 to 1.102.0 |
 
 Each PR has its own kickoff, the usual ~3,000-line stop and push-and-continue checkpoints. R1a is
 about the size of 1.92.0; R1b is smaller in code but touches membership-adjacent paths.
@@ -563,10 +565,11 @@ current rules sit near 25%).
 
 ## R4. Ranking and noise (ideas 6, 7), each behind a before/after measurement
 
-> **2026-12-16:** R4 starts with [`knowledge-consolidation-plan.md`](knowledge-consolidation-plan.md): topics for long
-> fact lists, summaries built bottom-up, typed links between topics, and pairing inside one topic. It covers the
-> "summaries for entities with long fact lists" idea below. The ranking ideas (relation weight and confidence, the
-> newest fact first, GC candidates) stay here and are scheduled after that plan's PRs.
+> **2026-12-16:** R4 starts with [`knowledge-consolidation-plan.md`](knowledge-consolidation-plan.md): topic labels
+> on facts and entities, inherited down `part_of`, a summary per topic for long fact lists, retrieval by topic, labels
+> on what agents write, labels in exports, and pairing by a shared theme. It covers the "summaries for entities with
+> long fact lists" idea below. The ranking ideas (relation weight and confidence, the newest fact first, GC
+> candidates) stay here and are scheduled after that plan's PRs.
 
 - Maintain `weight` and `confidence` on relations: set on creation by source (operator, agent,
   policy, discovery), decayed when nothing uses the edge, and raised when sessions did. "Used" is
