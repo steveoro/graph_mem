@@ -406,7 +406,7 @@ how many.
 Nothing is deleted, as for every row an import merges: an assignment the target removed comes back with the next
 import of the same file, as a deleted fact does. The record (v3's `08_record.sql`; v2's `07_record.sql:64`) writes an
 `audit_logs` row per new assignment (actor `sql_import`); the report counts `topic_assignments` (new, unchanged,
-skipped: an ignored label, an unknown aspect, the target's own pass) and the new `topic_labels` rows; and no change set
+skipped: an ignored theme, an unknown aspect, the target's own pass) and the new `topic_labels` rows; and no change set
 is written, as for every import. The next pass's count (item 4) sets the new labels' counts and `own_project_ids`.
 
 **Versions:**
@@ -489,9 +489,11 @@ trusted  Entity:  data  SynthApp Conventions
 trusted  [9]      data  Specs build records with randomized factories.
 ```
 
-- The aspect list and the seed's themes are graph_mem's own words, trusted text. Learned themes are data (an LLM or
-  an agent wrote them from some project's facts): at most `VOCABULARY_IN_PROMPT` (80) with the seeds, the most used
-  first, under the cloud rule (item 4).
+- The aspect list (`TopicLabelSeed::ASPECTS`, fixed in code, answer 32) and the seed's themes are graph_mem's own words,
+  trusted text. The theme lists are read from the vocabulary's rows (only themes can be renamed, merged or ignored): a
+  seed theme the operator renamed shows his form, and an ignored or merged one isn't listed. Learned themes are data (an
+  LLM or an agent wrote them from some project's facts): at most `VOCABULARY_IN_PROMPT` (80) with the seeds, the most
+  used first, under the cloud rule (item 4).
 - "This project's themes" lists the project's own labels, counting ones included, with their counts, biggest first,
   at most 40: batch 2 reuses "retry policy" instead of inventing "retry rules".
 - The entity's name is context, so "It retries three times" on SynthBilling gets a theme.
@@ -500,7 +502,8 @@ trusted  [9]      data  Specs build records with randomized factories.
 
 - the answer must be one JSON object (`Llm::JsonShape` checks a cloud answer's shape once `:consolidation` is in its
   `TASKS`); a key that isn't an id of the batch is ignored, and a repeated id is dropped;
-- an aspect is kept only when its key is an aspect's key in the vocabulary (not ignored); at most 2;
+- an aspect is kept only when its key is one of the 16 aspects' (`TopicLabelSeed::ASPECTS`; fixed in code and never
+  renamed, merged or ignored, answer 32); at most 2;
 - a theme is lowercased, trimmed and squeezed, and kept only at 1-40 characters, with a letter in it, and with no
   "|", "," or ";" (they separate lists in prompts and on the page); at most 3;
 - **the name rule:** a theme whose key is the key of a name or alias of an entity of the project (the names
@@ -594,7 +597,7 @@ relations". The model is R3's relation vocabulary (code item 13). Where labels d
 | Column | Holds |
 |---|---|
 | `key` | what every lookup compares (unique): `FactKeywords::LlmWords.key` of `label`, rewritten by a Rename |
-| `label` | the form reads and prompts show: the key itself, unless a Rename gave another form |
+| `label` | the form reads and prompts show: the key itself, unless the operator typed or renamed another form |
 | `label_group` | `aspect` or `theme` (the tree's `level_group`, `area` or `subtopic`) |
 | `status` | `counting`, `adopted`, `variant` or `ignored` |
 | `source` | `seed`, `learned` (an answer's or an import's), `agent` (first given by an agent's write), or `operator` |
@@ -609,11 +612,13 @@ relations". The model is R3's relation vocabulary (code item 13). Where labels d
 `LlmWords.key` lowercases the label, drops "_" and "-" and makes its last word singular ("User factories" gives "user
 factory"). The tree's `topics` column goes.
 
-**The seed.** `TopicLabelSeed.ensure!` writes it at the start of each pass, idempotent as `RelationVerbSeed.ensure!`
-(a schema load carries no data, so not a migration): 48 labels, `source: seed`, `status: adopted`, generic
-software-project words, lowercase and singular, each its own key. A row the operator renamed, merged or ignored is
-never touched by the seed. The seed is also written before the first agent label (R4-3b) and before an import's
-merge (item 1), since either can come before any pass. Steve may still edit the two lists before R4-1a:
+**The seed.** `TopicLabelSeed.ensure!` writes it at the start of each pass, idempotent as `RelationVerbSeed.ensure!` (a
+schema load carries no data, so not a migration): 48 labels, `source: seed`, `status: adopted`, generic software-project
+words, lowercase and singular, each its own key. The seed finds its rows by key, a variant's included, and never touches
+one the operator renamed, merged or ignored. Only themes can be (aspects are fixed in code, answer 32), so a seed theme
+he renamed is found through its old form's variant row and isn't written again. The seed is also written before the
+first agent label (R4-3b) and before an import's merge (item 1), since either can come before any pass. Steve may still
+edit the two lists before R4-1a:
 
 - **Aspects (16, the closed list):** architecture, implementation, testing, deployment, convention, data model,
   security, performance, configuration, documentation, release, ci, dependency, monitoring, user interface, api.
@@ -638,13 +643,25 @@ An agent's write maps a name by the same three steps (`TopicLabelMatch`; item 5,
 lookup reads the same cached vectors (item 5, "The label lookup").
 
 **Every lookup goes by key, through variants.** The answer mapping (above), the read tools' `topics` (item 5, "Matching
-a label"), `graph_write`'s `topics` and its fold (item 5, "Labels on write"), the label lookup (item 5, "The label
-lookup") and an import's mapping (item 1) all compare a name's `LlmWords.key` with `topic_labels.key`, a variant's
-included: the Ruby paths through `TopicLabelMatch`'s key step (R4-1a), the import by the same join in `06_labels.sql`.
-Each reads a variant as its canonical label: the end of its `variant_of_id` chain (a Merge can put a label that has
-variants under another), walked with a visited set as the `part_of` walk is, and in the import by a recursive query.
-`key` always matches the form shown, and a Rename keeps the old key as a variant (the page, below), so a name that found
-a label before a Rename still finds it after, and the new name finds it too.
+a label"), `graph_write`'s `topics` and its fold (item 5, "Labels on write"), the label lookup's `key` and `name`
+channels (item 5, "The label lookup") and an import's mapping (item 1) all compare a name's `LlmWords.key` with
+`topic_labels.key`, a variant's included: the Ruby paths through `TopicLabelMatch`'s key step (R4-1a), the import by the
+same join in `06_labels.sql`. Each reads a variant as its canonical label: the end of its `variant_of_id` chain (a Merge
+can put a label that has variants under another), walked with a visited set as the `part_of` walk is, and in the import
+by a recursive query. `key` always matches the form shown, and a Rename keeps the old key as a variant (the page,
+below), so a name that found a label before a Rename still finds it after, and the new name finds it too. After "feature
+toggle" is renamed "feature flag", the lookup's `name` channel shows "feature flag"; an agent that passes it back to
+`get_entities` or `graph_write`, and the pass's next answer, which reads it in the prompt's lists, all reach the row by
+its new key, and "feature toggle" still reaches it through the variant row.
+
+**What keeps `key` and the form together.** `TopicLabel` sets `key` from `label` (`LlmWords.key`) before every
+validation, so no Ruby path writes one without the other: the pass's, an agent's and the operator's new rows, the seed
+and a Rename all go through the model. Merge, Ignore, Restore and the growth fold write `status` and `variant_of_id`
+only, and the count's `update_columns` writes counts only. The import, the one writer in SQL, gets each staged
+`label_key` recomputed from its staged `label` by `SqlImport::Executor`'s Ruby step before the merge, next to the
+relation types' (`canonicalize_relation_types!`, `executor.rb:108`), so a hand-edited file can't bring a form whose key
+differs. No second column (a separate key of the form) is needed: the row's `key` is the form's key, and every older
+key a Rename left is a variant row, which every lookup already reads.
 
 The embedding uses a fixed frame ("`<label>`, a topic of a software project" until R4-0 measures one). Vectors are
 cached by text, as `RelationVerbSuggestion` caches its phrases, and Ollama computes them (`EmbeddingService`): no cloud
@@ -719,7 +736,7 @@ actions apply to themes; aspects are listed with their counts and no action.
 - **Merge into** another label of the same group: the label becomes its variant. A Merge into a label whose chain
   leads back to it (one of its own variants) is refused.
 - **Ignore** a label: never offered in a prompt, never a mapping's target, never read; its assignments stay in the
-  table, hidden. **Restore** puts an ignored or merged label back (`counting`, or `adopted` for a seed) as the
+  table, hidden. **Restore** puts an ignored or merged label back (`counting`, or `adopted` for a seed theme) as the
   operator's decision: no pass folds it into another label again.
 
 Each is a change to the label's `topic_labels` row (a Rename also writes its old form's variant row, which a Rename back
@@ -844,10 +861,14 @@ its own, which no other use shares:
   them (mode `"topics"`); `list_topics` takes words and returns labels (mode `"topic_list"`).
 - **without `query`**: the vocabulary's labels, most used first: with `project_id`, by that project's facts, then by
   all projects' uses; without it, by all projects' uses. Aspects and themes together, each row with its group.
-- **with `query`**: the labels the words match, ranked: the query's key is a label's or a variant's key (`match:
-  "key"`), then a label whose form holds the query's words (`"name"`), then a label whose cached vector is within
-  `LOOKUP_DISTANCE` (0.25 until R4-3a's kickoff measures it) of the query's, in item 4's frame (`"near"`, with
-  `distance`). "release dates" finds "release" by name and "versioning" and "changelog" by meaning.
+- **with `query`**: the labels the words match, in three channels, ranked in this order. `match: "key"`: the query's
+  key is a label's or a variant's key (item 4's key step). `"name"`: every word of one key is a word of the other,
+  between the query's key and a label's or a variant's ("release date" holds "release"; "toggle" is in "feature
+  toggle", a renamed label's old form). `"near"`: a label whose cached vector is within `LOOKUP_DISTANCE` (0.25 until
+  R4-3a's kickoff measures it) of the query's, in item 4's frame, with `distance`. A match on a variant answers with
+  its canonical row, whose `variants` lists the variant's form; `match` has no `"variant"` value. "release dates" finds
+  "release" by name and "versioning" and "changelog" by meaning. `name` stays its own channel after the Rename rule:
+  `key` needs the whole key, while `name` finds a label from part of its words, or from words around it.
 - **nothing found:** a query no label matches (no key, name or `near` match, or no `near` channel while the embedding
   service is down) returns an empty `results` and the `next_move` "No label matches these words; try other words, or
   `list_topics: true` with no `query` for the labels most used." It names `search` only, which every profile has.
@@ -950,15 +971,33 @@ set of rules and one schema change:
   adopted label's, with the next nearest at least `VARIANT_MARGIN` (0.03) farther, and in a project allowed to the
   cloud only onto a cloud-safe label. Then the fact gets that label, and the answer says so in `topics_mapped`. The
   write and the pass apply one rule, so a name maps the same way whoever writes it.
-- **Its cost and its outage.** A new fact is already embedded inline when it is created
-  (`MemoryObservation#set_initial_embedding`, `memory_observation.rb:74`, `:282-290`); a name to fold adds one call to
-  the same Ollama service, once per text, since vectors are cached by model and text for 90 days, as
-  `RelationVerbSuggestion#vector` caches them (`relation_verb_suggestion.rb:105-112`). At most `FOLD_EMBEDS_PER_CALL`
-  (6) names of one call are embedded; a name past that is treated as new, and the cap usually drops it. When the
-  embedding service doesn't answer, the first failure stops the call's other embeddings, as `RelationVerbSuggestion`
-  does, and the name is kept as a new counting theme within the cap, not dropped: the agent's word is lost for no
-  fault of its own if dropped, while kept, the count folds it into the near label at the next idle pass (item 4), as
-  it folds a pass's. The fact's own embedding fails the same way and is backfilled, so the write never fails for it.
+- **No embedding under the lock.** `graph_write` runs its transaction inside the membership lock
+  (`ProjectMembership.with_membership_lock`, `graph_write_service.rb:92` for a batch, `:195` for one operation), and
+  that lock is never held across a network call (`embedding_service/inline_deferral.rb:4`): inside it even the new
+  fact's own vector is deferred until the outermost lock block exits (`memory_observation.rb:282-290`). So the names'
+  vectors are made before the lock, where the semantic-duplicate probe already calls the embedding service
+  (`graph_write_service.rb:70`, `:85`, `:191`): each name of the call with no key match is looked up in the vector
+  cache, then embedded, at most `FOLD_EMBEDS_PER_CALL` (6). Inside the lock and the transaction, `TopicLabelMatch` is
+  given those vectors and the labels' cached ones, and makes no embedding call; an adopted label with no cached vector
+  yet is not a fold target (the count caches each one, item 4). The choice itself (key step, nearest label, cloud
+  rule, name rule, caps) is made there, on the fact's real entity and project, so a vector is all that crosses the lock
+  boundary, and it depends on the name's text alone.
+- **When the vocabulary changes meanwhile.** The choice reads the vocabulary inside the transaction, so a label
+  ignored or merged before it is read as it then is: an ignored one is never a target, and a merged one is read as its
+  canonical label; a name that gained a key match meanwhile takes it, and its vector goes unused. A page action that
+  lands after the choice and before the commit is harmless: Ignore, Merge and Rename change label rows only, and
+  an assignment written a moment before one reads exactly as the older ones do. A new label row is written with
+  `create_or_find_by!` on the unique key, so a pass that wrote the same key a moment before is found, not collided
+  with: the write never fails for it.
+- **Its cost and its outage.** A name to fold adds one call to the same Ollama service, before the lock, once per text,
+  since vectors are cached by model and text for 90 days, as `RelationVerbSuggestion#vector` caches them
+  (`relation_verb_suggestion.rb:105-112`). At most `FOLD_EMBEDS_PER_CALL` (6) names of one call are embedded; a name
+  past that is treated as new, and the cap usually drops it. When the embedding service doesn't answer, the first
+  failure stops the call's other embeddings, as `RelationVerbSuggestion` does, so the call waits for one timeout at most
+  and holds no lock while it waits, and the name is kept as a new counting theme within the cap, not dropped: the
+  agent's word is lost for no fault of its own if dropped, while kept, the count folds it into the near label at the
+  next idle pass (item 4), as it folds a pass's. The fact's own embedding fails the same way and is backfilled, so the
+  write never fails for it.
 - **The name rule and the cloud rule** run for a new theme only, as for an answer's: its key is not the key of a name
   or alias of an entity of the fact's project (`FactKeywords::TermIndex`, item 2), and `Dictionary#matches` finds no
   term in it in the dictionary of the fact's project (`Llm::Anonymizer::Dictionary.build`: Project roots, the
@@ -1011,7 +1050,8 @@ the fact. A new label row stays, as a pass's does, and the next count finds it u
 `topics` and their snapshots change; `/mcp/readonly` has no `graph_write`, and its snapshot stays as R4-3a leaves it.
 
 **Cost.** One query maps every topic of the call by key; the name rule and the dictionary are built once per call, and
-only when a new theme comes; at most 6 embeddings, cached, for names with no key match (above). No LLM call.
+only when a new theme comes; at most 6 embeddings, cached, for names with no key match, made before the membership
+lock (above). No LLM call, and no network call under the lock.
 
 **Fragmentation, the risk.** Agents choose words more freely than a prompt that lists the vocabulary: "release flow",
 "release process" and "releasing" for one theme. What holds it:
@@ -1355,7 +1395,7 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 | **R4-1c** | Labels in exports and imports, format v3 (answer 24) | medium, about 1,400 | 1.101.0, or 1.101.1 |
 | **R4-2** | Pairing by a shared theme | medium, about 800 | 1.101.0, or 1.101.1 |
 | **R4-3a** | Retrieval by topic (A5), the label lookup and the summaries | large, about 2,750 | 1.102.0 (merged) |
-| **R4-3b** | Labels on write: `graph_write`'s `topics` (answer 26) | medium, about 850 | 1.102.0 (merged) |
+| **R4-3b** | Labels on write: `graph_write`'s `topics` (answer 26) | medium, about 900 | 1.102.0 (merged) |
 | **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,300 | 1.102.0 (carries it) |
 
 - **R4-0:** the measuring script, revised for labels and run again on a copy; its counts written into this plan.
@@ -1371,11 +1411,11 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
   before it.
 - **R4-3a:** `get_entities`, `search` and `get_context` (A5), the label lookup (`list_topics`, answer 32, about 500
   of its lines), the summaries, the outline-first setting, the snapshots. That leaves about 250 lines of margin to the
-  stop: if the kickoff's estimate passes 3,000, the lookup moves to R4-3b (then about 1,350) and the release doesn't
+  stop: if the kickoff's estimate passes 3,000, the lookup moves to R4-3b (then about 1,400) and the release doesn't
   change.
-- **R4-3b:** `graph_write`'s `topics`: the mapping, the fold of near forms, the caps, the name and cloud rules, the
-  aspects in the description, `topics_mapped` and `topics_dropped`, the default and maintenance snapshots. About 300
-  lines of code and 550 of specs and docs.
+- **R4-3b:** `graph_write`'s `topics`: the mapping, the fold of near forms with its vectors made before the membership
+  lock, the caps, the name and cloud rules, the aspects in the description, `topics_mapped` and `topics_dropped`, the
+  default and maintenance snapshots. About 330 lines of code and 570 of specs and docs.
 - **R4-3c:** the wording (A2 and A8) and the adoption-eval check, T5 (load by topic) and T6 (label on write).
 
 **Two releases instead of three.** The tree train was seven PRs up to 1.103.0, with R4-1 alone at about 6,550 lines.
@@ -1386,8 +1426,8 @@ the labels in the first week, and carries 1.101.0. R4-1c merges before it when r
 R4-2 or alone. R4-2, R4-3a and R4-3b build on R4-1b and don't depend on each other (R4-3a and R4-3b share the default
 and maintenance snapshots: the second to merge regenerates them). R4-3c needs both R4-3 PRs' parameters.
 
-**Why R4-3 is three PRs.** Labels on write add about 850 lines. In R4-3a they would bring it to about 3,600, past the
-~3,000-line stop; with the wording and the eval (R4-3c), to about 2,150, mixing a tool change with the text that tells
+**Why R4-3 is three PRs.** Labels on write add about 900 lines. In R4-3a they would bring it to about 3,650, past the
+~3,000-line stop; with the wording and the eval (R4-3c), to about 2,200, mixing a tool change with the text that tells
 agents about it, which the eval has to check as a whole. Alone, R4-3b is
 reviewed as the one change to a write tool, and 1.102.0 still carries the whole MCP change at once.
 
@@ -1485,11 +1525,12 @@ labels' check of item 5 ("Fragmentation").
     row;
   - entities: members only, never a root or a global entity; code-map entities included; asked again after a changed
     description; the hint shows at most 5 neighbours of the same project, and a neighbour's label is never inherited;
-  - the vocabulary: the seed written once and never over an operator's decision; seeds as trusted text, learned
-    labels as data; the mapping by key, and by embedding within the distance and the margin, never a seed folded into
-    a seed; and the two specs of review rounds 1 and 2: a cloud-off project's label never appears in a cloud-allowed
-    project's prompt, whether through a list, a mapping or a fold; a learned label holding a member's name of a
-    project in its `own_project_ids` stays out of every cloud-capable prompt;
+  - the vocabulary: the seed written once and never over an operator's decision; `key` set from `label` on every save,
+    whoever writes the row; seeds as trusted text, learned labels as data; the mapping by key, and by embedding within
+    the distance and the margin, never a seed folded into a seed; and the two specs of review rounds 1 and 2: a
+    cloud-off project's label never appears in a cloud-allowed project's prompt, whether through a list, a mapping or a
+    fold; a learned label holding a member's name of a project in its `own_project_ids` stays out of every cloud-capable
+    prompt;
   - cloud-off: a project not allowed to the cloud is skipped and named in the report, unless
     `knowledge_consolidation_local_llm` is on; a batch's scope is its project alone;
   - the job: off does nothing; the per-pass cap; a stop between calls; 3 empty batches; the projects setting; no
@@ -1526,12 +1567,14 @@ labels' check of item 5 ("Fragmentation").
     adopted; two near counting themes counted together; variants within the distance and the margin only; a fold
     writes only the label's row, and its assignments read as the canonical label; an `agent` assignment counted as
     its project's own words, as an answer's;
-  - the page: operator only; a Rename read through by every assignment; after a Rename, the new name and the old one
-    (its variant row) both found by `TopicLabelMatch`'s key step, so by an answer's mapping, and no counting row made
-    for either; a form with another label's key, or its variant's, refused and
-    pointed to Merge; a Rename back onto the old form swapping the two; a variant of a merged label read as the end of
-    its chain; a Merge within one group only, and never into its own variant; Ignore hides a label everywhere and
-    Restore brings it back; no action on an aspect (the controller refuses one too); no change set;
+  - the page: operator only; a Rename read through by every assignment; after a Rename, the new form and the old one
+    (its variant row) both land on the renamed row for an answer, a read, a write and the lookup: here through
+    `TopicLabelMatch`'s key step, which all four call, and through the answer mapping, and through the tools
+    themselves in R4-3a and R4-3b, which add them; no counting row made for either;
+    a seed theme renamed, then the seed run again: no second row; a form with another label's key, or its variant's,
+    refused and pointed to Merge; a Rename back onto the old form swapping the two; a variant of a merged label read as
+    the end of its chain; a Merge within one group only, and never into its own variant; Ignore hides a label everywhere
+    and Restore brings it back; no action on an aspect (the controller refuses one too); no change set;
   - inheritance: own plus ancestors, added up; `from` names the nearest carrier; an ended `part_of` carries nothing; a
     cycle stops the walk; a fact reads its entity's; a variant folded and an ignored label dropped;
   - Explore: the filter keeps matching entities and their ancestors; the highlight tells own from inherited; add and
@@ -1568,7 +1611,8 @@ labels' check of item 5 ("Fragmentation").
     inserted; the seed written first on a target with no vocabulary;
   - the record: an audit row per new or replaced assignment, actor `sql_import`; the report's counts per action, the
     skipped ones with their reason; a dry run writes nothing, labels included;
-  - the guards: a bad group, a bad source, both or neither of the two keys, a label the form rules refuse;
+  - the guards: a bad group, a bad source, both or neither of the two keys, a label the form rules refuse; a staged
+    `label_key` that isn't its `label`'s key recomputed before the merge;
   - the versions: v3 renders, drops every `gm_` table first and carries the ceiling in each place (`template_spec`);
     v2's and v3's `max_schema` both at the newest migration; a v2 script made before R4-1c still imports, with no
     labels; a v3 script is refused by a graph_mem that reads v1 and v2 only; a v2 script with an INSERT into a label
@@ -1618,13 +1662,13 @@ labels' check of item 5 ("Fragmentation").
     query; across two synthetic projects, the User factory comparison;
   - `get_context`: the label counts, absent for a project with none;
   - the lookup: `list_topics` with no query lists by use, with `project_id` by that project's facts first; with a query,
-    `key`, `name`, `variant` and `near` matches in that order, `near` within `LOOKUP_DISTANCE` only; a variant only
-    inside its canonical row; an ignored label never; a project with no labels gets the seeds and adopted labels; a
-    server with no vocabulary gets the seed's lists and writes nothing; a renamed label found by its new and its old
-    name, in one row; the embedding service down skips `near` and says so in `retrieval`; `list_topics` with `topics`,
-    `include`, `entity_types`, `subtree_entity_id`, `perspective`, `max_tokens` or a temporal bound refused with its
-    message; a query that finds nothing returns an empty list and its `next_move`; the `topics_unknown` `next_move`
-    names the lookup;
+    `key`, `name` and `near` matches in that order, a variant's key or words matching under `key` or `name` and answered
+    with its canonical row, `near` within `LOOKUP_DISTANCE` only; a variant only inside its canonical row; an ignored
+    label never; a project with no labels gets the seeds and adopted labels; a server with no vocabulary gets the seed's
+    lists and writes nothing; a renamed label found by its new and its old name, in one row; the embedding service down
+    skips `near` and says so in `retrieval`; `list_topics` with `topics`, `include`, `entity_types`,
+    `subtree_entity_id`, `perspective`, `max_tokens` or a temporal bound refused with its message; a query that finds
+    nothing returns an empty list and its `next_move`; the `topics_unknown` `next_move` names the lookup;
   - the summarizer: the answer's shape and length; the digest; a row deleted under the minimum;
   - a request spec over the three profiles; the snapshots changed by the new parameters, descriptions and the two
     `mode` values only.
@@ -1641,19 +1685,22 @@ labels' check of item 5 ("Fragmentation").
   rules, the caps, the mapped and dropped lists).
 - **Changed files:** `app/tools/graph_write_tool.rb` (`topics` in the operation and `observations` item schemas, with
   its description built from `TopicLabelSeed::ASPECTS`), `app/services/graph_write_service.rb` (`create_observation`,
-  the result's `next_move`);
+  the names' vectors before the lock in `write_batch` and `write_one`, the result's `next_move`);
   `spec/fixtures/mcp/snapshots/default.json` and `maintenance.json`; `docs/mcp_tools.md`,
   `skills/graph-mem-mcp-toolset/references/tools.md`.
 - **Specs:**
   - the mapping: a label's name, a plural form and a variant, in either group; a renamed label by its new and its old
     name, with no counting row made; a name near an adopted label stored as it, in `topics_mapped`, and not counted as
     new; a name near two labels within the margin, or near a label that isn't cloud-safe in a cloud-allowed project,
-    kept as new; at most 6 names embedded per call; the embedding service down: the first failure stops the call's
-    embeddings, the name is kept as a new theme within the cap, and the fact is written; any other name made a
-    `counting` theme with `source: agent`; an ignored label dropped; the form rules; for a new theme, the name rule (a
-    member's name) and the dictionary (a Project root's name, a person's) drop it, and a seed is kept; on a global
-    entity's fact, a known label kept and a new theme dropped; the caps in the order given (a third aspect, a fourth
-    theme, a third new theme in the call); everything dropped while the flag is off; the seed written first;
+    kept as new; at most 6 names embedded per call, all before the membership lock: no embedding request is made while
+    `with_membership_lock` is held (the deferral state of `EmbeddingService::InlineDeferral` is unset at each request),
+    in a batch and in a single operation; a label ignored or merged between the vectors and the write read as it then
+    is; a new label row the pass wrote meanwhile found, not collided with; the embedding service down: the first failure
+    stops the call's embeddings, the name is kept as a new theme within the cap, and the fact is written; any other name
+    made a `counting` theme with `source: agent`; an ignored label dropped; the form rules; for a new theme, the name
+    rule (a member's name) and the dictionary (a Project root's name, a person's) drop it, and a seed is kept; on a
+    global entity's fact, a known label kept and a new theme dropped; the caps in the order given (a third aspect, a
+    fourth theme, a third new theme in the call); everything dropped while the flag is off; the seed written first;
   - the write: the fact is written whatever is dropped; `topics`, `topics_mapped` and `topics_dropped` in the result,
     and the `next_move`, naming the lookup, only when something was dropped; the description lists the seed's 16
     aspects; a `topics` that isn't a list of strings refused with the
