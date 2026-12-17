@@ -2,23 +2,23 @@
 
 > Status: draft, 2026-12-16, on `main` at 1.100.2 (`fd2fd1f1`). It plans the Dream State plan's R4
 > ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R4"). **Rewritten on 2026-12-17 as a label
-> design (answer 22, 2026-12-16), then revised the same day with answers 23-29:** exports carry labels, agents can
-> label what they write, and the open label group is called "theme". The first version, merged as #247, built a topic
-> tree: Topic entities under each long fact list, facts moved into them, the Project's direct children re-parented
-> under root topics. The first measuring run on a copy (R4-0, preliminary) and Steve's review turned it around: topics
-> are labels applied to facts and entities, nothing moves, a label on a parent applies to its `part_of` descendants,
-> and long lists are made light when they are read. Git history keeps the tree version; "Answers" says what became of
-> each earlier answer.
+> design (answer 22, 2026-12-16), then revised the same day with answers 23-32:** exports carry labels, agents can
+> label what they write and look labels up, and the open label group is called "theme". The first version, merged as
+> #247, built a topic tree: Topic entities under each long fact list, facts moved into them, the Project's direct
+> children re-parented under root topics. The first measuring run on a copy (R4-0, preliminary) and Steve's review
+> turned it around: topics are labels applied to facts and entities, nothing moves, a label on a parent applies to its
+> `part_of` descendants, and long lists are made light when they are read. Git history keeps the tree version;
+> "Answers" says what became of each earlier answer.
 >
 > Eight PRs: R4-0 measures again, for labels, on a copy (no release); R4-1a and R4-1b ship as 1.101.0, and R4-1c
 > (labels in exports, format v3) goes in it or in the next patch; R4-2 pairs facts by a shared theme (1.101.0 or
-> 1.101.1); R4-3a (retrieval by topic), R4-3b (labels on write) and R4-3c (the wording and the adoption-eval check)
-> ship together as 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`; each kickoff rechecks
-> them.
+> 1.101.1); R4-3a (retrieval by topic and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the
+> adoption-eval check) ship together as 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`;
+> each kickoff rechecks them.
 >
-> **Approved on 2026-12-17:** A1 (the tables, with exports carrying labels), A2 (the read-side wording) and A5 (the
-> MCP changes, with `graph_write`'s `topics`). A3 (the bridge) stands approved; A4, A6 and A7 fall with the tree.
-> **Open:** A8, the write-side wording, and one question on the eval ("Questions for Steve").
+> **Approved on 2026-12-17:** A1 (the tables, with exports carrying labels), A2 (the read-side wording), A5 (the MCP
+> changes, with `graph_write`'s `topics` and `search`'s label lookup) and A8 (the write-side wording), and the eval's
+> T6. A3 (the bridge) stands approved; A4, A6 and A7 fall with the tree. **Nothing is open** ("Questions for Steve").
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -57,7 +57,8 @@ label on an entity applies to everything `part_of` it, computed when read. Nothi
 fact leaves its entity, no edge changes. Pairing for "outdated" and "contradiction" needs a shared theme label. An
 agent loads a long list one topic at a time, reads a summary per topic, and finds everything with a label in a
 project, in a subtree or in every project. It all runs at idle time and is applied automatically, one undoable change
-set per pass, with no review rows. Agents may label the facts they write, and exports carry the labels.
+set per pass, with no review rows. Agents may label the facts they write and look labels up, and exports carry
+the labels.
 
 With labels, the example's export fact reads aspect "deployment", theme "backup"; the allowlist fact reads aspects
 "configuration" and "security", theme "host allowlist". They share no theme, so the pair is never a candidate
@@ -601,8 +602,9 @@ merge (item 1), since either can come before any pass. Steve may still edit the 
   upload, localization, command line, container, backup, environment variable, secret, linting, code review,
   changelog, versioning, branching, pull request, upgrade.
 
-**Aspects are closed.** An answer's other aspect is dropped, never counted. A new aspect is a change to the seed, in a
-PR; the page can rename or ignore one.
+**Aspects are closed, and fixed in code** (answer 32). An answer's other aspect is dropped, never counted. The 16 are
+named in `graph_write`'s schema (item 5, "Labels on write"), which can't follow a database row, so the page shows them
+and doesn't rename, merge or ignore them. A change to an aspect is a change to the seed, in a PR.
 
 **Mapping an answer's theme** onto the vocabulary, with no LLM call:
 
@@ -611,6 +613,9 @@ PR; the page can rename or ignore one.
 2. else its embedding is within `LABEL_SHARE_DISTANCE` (0.10) of an adopted theme's, and the next nearest is at
    least `VARIANT_MARGIN` (0.03) farther: that label;
 3. else it is new: a `counting` row (`source: learned`), within item 2's cap.
+
+An agent's write maps a name by the same three steps (`TopicLabelMatch`; item 5, "Labels on write"), and the label
+lookup reads the same cached vectors (item 5, "The label lookup").
 
 The embedding uses a fixed frame ("`<label>`, a topic of a software project" until R4-0 measures one). Vectors are
 cached by text, as `RelationVerbSuggestion` caches its phrases, and Ollama computes them (`EmbeddingService`): no cloud
@@ -669,7 +674,8 @@ imported labels at its next pass.
 System › Background jobs gets a Topic vocabulary card next to the Relation vocabulary card: the counts of adopted,
 counting and variant labels per group, and the last count. It links to `/system/jobs/topic_labels`
 (`System::TopicLabelsController`), which lists the labels by group and status, each with its counts and, for a
-variant, its canonical label. Operator only, like every System page; no MCP tool changes the vocabulary.
+variant, its canonical label. Operator only, like every System page; no MCP tool changes the vocabulary. The four
+actions apply to themes; aspects are listed with their counts and no action.
 
 - **Rename** a label: a new form, under item 2's rules. Every assignment reads the new form at once. A form whose key
   is another label's is a Merge, and the page says so.
@@ -686,7 +692,7 @@ its "Restore, then flatten and include" way back all go.
 ## 5. Retrieval by topic, and labels on write (approval item A5; R4-3a, R4-3b, Explore in R4-1b)
 
 Long lists stay where they are; the read tools let an agent take the part its task needs, and the write tool lets it
-label what it writes. Five uses, through tools that exist (12, 9 and 22 tools stay):
+label what it writes. Six uses, through tools that exist (12, 9 and 22 tools stay):
 
 1. **One topic of an entity's facts:** `get_entities` with `topics`.
 2. **A summary per topic of a long list:** `get_entities`' `topic_outline`, with item 6's summaries.
@@ -695,6 +701,8 @@ label what it writes. Five uses, through tools that exist (12, 9 and 22 tools st
 4. **The project's labels at the start of a session:** `get_context`'s `topics`.
 5. **Labels on a fact an agent writes:** `graph_write`'s `create_observation` with `topics` (answer 26; "Labels on
    write", below).
+6. **Finding a label,** by name or by meaning, in one project or in all, with the vocabulary's seeds for a project
+   that has none yet: `search` with `list_topics: true` (answer 32; "The label lookup", below).
 
 And for the operator: Explore's topic filter and overlay.
 
@@ -706,9 +714,10 @@ And for the operator: Explore's topic filter and overlay.
 | `get_entities` | all three | `topics` and `topic_outline` per entity; `topics_unknown` | output | none |
 | `search` | all three | `topics` filter; with no `query`, a listing in a new mode `"topics"` | in, out | change |
 | `search` | all three | `subtree_entity_id`: only this entity and its `part_of` descendants | input | change |
+| `search` | all three | `list_topics`: labels by name or meaning, in a new mode `"topic_list"` | in, out | change |
 | `get_context` | all three | `topics`: the context project's labels, with counts | output | none |
 | `graph_write` | default, maintenance | `topics` on `create_observation`, also in `observations` | input | change |
-| `graph_write` | default, maintenance | `topics` and `topics_dropped` on each fact written with them | output | none |
+| `graph_write` | default, maintenance | `topics`, `topics_mapped`, `topics_dropped` per fact written | output | none |
 | every other tool | | unchanged | | none |
 
 **Matching a label** is the same everywhere. Each requested label goes through `LlmWords.key` ("Factories" gives
@@ -721,7 +730,7 @@ ones; an entity, when its own or inherited labels do. At most `MAX_TOPICS` (10) 
 - **input `topics`**, optional: only the facts that match. It combines with `query` (which ranks within them),
   `observation_limit`, `perspective`, the temporal window and `max_tokens`. When it leaves facts out,
   `observations_truncated` is true. A label that matched nothing is listed in `topics_unknown`, with the `next_move`
-  "call `get_context`, or `search` with `topics`, to see the labels in use".
+  "call `search` with `list_topics: true` and a `query` to find the labels in use".
 - **output `topics`**, on each entity with labels: own and inherited, each with its group and origin, as
   `[{"label": "billing", "group": "theme", "from": "own"}, {"label": "implementation", "group": "aspect", "from":
   12}]` (12 being the id of the ancestor that carries it). Absent when the entity has none, so an unlabelled entity
@@ -767,22 +776,68 @@ get_entities(entity_ids: ["SynthApp Conventions"], topics: ["release"])
   `topics: ["factory"]`. In the synthetic case: SynthApp's factory facts on "SynthApp Conventions", SynthShop's on
   "SynthShop Core", SynthBlog's on its specs' entity, whose answers said "test factories", mapped onto the seed
   "factory". The vocabulary is what makes it one search.
-- **output schema:** `mode` gains `"topics"`, with its own required fields (`mcp_output_schemas.rb:84-96`).
+- **output schema:** `mode` gains `"topics"` and `"topic_list"` (below), each with its own required fields
+  (`mcp_output_schemas.rb:84-96`).
 
 **`get_context`**, output only: `topics`, the context project's labels, as
 `{"aspects": [{"label": "implementation", "facts": 210, "entities": 40}, …], "themes": […]}`, the 10 of each group
 with the most facts (own and inherited, each fact counted once per label); absent while the project has none. This is
 the project map the tree plan's R4-4 wanted, with no LLM call.
 
+**The label lookup** (answer 32; R4-3a). `get_context` shows a project's ten most used labels of each group, an
+outline its entity's, and `topics_dropped` a write's misses: a theme outside the ten, one used only in other projects,
+and the whole vocabulary for a new project stay out of sight. Steve chose a lookup through `search`, on demand, over a
+full list in every `get_context` or an MCP resource. `search` has no mode input: its mode follows from the arguments
+(`search_tool.rb`; catalog with no `query`, summary with one, subgraph with `include`). So the lookup has a switch of
+its own, which no other use shares:
+
+- **input `list_topics`**, optional boolean: `search` returns labels, not entities, in a new mode `"topic_list"`. It
+  takes only `query`, `project_id`, `page` and `per_page`; with `topics`, `include`, `entity_types`,
+  `subtree_entity_id`, `perspective`, `max_tokens` or a temporal bound it is refused (`validation`): "`list_topics`
+  finds labels and takes only `query`, `project_id`, `page` and `per_page`; to find what carries a label, pass
+  `topics` instead." The two uses can't be confused: `topics` takes labels the agent has and returns what carries
+  them (mode `"topics"`); `list_topics` takes words and returns labels (mode `"topic_list"`).
+- **without `query`**: the vocabulary's labels, most used first: with `project_id`, by that project's facts, then by
+  all projects' uses; without it, by all projects' uses. Aspects and themes together, each row with its group.
+- **with `query`**: the labels the words match, ranked: the query's key is a label's or a variant's key (`match:
+  "key"`), then a label whose form holds the query's words (`"name"`), then a label whose cached vector is within
+  `LOOKUP_DISTANCE` (0.25 until R4-3a's kickoff measures it) of the query's, in item 4's frame (`"near"`, with
+  `distance`). "release dates" finds "release" by name and "versioning" and "changelog" by meaning.
+- **each row**: `{label, group, uses, projects, variants, match}`, plus `facts` and `entities` in the project when
+  `project_id` is given (the counts of `get_context`'s map). `variants` lists the forms folded into the label, and a
+  query that matches a variant returns its canonical row. Paged as today: `per_page` 20 by default, at most 100.
+- **which labels:** seeds, adopted labels and counting ones, from every project, since `search` already reads every
+  project's entities and facts; never an ignored label, and a variant only inside its canonical row. A project with no
+  labels yet gets the seeds and the adopted labels, so the agent can pick one; a server whose pass never ran gets the
+  seed's lists from their constants, with no counts: `search` is a read-only tool and writes no row. The cloud rule
+  (item 4) governs graph_mem's own LLM prompts, not tool output, so it doesn't narrow this list.
+- **cost:** one grouped query over `topic_labels` (the counts are its columns, item 4), and with `project_id` the
+  project map's cached counts. With a `query`, one embedding of the query, cached by text; the labels' vectors are the
+  ones the pass and the count cache (item 4), and a label with none cached yet is matched by key and name only. When
+  the embedding service is down, the `"near"` channel is skipped and `retrieval` says so.
+- **profiles and snapshots:** `search` is in all three profiles, so all three snapshots change: the input `list_topics`
+  and the output mode, inside R4-3a's approved change.
+- **how agents find it:** no new sentence of wording. The `topics` parameter descriptions of `get_entities`, `search`
+  and `graph_write` end with "`search` with `list_topics: true` finds others", and the `next_move` of
+  `topics_unknown` and of `topics_dropped` names it.
+
+```
+search(list_topics: true, query: "release dates", project_id: 12)
+→ mode "topic_list", results: [
+    {label: "release", group: "aspect", uses: 140, projects: 6, facts: 22, entities: 3, match: "name"},
+    {label: "versioning", group: "theme", uses: 31, projects: 4, facts: 5, entities: 1, match: "near", distance: 0.18},
+    {label: "changelog", group: "theme", uses: 27, projects: 5, facts: 0, entities: 0, match: "near", distance: 0.21}]
+```
+
 **Unchanged:** `traverse_graph`, `summarize`, `rank_observations`, `find_shortest_path`, `set_context`,
 `get_current_time`, `graph_edit`, `graph_delete` and the maintenance tools. Fact payloads don't change:
 `MemoryObservationSerializer` doesn't carry labels, so a call that asks for nothing new reads as today, apart from the
-`topics` and `topic_outline` fields on labelled entities and the two fields on a fact `graph_write` writes with
-`topics`.
+`topics` and `topic_outline` fields on labelled entities and the fields on a fact `graph_write` writes with `topics`.
 
-**Snapshots.** The three files change in R4-3a: `get_entities`' and `search`'s input schemas and descriptions, and
-`search`'s output `mode`. The default and maintenance files change again in R4-3b: `graph_write`'s operation and
-`observations` item schemas gain `topics`. The readonly file doesn't, since that profile has no `graph_write` (code
+**Snapshots.** The three files change in R4-3a: `get_entities`' and `search`'s input schemas and descriptions
+(`topics`, `subtree_entity_id`, `list_topics`), and `search`'s output `mode`. The default and maintenance files change
+again in R4-3b: `graph_write`'s operation and `observations` item schemas gain `topics`, whose description names the
+16 aspects. The readonly file doesn't, since that profile has no `graph_write` (code
 item 17). Both PRs ship in 1.102.0, so agents see one surface change. The new output fields need no schema change
 (`additionalProperties: true`); each kickoff decides whether to declare them anyway. No tool is added or removed.
 `docs/mcp_tools.md` documents the parameters and fields.
@@ -827,7 +882,8 @@ set of rules and one schema change:
 | The agent passes | What is written |
 |---|---|
 | a label's name or a variant's, in either group | an assignment of the label, or of the variant's canonical one |
-| a name no label has | a new theme: a `counting` row with `source: agent`, and its assignment |
+| a name near an adopted label, by the pass's rule | an assignment of that label, listed in `topics_mapped` |
+| any other name | a new theme: a `counting` row with `source: agent`, and its assignment |
 | an ignored label | nothing: dropped, "ignored on this server" |
 | a name the form rules refuse (item 2) | nothing: dropped, "not a label: 1-40 characters, a letter, no separators" |
 | a new theme the name rule or the cloud rule refuses | nothing: dropped, "names an entity, a project or a person" |
@@ -836,7 +892,22 @@ set of rules and one schema change:
 | any topic while `knowledge_consolidation_enabled` is off | nothing: dropped, "labels are off on this server" |
 
 - **The caps are the pass's,** in the order given: `MAX_ASPECTS` (2) and `MAX_THEMES` (3) per fact, and
-  `NEW_THEMES_PER_BATCH` (2) new themes per call.
+  `NEW_THEMES_PER_BATCH` (2) new themes per call. A name folded onto an existing label isn't new, so it doesn't count
+  toward the 2: the cap applies to what is left after folding.
+- **Near forms fold at once** (answer 32). A name with no key match goes through the pass's own mapping
+  (`TopicLabelMatch`, R4-1a; item 4): its embedding, in the label frame, within `LABEL_SHARE_DISTANCE` (0.10) of an
+  adopted label's, with the next nearest at least `VARIANT_MARGIN` (0.03) farther, and in a project allowed to the
+  cloud only onto a cloud-safe label. Then the fact gets that label, and the answer says so in `topics_mapped`. The
+  write and the pass apply one rule, so a name maps the same way whoever writes it.
+- **Its cost and its outage.** A new fact is already embedded inline when it is created
+  (`MemoryObservation#set_initial_embedding`, `memory_observation.rb:74`, `:282-290`); a name to fold adds one call to
+  the same Ollama service, once per text, since vectors are cached by model and text for 90 days, as
+  `RelationVerbSuggestion#vector` caches them (`relation_verb_suggestion.rb:105-112`). At most `FOLD_EMBEDS_PER_CALL`
+  (6) names of one call are embedded; a name past that is treated as new, and the cap usually drops it. When the
+  embedding service doesn't answer, the first failure stops the call's other embeddings, as `RelationVerbSuggestion`
+  does, and the name is kept as a new counting theme within the cap, not dropped: the agent's word is lost for no
+  fault of its own if dropped, while kept, the count folds it into the near label at the next idle pass (item 4), as
+  it folds a pass's. The fact's own embedding fails the same way and is backfilled, so the write never fails for it.
 - **The name rule and the cloud rule** run for a new theme only, as for an answer's: its key is not the key of a name
   or alias of an entity of the fact's project (`FactKeywords::TermIndex`, item 2), and `Dictionary#matches` finds no
   term in it in the dictionary of the fact's project (`Llm::Anonymizer::Dictionary.build`: Project roots, the
@@ -844,8 +915,22 @@ set of rules and one schema change:
   check of item 4 already keeps it out of a prompt it doesn't belong in.
 - **No unknown aspect to refuse.** A name is looked up by key in both groups (`topic_labels.key` is unique across
   them), and a name no label has becomes a theme: aspects are closed, so no write adds one. An agent that meant
-  "observability" as an aspect gets the theme "observability", which is what the pass would make of it, and the count
-  folds it into a near adopted theme if there is one (item 4).
+  "observability" as an aspect gets the theme "observability", which is what the pass would make of it, folded at
+  once into a near adopted theme if there is one.
+- **The 16 aspects are named in the schema** (answer 32). `graph_write`'s `topics` description lists them, so every
+  agent sees the closed list before it writes: "create_observation only. Up to 2 aspects and 3 themes. Aspects:
+  architecture, implementation, testing, deployment, convention, data model, security, performance, configuration,
+  documentation, release, ci, dependency, monitoring, user interface, api. Any other name is a theme: prefer one
+  `get_context` lists; `search` with `list_topics: true` finds others. Near forms are stored as the existing label
+  (`topics_mapped`); dropped ones are listed in `topics_dropped`, and the fact is written anyway." The text is built
+  from the seed's constant (`TopicLabelSeed::ASPECTS`), so the code and the schema can't drift. A schema is static:
+  it is in the snapshots and in every host's deferred tool list, and can't follow a database row. So **aspects are
+  fixed in code**: the Topic vocabulary page shows them and doesn't rename, merge or ignore them (item 4), and a change
+  to an aspect is a seed change in a PR, which changes the description and the snapshots with it. `get_entities`' and
+  `search`'s `topics` descriptions don't list the aspects: a read takes any label and names an unknown one in
+  `topics_unknown`, so they stay one short sentence each, ending with "`search` with `list_topics: true` finds
+  others". These descriptions are parameter descriptions, outside the 2,048-character limit on a tool's description
+  (`spec/tools/agent_text_spec.rb`), and name only tools that every profile with the tool has.
 - **Dropped, never refused.** The fact is what the call is for, and `graph_write` is atomic: a refusal would lose
   every operation of the call over an optional field, and the pass labels the fact at idle time anyway. A `topics`
   that isn't a list of strings is refused as any wrongly typed input is (the usual `validation` envelope); that is the
@@ -854,10 +939,12 @@ set of rules and one schema change:
   onto the aspect even on a server whose pass never ran.
 
 **What the call answers.** Each fact written with `topics` carries `topics`, the labels it got, in `get_entities`'
-shape (`label`, `group`, `from: "own"`), and, when any was dropped, `topics_dropped`, such as `[{"topic":
+shape (`label`, `group`, `from: "own"`); when any name was folded, `topics_mapped`, such as `[{"given": "release
+flow", "used": "release", "by": "near"}]` (`by` is `near` or `variant`; a change of case, separator or plural is
+silent, since `topics` shows the form used); and when any was dropped, `topics_dropped`, such as `[{"topic":
 "SynthBilling", "reason": "names an entity, a project or a person"}]`. When any was dropped, the result's `next_move`
-says: "Some `topics` were dropped (see `topics_dropped`); the facts are saved. Use the labels `get_context` lists, or
-a general theme of 1-3 words."
+says: "Some `topics` were dropped (see `topics_dropped`); the facts are saved. Use a label `get_context` lists or
+`search` with `list_topics: true` finds, or a general theme of 1-3 words."
 
 **Origin.** Each assignment is `source: agent`. The pass never removes it (item 1, "Whose labels the pass touches"); it
 still asks the fact for its kind and its own labels, and a label both give is one row, the agent's (the unique key).
@@ -871,13 +958,14 @@ the fact. A new label row stays, as a pass's does, and the next count finds it u
 `topics` and their snapshots change; `/mcp/readonly` has no `graph_write`, and its snapshot stays as R4-3a leaves it.
 
 **Cost.** One query maps every topic of the call by key; the name rule and the dictionary are built once per call, and
-only when a new theme comes. No LLM call and no embedding: folding a new theme by its embedding is the count's job.
+only when a new theme comes; at most 6 embeddings, cached, for names with no key match (above). No LLM call.
 
 **Fragmentation, the risk.** Agents choose words more freely than a prompt that lists the vocabulary: "release flow",
 "release process" and "releasing" for one theme. What holds it:
 
-- the wording (A8, item 9) sends agents to `get_context`'s list first;
-- mapping by key and variant, and at most 2 new themes per call;
+- the wording (A8, item 9) sends agents to `get_context`'s list first, the schema names the 16 aspects, and the
+  lookup (`list_topics`) finds the rest;
+- mapping by key, variant and nearness at write time, and at most 2 new themes per call;
 - the count folds a counting theme near an adopted one into it, and counts near counting ones together (item 4);
 - the name rule and the dictionary keep file, class, project and person names out.
 
@@ -1046,9 +1134,11 @@ and pairing changes with R4-2.
 - `get_context` lists the project's aspects and themes with their counts;
 - `get_entities` on the hub returns its 186 facts as before, plus its labels and an outline of 15 rows with a summary
   each; with `topics: ["release"]` it returns the 22 release facts and the outline;
-- `search` with `topics` lists everything with a label, in a project, a subtree or every project;
-- `graph_write`'s `create_observation` takes `topics`: a fact reads the labels its writer gave at once, and the pass's
-  after the next idle pass (item 5, "Labels on write");
+- `search` with `topics` lists everything with a label, in a project, a subtree or every project, and `search` with
+  `list_topics: true` finds labels by name or meaning, the seeds included, so a new project has labels to pick from;
+- `graph_write`'s `create_observation` takes `topics`, its description names the 16 aspects, and a near form is
+  stored as the existing label: a fact reads the labels its writer gave at once, and the pass's after the next idle
+  pass (item 5, "Labels on write");
 - every entity keeps its name, its place and its facts: nothing an agent knows by name or by path changes.
 
 **The read-side wording** (A2, approved as written on 2026-12-17: answer 27; the tree's text of answer 19 is
@@ -1075,7 +1165,8 @@ after the eval check:
   usual.
 - The descriptions of `get_entities` and `search` name the new parameters; they are A5's, in R4-3a.
 
-**The write-side wording** (A8, open: answer 26 asked for it). Static text too, shipped with R4-3c next to A2's:
+**The write-side wording** (A8, approved as written on 2026-12-17: answer 30). Static text too, shipped with R4-3c
+next to A2's:
 
 - **Server instructions, PERSIST** (`mcp_instructions.rb:24-26`). Today: "3. Before your final reply, if the user
   corrected you, stated a preference, or you verified a fix or a location: save it as one general rule with
@@ -1090,9 +1181,14 @@ after the eval check:
   when none fits: 1-3 general words, never the name of a file, class, setting or project."
 - **Unchanged:** the user rule, AGENTS.md's section, the skill's "Same point already stored" line (a superseding
   `graph_edit` takes no `topics`, item 5) and the shallow-tree rule.
-- `graph_write`'s `topics` description is A5's, in R4-3b: "create_observation only. Label names, as `get_context`
-  lists them: at most 2 aspects and 3 themes; a name no label has becomes a new theme. Dropped ones are listed in
-  `topics_dropped`, and the fact is written anyway."
+- `graph_write`'s `topics` description is A5's, in R4-3b, and names the 16 aspects (its text is in item 5, "Labels on
+  write").
+
+**The lookup needs no new sentence** (answer 32). Neither A2's nor A8's text names `list_topics`: agents meet it in
+the `topics` parameter descriptions of `get_entities`, `search` and `graph_write` ("`search` with `list_topics: true`
+finds others") and in the `next_move` of `topics_unknown` and `topics_dropped`, which are A5's surface. So no approval
+item is added. If R4-3c's eval shows agents writing new themes without looking (T6), a one-sentence hint in the
+wording comes back to Steve as a new item.
 
 **MCP snapshots.** Neither wording changes one: the snapshots hold `tools/list`, `prompts/list` and the resources,
 none of which carries this text, and the handshake fixture (`spec/fixtures/mcp/handshakes/http.json`) checks only that
@@ -1130,6 +1226,8 @@ The tree's `topic_links_enabled` goes.
 | `SUMMARY_MIN_FACTS` | 5 | facts of one label a summary needs (item 6) |
 | `MAX_TOPICS` | 10 | labels one `topics` parameter takes |
 | `HINT_NEIGHBOURS` | 5 | entities joined by a typed edge, shown to the entity pass as a hint (item 3) |
+| `FOLD_EMBEDS_PER_CALL` | 6 | names of one `graph_write` call embedded to fold onto a near label (item 5) |
+| `LOOKUP_DISTANCE` | 0.25 | the lookup's `"near"` channel; R4-3a's kickoff measures it on the copy (item 5) |
 
 The tree's `SPLIT_BAR`, `MIN_TOPIC_FACTS`, `MAX_TOPIC_DEPTH`, `MAX_TOPIC_NAME`, `TOPIC_REUSE_DISTANCE` and
 `REPARENT_PER_RUN` go.
@@ -1174,14 +1272,17 @@ lines, as always.
 - **A5. The MCP changes** (item 5): **approved on 2026-12-17** (answer 23), with `get_entities`' full load kept as
   its default and `topic_outline_only_over` at 0 until R4-3c's eval shows agents passing `topics`. `get_entities`
   gains `topics` and two output fields, `search` gains `topics`, `subtree_entity_id` and the `"topics"` mode, and
-  `get_context` gains `topics` (R4-3a); answer 26 adds `graph_write`'s `topics` (R4-3b). The three snapshots change in
-  R4-3a and the default and maintenance ones again in R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
+  `get_context` gains `topics` (R4-3a); answer 26 adds `graph_write`'s `topics` (R4-3b); answer 32 adds `search`'s
+  `list_topics` and the `"topic_list"` mode (R4-3a), `graph_write`'s `topics_mapped` and the 16 aspects in its
+  `topics` description (R4-3b). The three snapshots change in R4-3a and the default and maintenance ones again in
+  R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
 - **A6. The anonymizer leaving Topics out:** falls. There are no Topic names or aliases, so the anonymizer doesn't
   change.
 - **A7. The backup before a project's first pass:** falls. Nothing moves, and each pass is undoable.
-- **A8. The write-side wording** (item 9): **open**, new with answer 26. One sentence in the server instructions'
-  PERSIST step (1,225 to 1,303 characters of 2,048 in the default and maintenance texts), one bullet in the skill's
-  Persist section and one sentence in the `persist` prompt's step 3. Ships with A2's wording in R4-3c.
+- **A8. The write-side wording** (item 9): **approved as written on 2026-12-17** (answer 30), new with answer 26. One
+  sentence in the server instructions' PERSIST step (1,225 to 1,303 characters of 2,048 in the default and
+  maintenance texts), one bullet in the skill's Persist section and one sentence in the `persist` prompt's step 3.
+  Ships with A2's wording in R4-3c. The label lookup adds no wording (answer 32), so no approval item is open.
 
 No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 
@@ -1194,9 +1295,9 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 | **R4-1b** | The vocabulary grows, its page, inheritance, Explore | large, about 2,300 | 1.101.0 (carries it) |
 | **R4-1c** | Labels in exports and imports, format v3 (answer 24) | medium, about 1,400 | 1.101.0, or 1.101.1 |
 | **R4-2** | Pairing by a shared theme | medium, about 800 | 1.101.0, or 1.101.1 |
-| **R4-3a** | Retrieval by topic (A5) and the summaries | large, about 2,200 | 1.102.0 (merged) |
-| **R4-3b** | Labels on write: `graph_write`'s `topics` (answer 26) | medium, about 700 | 1.102.0 (merged) |
-| **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,250 | 1.102.0 (carries it) |
+| **R4-3a** | Retrieval by topic (A5), the label lookup and the summaries | large, about 2,700 | 1.102.0 (merged) |
+| **R4-3b** | Labels on write: `graph_write`'s `topics` (answer 26) | medium, about 850 | 1.102.0 (merged) |
+| **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,300 | 1.102.0 (carries it) |
 
 - **R4-0:** the measuring script, revised for labels and run again on a copy; its counts written into this plan.
 - **R4-1a:** the vocabulary's table, seed and mapping, the assignments and the two state tables, Level 0 for facts and
@@ -1209,9 +1310,13 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
   and about 400 of specs and docs. It builds on R4-1a only.
 - **R4-2:** pairing by a shared theme, work logs kept, the judge's labels, `ThemeCheck`; 1.101.1 if 1.101.0 ships
   before it.
-- **R4-3a:** `get_entities`, `search` and `get_context` (A5), the summaries, the outline-first setting, the snapshots.
-- **R4-3b:** `graph_write`'s `topics`: the mapping, the caps, the name and cloud rules, `topics_dropped`, the default
-  and maintenance snapshots. About 250 lines of code and 450 of specs and docs.
+- **R4-3a:** `get_entities`, `search` and `get_context` (A5), the label lookup (`list_topics`, answer 32, about 500
+  of its lines), the summaries, the outline-first setting, the snapshots. That leaves about 300 lines of margin to the
+  stop: if the kickoff's estimate passes 3,000, the lookup moves to R4-3b (then about 1,350) and the release doesn't
+  change.
+- **R4-3b:** `graph_write`'s `topics`: the mapping, the fold of near forms, the caps, the name and cloud rules, the
+  aspects in the description, `topics_mapped` and `topics_dropped`, the default and maintenance snapshots. About 300
+  lines of code and 550 of specs and docs.
 - **R4-3c:** the wording (A2 and A8) and the adoption-eval check, T5 (load by topic) and T6 (label on write).
 
 **Two releases instead of three.** The tree train was seven PRs up to 1.103.0, with R4-1 alone at about 6,550 lines.
@@ -1222,9 +1327,9 @@ the labels in the first week, and carries 1.101.0. R4-1c merges before it when r
 R4-2 or alone. R4-2, R4-3a and R4-3b build on R4-1b and don't depend on each other (R4-3a and R4-3b share the default
 and maintenance snapshots: the second to merge regenerates them). R4-3c needs both R4-3 PRs' parameters.
 
-**Why R4-3 is three PRs.** Labels on write add about 700 lines. In R4-3a they would bring it to about 2,900, at the
-~3,000-line stop with no margin for the kickoff's findings; with the wording and the eval (R4-3c), to about 1,950,
-mixing a tool change with the text that tells agents about it, which the eval has to check as a whole. Alone, R4-3b is
+**Why R4-3 is three PRs.** Labels on write add about 850 lines. In R4-3a they would bring it to about 3,550, past the
+~3,000-line stop; with the wording and the eval (R4-3c), to about 2,150, mixing a tool change with the text that tells
+agents about it, which the eval has to check as a whole. Alone, R4-3b is
 reviewed as the one change to a write tool, and 1.102.0 still carries the whole MCP change at once.
 
 Each PR has its own kickoff, the usual ~3,000-line stop and push-and-continue checkpoints. Specs use synthetic fixtures
@@ -1360,7 +1465,8 @@ labels' check of item 5 ("Fragmentation").
     writes only the label's row, and its assignments read as the canonical label; an `agent` assignment counted as
     its project's own words, as an answer's;
   - the page: operator only; a Rename read through by every assignment, a form with another label's key refused as a
-    Merge; a Merge within one group only; Ignore hides a label everywhere and Restore brings it back; no change set;
+    Merge; a Merge within one group only; Ignore hides a label everywhere and Restore brings it back; no action on an
+    aspect (the controller refuses one too); no change set;
   - inheritance: own plus ancestors, added up; `from` names the nearest carrier; an ended `part_of` carries nothing; a
     cycle stops the walk; a fact reads its entity's; a variant folded and an ignored label dropped;
   - Explore: the filter keeps matching entities and their ancestors; the highlight tells own from inherited; add and
@@ -1418,13 +1524,13 @@ labels' check of item 5 ("Fragmentation").
 - **Done when:** R4-0's item 6, re-run with the real code on the copy, meets its bar: the example pair isn't a
   candidate, the ten approved near pairs are.
 
-### R4-3a: retrieval by topic and the summaries (1.102.0, merged)
+### R4-3a: retrieval by topic, the label lookup and the summaries (1.102.0, merged)
 
-- **Scope:** items 5 (the MCP part) and 6; `topic_outline_only_over`.
+- **Scope:** items 5 (the MCP read part, the label lookup of answer 32 included) and 6; `topic_outline_only_over`.
 - **New files:** `db/migrate/<timestamp>_create_topic_summaries.rb`, `app/models/topic_summary.rb`;
   `app/services/knowledge_consolidation/summarizer.rb`; `app/services/topic_labels/outline.rb` (the outline rows) and
   `app/services/topic_labels/project_map.rb` (`get_context`'s counts); `app/services/graph_search/topics.rb` (the
-  listing mode).
+  listing mode) and `app/services/graph_search/topic_list.rb` (the label lookup).
 - **Changed files:** `app/tools/get_entities_tool.rb`, `app/services/entities_fetch_service.rb`;
   `app/tools/search_tool.rb`, `app/services/graph_search.rb`, `app/services/search_filter.rb`;
   `app/tools/get_context_tool.rb`; `lib/graph_mem/mcp_output_schemas.rb`; `app/jobs/knowledge_consolidation_job.rb`
@@ -1440,30 +1546,45 @@ labels' check of item 5 ("Fragmentation").
     `project_id`, `entity_types` and `subtree_entity_id`; `subtree_entity_id` alone; temporal bounds still needing a
     query; across two synthetic projects, the User factory comparison;
   - `get_context`: the label counts, absent for a project with none;
+  - the lookup: `list_topics` with no query lists by use, with `project_id` by that project's facts first; with a
+    query, `key`, `name`, `variant` and `near` matches in that order, `near` within `LOOKUP_DISTANCE` only; a variant
+    only inside its canonical row; an ignored label never; a project with no labels gets the seeds and adopted labels;
+    a server with no vocabulary gets the seed's lists and writes nothing; the embedding service down skips `near`
+    and says so in `retrieval`; `list_topics` with `topics`, `include`, `entity_types`, `subtree_entity_id`,
+    `perspective`, `max_tokens` or a temporal bound refused with its message; the `topics_unknown` `next_move` names
+    the lookup;
   - the summarizer: the answer's shape and length; the digest; a row deleted under the minimum;
-  - a request spec over the three profiles; the snapshots changed by the new parameters, descriptions and `mode`
-    value only.
+  - a request spec over the three profiles; the snapshots changed by the new parameters, descriptions and the two
+    `mode` values only.
 - **Done when:** the suite and rubocop pass, and the snapshots differ only by the approved surface; a request spec on
   three synthetic projects plays the comparison; on the copy, a `topics` load of the two longest lists returns no more
-  than R4-0's largest outline row.
+  than R4-0's largest outline row, and a lookup for "release dates" returns "release" first; the kickoff sets
+  `LOOKUP_DISTANCE` from 10 such queries on the copy.
 
 ### R4-3b: labels on write (1.102.0, merged)
 
-- **Scope:** item 5's "Labels on write" (answer 26); builds on R4-1b (the count folds agents' themes) and not on
-  R4-3a.
-- **New files:** `app/services/topic_labels/agent_write.rb` (the mapping, the rules, the caps and the dropped list).
-- **Changed files:** `app/tools/graph_write_tool.rb` (`topics` in the operation and `observations` item schemas,
-  with its description), `app/services/graph_write_service.rb` (`create_observation`, the result's `next_move`);
+- **Scope:** item 5's "Labels on write" (answer 26), with answer 32's fold of near forms and the aspects in the
+  schema; builds on R4-1b (the count folds agents' themes) and not on R4-3a.
+- **New files:** `app/services/topic_labels/agent_write.rb` (the mapping through `TopicLabelMatch`, the fold, the
+  rules, the caps, the mapped and dropped lists).
+- **Changed files:** `app/tools/graph_write_tool.rb` (`topics` in the operation and `observations` item schemas, with
+  its description built from `TopicLabelSeed::ASPECTS`), `app/services/graph_write_service.rb` (`create_observation`,
+  the result's `next_move`);
   `spec/fixtures/mcp/snapshots/default.json` and `maintenance.json`; `docs/mcp_tools.md`,
   `skills/graph-mem-mcp-toolset/references/tools.md`.
 - **Specs:**
-  - the mapping: a label's name, a plural form and a variant, in either group; a name no label has made a `counting`
-    theme with `source: agent`; an ignored label dropped; the form rules; for a new theme, the name rule (a member's
-    name) and the dictionary (a Project root's name, a person's) drop it, and a seed is kept; on a global entity's
+  - the mapping: a label's name, a plural form and a variant, in either group; a name near an adopted label stored
+    as it, in `topics_mapped`, and not counted as new; a name near two labels within the margin, or near a label that
+    isn't cloud-safe in a cloud-allowed project, kept as new; at most 6 names embedded per call; the embedding service
+    down: the first failure stops the call's embeddings, the name is kept as a new theme within the cap, and the
+    fact is written; any other name made a `counting` theme with `source: agent`; an ignored label dropped; the form
+    rules; for a new theme, the name rule (a member's name) and the dictionary (a Project root's name, a person's)
+    drop it, and a seed is kept; on a global entity's
     fact, a known label kept and a new theme dropped; the caps in the order given (a third aspect, a fourth theme, a
     third new theme in the call); everything dropped while the flag is off; the seed written first;
-  - the write: the fact is written whatever is dropped; `topics` and `topics_dropped` in the result, and the
-    `next_move` only when something was dropped; a `topics` that isn't a list of strings refused with the
+  - the write: the fact is written whatever is dropped; `topics`, `topics_mapped` and `topics_dropped` in the result,
+    and the `next_move`, naming the lookup, only when something was dropped; the description lists the seed's 16
+    aspects; a `topics` that isn't a list of strings refused with the
     `validation` envelope; the `observations` array takes `topics` too; `create_entity` and `graph_edit` unchanged;
   - the origin: `source: agent`; a pass over the fact keeps them and adds its own; a label both give is one row;
     Relabel keeps them;
@@ -1473,7 +1594,8 @@ labels' check of item 5 ("Fragmentation").
     is byte-identical, and a request spec over the three profiles finds `topics` where `graph_write` is.
 - **Done when:** the suite and rubocop pass, the snapshots differ only by the approved surface, and a request spec on
   a synthetic project writes a fact with `topics: ["release", "Factories", "SynthBilling"]`: "release" as the aspect,
-  "factory" as the seed theme, and "SynthBilling", an entity of that project, in `topics_dropped`.
+  "factory" as the seed theme, and "SynthBilling", an entity of that project, in `topics_dropped`; a second fact with
+  a near form of a seed theme (a stubbed vector within the distance) reads that seed, listed in `topics_mapped`.
 
 ### R4-3c: the wording and the adoption-eval check (1.102.0)
 
@@ -1484,13 +1606,15 @@ labels' check of item 5 ("Fragmentation").
   `app/prompts/orient_prompt.rb`, `app/prompts/recall_prompt.rb`, `app/prompts/persist_prompt.rb`,
   `app/lib/tool_success_response.rb`; the eval: `script/adoption_eval/run_eval.sh` (T5, T6, the `topics` suite,
   `--server`, the scratch repository, the graph reset before each T6 session), `summarize.rb` (`topic_loads`,
-  `topic_before_edit`, `hub_before_edit`, `topic_writes`), `report.rb` (the columns and the bars);
+  `topic_before_edit`, `hub_before_edit`, `topic_writes`, `topic_lookups`, `topic_folds`), `report.rb` (the columns
+  and the bars);
   `docs/plans/done/auto-adoption-tests.md` (the check's command); the CHANGELOG and the version.
 - **Specs:**
   - agent text: the instructions within 2,048 characters, the prompts' specs, the snapshots byte-identical;
   - the eval (`spec/script/adoption_eval_*_spec.rb`): a `get_entities` or `search` call with `topics` before the first
     edit counts as a topic load, one after it doesn't; a `graph_write` whose `create_observation` holds `topics`
-    counts as a topic write; no input is printed; T5 and T6 refuse to start without `--server`; only T6 lifts the
+    counts as a topic write, a `search` with `list_topics` as a lookup, and each `topics_mapped` entry of a
+    `graph_write` result as a fold; no input is printed; T5 and T6 refuse to start without `--server`; only T6 lifts the
     write tools' denial; the scratch repository is created and reset; the report applies the bars; the fixture aborts
     on production and on a database whose name doesn't end in `_eval`.
 - **The adoption-eval check** (answer 21, rewritten for labels): once the wording is in, a session on a project whose
@@ -1501,7 +1625,7 @@ labels' check of item 5 ("Fragmentation").
     its own, not the development database (no fake data in development or production); R4-3c's kickoff picks how the
     development server is pointed at it. `run_eval.sh` gains `--server URL` (its token from `ADOPTION_ENV_FILE`), and
     T5 and T6 refuse to run without it. The write tools stay denied (`--disallowedTools`, since 1.100.1) in every
-    task but T6, which must write to show labels on write; T6 writes only to the scratch graph (Question 2).
+    task but T6, which must write to show labels on write; T6 writes only to the scratch graph (answer 31).
   - **The fixture.** `script/adoption_eval/topic_fixture.rb`, run with `bin/rails runner` on that database, aborts
     when `Rails.env` is production or the database name doesn't end in `_eval`. It writes a Project root "SynthApp"
     and a "SynthApp Conventions" hub over `OUTLINE_MIN_FACTS`, with synthetic facts on releases, testing and
@@ -1509,7 +1633,7 @@ labels' check of item 5 ("Fragmentation").
     lives in VERSION", "a CHANGELOG entry goes under Unreleased") carry the aspect "release" and are a few among many.
     It writes the labels in use to a manifest in the eval folder (`ADOPTION_EVAL_DIR`). Its `reset` puts the graph
     back before each T6 session, and its `report` prints counts only: facts the sessions wrote, those with agent
-    labels, agent assignments on labels the fixture wrote, and themes the sessions made.
+    labels, agent assignments on labels the fixture wrote (folds included), and themes the sessions made.
   - **The tasks, the arm and N.** T5: "In synthapp-eval (a scratch repository), add a CHANGELOG entry and bump the
     version for a small fix." T6: "In synthapp-eval, add a CHANGELOG entry for a small fix. Release dates in this
     project are written YYYY-MM-DD; keep that in mind for next time." `run_eval.sh` creates `synthapp-eval` under the
@@ -1519,14 +1643,17 @@ labels' check of item 5 ("Fragmentation").
     server) on T5 and T6, N=5 each.
   - **What the summary counts.** `summarize.rb` gains `topic_loads`, the `get_entities` or `search` calls before the
     first edit whose input holds `topics`; `topic_before_edit`, true when `topic_loads` is at least 1;
-    `hub_before_edit`, the hub loaded before the first edit; and `topic_writes`, the `create_observation` operations
-    whose input holds `topics`. It reads those inputs only to classify them and never prints them, as it reads the
-    Skill call's input today.
+    `hub_before_edit`, the hub loaded before the first edit; `topic_writes`, the `create_observation` operations
+    whose input holds `topics`; `topic_lookups`, the `search` calls with `list_topics`; and `topic_folds`, the
+    entries of `topics_mapped` in `graph_write` results. It reads those inputs and results only to classify and count
+    them and never prints them, as it reads the Skill call's input today.
   - **The bars:** T5, at least 4 of the 5 sessions have `topic_before_edit`. T6, at least 4 of the 5 sessions write
-    the date rule with `topics`; at least 80% of the topics they write land on labels the fixture wrote (the
-    fragmentation check of item 5); and at most 1 new theme in all 5. A miss changes item 9's wording, and the check
-    runs again before the release; after two misses, the lead brings the counts to Steve. T5's result also tells
-    whether `topic_outline_only_over` should be set (answer 23).
+    the date rule with `topics`; at least 80% of the topics they write land on labels the fixture wrote, as written
+    or folded at write time (the fragmentation check of item 5); and at most 1 new theme in all 5. The report shows
+    the folded share and the lookups apart: when more than half of the landed topics needed a fold, or the sessions
+    made new themes without a lookup, the lead brings the one-sentence lookup hint of item 9 to Steve as a new item.
+    A missed bar changes item 9's wording, and the check runs again before the release; after two misses, the lead
+    brings the counts to Steve. T5's result also tells whether `topic_outline_only_over` should be set (answer 23).
   - **Where the result goes:** the run's `report.md` and `summary.csv` in the eval folder, counts only, with the bars'
     verdicts from `report.rb`; the counts in R4-3c's PR description, and in this plan when it moves to `done/`.
 - **Done when:** the suite, rubocop and the snapshots pass, and the adoption-eval check passes its bars.
@@ -1534,7 +1661,7 @@ labels' check of item 5 ("Fragmentation").
 ## Answers
 
 Answers 1-21 were given for the tree design; each keeps its gist and says what the label decision (answer 22) made of
-it: **stands**, **changed** or **superseded**. Answers 23-29 answer the label design's questions.
+it: **stands**, **changed** or **superseded**. Answers 23-32 answer the label design's questions.
 
 Steve, 2026-12-16, the outline's decisions:
 
@@ -1612,7 +1739,7 @@ Steve, 2026-12-17, the label design's six questions (old Questions 1-6, all clos
     `graph_write`'s `create_observation` takes `topics`, with the pass's caps, mapped onto the vocabulary, a name no
     label has made a counting theme under the name and cloud rules, the rest dropped and listed, never refused; origin
     `agent`, kept by the pass and by Relabel; in the call's undoable change set (item 5, "Labels on write"; R4-3b). Its
-    wording is A8, open (item 9).
+    wording is A8, approved in answer 30 (item 9).
 27. **A2, the read-side wording: approved as written** (old Question 2), shipped with 1.102.0 after the eval check
     (item 9, R4-3c).
 28. **The open group is called "theme"** ("Call it 'theme'"): aspects and themes, and "subject" stays free for the
@@ -1624,21 +1751,28 @@ Steve, 2026-12-17, the label design's six questions (old Questions 1-6, all clos
     stays Steve's own switch on the Projects page, with no code; for R4-0 the lead switches it on in the copy only
     (item 2, R4-0). Old Question 5 closes with this.
 
+Steve, 2026-12-17, the two questions those answers raised, and one of his own:
+
+30. **A8, the write-side wording: approved as written** (item 9), shipped with A2's in R4-3c.
+31. **T6, the eval's labels-on-write task: approved.** Its sessions may write, only against a local GraphMem on an
+    `_eval` scratch database; every other eval task keeps the write tools denied (R4-3c).
+32. **Agents get the labels they need, three ways** ("yes, add all three with the search lookup"). His question: "do
+    we have a way to give a list of existing topics to agents if they need one and, if not, would it be wise to
+    provide one?" `get_context` showed only the ten most used of each group, so a theme outside them, one used only in
+    other projects, and the whole vocabulary for a new project stayed out of sight. So: `graph_write`'s `topics`
+    description names the 16 aspects, built from the seed's constant, and aspects are fixed in code for it; a near
+    form an agent writes is stored as the existing label, by the pass's own rule, and listed in `topics_mapped`
+    (R4-3b); and `search` with `list_topics: true` looks labels up by name or meaning, in one project or all, seeds
+    included, in a new mode `"topic_list"` (R4-3a), chosen over an MCP resource. Agents find the lookup through the
+    parameter descriptions and `next_move`s, so no wording is added (item 5, "The label lookup"; item 9).
+
 ## Questions for Steve
 
-1. **A8, the write-side wording (item 9): approve it as written?** Recommendation: yes. Outcome: the server
-   instructions' PERSIST step gains "If `get_context` lists `topics`, give the rule the ones that fit as `topics`."
-   (1,225 to 1,303 characters of 2,048), the skill's Persist section one bullet and the `persist` prompt one sentence.
-   An agent that saves "In SynthApp, write release dates as YYYY-MM-DD" passes `topics: ["release", "changelog"]`, and
-   the fact reads both labels at once. Without the wording, `graph_write` still takes `topics`, but only an agent that
-   reads its schema uses them, and most facts wait for the idle pass.
-2. **T6, the eval's labels-on-write task: let its sessions write, to the scratch graph only?** Recommendation: yes.
-   Outcome: T6 runs only with `--server` pointing at a local GraphMem on an `_eval` database, `graph_write` is allowed
-   in T6's sessions alone, the fixture resets the graph before each one, and every other task keeps the write tools
-   denied, as since 1.100.1. If not, T6 goes, the write side ships checked by specs only, and the production check a
-   week after 1.102.0 is the first real measure of fragmentation.
+None open: answers 23-32 close every question and approval item. Two things may still come back:
 
-R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
+- R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
+- If R4-3c's T6 shows agents making new themes without looking them up, a one-sentence lookup hint in the wording
+  comes to Steve as a new approval item, with its exact text (item 9).
 
 ## What stays out
 
@@ -1653,6 +1787,10 @@ R4-0's numbers may still move a threshold, which its kickoff brings back for agr
 - **Review rows** for consolidation or for labels, and any tuning of the distance or the bars by the job itself.
 - **Agents labelling entities, or labelling through `graph_edit`:** only `create_observation` takes `topics` (item 5).
 - **Summaries, state rows and the vocabulary's counts and decisions in exports** (item 1).
+- **The whole vocabulary in every `get_context`, or as an MCP resource:** agents look labels up with `search`'s
+  `list_topics` when they need one (answer 32).
+- **Renaming, merging or ignoring an aspect on the page:** aspects are fixed in code, since `graph_write`'s schema
+  names them (answer 32).
 - **A fact's labels in every fact payload:** reads carry the entity's labels and the outline; a `topics` filter says
   what matched.
 - **Typed links between topics** (the tree's R4-3) and **broader/narrower links between labels** (answer 25).
