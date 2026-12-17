@@ -107,8 +107,8 @@ module KnowledgeConsolidationMeasure
     def stored_distance(first, second)
       connection = ActiveRecord::Base.connection
       sql = "SELECT VEC_DISTANCE_COSINE(a.embedding, b.embedding) FROM memory_observations a, memory_observations b " \
-            "WHERE a.id = #{Integer(first)} AND b.id = #{Integer(second)} AND a.embedded_at IS NOT NULL AND b.embedded_at IS NOT NULL"
-      value = connection.select_value(sql)
+            "WHERE a.id = ? AND b.id = ? AND a.embedded_at IS NOT NULL AND b.embedded_at IS NOT NULL"
+      value = connection.select_value(ActiveRecord::Base.sanitize_sql_array([ sql, Integer(first), Integer(second) ]))
       value&.to_f&.round(4)
     end
   end
