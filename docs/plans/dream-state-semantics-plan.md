@@ -7,7 +7,7 @@
 > [`relation-lifecycle-plan.md`](done/relation-lifecycle-plan.md) (draft, 2026-11-27, revised with Steve's answers on
 > 2026-12-01). **R3 has its plan**, [`relation-discovery-plan.md`](done/relation-discovery-plan.md) (draft, 2026-12-02,
 > on 1.97.0; shipped as 1.99.0). **R4 has its plan**, [`knowledge-consolidation-plan.md`](knowledge-consolidation-plan.md)
-> (draft, 2026-12-16, rewritten on 2026-12-17 around topic labels, its answers 22-32): topic labels on facts and
+> (draft, 2026-12-16, rewritten on 2026-12-17 around topic labels, its answers 22-33): topic labels on facts and
 > entities, inherited down `part_of`, summaries per topic, retrieval by topic and a label lookup, labels on what agents
 > write, labels in exports and pairing by a shared theme. The ranking ideas under "R4" below stay in this plan and
 > come after it. Each PR below gets its own kickoff.

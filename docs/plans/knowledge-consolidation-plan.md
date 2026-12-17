@@ -2,7 +2,7 @@
 
 > Status: draft, 2026-12-16, on `main` at 1.100.2 (`fd2fd1f1`). It plans the Dream State plan's R4
 > ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R4"). **Rewritten on 2026-12-17 as a label
-> design (answer 22, 2026-12-16), then revised the same day with answers 23-32:** exports carry labels, agents can
+> design (answer 22, 2026-12-16), then revised the same day with answers 23-33:** exports carry labels, agents can
 > label what they write and look labels up, and the open label group is called "theme". The first version, merged as
 > #247, built a topic tree: Topic entities under each long fact list, facts moved into them, the Project's direct
 > children re-parented under root topics. The first measuring run on a copy (R4-0, preliminary) and Steve's review
@@ -17,8 +17,9 @@
 > each kickoff rechecks them.
 >
 > **Approved on 2026-12-17:** A1 (the tables, with exports carrying labels), A2 (the read-side wording), A5 (the MCP
-> changes, with `graph_write`'s `topics` and `search`'s label lookup) and A8 (the write-side wording), and the eval's
-> T6. A3 (the bridge) stands approved; A4, A6 and A7 fall with the tree. **Nothing is open** ("Questions for Steve").
+> changes, with `graph_write`'s `topics`, `search`'s label lookup and answer 33's two outputs) and A8 (the
+> write-side wording), and the eval's T6. A3 (the bridge) stands approved; A4, A6 and A7 fall with the tree.
+> **Nothing is open** ("Questions for Steve").
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -403,11 +404,16 @@ at `executor.rb:108`), so a target whose pass never ran still knows the 16 aspec
 [hand run](../data_exchange.md#hand-runs) skips that step: on such a target it drops the aspects, and its report says
 how many.
 
-Nothing is deleted, as for every row an import merges: an assignment the target removed comes back with the next
-import of the same file, as a deleted fact does. The record (v3's `08_record.sql`; v2's `07_record.sql:64`) writes an
-`audit_logs` row per new assignment (actor `sql_import`); the report counts `topic_assignments` (new, unchanged,
-skipped: an ignored theme, an unknown aspect, the target's own pass) and the new `topic_labels` rows; and no change set
-is written, as for every import. The next pass's count (item 4) sets the new labels' counts and `own_project_ids`.
+Nothing is deleted but a weaker assignment a staged one replaces (step 3): an assignment the target removed comes back
+with the next import of the same file, as a deleted fact does. The record (v3's `08_record.sql`; v2's
+`07_record.sql:64`) writes the `audit_logs` rows, actor `sql_import`, as for every row an import writes: a `create` per
+new assignment, and two per replaced one, a `delete` with the removed row's snapshot (the shape `Auditable` writes,
+`auditable.rb:29-30`; the rows to replace are copied to a `gm_` table before the `DELETE`) and a `create` for the row
+that replaces it. The report counts `topic_assignments` new, replaced, unchanged and skipped (an ignored theme, an
+unknown aspect, the target's own pass), lists each replaced row with both origins, and counts and lists the new
+`topic_labels` rows. No change set is written, as for every import, so those audit rows are the only record of a
+replaced row; the Undo of the target's pass that wrote it skips it as removed (item 8). The next pass's count (item 4)
+sets the new labels' counts and `own_project_ids`.
 
 **Versions:**
 
@@ -659,9 +665,15 @@ validation, so no Ruby path writes one without the other: the pass's, an agent's
 and a Rename all go through the model. Merge, Ignore, Restore and the growth fold write `status` and `variant_of_id`
 only, and the count's `update_columns` writes counts only. The import, the one writer in SQL, gets each staged
 `label_key` recomputed from its staged `label` by `SqlImport::Executor`'s Ruby step before the merge, next to the
-relation types' (`canonicalize_relation_types!`, `executor.rb:108`), so a hand-edited file can't bring a form whose key
-differs. No second column (a separate key of the form) is needed: the row's `key` is the form's key, and every older
-key a Rename left is a variant row, which every lookup already reads.
+relation types' (`canonicalize_relation_types!`, `executor.rb:108`). That holds for an import through the app. A [hand
+run](../data_exchange.md#hand-runs) skips the executor's Ruby steps, this one with the seed's, and SQL can't compute the
+key (it singularizes the last word): it takes the file's keys, which the exporting app derived from the forms, as it
+takes the file's relation types. A small guard in the SQL covers both paths (R4-1c): a staged label whose key, all but
+its last word, isn't its form lowercased with "_" and "-" dropped is refused. It catches a key that belongs to another
+form, not a wrong singular, and doesn't refuse a plural form with its singular key, as an exact comparison would
+("Feature flags", key "feature flag"). The report lists the labels a run created, and a Rename on the page recomputes a
+key. No second column (a separate key of the form) is needed: the row's `key` is the form's key, and every older key a
+Rename left is a variant row, which every lookup already reads.
 
 The embedding uses a fixed frame ("`<label>`, a topic of a software project" until R4-0 measures one). Vectors are
 cached by text, as `RelationVerbSuggestion` caches its phrases, and Ollama computes them (`EmbeddingService`): no cloud
@@ -1366,15 +1378,15 @@ lines, as always.
 - **A3. The host bridge's task list:** `script/llm_bridge/bridge.py:49` gains "consolidation", with its README table
   and a test, and the bridge service restarts after the release. Stands, approved (answer 7).
 - **A4. Descriptions of existing entities:** falls. Nothing writes a description; summaries have their own table.
-- **A5. The MCP changes** (item 5): **approved on 2026-12-17** (answer 23), with `get_entities`' full load kept as
-  its default and `topic_outline_only_over` at 0 until R4-3c's eval shows agents passing `topics`. `get_entities`
-  gains `topics` and two output fields, `search` gains `topics`, `subtree_entity_id` and the `"topics"` mode, and
+- **A5. The MCP changes** (item 5): **approved on 2026-12-17** (answer 23), with `get_entities`' full load kept as its
+  default and `topic_outline_only_over` at 0 until R4-3c's eval shows agents passing `topics`. `get_entities` gains
+  `topics` and two output fields, `search` gains `topics`, `subtree_entity_id` and the `"topics"` mode, and
   `get_context` gains `topics` (R4-3a); answer 26 adds `graph_write`'s `topics` (R4-3b); answer 32 adds `search`'s
-  `list_topics` and the `"topic_list"` mode (R4-3a), `graph_write`'s `topics_mapped` and the 16 aspects in its
-  `topics` description (R4-3b). Clarified on 2026-12-17 (review round 1), inside answer 23's surface: `search` lists
-  unknown and ignored labels in `topics_unknown`, with the same `next_move` as `get_entities`, and a
-  `list_topics` query that finds nothing returns an empty list with a `next_move`. The three snapshots change in
-  R4-3a and the default and maintenance ones again in R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
+  `list_topics` and the `"topic_list"` mode (R4-3a), `graph_write`'s `topics_mapped` and the 16 aspects in its `topics`
+  description (R4-3b). Approved by Steve on 2026-12-17 (answer 33): `search` lists unknown and ignored labels in
+  `topics_unknown`, with the same `next_move` as `get_entities`, and a `list_topics` query that finds nothing returns an
+  empty list with a `next_move`. The three snapshots change in R4-3a and the default and maintenance ones again in
+  R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
 - **A6. The anonymizer leaving Topics out:** falls. There are no Topic names or aliases, so the anonymizer doesn't
   change.
 - **A7. The backup before a project's first pass:** falls. Nothing moves, and each pass is undoable.
@@ -1598,7 +1610,7 @@ labels' check of item 5 ("Fragmentation").
   `spec/services/sql_export/template_spec.rb`,
   `spec/services/sql_import/format_versions_spec.rb`, `validator_spec.rb`, `value_guards_spec.rb`;
   `docs/data_exchange.md` ("Carries", the staging tables, the merge steps, the merge rules, "Format and schema
-  versions", "Known limits"); the CHANGELOG.
+  versions", "Hand runs": the seed and the key recompute skipped, "Known limits"); the CHANGELOG.
 - **Specs:**
   - the round trip, on two synthetic projects: pass, operator and agent assignments on facts and entities travel with
     their origin; a variant written as its canonical label; an ignored label's assignments left out; a ref's labels
@@ -1609,10 +1621,12 @@ labels' check of item 5 ("Fragmentation").
     agent's over a `pass` row here replaces it, with two audit rows, and an equal or weaker one leaves it as it is, with
     its origin; a `pass` assignment skipped for a fact or an entity with a state row here, an operator's and an agent's
     inserted; the seed written first on a target with no vocabulary;
-  - the record: an audit row per new or replaced assignment, actor `sql_import`; the report's counts per action, the
-    skipped ones with their reason; a dry run writes nothing, labels included;
+  - the record: a `create` audit row per new assignment, actor `sql_import`; a replaced row has its `delete` audit row,
+    with the removed row's snapshot, and its replacement's `create`, and is counted and listed as replaced; the
+    report's counts per action, the skipped ones with their reason; a dry run writes nothing, labels included;
   - the guards: a bad group, a bad source, both or neither of the two keys, a label the form rules refuse; a staged
-    `label_key` that isn't its `label`'s key recomputed before the merge;
+    `label_key` that isn't its `label`'s key recomputed before the merge in the app; a key that differs from its form
+    before the last word refused, in the app and in a hand run, and a plural form with its singular key accepted;
   - the versions: v3 renders, drops every `gm_` table first and carries the ceiling in each place (`template_spec`);
     v2's and v3's `max_schema` both at the newest migration; a v2 script made before R4-1c still imports, with no
     labels; a v3 script is refused by a graph_mem that reads v1 and v2 only; a v2 script with an INSERT into a label
@@ -1780,7 +1794,7 @@ labels' check of item 5 ("Fragmentation").
 ## Answers
 
 Answers 1-21 were given for the tree design; each keeps its gist and says what the label decision (answer 22) made of
-it: **stands**, **changed** or **superseded**. Answers 23-32 answer the label design's questions.
+it: **stands**, **changed** or **superseded**. Answers 23-33 answer the label design's questions.
 
 Steve, 2026-12-16, the outline's decisions:
 
@@ -1884,10 +1898,13 @@ Steve, 2026-12-17, the two questions those answers raised, and one of his own:
     (R4-3b); and `search` with `list_topics: true` looks labels up by name or meaning, in one project or all, seeds
     included, in a new mode `"topic_list"` (R4-3a), chosen over an MCP resource. Agents find the lookup through the
     parameter descriptions and `next_move`s, so no wording is added (item 5, "The label lookup"; item 9).
+33. **Two small read outputs: approved** ("Approve both", 2026-12-17), added by review round 1 inside A5: `search`
+    returns `topics_unknown` with the same `next_move` as `get_entities`, and a `list_topics` lookup that finds nothing
+    returns an empty list with its `next_move` (item 5; R4-3a).
 
 ## Questions for Steve
 
-None open: answers 23-32 close every question and approval item. Two things may still come back:
+None open: answers 23-33 close every question and approval item. Two things may still come back:
 
 - R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 - If R4-3c's T6 shows agents making new themes without looking them up, a one-sentence lookup hint in the wording
