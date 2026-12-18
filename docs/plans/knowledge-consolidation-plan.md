@@ -27,7 +27,9 @@
 > same day, store the "fixed by" link in a table of its own, show it on read, carry it in exports and let an agent
 > state it on write (A9, A10). **Review round 1 of that revision** gives the pass's links one path, a step of the
 > idle job, and makes an agent's link mark its fact as a fix without storing a kind; the points it adds beyond answers
-> 40-43 go to Steve with the round ("Questions for Steve"). Nothing is open.
+> 40-43 go to Steve with the round ("Questions for Steve"). **R4-0 is done** (second full run, 2026-12-18): its
+> numbers are in "Kickoff measurements", and answers 44-45 follow from them (the pass gives entities aspects only;
+> facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18. Nothing is open.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -275,7 +277,8 @@ things themselves (Steve's "subjects, the entities, the class objects") stay ent
 name (item 2, the name rule).
 
 **An assignment** links one label to one fact or one entity. A fact or an entity can carry several labels: the pass
-gives at most 2 aspects and 3 themes, an agent's write as many, and the operator may add more.
+gives a fact at most 2 aspects and 3 themes and an entity at most 2 aspects (answer 44), an agent's write gives a
+fact as many, and the operator may add more.
 
 **Who labels:**
 
@@ -298,8 +301,8 @@ Explore's Move) inherits from its new parent at once.
   a label off part of a subtree, label the parts that need it instead of their parent. Every label read says where it
   comes from: `"own"`, or the id of the nearest entity that carries it.
 - **Where only own labels count:** the outline groups a long list by its facts' own labels, since the inherited ones
-  apply to every fact of the entity alike (item 5); pairing counts a fact's own themes and those inherited from
-  below its root (item 7).
+  apply to every fact of the entity alike (item 5); pairing counts a fact's own themes only (item 7, from
+  R4-0).
 - **The walk** reads active `part_of` edges only (an ended edge is history), keeps a visited set against a cycle, as
   `ProjectSubtree.ancestor_project_id` does, and is cached per call.
 
@@ -552,7 +555,11 @@ trusted  [9]      data  Specs build records with randomized factories.
   run, it is only matched against the batch's ids, the lists and the label rules.
 
 **Attempts.** A fact the answer leaves out, or a fact in a batch with no usable answer, stays pending. After 3
-attempts it is stamped with no labels and no kind, and it isn't asked again until its text changes. A fact answered
+attempts it is stamped with no labels and no kind, and it isn't asked again until its text changes. Facts with an
+attempt behind them are asked `RETRY_BATCH` (5) at a time, apart from the first-time batches of 20 (answer 45;
+entities with an attempt behind them likewise, item 3): in both
+full runs one batch of 19 facts came back with 1 answered, and so did the same 19 asked again together, so a fact
+the model stumbles on must not hold up its batch. A fact answered
 with a kind and no label is done: the LLM found nothing to label.
 
 **State per fact** (approval item A1; the table approved in answer 5, columns trimmed): `consolidation_facts`, one row
@@ -602,10 +609,17 @@ global entity.
 
 **The prompt.** 20 entities of one project per batch, each as data: its name, type, description (cut to 300
 characters), its `part_of` parent's name and, as a hint, up to `HINT_NEIGHBOURS` (5) entities of the same project that
-an active typed edge joins to it, each with its edge's type and the labels it has so far. The aspect list, the theme
-lists, the cap and the parsing are the fact pass's; the answer has no kind:
-`{"<entity id>": {"aspects": [...], "themes": [...]}}`. The name rule drops "billing" for an entity named "Billing":
-the entity is the thing, and its facts mention it already.
+an active typed edge joins to it, each with its edge's type and the labels it has so far. The aspect list, the cap
+and the parsing are the fact pass's; the answer has aspects only, no theme and no kind:
+`{"<entity id>": {"aspects": [...]}}`.
+
+**The pass gives an entity aspects only** (answer 44). A fact is a sentence, and the model reads what it is about;
+an entity is a name, a type and at most a short description, and a theme for it is a guess. The two full runs
+answered the same 20 sampled entities differently: the first gave most no theme, the second gave Step entities and
+a code item "task tracking" and Issue entities "error handling"; the aspects were right in both. A wrong theme on an
+entity costs more than one on a fact, because every part below inherits it. So a theme on an entity comes from the
+operator on Explore (item 5), and inheritance carries it as before; the prompt lists no themes, a theme in
+an answer is dropped, and the name rule has nothing left to do here.
 
 **State per entity** (A1, new): `consolidation_entities`, one row per entity the pass has asked: `memory_entity_id`
 (unique; foreign key, `ON DELETE CASCADE`), `content_sha` (the SHA-256 of name, type and description), `attempts`,
@@ -1186,9 +1200,9 @@ Behind `knowledge_consolidation_enabled`, for facts that have labels. Without th
 answered yet, a global entity) pairing is today's, with Part 0's 0.20.
 
 **The rule.** Two facts pair only when they share a theme, if both have one. A fact's themes, for pairing, are its
-own, whoever gave them, plus those it inherits from entities below its Project root. The root's labels are left out:
-they cover the whole project and would let every pair through. Aspects don't count: there are 16, and two
-"implementation" facts can be about anything. A fact with no theme pairs as today.
+own, whoever gave them. Inherited themes don't count (R4-0, "Kickoff measurements"): own themes kept all ten approved
+pairs, and an entity's themes now come only from the operator (answer 44). Aspects don't count: there
+are 16, and two "implementation" facts can be about anything. A fact with no theme pairs as today.
 
 **The near bypass** (answer 34). Two facts at `NEAR_BYPASS_DISTANCE` (0.10) or nearer pair without sharing a theme:
 at that distance they say nearly the same thing, whatever each answer called it. The first full run lost one of the
@@ -1259,13 +1273,14 @@ before, and was it solved?" in one read.
   assignments; an import keeps the stronger `source` when the pair exists, with the audit rows an assignment's
   replacement gets (item 1).
 
-**Why own plus inherited themes** (decided here; R4-0 checks it). The tree's leaf scope kept 1 of the 10 approved
+**Why own themes** (R4-0 decided it; the reasoning before the run follows). The tree's leaf scope kept 1 of the 10 approved
 near pairs, because 9 of them sit on two different entities. A label is the same in the whole project, so two facts on
 two entities share "backup" when both answers say so; an inherited theme covers the fact whose own answer named
 none ("It retries three times" on an entity labelled "billing"). Own themes alone might lose those pairs; any label,
 aspects included, would keep nearly every pair and fix nothing. R4-0 re-runs the 22 pairs three ways (own themes;
 own and inherited themes; any label), and R4-2 takes the narrowest that keeps all 10 approved near pairs and drops
-the example. Should none pass, the lead brings the counts to Steve before R4-2 starts.
+the example. Should none pass, the lead brings the counts to Steve before R4-2 starts. The second full run passed
+with own themes, the narrowest, so R4-2 takes own themes with the near bypass.
 
 **Where it applies:**
 
@@ -1486,7 +1501,7 @@ The tree's `topic_links_enabled` goes.
 | Constant | Start | What it bounds |
 |---|---|---|
 | `BATCH_SIZE` | 20 | facts or entities per batch of the fact or entity pass |
-| `MAX_ASPECTS` / `MAX_THEMES` | 2 / 3 | labels the pass gives one fact or entity, and an agent's write one fact |
+| `MAX_ASPECTS` / `MAX_THEMES` | 2 / 3 | labels the pass gives one fact (an entity: aspects only), and an agent's write one fact |
 | `NEW_THEMES_PER_BATCH` | 2 | new themes one batch, or one `graph_write` call, may add (items 2 and 5) |
 | `LABEL_SHARE_DISTANCE` | 0.05 | a theme's embedding against an adopted one's: closer maps or folds it (item 4; answer 37) |
 | `NEAR_BYPASS_DISTANCE` | 0.10 | two facts this near pair without sharing a theme (item 7; answer 34) |
@@ -1501,6 +1516,7 @@ The tree's `topic_links_enabled` goes.
 | `MAX_TOPICS` | 10 | labels one `topics` parameter takes |
 | `MAX_FIXES` | 5 | distinct ids one `fixes` parameter takes; more is a `validation` error (item 5) |
 | `FIXED_BY_ROWS` | 5 | fixes an issue's `fixed_by` lists, the newest first (item 5) |
+| `RETRY_BATCH` | 5 | facts or entities with an attempt behind them, asked this many at a time (item 2; answer 45) |
 | `HINT_NEIGHBOURS` | 5 | entities joined by a typed edge, shown to the entity pass as a hint (item 3) |
 | `FOLD_EMBEDS_PER_CALL` | 6 | names of one `graph_write` call embedded to fold onto a near label (item 5) |
 | `LOOKUP_DISTANCE` | 0.25 | the lookup's `"near"` channel; R4-3a's kickoff measures it on the copy (item 5) |
@@ -1708,6 +1724,63 @@ labels' check of item 5 ("Fragmentation").
 - **Done when:** the counts are in a "Kickoff measurements" section of this plan, each bar is marked passed or missed,
   and Steve has agreed to the thresholds.
 
+### Kickoff measurements (R4-0, second full run, 2026-12-18)
+
+On a copy of production with the gate on for every project (answer 29), prompt version "labels-2", through the
+judge chain's cloud entry with a 420-second timeout: 13 projects, 3,543 facts and 450 entities, 223 calls, 1 failed
+batch (an empty answer). 3,506 facts and all 450 entities were answered. The samples were scored by the lead.
+
+| Bar | Result | |
+|---|---|---|
+| Facts, right labels (45 of 50) | 44 of 50; 3 of the 6 were not answered (below), so 44 of the 47 answered | accepted (answer 45) |
+| Facts, right kind (40 of 50) | 45 of 50 | passed |
+| Entities, right labels or rightly none (18 of 20) | about 13 of 20 with themes; 20 of 20 counting aspects only | missed, then answer 44 |
+| Mappings by embedding (18 of 20) | none at 0.05; the first run's one, at 0.10, was wrong | no verdict (answer 37) |
+| Fragmentation, on a seed or a theme 3 facts share (70%) | 99.7% (5,519 of 5,534) | passed |
+| New themes per 10 facts (1.0) | 0.19 (65 over 3,506 facts) | passed |
+| Long list of 186 facts (largest row 40; no own label 10%) | theme row 30, sub-row 18; 0.0% of the answered | passed |
+| Long list of 97 facts | aspect row 37, theme row 21; 0.0% | passed |
+| Pairing: the 10 approved near pairs stay, the example goes | own themes 10 of 10 and the example out; with the bypass the same | passed |
+| Calls, the projects allowed to the cloud in production (10 passes) | 157 calls, 3 passes | passed |
+
+What else the run showed:
+
+- **Labels per fact:** every answered fact has an aspect, 91.9% a theme, 52.1% two themes or more.
+- **Kinds:** work_log 995, how_it_works 824, rule 493, issue 380, fix 344, decision 267, location 203. Of the 21
+  measured "outdated" rows, 2 pair a fix with an issue, both pending and both with the newer fix; none of the 11
+  approved ones does.
+- **Pairing varies between runs.** The first run lost one approved pair under own themes; the second kept all ten
+  without the bypass. R4-2 takes own themes with the near bypass, which passed in both. "Any label" lost a pair in
+  both and stays out. Of the 11 dismissed contradiction rows answered, own themes still pair 7.
+- **Vocabulary:** 65 new themes, of which the start bar (10 uses, 3 holders, 2 projects) would adopt 4; half the bar
+  would adopt 44.
+- **The batch that isn't answered.** 18 facts of the 186-fact list were left out by both runs, and again when the 19
+  were asked together. Answer 45's small retry batches are for this.
+- **A theme row can pass 40 outside the two bar lists:** one 105-fact list of another project has a theme row of 66.
+  The bar didn't cover it; R4-3a's kickoff looks at such rows on the copy before the outline ships.
+- **Time.** A batch of 20 took one to six and a half minutes on the chain's cloud entry, and the 120-second default
+  cut batches off in the first run; with 420 seconds no call timed out in the second. The `consolidation` task needs
+  a timeout of its own (420 seconds proposed); R4-1a's kickoff says where the setting lives.
+- **The local model** answered 4 of its 5 probe batches, against none usable in the tree run.
+- **Calls for every project,** the four that production keeps off the cloud included: 454 with summaries, 8 passes.
+
+**Thresholds from the run,** agreed by Steve on 2026-12-18 ("yes, I agree to the thresholds"):
+
+| Setting | Value | From |
+|---|---|---|
+| `MAX_ASPECTS` / `MAX_THEMES` / `NEW_THEMES_PER_BATCH` | 2 / 3 / 2 | kept; the cap dropped 21 new themes in the largest project |
+| `LABEL_SHARE_DISTANCE` / `VARIANT_MARGIN` | 0.05 / 0.03 | answer 37; nothing folds at 0.05, so themes match by key |
+| `ADOPT_USES` / `ADOPT_HOLDERS` / `ADOPT_PROJECTS` | 10 / 3 / 2 | kept: 4 learned themes adopted |
+| `CALLS_PER_RUN` | 60 | kept: 3 passes for the projects allowed to the cloud |
+| `OUTLINE_MIN_FACTS` / `OUTLINE_SPLIT_FACTS` / `SUMMARY_MIN_FACTS` | 20 / 40 / 5 | kept; answer 36 |
+| `NEAR_BYPASS_DISTANCE` and the pairing variant | 0.10, own themes with the bypass | answer 34 |
+| `fact_supersede_max_distance` | 0.20 | kept (Part 0) |
+| `RETRY_BATCH` | 5 | answer 45 |
+| The label frame | default | kept |
+| The name rule | stays for facts | it dropped 14 themes in this repository's project |
+| The neighbours' hint | stays | 3 of 69 entity labels repeated a neighbour's: it doesn't just copy |
+| The `consolidation` task's timeout | 420 seconds | above |
+
 ### R4-1a: labels on facts and entities (1.101.0, merged off)
 
 - **Scope:** items 1-3; of item 4, the table, the seed, the prompt lists, the mapping and the cloud rule; item 8 but
@@ -1731,14 +1804,16 @@ labels' check of item 5 ("Fragmentation").
     `app/services/change_set_undo/audit_inverse.rb` (`TopicAssignment`, `FactResolution`),
     `app/models/maintenance_report.rb`, `app/services/sql_export/template.rb`, `db/structure.sql`.
 - **Specs:**
-  - the labeller: statements only in data segments; strict parsing (an id outside the batch, a repeated id, an aspect
+  - the labeller: facts with an attempt behind them asked 5 at a time (`RETRY_BATCH`), apart from the first-time
+    batches of 20, and entities likewise (answer 45); statements only in data segments; strict parsing (an id outside the batch, a repeated id, an aspect
     outside the list, more than 2 aspects or 3 themes, a theme with "|", "," or ";", a bad kind); the name rule
     (an entity's name dropped, a seed kept); the cap (a third new theme dropped from every fact of the batch);
     attempts; `perspective: "experience"` made a work log; the fix side of an `agent` or `operator` link stored as
     `fix` whatever the answer says, and an experience fact with such a link a work log; a changed text asked again,
     its `pass` assignments replaced, the operator's and agents' kept, and its `resolutions_checked_at` cleared; a
     label the operator or an agent already gave written by no second row;
-  - entities: members only, never a root or a global entity; code-map entities included; asked again after a changed
+  - entities: the prompt lists no themes, only aspects are stored, and a theme in an entity's answer is dropped
+    (answer 44); members only, never a root or a global entity; code-map entities included; asked again after a changed
     description; the hint shows at most 5 neighbours of the same project, and a neighbour's label is never inherited;
   - the vocabulary: the seed written once and never over an operator's decision; `key` set from `label` on every save,
     whoever writes the row; seeds as trusted text, learned labels as data; the mapping by key, and by embedding within
@@ -1865,8 +1940,8 @@ labels' check of item 5 ("Fragmentation").
   `app/services/review_policies/no_shared_subject.rb`; `docs/contradiction_detection.md`, `docs/dream_state.md`.
 - **Specs:**
   - pairing: the example with synthetic facts: two root facts with different themes are not paired; two facts on
-    two entities that share a theme are; a theme inherited from an entity counts, a root's doesn't, an aspect
-    doesn't; a fact with no theme pairs as today; a `replaces:` term across themes is still found; a work log is
+    two entities that share a theme are; a theme inherited from an entity doesn't count, nor a root's, nor an
+    aspect; a fact with no theme pairs as today; a `replaces:` term across themes is still found; a work log is
     kept and never paired as a contradiction; the judge's prompt carries the shared labels as data; without labels,
     `Candidates` and `ContradictionDetector` are today's; `ThemeCheck` dismisses a pending row whose facts share no
     theme, with its reason, only while the no-shared-subject policy is on; an agent's theme pairs like a pass's;
@@ -2197,15 +2272,22 @@ Steve, 2026-12-18, on the "fixed by" link ("approve all three, and add the agent
 43. **Agents can state the link on write:** `graph_write`'s `fixes` parameter, now and not after a first look at the
     pass's own links (A10; item 5, R4-3b).
 
+Steve, 2026-12-18, on the second full run:
+
+44. **The pass gives entities aspects only** ("yes, aspects only for entities"): themes on an entity come from the
+    operator on Explore, and inheritance is unchanged (item 3).
+45. **The fact-label bar is accepted on the answered facts** (44 of 47), and facts an answer leaves out are asked
+    again 5 at a time ("Accept, re-ask in small batches"; item 2).
+
 ## Questions for Steve
 
-None open: answers 34-43 close the questions the first full label run raised. Review round 1 of the "fixed by" link
+None open: answers 34-45 close the questions the two full label runs raised, and Steve agreed to the thresholds in
+"Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by" link
 settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
 the judge calls of R4-2's link step inside `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead
-of a stored one (A10), and the `fixes_dropped` output while the flag is off (A10). Two things may still come back:
+of a stored one (A10), and the `fixes_dropped` output while the flag is off (A10). One thing may still come back:
 
-- R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 - If R4-3c's T6 shows agents making new themes without looking them up, or recording a known issue's fix without
   `fixes`, a one-sentence hint in the wording comes to Steve as a new approval item, with its exact text (item 9,
   R4-3c).
