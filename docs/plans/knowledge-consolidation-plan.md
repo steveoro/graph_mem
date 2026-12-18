@@ -23,8 +23,9 @@
 >
 > **Revised on 2026-12-18 with answers 34-39**, after R4-0's first full label run missed two bars: near pairs skip
 > the theme check, a seventh kind `issue`, a fix never outdates its issue, an outline's big aspect row is broken down
-> by theme, the fold distance is 0.05, and `search` and `get_entities` gain a `kinds` filter. One design point is
-> open: how the "fixed by" link is stored ("Questions for Steve").
+> by theme, the fold distance is 0.05, and `search` and `get_entities` gain a `kinds` filter. **Answers 40-43**, the
+> same day, store the "fixed by" link in a table of its own, show it on read, carry it in exports and let an agent
+> state it on write (A9, A10). Nothing is open.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -829,6 +830,10 @@ or inherited labels hold one of the requested ones; an entity, when its own or i
 - **input `kinds`** (answer 39), on `get_entities` and `search`: optional, a list of kinds (item 2's seven); only
   facts of those kinds are returned, as `search(query: "calendar clash", kinds: ["issue", "fix"])`. An unknown kind is
   a `ToolError`. Each fact returned carries its `kind` when it has one. With `topics` both filters apply.
+- **output `fixed_by` and `fixes`** (answer 41; A10), on a fact with links in `fact_resolutions` (item 7): on an
+  issue, `"fixed_by": [{"id": 2700, "entity": "SynthBooking controller", "created_at": "2026-01-28"}]`, the newest
+  first, at most 5; on a fix, `"fixes": [1747]`. Absent on a fact with none, so today's output doesn't change. A link
+  whose other fact is no longer active is left out.
 - **The default load doesn't change.** Without `topics`, an entity returns all its active facts, as today, and the
   outline beside them. Steve can make long lists outline-first with `topic_outline_only_over` (default 0, off): an
   entity over that many facts, loaded with no `topics`, `query` or `observation_limit`, then returns its outline and
@@ -965,6 +970,14 @@ project if they pass 50 ms.
 - a guest sees the labels, read-only.
 
 ### Labels on write (answer 26; R4-3b)
+
+**`fixes`, beside `topics`** (answer 43; A10). `create_observation` takes `fixes`: up to 5 ids of facts the new fact
+resolves, as `{"entity_id": 12, "content": "The clash check now tests the assessor", "fixes": [1747]}`. Each id must
+be an active fact of the same project or a global one; any other id is a `ToolError` (`validation`) naming it, and
+nothing is written. The call writes one `fact_resolutions` row per id with `source: agent`, inside the write's own
+transaction, gives the new fact the kind `fix` (in `consolidation_facts`, `source: agent`; the pass doesn't change
+it) and answers `fixes_linked` with the ids. The target's kind isn't checked or changed: the agent's statement is
+enough. No wording is added: the parameter's description says when to use it, and R4-3c's T6 checks that agents do.
 
 Steve: agents can label what they write, shipped together with retrieval, so that agents see one change to the MCP
 surface, not two.
@@ -1136,8 +1149,28 @@ ten approved near pairs to the theme rule alone: a bug report and its fix at 0.0
 **A fix doesn't outdate its issue** (answers 35 and 38). The judge gets both facts' kinds with their shared labels.
 When the newer fact is a `fix` and the older an `issue`, the judge is told that this is a resolution, not a
 correction: both facts stay active, and the pass records that the issue was fixed by the fix, so a read of the issue
-shows it ("fixed by: …"). An issue is outdated only by a newer statement of the same issue. How the link is stored is
-open ("Questions for Steve"); until it is designed, R4-2 only keeps the judge from outdating the issue.
+shows it ("fixed by: …"). An issue is outdated only by a newer statement of the same issue.
+
+**The "fixed by" link** (answers 40-43; approval items A9 and A10). It answers "did we meet this before, and was it
+solved?" in one read.
+
+- **Storage:** a table `fact_resolutions`, outside the graph tables like the other five: `issue_observation_id`,
+  `fix_observation_id` (both `ON DELETE CASCADE`), `source` (`pass`, `agent` or `operator`, ranked as for
+  assignments) and `change_set_id`. One row per pair, unique on the two ids, so an issue can have several fixes and a
+  fix can close several issues. A column on the fact was set aside (one fix per issue, and a graph table changes),
+  and so was one on `consolidation_facts` (state rows are never exported). The table comes with R4-1a's migration,
+  empty, so that R4-1c's format v3 can carry it; R4-2 is the first to write it.
+- **By the pass** (R4-2): the candidates are item 7's own (the near bypass or a shared theme, within the distance),
+  where the newer fact's kind is `fix` and the older's `issue`. The judge has a third answer, "resolves", beside
+  "outdates" and "unrelated"; it writes the row inside the pass's `dream.consolidation` change set, with no review
+  row. The digest counts the links, and Undo removes them, skipping one an agent or the operator has since stated.
+  A wrong link hides and changes nothing: the worst case is a misleading pointer.
+- **By an agent** (R4-3b; answer 43): `graph_write`'s `create_observation` takes `fixes`, the ids of the facts the
+  new fact resolves (item 5, "Labels on write").
+- **Read** (R4-3a): a fact returned by `get_entities` or `search` carries `fixed_by` (on the issue) and `fixes` (on
+  the fix) when it has links (item 5). An issue with no `fixed_by` reads as still open.
+- **Exports** (R4-1c; answer 42): format v3 carries the rows whose two facts are in the export, as it carries
+  assignments; an import keeps the stronger `source` when the pair exists.
 
 **Why own plus inherited themes** (decided here; R4-0 checks it). The tree's leaf scope kept 1 of the 10 approved
 near pairs, because 9 of them sit on two different entities. A label is the same in the whole project, so two facts on
@@ -1373,8 +1406,8 @@ The tree's `topic_links_enabled` goes.
 The tree's `SPLIT_BAR`, `MIN_TOPIC_FACTS`, `MAX_TOPIC_DEPTH`, `MAX_TOPIC_NAME`, `TOPIC_REUSE_DISTANCE` and
 `REPARENT_PER_RUN` go.
 
-**Migrations** (approval item A1). R4-1a: `topic_labels`, `topic_assignments`, `consolidation_facts` and
-`consolidation_entities` (items 1-4); R4-3a: `topic_summaries` (item 6). Foreign keys to `memory_observations` and
+**Migrations** (approval items A1 and A9). R4-1a: `topic_labels`, `topic_assignments`, `consolidation_facts`,
+`consolidation_entities` (items 1-4) and `fact_resolutions` (item 7); R4-3a: `topic_summaries` (item 6). Foreign keys to `memory_observations` and
 `memory_entities` are `ON DELETE CASCADE`; `variant_of_id` and `topic_label_id` point into `topic_labels`. No graph
 table changes, so R4-1a's migration moves v2's `MAX_SCHEMA` (`spec/services/sql_export/template_spec.rb` requires that
 or a new format); R4-1c adds v3 (item 1), and R4-3a's migration moves both v2's and v3's. The `source` columns take
@@ -1404,7 +1437,8 @@ lines, as always.
   `topics`) and `consolidation_facts` (without `node_id` and `path`), drops `consolidation_nodes`, and adds
   `topic_assignments` and `consolidation_entities` (R4-1a) and `topic_summaries` (R4-3a). All five sit outside the
   graph tables; a format v3 carries the assignments and their labels, never the summaries or the state rows (item 1,
-  R4-1c).
+  R4-1c). **A9**, approved on 2026-12-18 (answers 40 and 42): a sixth table, `fact_resolutions` (item 7), in R4-1a's
+  migration, carried by format v3.
 - **A2. The read-side wording** (item 9): **approved as written on 2026-12-17** (answer 27), shipped with 1.102.0
   after the eval check. The tree's text of answer 19 is withdrawn.
 - **A3. The host bridge's task list:** `script/llm_bridge/bridge.py:49` gains "consolidation", with its README table
@@ -1424,6 +1458,9 @@ lines, as always.
 - **A6. The anonymizer leaving Topics out:** falls. There are no Topic names or aliases, so the anonymizer doesn't
   change.
 - **A7. The backup before a project's first pass:** falls. Nothing moves, and each pass is undoable.
+- **A10. The "fixed by" surface** (items 5 and 7): **approved on 2026-12-18** (answers 41 and 43). `fixed_by` and
+  `fixes` on a fact returned by `get_entities` and `search` (R4-3a); `graph_write`'s `fixes` parameter and
+  `fixes_linked` output (R4-3b). The snapshots change in the PRs that already change them; 12, 9 and 22 tools stay.
 - **A8. The write-side wording** (item 9): **approved as written on 2026-12-17** (answer 30), new with answer 26. One
   sentence in the server instructions' PERSIST step (1,225 to 1,303 characters of 2,048 in the default and
   maintenance texts), one bullet in the skill's Persist section and one sentence in the `persist` prompt's step 3.
@@ -1554,9 +1591,9 @@ labels' check of item 5 ("Fragmentation").
 ### R4-1a: labels on facts and entities (1.101.0, merged off)
 
 - **Scope:** items 1-3; of item 4, the table, the seed, the prompt lists, the mapping and the cloud rule; item 8 but
-  the digest on the card; the migration of four tables.
+  the digest on the card; the migration of five tables (`fact_resolutions` with them, empty until R4-2; A9).
 - **New files:**
-  - `db/migrate/<timestamp>_create_topic_labels.rb` (the four tables); `app/models/topic_label.rb`,
+  - `db/migrate/<timestamp>_create_topic_labels.rb` (the five tables, `fact_resolutions` included, with `app/models/fact_resolution.rb`); `app/models/topic_label.rb`,
     `topic_assignment.rb`, `consolidation_fact.rb`, `consolidation_entity.rb`;
   - `app/services/knowledge_consolidation/`: `labeller.rb` (the batches and the prompt, for facts and entities),
     `answer.rb` (strict parsing, the name rule and the cap), `writer.rb` (assignments and state, one transaction per
@@ -1643,7 +1680,8 @@ labels' check of item 5 ("Fragmentation").
 
 ### R4-1c: labels in exports and imports, format v3 (1.101.0 or 1.101.1)
 
-- **Scope:** item 1's "Labels in exports and imports"; builds on R4-1a only.
+- **Scope:** item 1's "Labels in exports and imports", and item 7's `fact_resolutions` rows (answer 42; about 200
+  lines more); builds on R4-1a only.
 - **New files:** `lib/graph_mem/sql_exchange/v3/` (v2's eight files, with the two staging tables and their guards,
   `06_labels.sql`, and the checks, record and report renumbered `07` to `09`); `spec/services/sql_import/
   topic_labels_spec.rb`.
@@ -1681,7 +1719,8 @@ labels' check of item 5 ("Fragmentation").
 
 ### R4-2: pairing by a shared theme (1.101.0 or 1.101.1)
 
-- **Scope:** item 7.
+- **Scope:** item 7, with the judge's "resolves" answer and the pass's `fact_resolutions` rows (about 150 lines
+  more; the table is R4-1a's).
 - **Files:** `app/services/fact_supersede/candidates.rb`, `judge.rb`, `legacy_guard.rb`;
   `app/services/contradiction_detector.rb`; `app/services/review_policies/theme_check.rb` (new),
   `app/services/review_policies/no_shared_subject.rb`; `docs/contradiction_detection.md`, `docs/dream_state.md`.
@@ -1738,7 +1777,7 @@ labels' check of item 5 ("Fragmentation").
 ### R4-3b: labels on write (1.102.0, merged)
 
 - **Scope:** item 5's "Labels on write" (answer 26), with answer 32's fold of near forms and the aspects in the
-  schema; builds on R4-1b (the count folds agents' themes) and not on R4-3a.
+  schema, and `fixes` (answer 43); builds on R4-1b (the count folds agents' themes) and not on R4-3a.
 - **New files:** `app/services/topic_labels/agent_write.rb` (the mapping through `TopicLabelMatch`, the fold, the
   rules, the caps, the mapped and dropped lists).
 - **Changed files:** `app/tools/graph_write_tool.rb` (`topics` in the operation and `observations` item schemas, with
@@ -1963,11 +2002,17 @@ Steve, 2026-12-18, on the first full label run's two missed bars:
     each fact returned, as `search(query: "calendar clash", kinds: ["issue", "fix"])`; 12, 9 and 22 tools stay, and
     the snapshots change once more in R4-3a (item 5, A5).
 
+Steve, 2026-12-18, on the "fixed by" link ("approve all three, and add the agent fixes parameter now"):
+
+40. **The table `fact_resolutions`: approved** (A9; item 7).
+41. **`fixed_by` and `fixes` on returned facts: approved** (A10; item 5, R4-3a).
+42. **Format v3 carries the links**, as it carries labels (item 7, R4-1c).
+43. **Agents can state the link on write:** `graph_write`'s `fixes` parameter, now and not after a first look at the
+    pass's own links (A10; item 5, R4-3b).
+
 ## Questions for Steve
 
-One is open, from answer 38: **how the "fixed by" link is stored.** It needs a place outside the fact's text (a
-column on `consolidation_facts` or a small table), so it is a migration and comes to Steve as an approval item, with
-its read output, in the "Kickoff measurements" revision. Two things may still come back:
+None open: answers 34-43 close the questions the first full label run raised. Two things may still come back:
 
 - R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 - If R4-3c's T6 shows agents making new themes without looking them up, a one-sentence lookup hint in the wording
