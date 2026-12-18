@@ -3,7 +3,7 @@
 require "optparse"
 require "tmpdir"
 %w[config guard vocabulary prompts answer_parser scratch_store embedder asker graph_reader labeller label_reader pairs labels runner
-   samples report_labels report_use report_bars report].each { |file| require_relative file }
+   samples outline report_labels report_use report_bars report].each { |file| require_relative file }
 
 module KnowledgeConsolidationMeasure
   # The command line of script/knowledge_consolidation/measure.rb: options, the guards (checked first),

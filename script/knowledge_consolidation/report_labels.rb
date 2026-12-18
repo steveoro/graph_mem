@@ -9,7 +9,9 @@ module KnowledgeConsolidationMeasure
     def projects(number)
       title(number, "Per project: what to label, the batches, the answers")
       table(%w[project prod_cloud copy_cloud facts measure_only entities fact_batches entity_batches sent cached not_asked
-               facts_answered entities_answered est_in_tokens est_out_tokens status], @runs.map { |run| project_row(run) })
+               facts_answered entities_answered reasked still_unanswered est_in_tokens est_out_tokens status], @runs.map { |run| project_row(run) })
+      @out.puts "  reasked: the facts and entities a usable answer left out, asked once more in follow-up batches (in the batches, sent and " \
+                "cached above); still_unanswered: those the follow-up left without an answer"
       @out.puts "  failures by class, and usable answers by the provider that gave them (cloud: the chain's cloud entry; local: the local model):"
       rows = @runs.map do |run|
         list = [ stats(run, :facts), stats(run, :entities) ]
@@ -25,7 +27,8 @@ module KnowledgeConsolidationMeasure
       both = [ facts, entities ]
       [ run.label, yes(run.prod_cloud), yes(run.copy_cloud), run.data.fact_count, run.data.facts.size - run.data.fact_count,
         run.data.members.size, facts.batches, entities.batches, both.sum(&:sent), both.sum(&:cached), both.sum(&:not_asked),
-        answers(run, :fact).size, answers(run, :entity).size, both.sum(&:est_in_tokens), both.sum(&:est_out_tokens), @result.asker.status(run.label) ]
+        answers(run, :fact).size, answers(run, :entity).size, run.reasked.to_i, run.still_unanswered.to_i, both.sum(&:est_in_tokens),
+        both.sum(&:est_out_tokens), @result.asker.status(run.label) ]
     end
 
     def probe_text
@@ -117,8 +120,14 @@ module KnowledgeConsolidationMeasure
 
     def long_lists(number)
       title(number, "Long lists: entities over OUTLINE_MIN_FACTS (#{@config.outline_min_facts}) facts, their outline by own labels")
-      table(%w[project list facts labels rows largest_row no_own_label no_own_pct load_median_pct load_max_pct],
-            @runs.flat_map { |run| lists(run).each_with_index.map { |(_id, ids), index| list_row(run, ids, index + 1) } })
+      found = @runs.flat_map { |run| lists(run).each_with_index.map { |(_id, ids), index| [ run, ids, "L#{index + 1}", outline(ids) ] } }
+      @out.puts "  rows: an aspect row over #{ReportBars::LARGEST_ROW} facts is broken down by its facts' own themes (no theme: a sub-row of " \
+                "its own); the bar takes the theme rows, the sub-rows and the aspect rows not over it (judged)"
+      table(%w[project list facts labels rows largest_aspect aspects_over_bar largest_theme largest_sub_row judged],
+            found.map { |run, ids, list, row| outline_row(run, ids, list, row) })
+      @out.puts "  facts: answered or not, the answered with no own label, and the share of the list one topics load returns per label:"
+      table(%w[project list facts answered unanswered no_own_label no_own_pct_of_answered load_median_pct load_max_pct],
+            found.map { |run, ids, list, row| coverage_row(run, ids, list, row) })
     end
 
     # @return [Array<Array(Integer, Array<Integer>)>] the entities over OUTLINE_MIN_FACTS active facts, biggest first
@@ -126,18 +135,18 @@ module KnowledgeConsolidationMeasure
       run.data.own_facts.select { |_id, ids| ids.size > @config.outline_min_facts }.sort_by { |id, ids| [ -ids.size, id ] }
     end
 
-    def list_row(run, ids, index)
-      row = outline(ids)
-      loads = row[:counts].keys.map { |key| percent(ids.count { |id| @result.reader.fact_labels(id).any? { |label| label.key == key } }, ids.size) }
-      [ run.label, "L#{index}", ids.size, row[:counts].size, [ row[:counts].size, @config.outline_rows ].min, row[:largest], row[:none],
-        percent(row[:none], ids.size), Report.median(loads), loads.max ]
+    def outline_row(run, ids, list, row)
+      [ run.label, list, ids.size, row.counts.size, [ row.counts.size, @config.outline_rows ].min, row.largest_aspect, row.over_bar,
+        row.largest_theme, row.largest_sub_row, row.judged ]
     end
 
-    # @return [Hash] `counts` (own label key → facts), `largest` (the largest row's facts), `none` (facts with no own label)
-    def outline(ids)
-      own = ids.map { |id| @result.labeller.labels_of(:fact, id) }
-      counts = own.flat_map { |labels| labels.map(&:key) }.tally
-      { counts: counts, largest: counts.values.max.to_i, none: own.count(&:empty?) }
+    def coverage_row(run, ids, list, row)
+      loads = row.counts.keys.map { |key| percent(ids.count { |id| @result.reader.fact_labels(id).any? { |label| label.key == key } }, ids.size) }
+      [ run.label, list, ids.size, row.answered, row.unanswered, row.none, percent(row.none, row.answered), Report.median(loads), loads.max ]
     end
+
+    # @param ids [Array<Integer>] a long list's facts
+    # @return [Outline] by own labels, an aspect row over LARGEST_ROW broken down by theme
+    def outline(ids) = Outline.new(ids, @result.labeller, bar: ReportBars::LARGEST_ROW)
   end
 end

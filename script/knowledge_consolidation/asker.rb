@@ -16,8 +16,9 @@ module KnowledgeConsolidationMeasure
   class Asker
     STOP_AFTER_FAILURES = 3
     NUM_PREDICT = 2_048
-    # Part of every cache key: answers to an earlier prompt (the topic tree's) are never read.
-    PROMPT_VERSION = "labels-1"
+    # Part of every cache key: answers to an earlier prompt (the topic tree's, or labels-1's six kinds)
+    # are never read.
+    PROMPT_VERSION = "labels-2"
     # Why a sent batch had no usable answer. `unavailable` is no answer at all: Ollama reports its
     # timeouts so (it has no class of its own), the bridge its unreachable host.
     FAILURES = %i[empty parse refused timeout unavailable other].freeze

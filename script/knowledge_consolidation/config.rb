@@ -6,17 +6,20 @@ module KnowledgeConsolidationMeasure
 
   # The plan's constants (docs/plans/knowledge-consolidation-plan.md, item 10, "Constants") as start
   # values. R4-0 sets them, so each one can be set from the environment variable of the same name, or
-  # with `--set NAME=VALUE`, which wins.
+  # with `--set NAME=VALUE`, which wins. LABEL_SHARE_DISTANCE starts at 0.05: the first run's one theme
+  # folded by embedding, at 0.0999, was wrong. NEAR_BYPASS_DISTANCE is the pairing's near bypass: a pair
+  # at that distance or under stays a candidate without the shared-theme check (Pairs).
   #
   #   config = KnowledgeConsolidationMeasure::Config.from(env: { "MAX_THEMES" => "2" })
   #   config.max_themes           # => 2
-  #   config.label_share_distance # => 0.1
+  #   config.label_share_distance # => 0.05
+  #   config.near_bypass_distance # => 0.1
   #   config.frame("factory")     # => "factory, a topic of a software project"
   class Config
     DEFAULTS = {
-      "MAX_ASPECTS" => 2, "MAX_THEMES" => 3, "NEW_THEMES_PER_BATCH" => 2, "LABEL_SHARE_DISTANCE" => 0.10,
-      "VARIANT_MARGIN" => 0.03, "VOCABULARY_IN_PROMPT" => 80, "ADOPT_USES" => 10, "ADOPT_HOLDERS" => 3,
-      "ADOPT_PROJECTS" => 2, "CALLS_PER_RUN" => 60, "OUTLINE_MIN_FACTS" => 20, "OUTLINE_ROWS" => 15,
+      "MAX_ASPECTS" => 2, "MAX_THEMES" => 3, "NEW_THEMES_PER_BATCH" => 2, "LABEL_SHARE_DISTANCE" => 0.05,
+      "VARIANT_MARGIN" => 0.03, "NEAR_BYPASS_DISTANCE" => 0.10, "VOCABULARY_IN_PROMPT" => 80, "ADOPT_USES" => 10,
+      "ADOPT_HOLDERS" => 3, "ADOPT_PROJECTS" => 2, "CALLS_PER_RUN" => 60, "OUTLINE_MIN_FACTS" => 20, "OUTLINE_ROWS" => 15,
       "SUMMARY_MIN_FACTS" => 5, "HINT_NEIGHBOURS" => 5, "LABEL_FRAME" => "%s, a topic of a software project"
     }.freeze
     # Settings that may be 0: no new theme per batch, or no neighbour hint (the run without the hint).

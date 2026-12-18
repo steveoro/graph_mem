@@ -23,8 +23,9 @@ module KnowledgeConsolidationMeasure
                "environment variable", "secret", "linting", "code review", "changelog", "versioning", "branching",
                "pull request", "upgrade" ].freeze
     SEEDS = (ASPECTS + THEMES).freeze
-    # The kinds, as stored (`KnowledgeConsolidation::KINDS` in R4-1a).
-    KINDS = %w[rule how_it_works decision location fix work_log].freeze
+    # The kinds, as stored (`KnowledgeConsolidation::KINDS` in R4-1a). `issue` is a bug or problem report
+    # (something broken, wrong or missing) without its fix: R4-0 pairs it with the fix that follows.
+    KINDS = %w[rule how_it_works decision location fix issue work_log].freeze
     MAX_LABEL = 40
     # They separate lists in prompts and on the page: never inside a label.
     FORBIDDEN = [ "|", ",", ";" ].freeze

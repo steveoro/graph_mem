@@ -33,6 +33,17 @@ module KnowledgeConsolidationMeasure
     # @return [Boolean] the pass answered it
     def answered?(fact_id) = !@labeller.answer(:fact, fact_id).nil?
 
+    # @param fact_id [Integer]
+    # @return [String, nil] its kind: work_log for a `perspective: "experience"` fact, whatever the
+    #   answer says (plan item 2), else the answer's (nil when not answered, or answered with no kind)
+    def kind(fact_id)
+      run, = @facts[fact_id]
+      return nil unless run
+
+      fact = run.data.facts[fact_id] || run.data.scan_facts[fact_id]
+      fact&.experience? ? "work_log" : @labeller.answer(:fact, fact_id)&.kind
+    end
+
     # @param run [Runner::Run]
     # @param entity_id [Integer]
     # @return [Array<Vocabulary::Label>] the entity's own labels and its ancestors' below the root, one per key
