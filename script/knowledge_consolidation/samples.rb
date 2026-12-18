@@ -64,7 +64,7 @@ module KnowledgeConsolidationMeasure
         answer = @result.labeller.answer(:fact, id)
         own = answer&.labels || []
         inherited = @result.reader.inherited(@run, fact.entity_id)
-        [ list, id, @run.data.entities.fetch(fact.entity_id).name, fact.experience? ? "work_log" : answer&.kind, names(own.reject(&:theme?)),
+        [ list, id, @run.data.entities.fetch(fact.entity_id).name, @result.reader.kind(id), names(own.reject(&:theme?)),
           names(own.select(&:theme?)), answer ? answer.themes_answered.join(" | ") : "no answer", names(inherited), fact.text, "", "" ]
       end
       @store.write_tsv("facts_sample.tsv", %w[list fact_id entity kind aspects themes themes_answered inherited text score_labels score_kind], rows)
@@ -97,16 +97,17 @@ module KnowledgeConsolidationMeasure
       @store.write_tsv("labels.tsv", %w[group label key source uses facts entities holders projects adopt_start adopt_half adopt_double variant_of], rows)
     end
 
+    # Ids, kinds and flags only; a variant's column is "yes" when the pair stays a candidate.
     def pairs
       rows = @result.pairs.map do |row|
         pair = row[:pair]
         ways = row[:ways] || {}
-        [ pair.id, pair.kind, pair.status, pair.band, pair.distance, flag(pair.term), pair.first, pair.second, flag(row[:gone]), flag(row[:measured]),
-          *LabelReader::WAYS.map { |way| flag(ways.dig(way, :share)) },
-          *Pairs::BARS.flat_map { |bar| [ flag(row.dig(bar, :today)), *LabelReader::WAYS.map { |way| flag(row.dig(bar, way)) } ] } ]
+        [ pair.id, pair.kind, pair.status, pair.band, pair.distance, flag(pair.term), pair.first, pair.second, *(row[:kinds] || [ nil, nil ]),
+          flag(row[:fix_newer]), flag(row[:gone]), flag(row[:measured]), *LabelReader::WAYS.map { |way| flag(ways.dig(way, :share)) },
+          *Pairs::BARS.flat_map { |bar| [ flag(row.dig(bar, :today)), *Pairs::VARIANTS.map { |way| flag(row.dig(bar, way)) } ] } ]
       end
-      bars = Pairs::BARS.flat_map { |bar| [ "today", *LabelReader::WAYS ].map { |way| "#{way}_le_#{format('%.2f', bar)}" } }
-      @store.write_tsv("pairs.tsv", [ *%w[row_id kind status band distance term first_fact second_fact gone measured],
+      bars = Pairs::BARS.flat_map { |bar| [ "today", *Pairs::VARIANTS ].map { |way| "#{way}_le_#{format('%.2f', bar)}" } }
+      @store.write_tsv("pairs.tsv", [ *%w[row_id kind status band distance term first_fact second_fact first_kind second_kind fix_newer gone measured],
                                       *LabelReader::WAYS.map { |way| "share_#{way}" }, *bars ], rows)
     end
 

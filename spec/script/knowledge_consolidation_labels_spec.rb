@@ -86,14 +86,47 @@ RSpec.describe "script/knowledge_consolidation labels" do
     end
   end
 
+  describe KnowledgeConsolidationMeasure::Outline do
+    # Ten facts: testing on seven (four of them with no theme), release on two, one (7) answered with a
+    # kind only, one (8) never answered.
+    before do
+      answer = parsed(1 => { aspects: [ "testing" ], themes: %w[factory fixture] }, 2 => { aspects: [ "testing" ], themes: [ "factory" ] },
+                      3 => { aspects: [ "testing" ] }, 4 => { aspects: [ "testing" ] }, 5 => { aspects: %w[testing release], themes: [ "factory" ] },
+                      6 => { aspects: [ "release" ] }, 7 => {}, 9 => { aspects: [ "testing" ] }, 10 => { aspects: [ "testing" ] })
+      labeller.apply(project: "own", target: :fact, ids: (1..10).to_a, parsed: answer, name_rule: name_rule)
+    end
+
+    it "breaks an aspect row over the bar down by theme, a fact with two themes in both and one with none in a row of its own" do
+      outline = described_class.new((1..10).to_a, labeller, bar: 3)
+
+      expect(outline.counts).to eq("testing" => 7, "factory" => 3, "fixture" => 1, "release" => 2)
+      expect([ outline.largest_aspect, outline.over_bar, outline.largest_theme ]).to eq([ 7, 1, 3 ])
+      # testing's sub-rows: factory 3, fixture 1, no theme 4; release (2) stays a row, under the bar.
+      expect([ outline.largest_sub_row, outline.judged ]).to eq([ 4, 4 ])
+    end
+
+    it "judges an aspect row not over the bar as it is, with no sub-row" do
+      outline = described_class.new((1..10).to_a, labeller, bar: 7)
+
+      expect([ outline.over_bar, outline.largest_sub_row, outline.judged ]).to eq([ 0, nil, 7 ])
+    end
+
+    it "counts a fact answered with no label as no own label, and an unanswered fact apart" do
+      outline = described_class.new((1..10).to_a, labeller, bar: 3)
+
+      expect([ outline.facts, outline.answered, outline.unanswered, outline.none ]).to eq([ 10, 9, 1, 1 ])
+      expect(described_class.new([ 8 ], labeller, bar: 3)).to have_attributes(answered: 0, unanswered: 1, none: 0, judged: 0, largest_sub_row: nil)
+    end
+  end
+
   describe KnowledgeConsolidationMeasure::LabelReader do
     let(:model) { MemoryEntity.new(id: 104, name: "SynthModel", entity_type: "Component", project_id: 100) }
     let(:data) do
-      fact = ->(id, entity) { KnowledgeConsolidationMeasure::GraphReader::Fact.new(id: id, entity_id: entity.id, text: "synth #{id}", perspective: nil,
-                                                                                  source: nil, active: true) }
+      fact = ->(id, entity, perspective = nil) { KnowledgeConsolidationMeasure::GraphReader::Fact.new(id: id, entity_id: entity.id, text: "synth #{id}",
+                                                                                                    perspective: perspective, source: nil, active: true) }
       KnowledgeConsolidationMeasure::GraphReader::Project.new(
         root: root, entities: [ root, controller, layout, model ].index_by(&:id),
-        facts: { 1 => fact.call(1, layout), 2 => fact.call(2, model), 3 => fact.call(3, root) }, scan_facts: {},
+        facts: { 1 => fact.call(1, layout), 2 => fact.call(2, model), 3 => fact.call(3, root), 4 => fact.call(4, model, "experience") }, scan_facts: {},
         parent_of: { 101 => 100, 102 => 101, 104 => 100 }, children_of: {}, edges: { 101 => [ [ 104, "governs", "out" ] ] }
       )
     end
@@ -120,6 +153,10 @@ RSpec.describe "script/knowledge_consolidation labels" do
       expect(reader.fact_keys(3, :inherited)).to be_empty
       expect(reader.fact_keys(3, :any)).to eq(Set["api"])
       expect([ reader.located?(2), reader.located?(99), reader.answered?(2) ]).to eq([ true, false, true ])
+    end
+
+    it "reads a fact's kind as answered, a work log for an experience fact whatever the answer, and none outside the measured projects" do
+      expect([ reader.kind(1), reader.kind(4), reader.kind(99) ]).to eq([ "rule", "work_log", nil ])
     end
   end
 end

@@ -11,6 +11,7 @@ module KnowledgeConsolidationMeasure
     # The plan's bars.
     FRAGMENTATION_PCT = 70
     NEW_PER_TEN_FACTS = 1.0
+    # The long lists' bar: on theme rows, sub-rows and aspect rows not over it; a larger aspect row is broken down by theme (Outline).
     LARGEST_ROW = 40
     NO_OWN_PCT = 10
     PASSES = 10
@@ -58,30 +59,38 @@ module KnowledgeConsolidationMeasure
 
       found.each_with_index.map do |(_id, ids), index|
         row = outline(ids)
-        none = percent(row[:none], ids.size)
-        answered = ids.count { |id| @result.labeller.answer(:fact, id) }
-        # An unanswered fact counts as one with no own label: with none answered that is no measure.
-        "long lists: L#{index + 1} of #{run.label} (#{ids.size} facts, #{answered} answered): largest row #{row[:largest]} (bar #{LARGEST_ROW}), " \
-          "no own label #{none}% (bar #{NO_OWN_PCT}%): #{verdict(answered.zero? ? nil : row[:largest] <= LARGEST_ROW && none <= NO_OWN_PCT)}"
+        # Of the answered facts only: an unanswered one is no fact with no label, and with none answered there is no measure.
+        none = percent(row.none, row.answered)
+        "long lists: L#{index + 1} of #{run.label} (#{row.facts} facts, #{row.answered} answered, #{row.unanswered} unanswered): #{rows_text(row)}, " \
+          "no own label #{none}% of the answered (bar #{NO_OWN_PCT}%): #{verdict(row.answered.zero? ? nil : row.judged <= LARGEST_ROW && none <= NO_OWN_PCT)}"
       end
     end
 
-    # One line per way (bar: every approved near pair a candidate at 0.20, the example none at 0.45), then the narrowest that passes;
-    # no verdict without the example measured or without an approved near pair.
+    # @param row [Outline]
+    def rows_text(row)
+      over = row.over_bar.zero? ? "none over the bar" : "#{row.over_bar} over the bar, broken down by theme"
+      "largest aspect row #{row.largest_aspect} (#{over}), largest theme row #{row.largest_theme}, largest sub-row #{row.largest_sub_row || 'none'}; " \
+        "largest row judged #{row.judged} (bar #{LARGEST_ROW}, on theme rows, sub-rows and aspect rows not over it)"
+    end
+
+    # One line per variant, each way without and with the near bypass (bar: every approved near pair a candidate at 0.20, the
+    # example none at 0.45), then the narrowest that passes, in Pairs::VARIANTS' order; no verdict without the example measured or
+    # without an approved near pair.
     def pairing_bars
       near = pair_rows("fact_supersede").select { |row| row[:measured] && row[:pair].status == "approved" && row[:pair].band == "near" }
       example = example_row
       example = nil unless example&.dig(:measured) && example[:pair].kind == "fact_supersede"
       given = example && near.any?
       passing = []
-      lines = LabelReader::WAYS.map do |way|
+      lines = Pairs::VARIANTS.map do |way|
         kept = near.count { |row| row[Pairs::BARS.first][way] }
         dropped = example && !example[Pairs::BARS.last][way]
         passing << way if given && kept == near.size && dropped
         "pairing, #{way}: approved near pairs a candidate at #{Pairs::BARS.first}, #{kept} of #{near.size}; the example a candidate at " \
           "#{Pairs::BARS.last}, #{example ? yes(!dropped) : 'not measured'}: #{verdict(given ? passing.include?(way) : nil)}"
       end
-      lines << "pairing: the narrowest way that passes (the variant R4-2 takes): #{given ? passing.first || 'none' : 'no verdict'}"
+      lines << "pairing: the narrowest way that passes (the variant R4-2 takes; narrowest first: #{Pairs::VARIANTS.join(', ')}): " \
+               "#{given ? passing.first || 'none' : 'no verdict'}"
     end
 
     def calls_bar

@@ -5,7 +5,9 @@ module KnowledgeConsolidationMeasure
   # repository's own first and then the others by size, the fact batches (Level 0: labels and a kind),
   # then the entity batches (labels, with the neighbours' hint); for one project production keeps off
   # the cloud, the local model's first PROBE_BATCHES fact batches with the cloud refused for those calls;
-  # then the review pairs. Reads only; the CLI wraps it in Guard.read_only.
+  # then, once, the facts and entities a usable answer (cached or fresh) left out, in follow-up batches
+  # of their own (counted and capped as any batch; what they leave out stays unanswered: no loop); then
+  # the review pairs. Reads only; the CLI wraps it in Guard.read_only.
   #
   #   result = Runner.new(config: config, options: options, client: client, embedder: embedder, store: store, chain: "ollama",
   #                       request_options: {}).call
@@ -18,7 +20,9 @@ module KnowledgeConsolidationMeasure
     # @!attribute copy_cloud [Boolean] the copy's gate for the project (cloud_allowed)
     # @!attribute prod_cloud [Boolean] allowed to the cloud in production (the copy's gate, less --production-cloud-off)
     # @!attribute probe [Boolean] the local probe ran on it
-    Run = Struct.new(:label, :data, :copy_cloud, :prod_cloud, :probe, keyword_init: true)
+    # @!attribute reasked [Integer] facts and entities a usable answer left out, put in the follow-up batches
+    # @!attribute still_unanswered [Integer] of those, the ones still without an answer after them
+    Run = Struct.new(:label, :data, :copy_cloud, :prod_cloud, :probe, :reasked, :still_unanswered, keyword_init: true)
     # @!attribute runs [Array<Run>]
     # @!attribute pairs [Array<Hash>] Pairs#measure's rows
     # @!attribute own [Boolean] whether this repository's own Project was found
@@ -59,7 +63,8 @@ module KnowledgeConsolidationMeasure
         measure(root, own && index.zero? ? "own" : "project #{own ? index : index + 1}", pairs, probe: root.id == probe_id)
       end
       reader = LabelReader.new(runs: runs, labeller: @labeller)
-      Result.new(runs: runs, pairs: pairs.measure(reader), own: own, vocabulary: @vocabulary, labeller: @labeller, reader: reader, asker: @asker)
+      Result.new(runs: runs, pairs: pairs.measure(reader, near_bypass: @config.near_bypass_distance), own: own, vocabulary: @vocabulary,
+                 labeller: @labeller, reader: reader, asker: @asker)
     end
 
     private
@@ -96,35 +101,52 @@ module KnowledgeConsolidationMeasure
       data = GraphReader.load(root, extra_fact_ids: pairs.fact_ids)
       name_rule = NameRule.new(data.members, @vocabulary)
       @asker.start(label)
-      first = fact_batches(label, data, name_rule)
+      first = []
+      left_facts = fact_batches(label, data, name_rule, data.fact_order, first)
       first.each { |prompt, ids| ask(local_copy(prompt), [ label, :probe ], ids, kinds: true, route: :local) } if probe
-      entity_batches(label, data, name_rule)
-      Run.new(label: label, data: data, copy_cloud: root.cloud_allowed?, prod_cloud: root.cloud_allowed? && !@cloud_off.include?(root.id), probe: probe)
+      left_entities = entity_batches(label, data, name_rule, data.members)
+      # One follow-up round, never a loop: what it leaves out stays unanswered.
+      fact_batches(label, data, name_rule, left_facts)
+      entity_batches(label, data, name_rule, left_entities)
+      still = left_facts.count { |id| @labeller.answer(:fact, id).nil? } + left_entities.count { |entity| @labeller.answer(:entity, entity.id).nil? }
+      Run.new(label: label, data: data, copy_cloud: root.cloud_allowed?, prod_cloud: root.cloud_allowed? && !@cloud_off.include?(root.id), probe: probe,
+              reasked: left_facts.size + left_entities.size, still_unanswered: still)
     end
 
     # Level 0, BATCH_SIZE facts a batch, grouped by entity.
     #
-    # @return [Array<Array(Llm::Prompt, Array<Integer>)>] the first PROBE_BATCHES prompts, for the local probe
-    def fact_batches(label, data, name_rule)
-      first = []
-      data.fact_order.each_slice(Config::BATCH_SIZE) do |ids|
-        chunks = ids.chunk_while { |a, b| data.facts.fetch(a).entity_id == data.facts.fetch(b).entity_id }.to_a
+    # @param ids [Array<Integer>] the facts to ask, grouped by entity
+    # @param first [Array, nil] collects the first PROBE_BATCHES prompts and their ids, for the local probe
+    # @return [Array<Integer>] the facts a usable answer left out
+    def fact_batches(label, data, name_rule, ids, first = nil)
+      ids.each_slice(Config::BATCH_SIZE).flat_map do |batch|
+        chunks = batch.chunk_while { |a, b| data.facts.fetch(a).entity_id == data.facts.fetch(b).entity_id }.to_a
         groups = chunks.map do |chunk|
           { entity: data.entities.fetch(data.facts.fetch(chunk.first).entity_id).name,
             facts: chunk.map { |id| { id: id, text: data.facts.fetch(id).text } } }
         end
         prompt = Prompts.facts(groups: groups, themes: @labeller.project_themes(label), config: @config)
-        first << [ prompt, ids ] if first.size < PROBE_BATCHES
+        first << [ prompt, batch ] if first && first.size < PROBE_BATCHES
         scope = Llm::Scope.for_entities(chunks.map { |chunk| data.entities.fetch(data.facts.fetch(chunk.first).entity_id) })
-        parsed = ask(prompt.scoped(scope), [ label, :facts ], ids, kinds: true)
-        @labeller.apply(project: label, target: :fact, ids: ids, parsed: parsed, name_rule: name_rule) if parsed
+        parsed = ask(prompt.scoped(scope), [ label, :facts ], batch, kinds: true)
+        @labeller.apply(project: label, target: :fact, ids: batch, parsed: parsed, name_rule: name_rule) if parsed
+        left_out(parsed, batch)
       end
-      first
+    end
+
+    # @return [Array] the batch's items with no usable entry in a usable answer (none when the batch had no answer)
+    def left_out(parsed, items, &id)
+      return [] unless parsed
+
+      items.reject { |item| parsed.entries.key?(id ? id.call(item) : item) }
     end
 
     # Labels per member, BATCH_SIZE a batch, each with its parent and up to HINT_NEIGHBOURS neighbours.
-    def entity_batches(label, data, name_rule)
-      data.members.each_slice(Config::BATCH_SIZE) do |entities|
+    #
+    # @param members [Array<MemoryEntity>] the entities to ask
+    # @return [Array<MemoryEntity>] the entities a usable answer left out
+    def entity_batches(label, data, name_rule, members)
+      members.each_slice(Config::BATCH_SIZE).flat_map do |entities|
         hinted = {}
         entries = entities.map do |entity|
           near = data.neighbours(entity.id).first(@config.hint_neighbours)
@@ -139,6 +161,7 @@ module KnowledgeConsolidationMeasure
         prompt = Prompts.entities(entities: entries, themes: @labeller.project_themes(label), config: @config)
         parsed = ask(prompt.scoped(Llm::Scope.for_entities(entities)), [ label, :entities ], entities.map(&:id), kinds: false)
         @labeller.apply(project: label, target: :entity, ids: entities.map(&:id), parsed: parsed, name_rule: name_rule, hinted: hinted) if parsed
+        left_out(parsed, entities, &:id)
       end
     end
 

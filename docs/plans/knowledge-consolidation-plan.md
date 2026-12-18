@@ -19,7 +19,12 @@
 > **Approved on 2026-12-17:** A1 (the tables, with exports carrying labels), A2 (the read-side wording), A5 (the MCP
 > changes, with `graph_write`'s `topics`, `search`'s label lookup and answer 33's two outputs) and A8 (the
 > write-side wording), and the eval's T6. A3 (the bridge) stands approved; A4, A6 and A7 fall with the tree.
-> **Nothing is open** ("Questions for Steve").
+> Nothing was open on that day.
+>
+> **Revised on 2026-12-18 with answers 34-39**, after R4-0's first full label run missed two bars: near pairs skip
+> the theme check, a seventh kind `issue`, a fix never outdates its issue, an outline's big aspect row is broken down
+> by theme, the fold distance is 0.05, and `search` and `get_entities` gain a `kinds` filter. One design point is
+> open: how the "fixed by" link is stored ("Questions for Steve").
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -458,7 +463,7 @@ project, so no cloud scope.
 with `Llm::Scope.for_entities` of their entities, as `FactKeywords::LlmWords` batches are. One prompt asks the labels
 and the kind together. The tree's kind-only batches go: every fact gets labels now.
 
-**The kinds** (`KnowledgeConsolidation::KINDS`), unchanged:
+**The kinds** (`KnowledgeConsolidation::KINDS`), seven since answer 35:
 
 | Kind | Stored as | Meaning |
 |---|---|---|
@@ -467,9 +472,14 @@ and the kind together. The tree's kind-only batches go: every fact gets labels n
 | decision | `decision` | a choice made, with its reason |
 | location | `location` | where something lives: a file, a setting, a page |
 | fix | `fix` | a problem and what solved it |
+| issue | `issue` | a bug or problem reported (something broken, wrong or missing), without its fix |
 | work log | `work_log` | what was done; true when written |
 
 A fact with `perspective: "experience"` is a work log, whatever the answer says.
+
+`issue` is there so that an agent can always answer "did we meet this before, and where?" (Steve, answer 35). The
+kind is a hint, never a rule of its own: it goes to the judge (item 7) and to the `kinds` filter (item 5), and nothing
+is marked outdated because of a kind alone.
 
 **The prompt**, as `Llm::Prompt` segments (trusted is graph_mem's text, data is the graph's). Aspects come from a closed
 list, themes from the vocabulary first, and new themes are capped per batch:
@@ -483,7 +493,8 @@ trusted  You label facts about one software project. For each fact give:
            fits, even loosely. Make a new theme only when none fits: a general topic of 1-3 words,
            never the name of a file, class, setting, project or person (the entity already names it).
            At most 2 new themes in the whole answer;
-         "kind": rule, how_it_works, decision, location, fix or work_log.
+         "kind": rule, how_it_works, decision, location, fix, issue or work_log (issue: a bug or
+           problem reported, without its fix; fix: a problem and what solved it; work_log: what was done).
          Answer only with JSON: {"<id>": {"aspects": [...], "themes": [...], "kind": "<kind>"}}
 trusted  Themes: factory, fixture, mock, migration, schema, ... (the seed's themes)
 trusted  Learned themes:         data  feature flag, payment provider, ...
@@ -641,7 +652,7 @@ and doesn't rename, merge or ignore them. A change to an aspect is a change to t
 
 1. its key is a vocabulary label's key (a seed, an adopted label, a counting one or a variant): that label, or the
    variant's canonical one;
-2. else its embedding is within `LABEL_SHARE_DISTANCE` (0.10) of an adopted theme's, and the next nearest is at
+2. else its embedding is within `LABEL_SHARE_DISTANCE` (0.05, answer 37) of an adopted theme's, and the next nearest is at
    least `VARIANT_MARGIN` (0.03) farther: that label;
 3. else it is new: a `counting` row (`source: learned`), within item 2's cap.
 
@@ -811,6 +822,13 @@ or inherited labels hold one of the requested ones; an entity, when its own or i
   its facts carry as their own, the most facts first, at most `OUTLINE_ROWS` (15), as
   `{"label": "release", "group": "aspect", "facts": 22, "summary": "…"}`, then `{"label": null, "facts": 6}` for the
   facts with no own label. A fact with two labels counts in both rows. `summary` is item 6's, absent until written.
+  An aspect row over `OUTLINE_SPLIT_FACTS` (40) facts carries its breakdown (answer 36): `"themes": [{"label":
+  "fixture", "facts": 19}, …, {"label": null, "facts": 7}]`, the themes of that aspect's facts, the most facts first,
+  so an agent loads one theme's slice instead of the whole aspect. On the
+  first run's 186-fact list the aspect rows were 69 and 59 facts, and no theme row was over 28.
+- **input `kinds`** (answer 39), on `get_entities` and `search`: optional, a list of kinds (item 2's seven); only
+  facts of those kinds are returned, as `search(query: "calendar clash", kinds: ["issue", "fix"])`. An unknown kind is
+  a `ToolError`. Each fact returned carries its `kind` when it has one. With `topics` both filters apply.
 - **The default load doesn't change.** Without `topics`, an entity returns all its active facts, as today, and the
   outline beside them. Steve can make long lists outline-first with `topic_outline_only_over` (default 0, off): an
   entity over that many facts, loaded with no `topics`, `query` or `observation_limit`, then returns its outline and
@@ -980,7 +998,7 @@ set of rules and one schema change:
   `NEW_THEMES_PER_BATCH` (2) new themes per call. A name folded onto an existing label isn't new, so it doesn't count
   toward the 2: the cap applies to what is left after folding.
 - **Near forms fold at once** (answer 32). A name with no key match goes through the pass's own mapping
-  (`TopicLabelMatch`, R4-1a; item 4): its embedding, in the label frame, within `LABEL_SHARE_DISTANCE` (0.10) of an
+  (`TopicLabelMatch`, R4-1a; item 4): its embedding, in the label frame, within `LABEL_SHARE_DISTANCE` (0.05, answer 37) of an
   adopted label's, with the next nearest at least `VARIANT_MARGIN` (0.03) farther, and in a project allowed to the
   cloud only onto a cloud-safe label. Then the fact gets that label, and the answer says so in `topics_mapped`. The
   write and the pass apply one rule, so a name maps the same way whoever writes it.
@@ -1110,6 +1128,17 @@ own, whoever gave them, plus those it inherits from entities below its Project r
 they cover the whole project and would let every pair through. Aspects don't count: there are 16, and two
 "implementation" facts can be about anything. A fact with no theme pairs as today.
 
+**The near bypass** (answer 34). Two facts at `NEAR_BYPASS_DISTANCE` (0.10) or nearer pair without sharing a theme:
+at that distance they say nearly the same thing, whatever each answer called it. The first full run lost one of the
+ten approved near pairs to the theme rule alone: a bug report and its fix at 0.06, labelled "booking, validation" and
+"controller, scheduling". The example pair sits at 0.41, far outside the bypass.
+
+**A fix doesn't outdate its issue** (answers 35 and 38). The judge gets both facts' kinds with their shared labels.
+When the newer fact is a `fix` and the older an `issue`, the judge is told that this is a resolution, not a
+correction: both facts stay active, and the pass records that the issue was fixed by the fix, so a read of the issue
+shows it ("fixed by: …"). An issue is outdated only by a newer statement of the same issue. How the link is stored is
+open ("Questions for Steve"); until it is designed, R4-2 only keeps the judge from outdating the issue.
+
 **Why own plus inherited themes** (decided here; R4-0 checks it). The tree's leaf scope kept 1 of the 10 approved
 near pairs, because 9 of them sit on two different entities. A label is the same in the whole project, so two facts on
 two entities share "backup" when both answers say so; an inherited theme covers the fact whose own answer named
@@ -1125,8 +1154,8 @@ the example. Should none pass, the lead brings the counts to Steve before R4-2 s
   search term found it: a `replaces:` tag or the operator's term still reaches a fact across themes.
 - **`ContradictionDetector`.** The pool doesn't change; `pairable` returns nil for two facts that both have themes
   and share none.
-- **The judge** gets the two facts' shared labels, aspects included, before the statements, as one data segment
-  (learned and agent labels are an LLM's or an agent's words, never trusted text).
+- **The judge** gets the two facts' shared labels, aspects included, and each fact's kind, before the statements,
+  as one data segment (learned and agent labels are an LLM's or an agent's words, never trusted text).
 - **Work logs are never outdated.** `LegacyGuard#check` returns `keep` for a work log: kind `work_log`, which includes
   every `perspective: "experience"` fact (today such a fact gets `context`). `ContradictionDetector` skips a pair where
   either fact is a work log.
@@ -1326,13 +1355,15 @@ The tree's `topic_links_enabled` goes.
 | `BATCH_SIZE` | 20 | facts or entities per batch of the fact or entity pass |
 | `MAX_ASPECTS` / `MAX_THEMES` | 2 / 3 | labels the pass gives one fact or entity, and an agent's write one fact |
 | `NEW_THEMES_PER_BATCH` | 2 | new themes one batch, or one `graph_write` call, may add (items 2 and 5) |
-| `LABEL_SHARE_DISTANCE` | 0.10 | a theme's embedding against an adopted one's: closer maps or folds it (item 4) |
+| `LABEL_SHARE_DISTANCE` | 0.05 | a theme's embedding against an adopted one's: closer maps or folds it (item 4; answer 37) |
+| `NEAR_BYPASS_DISTANCE` | 0.10 | two facts this near pair without sharing a theme (item 7; answer 34) |
 | `VARIANT_MARGIN` | 0.03 | how much farther the second nearest adopted label must be (item 4) |
 | `VOCABULARY_IN_PROMPT` | 80 | vocabulary labels in a prompt, seeds first (item 2) |
 | `ADOPT_USES` / `ADOPT_HOLDERS` / `ADOPT_PROJECTS` | 10 / 3 / 2 | the bar a learned theme passes to be adopted |
 | `CALLS_PER_RUN` | 60 | LLM calls per pass |
 | `OUTLINE_MIN_FACTS` | 20 | facts an entity holds before `get_entities` adds its outline (item 5) |
 | `OUTLINE_ROWS` | 15 | rows of an outline |
+| `OUTLINE_SPLIT_FACTS` | 40 | an aspect row over this many facts lists its themes (item 5; answer 36) |
 | `SUMMARY_MIN_FACTS` | 5 | facts of one label a summary needs (item 6) |
 | `MAX_TOPICS` | 10 | labels one `topics` parameter takes |
 | `HINT_NEIGHBOURS` | 5 | entities joined by a typed edge, shown to the entity pass as a hint (item 3) |
@@ -1387,7 +1418,9 @@ lines, as always.
   description (R4-3b). Approved by Steve on 2026-12-17 (answer 33): `search` lists unknown and ignored labels in
   `topics_unknown`, with the same `next_move` as `get_entities`, and a `list_topics` query that finds nothing returns an
   empty list with a `next_move`. The three snapshots change in R4-3a and the default and maintenance ones again in
-  R4-3b, all in 1.102.0; 12, 9 and 22 tools stay.
+  R4-3b, all in 1.102.0; 12, 9 and 22 tools stay. Approved by Steve on 2026-12-18: an optional `kinds` filter on
+  `search` and `get_entities`, with `kind` on each fact returned (answer 39), and the `themes` breakdown on an
+  outline's big aspect row (answer 36), both in R4-3a.
 - **A6. The anonymizer leaving Topics out:** falls. There are no Topic names or aliases, so the anonymizer doesn't
   change.
 - **A7. The backup before a project's first pass:** falls. Nothing moves, and each pass is undoable.
@@ -1475,11 +1508,13 @@ labels' check of item 5 ("Fragmentation").
      and those the cap dropped; themes only one fact uses; themes the name rule dropped; aspects outside the list;
   4. inheritance: the entities with a label of their own, and with any; the facts that gain a theme only by
      inheritance; the root's direct children with a label; the entity labels that repeat a hinted neighbour's;
-  5. long lists: for each entity over 20 facts, its outline's rows, the facts of its largest row and the facts with
-     no own label; for the two longest lists, the share of their facts one `topics` load returns;
+  5. long lists: for each entity over 20 facts, its outline's rows, its largest aspect row, theme row and sub-row
+     (an aspect row over 40 broken down by theme), the facts answered and those answered with no own label; for the
+     two longest lists, the share of their facts one `topics` load returns;
   6. the 22 "outdated" pairs and the example under "share a theme", three ways (own themes; own and inherited
-     themes, from below the root; any label, aspects included): for each group (approved, dismissed, pending; near
-     or far), how many stay candidates at 0.20 and at 0.45;
+     themes, from below the root; any label, aspects included), each without and with the near bypass: for each
+     group (approved, dismissed, pending; near or far), how many stay candidates at 0.20 and at 0.45; and the pairs
+     of a fix and an issue, with those whose fix is the newer fact;
   7. the contradiction rows of the same 4 weeks: how many pairs share a theme, the same three ways;
   8. lookup across projects: for 5 seed themes (factory, migration, authentication, backup, cache), the projects
      whose facts or entities carry them, and the facts per project;
@@ -1497,8 +1532,9 @@ labels' check of item 5 ("Fragmentation").
   - fragmentation: at least 70% of the theme assignments on a seed or on a theme at least 3 facts share, and at
     most 1 new theme per 10 facts labelled (the first run: 44 of 259 distinct labels on a seed, 33 by key and 11 by
     embedding);
-  - long lists: on the two longest, the largest outline row holds at most 40 facts (the tree's leaf bar), and at most
-    10% of the facts have no own label (the tree left about 21% in place);
+  - long lists: on the two longest, the largest theme row, sub-row or aspect row not broken down holds at most 40
+    facts (the tree's leaf bar; answer 36), and at most 10% of the answered facts have no own label (the tree left
+    about 21% in place);
   - pairing: the example pair is not a candidate, and all 10 approved near pairs are, in the variant R4-2 takes;
   - calls: a full first pass of the projects allowed to the cloud in production fits in 10 passes at `CALLS_PER_RUN`.
 - **Thresholds it sets:** `NEW_THEMES_PER_BATCH`, `MAX_THEMES`, `LABEL_SHARE_DISTANCE`, `VARIANT_MARGIN`, the
@@ -1506,6 +1542,12 @@ labels' check of item 5 ("Fragmentation").
   `CALLS_PER_RUN`, the pairing variant, and whether the name rule and the neighbours' hint stay.
 - **A missed bar:** the prompt or a threshold changes and R4-0 runs again. After two misses, the lead stops and brings
   the numbers to Steve.
+- **The first full label run** (2026-12-17, prompt version "labels-1"; 3,485 facts and 450 entities of 13 projects)
+  missed two: pairing (9 of the 10 approved near pairs under own themes; any label let the example back) and the
+  186-fact list (largest row 69). Its one theme mapped by embedding was wrong ("planning" onto "search" at 0.0999).
+  Answers 34-37 change the rules, the script follows (a second prompt version with the `issue` kind, the bypass, the
+  breakdown, 0.05, and one more ask for the facts an answer leaves out), and the run is repeated in full before
+  "Kickoff measurements" is written.
 - **Done when:** the counts are in a "Kickoff measurements" section of this plan, each bar is marked passed or missed,
   and Steve has agreed to the thresholds.
 
@@ -1904,9 +1946,28 @@ Steve, 2026-12-17, the two questions those answers raised, and one of his own:
     returns `topics_unknown` with the same `next_move` as `get_entities`, and a `list_topics` lookup that finds nothing
     returns an empty list with its `next_move` (item 5; R4-3a).
 
+Steve, 2026-12-18, on the first full label run's two missed bars:
+
+34. **Near pairs skip the theme check.** Two facts at 0.10 or nearer pair without a shared theme; farther pairs need
+    one (item 7). On the 28-day rows that keeps all ten approved near pairs and leaves the example out.
+35. **A seventh kind, `issue`** ("Same, plus an 'issue' kind"), kept as a hint for the judge only ("keep the kind as a
+    judge hint only"). His intent: "to allow the agent to always have answers to questions like 'did we encounter this
+    before and where?'" (items 2 and 7).
+36. **An outline's big aspect row is broken down by theme** ("Break down by theme"): the 40-fact bar applies to theme
+    rows, and an aspect row over it lists its themes (item 5, R4-0's bar).
+37. **`LABEL_SHARE_DISTANCE` is 0.05** ("Tighten to 0.05"): in practice themes match by key, and near forms wait for
+    Merge on the Topic vocabulary page (item 4).
+38. **A fix doesn't outdate its issue** ("Keep it, link to the fix"): both stay active, the issue shows its fix, and
+    an issue is outdated only by a newer statement of the same issue (item 7).
+39. **A `kinds` filter: approved** ("Add a kinds filter"): optional on `search` and `get_entities`, with the kind on
+    each fact returned, as `search(query: "calendar clash", kinds: ["issue", "fix"])`; 12, 9 and 22 tools stay, and
+    the snapshots change once more in R4-3a (item 5, A5).
+
 ## Questions for Steve
 
-None open: answers 23-33 close every question and approval item. Two things may still come back:
+One is open, from answer 38: **how the "fixed by" link is stored.** It needs a place outside the fact's text (a
+column on `consolidation_facts` or a small table), so it is a migration and comes to Steve as an approval item, with
+its read output, in the "Kickoff measurements" revision. Two things may still come back:
 
 - R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 - If R4-3c's T6 shows agents making new themes without looking them up, a one-sentence lookup hint in the wording
