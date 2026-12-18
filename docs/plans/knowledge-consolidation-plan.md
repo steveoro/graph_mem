@@ -2199,12 +2199,12 @@ Steve, 2026-12-18, on the "fixed by" link ("approve all three, and add the agent
 
 ## Questions for Steve
 
-None open: answers 34-43 close the questions the first full label run raised. Three things may still come back:
+None open: answers 34-43 close the questions the first full label run raised. Review round 1 of the "fixed by" link
+settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
+are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
+the judge calls of R4-2's link step inside `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead
+of a stored one (A10), and the `fixes_dropped` output while the flag is off (A10). Two things may still come back:
 
-- Review round 1 of the "fixed by" link settled, as the plan's design, points that go beyond what answers 40-43
-  approved: the column `consolidation_facts.resolutions_checked_at` (A9), the judge calls of R4-2's link step inside
-  `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead of a stored one (A10), and the
-  `fixes_dropped` output while the flag is off (A10). The lead reports them to Steve with that review round.
 - R4-0's numbers may still move a threshold, which its kickoff brings back for agreement.
 - If R4-3c's T6 shows agents making new themes without looking them up, or recording a known issue's fix without
   `fixes`, a one-sentence hint in the wording comes to Steve as a new approval item, with its exact text (item 9,
