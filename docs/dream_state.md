@@ -387,7 +387,8 @@ To action a queued relationship proposal: inspect the evidence, then call
 
 Compaction is a step of **Run all scheduled jobs now** (System › Background jobs, 1.81.0), which
 runs `ScheduledRun::ORDER` once: the backup, garbage collection, compaction, the embedding backfill,
-keyword paths, the stale scan, the review policies and the cleanups, each behind its own setting.
+keyword paths, knowledge consolidation (R4-1a, below), the stale scan, the review policies and the cleanups,
+each behind its own setting.
 Since 1.99.0 (Dream State R3-3b) production has **no fixed night times**: the 3:00-5:30 entries of
 `config/recurring.yml` are gone (the host is off at night, and the idle trigger also covers one left
 on). Only the backups (13:00 and 17:00 GMT), garbage collection (14:00 GMT) and the hourly export
@@ -455,6 +456,56 @@ and the auto-parent had none).
 
 
 Configure under **System › Settings › Feature Flags**.
+
+## Knowledge consolidation
+
+Dream State R4-1a (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact of a
+project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary. Nothing
+in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. In R4-1a labels are
+written only; Explore, the vocabulary page and the MCP read side come with R4-1b and R4-3.
+
+**It ships off.** `knowledge_consolidation_enabled` (Feature flags, default off): off, the job builds no prompt
+and labels already written stay. `knowledge_consolidation_projects` limits it to some Project roots by name.
+
+**What runs, and when.** `KnowledgeConsolidationJob` is a step of the scheduled run, after the keyword paths and
+before the stale scan (development also has a 4:30 entry in `config/recurring.yml`). It is not a compaction
+phase: it holds its own advisory lock, never the compaction run's, and doesn't start while a compaction run is
+running. One pass, one project at a time:
+
+1. **Facts:** every active fact of the root and the members, except scan and code-map facts (they read their
+   entity's labels), with no state row, an edited text, or an attempt pending. Batches of 20 grouped by entity,
+   then facts with an attempt behind them 5 at a time. The answer gives each fact 1-2 **aspects** from a closed
+   list of 16, 0-3 **themes** (from the vocabulary first, at most 2 new ones per batch, never an entity's name)
+   and a **kind** (`rule`, `how_it_works`, `decision`, `location`, `fix`, `issue`, `work_log`). An experience
+   fact is a work log; the fix side of an agent's or operator's "fixed by" link is a fix.
+2. **Entities:** every member (never a root or a global entity), aspects only, with its parent and up to 5
+   same-project neighbours and their labels as a hint (never inherited).
+
+The pass replaces only its own (`pass`) labels; the operator's and agents' stay. A fact the answer leaves out
+gets an attempt; after 3 it is stamped with no label. The pass stops between LLM calls on Stop, after 60 calls,
+and after 3 batches in a row with no usable answer ("LLM unavailable, N pending": nothing is written). Its
+calls use the `consolidation` chain (`llm_chain_consolidation`, default `ollama`) with
+`knowledge_consolidation_timeout` seconds each (420 by default).
+
+**Cloud-off projects.** A project is labelled only when its prompts can reach a cloud entry: its Cloud switch is
+on and the chain names a cloud provider. The others are skipped and named in the pass's report ("SynthKit: not
+labelled (cloud off)"), unless `knowledge_consolidation_local_llm` is on. Each batch holds one project's data,
+and a cloud send goes through the gate and the anonymizer as every cloud call does.
+
+**The vocabulary** (`topic_labels`): the 16 aspects and 32 seed themes (`TopicLabelSeed`, written at the start of
+each pass), and the themes the answers add (`counting`, `source: learned`). A theme maps onto a label by key
+(a variant reads as its canonical label, an ignored one drops the theme), else by embedding within 0.05 of an
+adopted theme, else it is new. A cloud-capable prompt lists only seeds, its own project's labels and labels a
+cloud-allowed project used in its own words, never one holding a name the anonymizer would mask. Adoption and
+variants come with R4-1b.
+
+**The digest, Undo and Relabel.** Each pass is one `dream.consolidation` change set (actor
+`knowledge_consolidation:<report id>`, System › Activity), undoable for 30 days; its counts and digest are in an
+internal `knowledge_consolidation_run` report. An Undo removes the labels the pass wrote and restores those it
+replaced; a label removed or given again since is skipped. The pass's state rows stay, so an undone pass isn't
+asked again until a text changes. To ask again on purpose:
+`bin/rails graph_mem:knowledge_consolidation:relabel ENTITY_ID=<id>` (an entity and its facts; a Project root,
+the whole project). It deletes state rows only, never a label.
 
 ## Operator controls
 
