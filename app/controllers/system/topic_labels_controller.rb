@@ -12,6 +12,8 @@ module System
     SCOPE = "system.topic_labels"
     STATUS_ORDER = %w[adopted counting variant ignored].freeze
 
+    helper_method :label_counts
+
     # GET /system/jobs/topic_labels (merge=<id>&into=<id>: after a refused Rename, the Merge it offers)
     def index
       labels = TopicLabel.order(uses: :desc, label: :asc).to_a
@@ -49,6 +51,16 @@ module System
     def restore = decided_on { |label| TopicLabelDecision.restore(label) }
 
     private
+
+    # @param label [TopicLabel]
+    # @return [String] "14 uses · 5 holders · 2 projects", each word in the right number
+    def label_counts(label)
+      parts = %i[uses holders projects].to_h do |column|
+        value = label.public_send(column)
+        [ column, t("system.topic_labels.index.#{column}", count: value, n: ActiveSupport::NumberHelper.number_to_delimited(value)) ]
+      end
+      t("system.topic_labels.index.counts", **parts)
+    end
 
     def decided_on
       label = TopicLabel.find(params[:id])

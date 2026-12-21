@@ -60,7 +60,8 @@
           %optgroup{ label: t("explore.labels.groups.#{group}") }
             - labels.each do |label|
               %option{ value: label.id, selected: label.id == @explore[:topic] }= label.label
-      %label.system-sr-only{ for: "explore-topic-mode" }= t("explore.toolbar.topic_mode")
+    .explore-toolbar__group{ title: t("explore.toolbar.topic_hint") }
+      %label.explore-toolbar__label{ for: "explore-topic-mode" }= t("explore.toolbar.topic_mode")
       %select#explore-topic-mode.ui-input{ data: { explore_target: "topicMode", action: "change->explore#changeTopic", testid: "explore-topic-mode" } }
         - %w[highlight filter].each do |mode|
           %option{ value: mode, selected: mode == @explore[:topic_mode] }= t("explore.toolbar.#{mode}")

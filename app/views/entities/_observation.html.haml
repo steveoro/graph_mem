@@ -31,7 +31,7 @@
   -# R4-1b: the fact's own topic labels; the operator adds one or removes one (an active fact only).
   - labels = local_assigns[:fact_labels].to_h.fetch(observation.id, [])
   - if labels.any?
-    %p.entity-panel__meta{ data: { testid: "entity-panel-fact-labels" } }
+    .entity-panel__meta.entity-panel__fact-labels{ data: { testid: "entity-panel-fact-labels" } }
       = t("explore.labels.fact")
       - labels.each do |entry|
         %span.ui-badge{ title: t("explore.labels.own", source: t("explore.labels.sources.#{entry.source}")),

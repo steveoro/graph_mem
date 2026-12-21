@@ -39,7 +39,7 @@ RSpec.describe "System › Background jobs › Topic vocabulary", type: :request
     expect(html.css("[data-testid='topic-aspects'] [data-testid='topic-label']").size).to eq(16)
     expect(html.css("[data-testid='topic-aspects'] form, [data-testid='topic-aspects'] button")).to be_empty
     expect(row("feature toggle")["data-status"]).to eq("counting")
-    expect(row("feature toggle").text.squish).to include("4 uses · 2 holders · 1 projects")
+    expect(row("feature toggle").text.squish).to include("4 uses · 2 holders · 1 project")
     expect(row("feature toggle").at_css("[data-testid='btn-rename-topic-label']")).to be_present
     expect(row("feature switch").at_css("[data-testid='topic-label-canonical']").text.squish).to eq("feature toggle")
     expect(row("feature switch").at_css("[data-testid='btn-restore-topic-label']")).to be_present

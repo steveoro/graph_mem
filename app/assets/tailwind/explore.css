@@ -209,6 +209,13 @@
     align-items: center;
   }
 
+  .entity-panel__fact-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    align-items: center;
+  }
+
   .entity-panel__inline-form {
     display: inline-flex;
   }

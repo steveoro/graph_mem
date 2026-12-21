@@ -39,7 +39,16 @@ en:
           counts: "Counts"
           canonical: "Reads as"
           actions: "Actions"
-        counts: "%{uses} uses · %{holders} holders · %{projects} projects"
+        counts: "%{uses} · %{holders} · %{projects}"
+        uses:
+          one: "%{n} use"
+          other: "%{n} uses"
+        holders:
+          one: "%{n} holder"
+          other: "%{n} holders"
+        projects:
+          one: "%{n} project"
+          other: "%{n} projects"
         sources:
           seed: "seed"
           learned: "learned"

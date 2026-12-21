@@ -8,7 +8,7 @@
     %span.ui-badge= t("#{scope}.sources.#{label.source}")
     - if label.decided_at
       %div.system-hint= t("#{scope}.decided", time: l(label.decided_at, format: :short), actor: label.decided_by.presence || "—")
-  %td.system-nowrap= t("#{scope}.counts", uses: number_with_delimiter(label.uses), holders: number_with_delimiter(label.holders), projects: label.projects)
+  %td.system-nowrap= label_counts(label)
   %td{ data: { testid: "topic-label-canonical" } }
     - if canonical
       %span.system-mono= canonical.label

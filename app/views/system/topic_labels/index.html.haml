@@ -32,7 +32,7 @@
             - @aspects.each do |label|
               %tr{ data: { testid: "topic-label", key: label.key, status: label.status, group: "aspect" } }
                 %td.system-mono= label.label
-                %td= t("#{scope}.counts", uses: number_with_delimiter(label.uses), holders: number_with_delimiter(label.holders), projects: label.projects)
+                %td= label_counts(label)
 
     %section.ui-card{ "aria-labelledby": "topic-themes-title", data: { testid: "topic-themes" } }
       %h2.system-card__title#topic-themes-title= t("#{scope}.themes_title")
@@ -59,5 +59,5 @@
             %summary= t("#{scope}.statuses.#{status}", count: rows.size)
             = table
         - else
-          %h3.system-card__title= t("#{scope}.statuses.#{status}", count: rows.size)
+          %h3.system-card__title.topic-labels__status= t("#{scope}.statuses.#{status}", count: rows.size)
           = table
