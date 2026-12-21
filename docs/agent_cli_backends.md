@@ -94,7 +94,7 @@ logged-in CLI). The manual steps:
 ## 4. Enabling one task for one project
 
 1. **Projects page → Cloud:** turn the project's switch on. The line under the switch says what may go to
-   the cloud: summaries and judge calls, and scans only from the recorded folder (the realpath of its last
+   the cloud: summaries, judge calls and topic labels, and scans only from the recorded folder (the realpath of its last
    completed scan when you turned it on). A project with no completed scan yet keeps its scans local (Ollama);
    after one, **Allow scans from <folder>** records that folder, and does the same after a scan of another
    folder. Projects with the switch off never leave the machine: their calls use Ollama when the chain lists
