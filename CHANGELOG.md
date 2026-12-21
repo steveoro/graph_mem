@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Topic labels on facts and entities, switched off** (Dream State R4-1a, [plan](docs/plans/knowledge-consolidation-plan.md)). A new scheduled step, `KnowledgeConsolidationJob`, gives each fact of a project a kind and topic labels (aspects from a closed list of 16, themes from one shared vocabulary) and each member entity its aspects, through a new LLM task, `consolidation`. Labels sit in tables of their own beside the graph: nothing an agent reads changes yet. Off until `knowledge_consolidation_enabled` is turned on. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); one migration, four settings, a chain and its two budgets.
+## [1.101.0] - 2026-12-21
+
+**Topic labels on facts and entities, switched off** (Dream State R4-1a and R4-1b, [plan](docs/plans/knowledge-consolidation-plan.md)). A new scheduled step, `KnowledgeConsolidationJob`, gives each fact of a project a kind and topic labels (aspects from a closed list of 16, themes from one shared vocabulary) and each member entity its aspects, through a new LLM task, `consolidation`. Labels sit in tables of their own beside the graph. The vocabulary grows by count (a theme used often enough across projects is adopted, a near spelling folded into it), the operator curates it on the new Topic vocabulary page, and Explore shows each entity's own and inherited labels, lets the operator add and remove them, and highlights or filters the graph by a label. Off until `knowledge_consolidation_enabled` is turned on. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged): agents read labels from R4-3. One migration, four settings, a chain and its two budgets.
 
 **Upgrade.**
-- Rebuild and restart with `bin/up --build`. There is a migration to run (the container runs `db:prepare` at boot): it adds five tables (`topic_labels`, `topic_assignments`, `consolidation_facts`, `consolidation_entities`, `fact_resolutions`) and changes no graph table.
+- Rebuild and restart with `bin/up --build`. There is one migration (from R4-1a), which the container runs at boot (`db:prepare`): it adds five tables (`topic_labels`, `topic_assignments`, `consolidation_facts`, `consolidation_entities`, `fact_resolutions`) and changes no graph table.
+- The feature stays off until `knowledge_consolidation_enabled` (System › Settings › Feature flags) is switched on; with it off, nothing is asked and the new page and panel sections are empty.
+- Restart the host bridge service after upgrading: its task list gains `consolidation`, and an old bridge refuses the task.
+- `llm_chain_consolidation` (System › Settings › Summaries) defaults to `ollama`: set it like the judge's chain (`llm_chain_judge`) to label cloud-allowed projects with the same providers.
 - graph_mem-sql: v2's `max_schema` moves to `20261221120000` (the new tables are no graph table, v2 carries no label), so a script exported on 1.100.2 still imports here.
-- If a chain uses the host bridge for the new task, restart the bridge after upgrading: its task list gains `consolidation`.
 
 ### Added
 - **The knowledge consolidation pass** (`KnowledgeConsolidation::Pass`, run by `KnowledgeConsolidationJob`, a stoppable step of the scheduled run after the keyword paths; development also at 4:30). One project at a time: fact batches of 20 grouped by entity (5 at a time for facts with an attempt behind them), then entity batches (aspects only, with up to 5 same-project neighbours as a hint). Scan and code-map facts, Project roots and global entities aren't labelled. An experience fact is a `work_log`; the fix side of an agent's or operator's "fixed by" link is a `fix`. The pass replaces only its own labels, stops on Stop, after 60 calls and after 3 batches with no usable answer, and never runs during a compaction run.
@@ -34,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 - [docs/dream_state.md](docs/dream_state.md#knowledge-consolidation) (the pass, the cloud rule, the vocabulary and how it grows, the Topic vocabulary page, inheritance, Undo and Relabel, labels on Explore), [docs/guides/ui-guide.md](docs/guides/ui-guide.md) (the Topic vocabulary card and page, Explore's Topic select, the panel's labels), [docs/architecture.md](docs/architecture.md), [docs/app_settings_reference.md](docs/app_settings_reference.md), [docs/agent_cli_backends.md](docs/agent_cli_backends.md), [script/llm_bridge/README.md](script/llm_bridge/README.md) (the fourth task) and [docs/data_exchange.md](docs/data_exchange.md) (v2's `max_schema`).
+
+### Dependencies
+- `bundle update` (already on main): debug 1.13.3, kamal 2.13.0, net-ssh 8.3.0, net-imap 0.7.0, rubyzip 3.9.0, and patch-level gems (date 3.7.1, msgpack 1.8.8, uri 1.1.4; openssl 4.1.0 added as a dependency); no code change, and the MCP snapshots and handshakes are unchanged.
 
 ## [1.100.2] - 2026-12-16
 
