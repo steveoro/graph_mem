@@ -11,6 +11,7 @@ en:
       dream:
         relation_types: "Relation types canonicalized"
         relation_links: "Relation links (dream state)"
+        consolidation: "Topic labels (knowledge consolidation)"
       maintenance:
         merge_node: "Merge (maintenance)"
         membership_repair: "Membership repair (project_id backfill)"
