@@ -72,6 +72,15 @@ RSpec.describe KnowledgeConsolidation::Labeller do
       expect(labeller.entity_batches.sole.ids).to eq([ billing.id, mapped.id ])
     end
 
+    it "asks first-time entities 20 at a time and entities with an attempt behind them 5 at a time" do
+      parts = Array.new(27) { |index| fs_member!(app, "SynthPart#{index}") }
+      parts.first(7).each do |part|
+        ConsolidationEntity.create!(memory_entity: part, attempts: 2, content_sha: KnowledgeConsolidation.entity_sha(part.name, part.entity_type, nil))
+      end
+
+      expect(labeller.entity_batches.map { |batch| [ batch.items.size, batch.retried ] }).to eq([ [ 20, false ], [ 5, true ], [ 2, true ] ])
+    end
+
     it "asks again an entity whose description changed, and not one whose state is current" do
       gadget = fs_member!(app, "SynthGadget", description: "Renders gadget frames.")
       [ billing, gadget ].each do |entity|

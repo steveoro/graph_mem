@@ -117,7 +117,8 @@ class ChangeSetUndo
       note_touched(record)
     end
 
-    # Only relation deletes reach here: entity and observation deletes make the set not undoable.
+    # Relation deletes reach here (and, since R4-1a, assignment and link deletes: restore_removable); entity and
+    # observation deletes make the set not undoable.
     # The relation comes back with its stored type as it was (keep_stored_type): canonicalizing it
     # on the way back would turn the variant a relation_retype apply deleted into a second copy of
     # the edge that replaced it (R1a). Its replacement link comes back as it was, or NULL when that

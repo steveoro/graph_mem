@@ -55,10 +55,13 @@ RSpec.describe KnowledgeConsolidationJob do
     expect(ScheduledRun::STOPPABLE).to include("KnowledgeConsolidationJob")
   end
 
-  it "shares the cloud concurrency group while its chain names a cloud provider" do
-    expect(Llm::Router.concurrency_for(:consolidation, "own", Llm::Router::CLOUD_GROUP)).to eq("own")
-    with_llm_provider(FakeProvider.new(cloud: true)) do
-      expect(Llm::Router.concurrency_for(:consolidation, "own", Llm::Router::CLOUD_GROUP)).to eq(Llm::Router::CLOUD_GROUP)
-    end
+  it "keeps its own concurrency key, and shares the one cloud semaphore while its chain names a cloud provider" do
+    AppSettings.clear_cache
+    expect(described_class.new.concurrency_key).to eq("KnowledgeConsolidationJob/knowledge_consolidation")
+    AppSettings.llm_chain_consolidation = "devin,ollama"
+    expect(described_class.new.concurrency_key).to eq("llm/llm_cloud")
+    expect(described_class.concurrency_limit).to eq(1)
+  ensure
+    AppSettings.clear_cache
   end
 end
