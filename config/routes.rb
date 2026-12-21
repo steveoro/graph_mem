@@ -102,11 +102,15 @@ Rails.application.routes.draw do
   namespace :explore do
     resources :entities, only: [ :update ] do
       post :propose_deletion, on: :member
+      # R4-1b: the panel's topic labels, and Relabel.
+      post :relabel, on: :member, to: "topic_labels#relabel"
       resources :observations, only: [ :create ]
+      resources :topic_labels, only: [ :create, :destroy ]
     end
     resources :observations, only: [ :update ] do
       post :retire, on: :member
       post :fact, on: :member
+      resources :topic_labels, only: [ :create, :destroy ]
     end
     resources :relations, only: [ :new, :create, :destroy ] do
       post :end_relation, on: :member

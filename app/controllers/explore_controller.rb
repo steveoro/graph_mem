@@ -9,6 +9,7 @@
 #   draw ended relations too (R2-3)
 #   GET /explore?observation_id=41 (1.100.2, GraphLinksHelper#fact_graph_link): the fact's entity's
 #   neighbourhood, its panel open at the fact; with an entity_id, only a fact of that entity
+#   GET /explore?...&topic=12[&topic_mode=filter] (R4-1b): the Topic select's label (an id), highlighted or filtered
 class ExploreController < ApplicationController
   allow_guest :show
 
@@ -19,12 +20,21 @@ class ExploreController < ApplicationController
     @project_options = GraphSearch::Page.project_options
     @type_options = GraphSearch::Page.type_options
     @relation_type_options = (RelationVocabulary.types + MemoryRelation.distinct.order(:relation_type).limit(50).pluck(:relation_type)).uniq
+    @topic_options = topic_options
   end
 
   private
 
-  # @return [Hash] scope, entity_id, project_id, ids (a comma-separated string), depth, include_ended, and
-  #   observation_id (the fact the panel opens at, in the entity scope only)
+  # @return [Hash{String => Array<TopicLabel>}] the labels in use (some assignment carries them, read as their
+  #   canonical label; an ignored one left out), by group, by form
+  def topic_options
+    match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
+    labels = TopicAssignment.distinct.pluck(:topic_label_id).filter_map { |id| (row = match.label(id)) && match.read(row) }
+    labels.uniq.sort_by { |label| label.label.downcase }.group_by(&:label_group)
+  end
+
+  # @return [Hash] scope, entity_id, project_id, ids (a comma-separated string), depth, include_ended,
+  #   observation_id (the fact the panel opens at, in the entity scope only), topic (a label id) and topic_mode
   def start_view
     depth = params[:depth].to_s == "2" ? 2 : 1
     ids = EntityIdList.parse(params[:ids])
@@ -39,6 +49,7 @@ class ExploreController < ApplicationController
     end
     { scope: scope, entity_id: (entity_id if scope == "entity"), project_id: (project_id if scope == "project"),
       ids: (ids&.join(",") if scope == "search"), depth: depth, include_ended: params[:ended].to_s == "1",
-      observation_id: (fact.id if scope == "entity" && fact&.memory_entity_id == entity_id) }
+      observation_id: (fact.id if scope == "entity" && fact&.memory_entity_id == entity_id),
+      topic: EntityIdList.id(params[:topic]), topic_mode: params[:topic_mode] == "filter" ? "filter" : "highlight" }
   end
 end

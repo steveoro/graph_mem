@@ -195,4 +195,21 @@
   .entity-panel__end[open] {
     flex-basis: 100%;
   }
+
+  /* R4-1b: topic labels, one per line on the entity; a fact's inline, each with its remove button beside it. */
+  .entity-panel__labels {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .entity-panel__labels li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    align-items: center;
+  }
+
+  .entity-panel__inline-form {
+    display: inline-flex;
+  }
 }

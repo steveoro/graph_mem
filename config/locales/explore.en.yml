@@ -14,6 +14,12 @@ en:
       all_relations: "All relations"
       show_ended: "Show ended relations"
       show_ended_hint: "Ended relations are history: drawn dashed when shown."
+      topic: "Topic"
+      no_topic: "No topic"
+      topic_hint: "Rings the entities that carry the label: solid for their own, dashed when inherited down part_of, dotted when only one of their facts carries it."
+      topic_mode: "Topic mode"
+      highlight: "Highlight"
+      filter: "Filter"
       fit: "Fit"
       search: "Search"
     scopes:
@@ -30,6 +36,28 @@ en:
     depths:
       d1: "1 hop"
       d2: "2 hops"
+    # R4-1b: the panel's topic labels.
+    labels:
+      title: "Topic labels"
+      none: "No label, own or inherited."
+      own: "own (%{source})"
+      from: "from %{name}"
+      fact: "Labels:"
+      groups:
+        aspect: "Aspect: what kind of knowledge, or what it is for"
+        theme: "Theme: what it is about"
+      sources:
+        pass: "the labelling pass"
+        agent: "an agent"
+        operator: "yours"
+      add: "Add a label…"
+      name: "Label"
+      name_hint: "A label of the vocabulary, or a new theme of 1-3 general words. Inherited by every part below an entity."
+      add_button: "Add"
+      remove: "Remove the label %{label}"
+      relabel: "Relabel"
+      relabel_confirm: "Have the next labelling pass ask again for %{name} and its facts? It replaces only its own labels; yours and agents' stay."
+      relabel_project_confirm: "Have the next labelling pass ask again for the whole %{name} project? It replaces only its own labels; yours and agents' stay."
     edits:
       not_found: "That entity, observation or relation no longer exists."
     panel:
