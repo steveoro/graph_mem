@@ -1,0 +1,47 @@
+# frozen_string_literal: true
+
+# Dream State R4-1a (docs/plans/knowledge-consolidation-plan.md item 8): labels facts and entities at idle time
+# with topic labels from one shared vocabulary (KnowledgeConsolidation::Pass). A step of the scheduled run, after
+# FactKeywordsJob and before StaleMemoryScanJob; not a dream-state phase, so its LLM calls never sit inside the
+# compaction run's lock. Off (knowledge_consolidation_enabled, default false), it does nothing and builds no
+# prompt. One pass at a time: a database advisory lock (GET_LOCK, as FactKeywordsJob's), since the scheduled run
+# performs it inline and perform_now skips limits_concurrency. No pass starts while a compaction run is running,
+# so it reads a graph no merge is changing.
+class KnowledgeConsolidationJob < ApplicationJob
+  queue_as :low_priority
+  limits_concurrency to: 1, duration: 2.hours,
+                     group: ->(*) { Llm::Router.concurrency_for(:consolidation, self.class.name, Llm::Router::CLOUD_GROUP) },
+                     key: ->(*) { Llm::Router.concurrency_for(:consolidation, "knowledge_consolidation", Llm::Router::CLOUD_KEY) }
+
+  # The advisory lock's name, before ":<database>" (GET_LOCK names are server-wide).
+  LOCK_NAME = "graph_mem.knowledge_consolidation"
+
+  # @return [MaintenanceReport, nil] the pass's report; nil when off, during a compaction run, or while another
+  #   pass holds the lock
+  def perform
+    return nil unless KnowledgeConsolidation.enabled?
+    return log_skip("a compaction run is running") if CompactionRun.dream_state_active?
+
+    with_run_lock { KnowledgeConsolidation::Pass.new.call }
+  end
+
+  private
+
+  # @return [Object, nil] the block's value; nil when another pass holds the lock (no wait)
+  def with_run_lock
+    conn = ActiveRecord::Base.connection
+    name = conn.quote("#{LOCK_NAME}:#{conn.current_database}")
+    return log_skip("another pass is running") unless conn.uncached { conn.select_value("SELECT GET_LOCK(#{name}, 0)") }.to_i == 1
+
+    begin
+      yield
+    ensure
+      conn.uncached { conn.select_value("SELECT RELEASE_LOCK(#{name})") }
+    end
+  end
+
+  def log_skip(reason)
+    Rails.logger.info("[KnowledgeConsolidationJob] skipped: #{reason}")
+    nil
+  end
+end

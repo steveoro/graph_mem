@@ -32,7 +32,7 @@ module Llm
     # @return [Boolean] whether any chain names an agent-CLI profile
     def used? = profiles.any?
 
-    # The profiles of every chain (summary, scan, judge), in the order they first appear, each with its
+    # The profiles of every chain (summary, scan, judge, consolidation), in the order they first appear, each with its
     # models (primary, then backups) without repeats. A profile with no model set keeps an empty list.
     #
     # @return [Hash{String => Array<String>}]

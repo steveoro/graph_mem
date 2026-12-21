@@ -19,7 +19,7 @@ RSpec.describe "System › Settings › LLM chains", type: :request do
       get system_settings_path(tab: "summaries")
 
       page = Nokogiri::HTML(response.body)
-      %w[summary scan judge].each do |task|
+      %w[summary scan judge consolidation].each do |task|
         select = page.at_css("select[name='settings[llm_chain_#{task}]']")
         expect(select.css("option").map { |option| option["value"] }.compact_blank).to eq(Llm::Router::CHAIN_VALUES)
         expect(select.at_css("option[selected]")["value"]).to eq("ollama")

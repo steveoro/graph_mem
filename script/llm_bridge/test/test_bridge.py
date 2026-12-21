@@ -164,6 +164,12 @@ class ValidationTest(BridgeCase):
                 self.assertEqual(self.client.call("POST", "/v1/complete", raw, headers=headers)[0], 400)
         self.assertNotIn("dangerously", self.log.getvalue())
 
+    def test_each_task_is_accepted_and_logged(self):
+        for task in ("summary", "scan", "judge", "consolidation"):
+            with self.subTest(task=task):
+                self.assertEqual(self.outcome(task=task), (200, None))
+        self.assertEqual([line["task"] for line in self.log_lines()], ["summary", "scan", "judge", "consolidation"])
+
 
 class GateTest(BridgeCase):
     def test_a_missing_failed_or_stale_gate_and_an_untested_model_are_503(self):
