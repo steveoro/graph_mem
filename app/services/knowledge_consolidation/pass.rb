@@ -93,6 +93,8 @@ module KnowledgeConsolidation
       @empty += 1
       @counts["failed_batches"] += 1
       writer.attempt!(batch) unless text == :failed
+      # Set here too: after the pass's last batch nothing asks stop? again.
+      @stopped ||= "LLM unavailable" if @empty >= EMPTY_BATCHES
     end
 
     def stop?

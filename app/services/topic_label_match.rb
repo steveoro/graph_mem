@@ -78,11 +78,12 @@ class TopicLabelMatch
 
   # @param label [TopicLabel]
   # @return [TopicLabel, nil] the label as this project reads it: its canonical label (itself when the canonical
-  #   one isn't cloud-safe in a cloud-capable project); nil when that is ignored
+  #   one isn't cloud-safe in a cloud-capable project); nil when the canonical label is ignored, safe or not
   def read(label)
     canonical = canonical(label)
-    target = @cloud_capable && !canonical.equal?(label) && !cloud_safe?(canonical) ? label : canonical
-    target.ignored? ? nil : target
+    return nil if canonical.ignored?
+
+    @cloud_capable && !canonical.equal?(label) && !cloud_safe?(canonical) ? label : canonical
   end
 
   # @param label [TopicLabel]

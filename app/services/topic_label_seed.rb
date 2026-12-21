@@ -27,7 +27,8 @@ class TopicLabelSeed
 
     # @return [Integer] the rows written
     def ensure!
-      return 0 if TopicLabel.where(source: "seed").count >= SEEDS.size
+      # By key: a renamed seed leaves two rows with source "seed" (the new form and the old key's variant).
+      return 0 if TopicLabel.where(source: "seed", key: KEYS.to_a).count >= SEEDS.size
 
       existing = TopicLabel.where(key: SEEDS.map { |label, _group| TopicLabel.key_for(label) }).index_by(&:key)
       SEEDS.count do |label, group|

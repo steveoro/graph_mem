@@ -26,6 +26,16 @@ RSpec.describe TopicLabelSeed do
     expect(TopicLabel.where(source: "seed").count).to eq(48)
   end
 
+  it "still writes a missing seed when a renamed seed left a second row with source seed" do
+    described_class.ensure!
+    flag = TopicLabel.create!(label: "feature flag", label_group: "theme", status: "adopted", source: "seed")
+    TopicLabel.find_by!(key: "backup").update!(status: "variant", variant_of: flag)
+    TopicLabel.find_by!(key: "mock").destroy!
+
+    expect(described_class.ensure!).to eq(1)
+    expect(TopicLabel.find_by(key: "mock")).to have_attributes(source: "seed", status: "adopted")
+  end
+
   it "makes an undecided learned row with a seed's key the seed" do
     learned = TopicLabel.create!(label: "factories", label_group: "theme", status: "counting", source: "learned")
 

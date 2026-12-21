@@ -106,6 +106,14 @@ RSpec.describe TopicLabelMatch do
       expect(fact_prompt(kit, cloud_capable: false)).to include("ledger sync")
     end
 
+    it "drops a variant whose canonical label is ignored, cloud-safe or not" do
+      ledger = theme!("ledger sync", status: "ignored", owners: [ kit ])
+      theme!("billing sync", status: "variant", owners: [ app ], variant_of: ledger)
+
+      expect(described_class.new(project_id: app.id, cloud_capable: true).map("billing sync")).to be_nil
+      expect(described_class.new(project_id: kit.id, cloud_capable: false).map("billing sync")).to be_nil
+    end
+
     it "keeps a learned label holding a member's name of its own projects out of every cloud-capable prompt" do
       kit.update!(cloud_allowed: true)
       fs_observe!(pay, "Payments retry on a webhook timeout.")

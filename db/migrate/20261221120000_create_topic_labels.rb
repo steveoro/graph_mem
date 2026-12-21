@@ -38,9 +38,10 @@ class CreateTopicLabels < ActiveRecord::Migration[8.1]
       t.datetime :created_at, precision: 6, null: false
       t.check_constraint "(memory_observation_id IS NULL) <> (memory_entity_id IS NULL)", name: "topic_assignments_one_target"
       t.check_constraint SOURCES_CHECK, name: "topic_assignments_source"
+      # Inside create_table: the foreign key on topic_label_id leans on these, so a rollback must drop them with the table.
+      t.index %i[topic_label_id memory_observation_id], unique: true, name: "index_topic_assignments_on_label_and_fact"
+      t.index %i[topic_label_id memory_entity_id], unique: true, name: "index_topic_assignments_on_label_and_entity"
     end
-    add_index :topic_assignments, %i[topic_label_id memory_observation_id], unique: true, name: "index_topic_assignments_on_label_and_fact"
-    add_index :topic_assignments, %i[topic_label_id memory_entity_id], unique: true, name: "index_topic_assignments_on_label_and_entity"
 
     create_table :consolidation_facts do |t|
       t.references :memory_observation, null: false, index: { unique: true }, foreign_key: { on_delete: :cascade }
@@ -65,7 +66,7 @@ class CreateTopicLabels < ActiveRecord::Migration[8.1]
       t.datetime :created_at, precision: 6, null: false
       t.check_constraint "issue_observation_id <> fix_observation_id", name: "fact_resolutions_not_self"
       t.check_constraint SOURCES_CHECK, name: "fact_resolutions_source"
+      t.index %i[issue_observation_id fix_observation_id], unique: true, name: "index_fact_resolutions_on_pair"
     end
-    add_index :fact_resolutions, %i[issue_observation_id fix_observation_id], unique: true, name: "index_fact_resolutions_on_pair"
   end
 end

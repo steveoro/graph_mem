@@ -117,6 +117,17 @@ RSpec.describe KnowledgeConsolidation::Pass do
     expect([ TopicAssignment.count, ConsolidationFact.count, ConsolidationEntity.count, ChangeSet.count ]).to eq([ 0, 0, 0, 0 ])
   end
 
+  it "says the LLM is unavailable when the third batch with no answer is the pass's last" do
+    facts!(billing, 59)
+    down = FakeProvider.new(result: { ok: false, text: "", error: "connection refused", latency_ms: 1.0 })
+
+    report = run_pass(with: down)
+
+    expect(down.calls.size).to eq(3)
+    expect(report.data["stopped"]).to eq("LLM unavailable")
+    expect(report.data["digest"]).to include("LLM unavailable")
+  end
+
   it "counts an attempt for each fact of a batch whose answer has nothing usable" do
     facts!(billing, 3)
 
