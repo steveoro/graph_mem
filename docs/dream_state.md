@@ -459,10 +459,11 @@ Configure under **System › Settings › Feature Flags**.
 
 ## Knowledge consolidation
 
-Dream State R4-1a (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact of a
-project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary. Nothing
-in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. In R4-1a labels are
-written only; Explore, the vocabulary page and the MCP read side come with R4-1b and R4-3.
+Dream State R4-1a and R4-1b (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
+of a project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary.
+Nothing in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. Since R4-1b the
+vocabulary grows by count, the operator curates it on its own page and labels entities on Explore; the MCP read
+side comes with R4-3.
 
 **It ships off.** `knowledge_consolidation_enabled` (Feature flags, default off): off, the job builds no prompt
 and labels already written stay. `knowledge_consolidation_projects` limits it to some Project roots by name.
@@ -480,6 +481,10 @@ running. One pass, one project at a time:
    fact is a work log; the fix side of an agent's or operator's "fixed by" link is a fix.
 2. **Entities:** every member (never a root or a global entity), aspects only, with its parent and up to 5
    same-project neighbours and their labels as a hint (never inherited).
+3. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
+
+A theme on an entity comes from the operator (Explore) only: the pass gives entities aspects, and agents label
+facts.
 
 The pass replaces only its own (`pass`) labels; the operator's and agents' stay. A fact the answer leaves out
 gets an attempt; after 3 it is stamped with no label. The pass stops between LLM calls on Stop, after 60 calls,
@@ -496,16 +501,58 @@ and a cloud send goes through the gate and the anonymizer as every cloud call do
 each pass), and the themes the answers add (`counting`, `source: learned`). A theme maps onto a label by key
 (a variant reads as its canonical label, an ignored one drops the theme), else by embedding within 0.05 of an
 adopted theme, else it is new. A cloud-capable prompt lists only seeds, its own project's labels and labels a
-cloud-allowed project used in its own words, never one holding a name the anonymizer would mask. Adoption and
-variants come with R4-1b.
+cloud-allowed project used in its own words, never one holding a name the anonymizer would mask.
+
+**How it grows** (R4-1b). The pass's last step counts every label, without an audit row or a change set: its
+uses (assignments on active facts and entities), its holders (the distinct entities and facts) and its projects,
+a variant's counted with its canonical label. A label is the project's own words when the pass or an agent gave
+it there (`own_project_ids`); the operator's labels never are. A counting theme is **adopted** at 10 uses, 3
+holders and 2 projects, unless it holds a name the anonymizer would mask in one of the projects it is the own
+words of. Two counting themes within 0.05 of each other (by embedding) are counted together and the most used
+one is adopted; a counting theme within 0.05 of an adopted one, and nearer to it than to any other by 0.03, is
+**folded** into it as a variant: only the label's row changes, and its assignments read as the adopted label from
+then on. A theme a cloud-allowed project used folds only into a label safe to list in a cloud prompt; a label the
+operator decided on is never folded. The pass's digest names the adoptions and folds ("themes adopted: 2,
+folded: 1").
+
+**The Topic vocabulary page** (System › Background jobs › Topic vocabulary, operator only) lists the aspects with
+their counts, read-only (they are fixed in code), and the themes by status: adopted, counting, variants (with the
+label each reads as) and ignored, each with its uses, holders and projects. Per theme:
+
+- **Rename…** gives the label a new form: every assignment reads it at once, and the old form stays as a variant,
+  so an answer, a read or a lookup naming it lands on the renamed label. A change of case changes the label only.
+  A form another label (or one of its variants) already has is refused, with an offer to merge into that label
+  instead. Renaming back to the old form swaps the two.
+- **Merge into…** makes the label a variant of another label of the same group (never of one of its own
+  variants); its variants follow it, read as the end of the chain.
+- **Ignore** hides a label everywhere: its assignments stay, but read, list and prompt nothing; an answer naming
+  it drops the theme. **Restore** brings an ignored label or a variant back as a label of its own, decided by the
+  operator, so no count folds it again.
+
+None of them writes a change set or touches an assignment. The **Topic vocabulary** card on Background jobs
+counts the labels per group and status, shows when they were last counted and opens the page.
+
+**Inheritance** (R4-1b, `TopicLabels::Effective`). An entity carries its own labels and, computed on read, those
+of its `part_of` ancestors (down active `part_of` edges only; a cycle stops the walk), each from the nearest
+carrier. A fact carries its own labels and its entity's. Variants read as their canonical label and ignored
+labels drop out. Nothing inherited is stored.
 
 **The digest, Undo and Relabel.** Each pass is one `dream.consolidation` change set (actor
 `knowledge_consolidation:<report id>`, System › Activity), undoable for 30 days; its counts and digest are in an
-internal `knowledge_consolidation_run` report. An Undo removes the labels the pass wrote and restores those it
+internal `knowledge_consolidation_run` report, and the Dream State card shows the newest one ("Last topic labels
+pass <time>: …", with Activity for its Undo). An Undo removes the labels the pass wrote and restores those it
 replaced; a label removed or given again since is skipped. The pass's state rows stay, so an undone pass isn't
 asked again until a text changes. To ask again on purpose:
 `bin/rails graph_mem:knowledge_consolidation:relabel ENTITY_ID=<id>` (an entity and its facts; a Project root,
-the whole project). It deletes state rows only, never a label.
+the whole project), or **Relabel** in the entity's panel on Explore. It deletes state rows only, never a label.
+
+**On Explore** (R4-1b) the entity panel lists the entity's labels, own (with who gave them) and inherited (with
+the entity they come from), and each fact's own. The operator adds a label to the entity or to a fact (a name of
+the vocabulary, found by key through its variants, or a new theme, adopted at once as his) and removes his own;
+each is an undoable `explore.topic_label` change set. An add over the pass's or an agent's label replaces that row
+in the same set, so its Undo puts it back, and the pass never replaces the operator's labels. The toolbar's
+**Topic** select highlights (or, with Filter, keeps only) the entities carrying a label and their ancestors: a solid
+ring for their own, dashed when inherited, dotted when only one of their facts carries it.
 
 ## Operator controls
 
@@ -518,6 +565,7 @@ The **Dream State / Compactor Run** card on **System › Background jobs** (`/sy
 - **Pause** / **Start / Resume** buttons
 - **Repair relation duplicates** when a failed run may be caused by relation integrity issues
 - **Relation links** (R3-3a): "Last links written <time>: …", the summary of the last pass that wrote links, with a link to its Undo on System › Activity
+- **Topic labels** (R4-1b): "Last topic labels pass <time>: …", the newest knowledge consolidation pass's digest, with a link to System › Activity
 
 Manual start enqueues `DreamStateCompactionJob` via `CompactionRunner.start_or_resume!`.
 
