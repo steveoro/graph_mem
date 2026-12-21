@@ -9,7 +9,7 @@ module Llm
   #   Llm::JsonShape.valid?(:judge, '{"verdicts": [], "n": 2}')  # => true (one array value)
   #   Llm::JsonShape.valid?(:judge, '"ok"')                      # => false
   module JsonShape
-    TASKS = %i[scan judge].freeze
+    TASKS = %i[scan judge consolidation].freeze
 
     module_function
 
@@ -19,14 +19,15 @@ module Llm
       TASKS.include?(task)
     end
 
-    # @param task [Symbol] :scan (one JSON object, what ExtractionPrompt asks for) or :judge (an
-    #   array, or an object whose only Array value is the list, what FactSupersede::Judge parses)
+    # @param task [Symbol] :scan (one JSON object, what ExtractionPrompt asks for), :judge (an
+    #   array, or an object whose only Array value is the list, what FactSupersede::Judge parses) or
+    #   :consolidation (one JSON object keyed by id, what KnowledgeConsolidation::Answer parses)
     # @param text [String, nil] the (masked, normalized) answer
     # @return [Boolean]
     def valid?(task, text)
       doc = JSON.parse(text.to_s)
       case task
-      when :scan then doc.is_a?(Hash)
+      when :scan, :consolidation then doc.is_a?(Hash)
       when :judge then doc.is_a?(Array) || (doc.is_a?(Hash) && doc.values.count { |value| value.is_a?(Array) } == 1)
       else true
       end

@@ -31,6 +31,16 @@ class AppSettings < RailsSettings::Base
   # 1.91.0: Skills over MCP (the io.modelcontextprotocol/skills extension, skills/ served as skill://);
   # GraphMem::McpSkills.enabled?. Off by default: no host we use consumes it yet.
   field :mcp_skills_enabled, default: false, type: :boolean
+  # Dream State R4-1a (docs/plans/knowledge-consolidation-plan.md, items 2 and 8): the knowledge consolidation pass
+  # (KnowledgeConsolidationJob), off by default; the Project roots it labels (names, comma-separated; blank: all);
+  # whether it also labels projects only Ollama may answer; and the seconds one of its LLM calls may take (a batch
+  # of 20 took one to six and a half minutes on the cloud chain in R4-0).
+  field :knowledge_consolidation_enabled, default: false, type: :boolean
+  field :knowledge_consolidation_projects, default: "", type: :string
+  field :knowledge_consolidation_local_llm, default: false, type: :boolean
+  KNOWLEDGE_CONSOLIDATION_TIMEOUT = [ 420, 30..600 ].freeze
+  field :knowledge_consolidation_timeout, default: KNOWLEDGE_CONSOLIDATION_TIMEOUT.first, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 30, less_than_or_equal_to: 600 } }
 
   # Database backup settings
   field :backup_folder_path, default: "db/backup", type: :string
@@ -121,6 +131,7 @@ class AppSettings < RailsSettings::Base
   field :llm_chain_summary, default: "ollama", type: :string
   field :llm_chain_scan, default: "ollama", type: :string
   field :llm_chain_judge, default: "ollama", type: :string
+  field :llm_chain_consolidation, default: "ollama", type: :string
   field :llm_agent_cli_profile, default: "", type: :string
   field :llm_agent_cli_model, default: "", type: :string
   # PR5: per shipped profile, a primary model and up to three comma-separated backups ("" = none).
@@ -131,7 +142,7 @@ class AppSettings < RailsSettings::Base
   # PR5: the tasks a request (MCP or REST) may send to the bridge ("" or "summary"), and the most
   # seconds each attempt then waits (one attempt per cloud entry of the chain, primary model only).
   # PR5: daily cloud budgets per task, calls and estimated tokens (0 = no limit; Llm::Budget).
-  %w[summary scan judge].each do |task|
+  %w[summary scan judge consolidation].each do |task|
     field :"llm_budget_#{task}_calls", default: 0, type: :integer,
                                        validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1_000_000 } }
     field :"llm_budget_#{task}_tokens", default: 0, type: :integer,
@@ -466,6 +477,28 @@ class AppSettings < RailsSettings::Base
   #
   # @return [Boolean] false unless turned on in Settings › Search
   def self.search_fulltext_observations_enabled? = search_settings.observation_fulltext
+
+  # Read uncached, like the other job switches (R4-1a).
+  # @return [Boolean] false unless turned on in Settings › Feature flags
+  def self.knowledge_consolidation_enabled?
+    read_boolean_setting("knowledge_consolidation_enabled", default: false)
+  end
+
+  # @return [Boolean] whether the pass also labels projects only Ollama may answer (read uncached)
+  def self.knowledge_consolidation_local_llm?
+    read_boolean_setting("knowledge_consolidation_local_llm", default: false)
+  end
+
+  # @return [Array<String>] the Project root names knowledge_consolidation_projects lists, downcased (none: all)
+  def self.knowledge_consolidation_project_names
+    uncached_string("knowledge_consolidation_projects").split(",").map { |name| name.strip.downcase }.reject(&:empty?)
+  end
+
+  # @return [Integer] the seconds one knowledge consolidation LLM call may take, read uncached, clamped to 30-600
+  def self.knowledge_consolidation_timeout_seconds
+    default, range = KNOWLEDGE_CONSOLIDATION_TIMEOUT
+    clamped_number("knowledge_consolidation_timeout", default, range)
+  end
 
   def self.dream_state_compactor_enabled?
     read_boolean_setting("enable_dream_state_compactor", default: true)

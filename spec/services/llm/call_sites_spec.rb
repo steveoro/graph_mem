@@ -122,4 +122,18 @@ RSpec.describe "LLM call sites (through Llm::Router)" do
     expect(fake.calls.sole).to have_attributes(style: "concise", options: { num_predict: FactKeywords::LlmWords::NUM_PREDICT, format: "json" })
     expect(lines.sole).to include("task" => "summary", "provider" => "fake", "inline" => false, "outcome" => "ok")
   end
+
+  # Dream State R4-1a: the knowledge consolidation pass has its own task, in JSON mode, with its own timeout.
+  it "G7: a knowledge consolidation batch is task :consolidation, not inline, with its timeout" do
+    kc_enable!
+    AppSettings.knowledge_consolidation_timeout = 300
+    fs_observe!(fs_member!(fs_project!("Gadget Project"), "SynthWidget"), "SynthWidget renders gadget frames.")
+    fake = kc_provider { |_id, _text| { aspects: [ "implementation" ], kind: "how_it_works" } }
+
+    lines = llm_usage_lines { with_llm_provider(fake) { KnowledgeConsolidationJob.perform_now } }
+
+    expect(fake.calls.map(&:options)).to all(eq(num_predict: KnowledgeConsolidation::Labeller::NUM_PREDICT, format: "json", timeout: 300))
+    expect(lines.size).to eq(2)
+    expect(lines).to all(include("task" => "consolidation", "provider" => "fake", "inline" => false, "outcome" => "ok"))
+  end
 end
