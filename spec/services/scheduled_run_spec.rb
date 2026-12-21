@@ -65,7 +65,7 @@ RSpec.describe ScheduledRun do
     steps = described_class.steps(env: "production").index_by(&:entry)
 
     expect(steps.values.select(&:compaction?).map(&:entry)).to eq(%w[DreamStateCompactionJob])
-    expect(steps.values.select(&:stoppable?).map(&:entry)).to eq(%w[EmbeddingScheduledBackfillJob FactKeywordsJob])
+    expect(steps.values.select(&:stoppable?).map(&:entry)).to eq(%w[EmbeddingScheduledBackfillJob FactKeywordsJob KnowledgeConsolidationJob])
   end
 
   it "never makes the catch-up job a step: it starts the run" do

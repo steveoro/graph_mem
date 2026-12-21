@@ -22,8 +22,9 @@ module SqlExport
     # its ceiling, so its own guard refuses a v1 script with "upgrade graph_mem on the source machine". v2 moved
     # from 20261201120000 (1.97.0) to 20261204120000 in 1.98.0 (the facts' FULLTEXT index, index only), then to
     # 20261208120100 in R3-2 (relation_verbs and the mappings' description, no graph table), then to
-    # 20261209120000 in R3-3b (activity_marks, the idle trigger's stamps, no graph table).
-    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261209120000" }.freeze
+    # 20261209120000 in R3-3b (activity_marks, the idle trigger's stamps, no graph table), then to 20261221120000 in
+    # R4-1a (the topic labels' five tables, no graph table).
+    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261221120000" }.freeze
     CURRENT_VERSION = MAX_SCHEMA.keys.max
     # From this version on the validator doesn't compare the ceiling a script carries (#after_data?): the
     # import runs this app's template, so moving max_schema doesn't invalidate the scripts made before.

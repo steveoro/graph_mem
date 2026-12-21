@@ -6,8 +6,9 @@ class MaintenanceReport < ApplicationRecord
   # Run reports kept out of REPORT_TYPES on purpose: REPORT_TYPES is the enum of the MCP
   # `get_maintenance_reports` schema, which this list must not change. `relation_type_sweep`:
   # RelationTypeSweep's run report (counts and the list of changes); `relation_discovery_run`: what a
-  # dream-state run's mention rule counted (RelationDiscoveryRun, R3-2).
-  INTERNAL_REPORT_TYPES = %w[relation_type_sweep relation_discovery_run].freeze
+  # dream-state run's mention rule counted (RelationDiscoveryRun, R3-2); `knowledge_consolidation_run`: what a
+  # knowledge consolidation pass did (KnowledgeConsolidationJob, R4-1a).
+  INTERNAL_REPORT_TYPES = %w[relation_type_sweep relation_discovery_run knowledge_consolidation_run].freeze
   MAX_REPORTS_PER_TYPE = 30
 
   serialize :data, coder: JSON

@@ -2,7 +2,8 @@
 
 module Llm
   # The one way app code reaches a model (agent-CLI train PR1). Each call names its task:
-  # `:summary` (SummarizerService), `:scan` (a project scan part) or `:judge` (fact supersede).
+  # `:summary` (SummarizerService), `:scan` (a project scan part), `:judge` (fact supersede) or
+  # `:consolidation` (KnowledgeConsolidationJob's labels, Dream State R4-1a).
   # Each task has a chain of providers (PR4: AppSettings llm_chain_<task>, "ollama" by default, so
   # with no configuration every task runs exactly as in PR1). The result Hash comes back unchanged
   # except for one added key, `provider:`; error strings are not rewritten (the summarizer shows
@@ -18,7 +19,7 @@ module Llm
   #   # => { ok: true, text: "…", error: nil, latency_ms: 812.4, prompt_tokens: 1201, done_reason: "stop", provider: "ollama" }
   #   Llm::Router.client(:judge, inline: true).generate(prompt, style: "concise", options: { format: "json" })
   module Router
-    TASKS = %i[summary scan judge].freeze
+    TASKS = %i[summary scan judge consolidation].freeze
     # The default chain (every task's setting defaults to "ollama"), in order.
     CHAIN = %i[ollama].freeze
     DEFAULT_CHAIN = "ollama"

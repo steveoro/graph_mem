@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Topic labels on facts and entities, switched off** (Dream State R4-1a, [plan](docs/plans/knowledge-consolidation-plan.md)). A new scheduled step, `KnowledgeConsolidationJob`, gives each fact of a project a kind and topic labels (aspects from a closed list of 16, themes from one shared vocabulary) and each member entity its aspects, through a new LLM task, `consolidation`. Labels sit in tables of their own beside the graph: nothing an agent reads changes yet. Off until `knowledge_consolidation_enabled` is turned on. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); one migration, four settings, a chain and its two budgets.
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. There is a migration to run (the container runs `db:prepare` at boot): it adds five tables (`topic_labels`, `topic_assignments`, `consolidation_facts`, `consolidation_entities`, `fact_resolutions`) and changes no graph table.
+- graph_mem-sql: v2's `max_schema` moves to `20261221120000` (the new tables are no graph table, v2 carries no label), so a script exported on 1.100.2 still imports here.
+- If a chain uses the host bridge for the new task, restart the bridge after upgrading: its task list gains `consolidation`.
+
+### Added
+- **The knowledge consolidation pass** (`KnowledgeConsolidation::Pass`, run by `KnowledgeConsolidationJob`, a stoppable step of the scheduled run after the keyword paths; development also at 4:30). One project at a time: fact batches of 20 grouped by entity (5 at a time for facts with an attempt behind them), then entity batches (aspects only, with up to 5 same-project neighbours as a hint). Scan and code-map facts, Project roots and global entities aren't labelled. An experience fact is a `work_log`; the fix side of an agent's or operator's "fixed by" link is a `fix`. The pass replaces only its own labels, stops on Stop, after 60 calls and after 3 batches with no usable answer, and never runs during a compaction run.
+- **The topic vocabulary** (`topic_labels`): `TopicLabelSeed` writes 16 aspects and 32 seed themes at the start of each pass and never over an operator's decision; `TopicLabelMatch` maps an answer's theme by key (through variants), else by embedding within 0.05 of an adopted theme, else adds a `counting` learned label (at most 2 new ones per batch; a theme naming a project entity is dropped unless it is a seed).
+- **The cloud rule for labels.** A project is labelled only when its prompts can reach a cloud entry (its Cloud switch on and the `consolidation` chain naming a cloud provider), unless `knowledge_consolidation_local_llm` is on; a skipped project is named in the pass's report. A cloud-capable prompt lists only seeds, its own project's labels and labels a cloud-allowed project used in its own words, never one holding a name the anonymizer would mask; a theme maps or folds there only onto such a label.
+- **Undo and Relabel.** Each pass is one `dream.consolidation` change set (System › Activity, 30 days): its Undo removes the labels it wrote and restores those it replaced, skipping one removed or given again since. `bin/rails graph_mem:knowledge_consolidation:relabel ENTITY_ID=<id>` asks an entity and its facts again at the next pass (a Project root: the whole project), keeping the operator's and agents' labels. Counts go to an internal `knowledge_consolidation_run` report.
+- **Settings:** `knowledge_consolidation_enabled` (off), `knowledge_consolidation_projects` (blank: all), `knowledge_consolidation_local_llm` (off) and `knowledge_consolidation_timeout` (420 seconds, 30-600, passed to the provider as the call's timeout) in Feature flags; `llm_chain_consolidation` (`ollama`) and its daily budgets (0, no limit) in Summaries.
+- **The "fixed by" link's table** (`fact_resolutions`, issue fact → fix fact, `source` `pass`, `agent` or `operator`), with its rules, audit rows and Undo; nothing writes it until R4-2.
+
+### Changed
+- `Llm::Router::TASKS` and `Llm::JsonShape::TASKS` gain `:consolidation` (one JSON object keyed by id); `ChangeSetUndo::AuditInverse` undoes `TopicAssignment` and `FactResolution` rows; the host bridge (`script/llm_bridge/bridge.py`) accepts the `consolidation` task.
+
+### Documentation
+- [docs/dream_state.md](docs/dream_state.md#knowledge-consolidation) (the pass, the cloud rule, the vocabulary, Undo and Relabel), [docs/architecture.md](docs/architecture.md), [docs/app_settings_reference.md](docs/app_settings_reference.md), [docs/agent_cli_backends.md](docs/agent_cli_backends.md), [script/llm_bridge/README.md](script/llm_bridge/README.md) (the fourth task) and [docs/data_exchange.md](docs/data_exchange.md) (v2's `max_schema`).
+
 ## [1.100.2] - 2026-12-16
 
 **UI review polish.** A confirmed or suspended relation verb can be taken back with Ignore, Change… reads each direction by role with an example, every Review & Fix row shows its id (and the search finds it), and a "show in graph" link opens Explore on a fact or an entity wherever the UI names one. The `mcp` gem is 1.14.0. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged); no migration, no setting.

@@ -202,6 +202,9 @@ en:
         llm_chain_judge:
           label: "Judge providers"
           description: "The providers fact-supersede judging tries, in order. ollama (the default) changes nothing; agent_cli, claude and devin go to the host bridge. Inline checks (detect_contradictions) never wait on it."
+        llm_chain_consolidation:
+          label: "Knowledge consolidation providers"
+          description: "The providers the knowledge consolidation pass (topic labels) tries, in order. ollama (the default) changes nothing; agent_cli, claude and devin go to the host bridge, used only for projects that allow cloud access. A project is labelled only when this chain names a cloud provider and the project allows cloud access, unless Label projects only Ollama may answer is on."
         llm_profile_claude_model:
           label: "claude: model"
           description: "The model a claude chain entry tries first (one its lockdown gate passed). Blank: claude is not configured."
@@ -232,6 +235,12 @@ en:
         llm_budget_judge_tokens:
           label: "Judging: cloud tokens per day"
           description: "The most estimated tokens (prompt plus answer) judge may send to the host bridge per calendar day. 0: no limit."
+        llm_budget_consolidation_calls:
+          label: "Knowledge consolidation: cloud calls per day"
+          description: "The most host bridge calls (retries and backup models included) consolidation may make per calendar day. 0: no limit (each pass makes at most 60 calls). Over it, the call goes to the next chain entry (Ollama if listed)."
+        llm_budget_consolidation_tokens:
+          label: "Knowledge consolidation: cloud tokens per day"
+          description: "The most estimated tokens (prompt plus answer) consolidation may send to the host bridge per calendar day. 0: no limit."
         llm_inline_cloud_tasks:
           label: "Requests that may use the host bridge"
           description: "Blank (default): no summarize call (MCP or REST) ever waits on the bridge. summary: a summarize call may try each host bridge profile in its chain once, in order, primary model only, then Ollama if listed. detect_contradictions never does."
@@ -353,6 +362,18 @@ en:
         mcp_skills_enabled:
           label: "Skills over MCP"
           description: "Serve graph_mem's skills to MCP clients that support the Skills extension: the server declares it, answers skills/list and skills/get, and serves each skill's files as skill:// resources (project-scan not on the readonly profile). No client we use supports it yet (Nov 2026). Saving a change closes the open MCP sessions over HTTP (clients reconnect); a stdio runner picks it up when restarted. Turned off, MCP answers exactly as in 1.90.0."
+        knowledge_consolidation_enabled:
+          label: "Knowledge consolidation (topic labels)"
+          description: "With the scheduled jobs, ask the consolidation LLM for each fact's kind and topic labels (aspects and themes) and each entity's aspects, from one shared vocabulary. Nothing moves: labels sit beside the facts. Each pass is one undoable change set (System › Activity) and writes no review row. Turned off (the default), nothing is asked and the labels already written stay."
+        knowledge_consolidation_projects:
+          label: "Knowledge consolidation: projects"
+          description: "The Project roots the pass labels, by name, comma-separated (case doesn't matter). Blank: every project the cloud rule allows."
+        knowledge_consolidation_local_llm:
+          label: "Label projects only Ollama may answer"
+          description: "Off (the default): a project is labelled only when its prompts can reach a cloud entry (the project allows cloud access and the knowledge consolidation chain names a cloud provider). On: every project is labelled, by Ollama when the cloud isn't allowed. Turn it on only once a local model labels well enough."
+        knowledge_consolidation_timeout:
+          label: "Knowledge consolidation: seconds per LLM call"
+          description: "The most one batch of the pass may take, on Ollama and on the host bridge (30 to 600). A batch of 20 facts took one to six and a half minutes on a cloud model; a call cut off leaves its facts pending."
         review_backlog_ceiling:
           label: "Backlog ceiling per kind"
           description: "Active suggestions per kind before new ones must beat the lowest priority to be queued (a soft limit)."

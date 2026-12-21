@@ -236,7 +236,7 @@ uses a tool trips the profile; re-run the gate when a CLI's release notes change
 | `model` | Matches the profile's `model_pattern`, doesn't start with `-`, and is in the gate record's `models` |
 | `prompt` | A non-empty string, already masked by graph_mem |
 | `timeout_s` | An integer from 1 to 600 |
-| `task` | `summary`, `scan` or `judge` (logged only) |
+| `task` | `summary`, `scan`, `judge` or `consolidation` (logged only) |
 | `run_id` | A UUID |
 
 The response is always `{ "ok", "text", "failure_class", "model_used", "cli_version", "latency_ms" }`.

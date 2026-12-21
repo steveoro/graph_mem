@@ -46,7 +46,7 @@ WAIT_MAX_S = 10
 RUN_FLOOR_S = 5
 TOKEN_MIN_BYTES = 32
 KEYS = {"profile", "model", "prompt", "timeout_s", "task", "run_id"}
-TASKS = ("summary", "scan", "judge")
+TASKS = ("summary", "scan", "judge", "consolidation")
 STATUS = {"ok": 200, "bridge_bad_request": 400, "bridge_unauthorized": 401, "bridge_not_found": 404,
           "bridge_method_not_allowed": 405, "prompt_too_long": 413, "bridge_busy": 429, "cli_missing": 503,
           "gate_missing": 503, "gate_failed": 503, "gate_stale": 503, "features_missing": 503, "tripped": 503, "bridge_error": 500}

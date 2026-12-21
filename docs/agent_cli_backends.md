@@ -1,7 +1,7 @@
 # Agent-CLI backends (opt-in cloud models through your workstation's CLI)
 
-graph_mem normally sends every summary, scan part and fact-supersede judgement to a local Ollama (or an
-OpenAI-compatible server). Since 1.71.0 an operator can also route a task to an **agent CLI** (Claude Code
+graph_mem normally sends every summary, scan part, fact-supersede judgement and knowledge consolidation
+batch (topic labels, since R4-1a) to a local Ollama (or an OpenAI-compatible server). Since 1.71.0 an operator can also route a task to an **agent CLI** (Claude Code
 as `claude`, Devin as `devin`) running on their own workstation, behind a small loopback HTTP bridge, with
 the data anonymized first and only for projects that allow it. Nothing changes until you configure it: every
 chain is `ollama` by default.
@@ -113,13 +113,20 @@ logged-in CLI). The manual steps:
    only if you also set **Requests that may use the host bridge** to `summary`. Then each request tries each
    profile of its chain once, in order, primary model only, each attempt waiting at most the configured
    seconds (20 by default, 5 to 60), then Ollama if listed: with `devin,claude,ollama`, devin, then claude,
-   then Ollama. Backup models are used by background jobs (scans, judge) only.
+   then Ollama. Backup models are used by background jobs (scans, judge, consolidation) only.
    `detect_contradictions` never waits on the bridge.
 4. Watch **LLM usage** on the same page: calls, errors, fallbacks, refusals and estimated tokens per task and
    provider, today and the previous day, and each budget's remainder.
 
-Only one cloud-using job (a scan or a fact-supersede run whose chain is cloud) runs at a time; the others
-wait their turn. A chain change applies to jobs enqueued after it.
+Only one cloud-using job (a scan, a fact-supersede run or a knowledge consolidation pass whose chain is
+cloud) runs at a time; the others wait their turn. A chain change applies to jobs enqueued after it.
+
+The fourth task, **consolidation** (Dream State R4-1a, off until `knowledge_consolidation_enabled`), labels a
+project only when its prompts can reach a cloud entry: the project's Cloud switch is on and
+`llm_chain_consolidation` names a cloud provider (unless `knowledge_consolidation_local_llm` is on). One batch
+can take minutes on a cloud model, so its calls wait up to `knowledge_consolidation_timeout` seconds (420 by
+default). The bridge's task list includes `consolidation` from the same release: restart the bridge service
+after upgrading.
 
 ## 5. What leaves the machine, and what is logged
 

@@ -128,6 +128,36 @@ CREATE TABLE `compaction_runs` (
   CONSTRAINT `fk_rails_3c6a427e3c` FOREIGN KEY (`operation_progress_id`) REFERENCES `operation_progresses` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `consolidation_entities`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `consolidation_entities` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `memory_entity_id` bigint(20) NOT NULL,
+  `content_sha` varchar(64) NOT NULL,
+  `attempts` int(11) NOT NULL DEFAULT 0,
+  `classified_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_consolidation_entities_on_memory_entity_id` (`memory_entity_id`),
+  CONSTRAINT `fk_rails_f446fbeea3` FOREIGN KEY (`memory_entity_id`) REFERENCES `memory_entities` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `consolidation_facts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `consolidation_facts` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `memory_observation_id` bigint(20) NOT NULL,
+  `kind` varchar(16) DEFAULT NULL,
+  `content_sha` varchar(64) NOT NULL,
+  `attempts` int(11) NOT NULL DEFAULT 0,
+  `classified_at` datetime(6) DEFAULT NULL,
+  `resolutions_checked_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_consolidation_facts_on_memory_observation_id` (`memory_observation_id`),
+  CONSTRAINT `fk_rails_ebbcfd83b6` FOREIGN KEY (`memory_observation_id`) REFERENCES `memory_observations` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `entity_type_mappings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -141,6 +171,24 @@ CREATE TABLE `entity_type_mappings` (
   UNIQUE KEY `index_entity_type_mappings_on_variant` (`variant`),
   KEY `index_entity_type_mappings_on_canonical_type` (`canonical_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `fact_resolutions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fact_resolutions` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `issue_observation_id` bigint(20) NOT NULL,
+  `fix_observation_id` bigint(20) NOT NULL,
+  `source` varchar(16) NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_fact_resolutions_on_pair` (`issue_observation_id`,`fix_observation_id`),
+  KEY `index_fact_resolutions_on_fix_observation_id` (`fix_observation_id`),
+  CONSTRAINT `fk_rails_0acb6db901` FOREIGN KEY (`fix_observation_id`) REFERENCES `memory_observations` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_rails_2ba3b1ee05` FOREIGN KEY (`issue_observation_id`) REFERENCES `memory_observations` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fact_resolutions_not_self` CHECK (`issue_observation_id` <> `fix_observation_id`),
+  CONSTRAINT `fact_resolutions_source` CHECK (`source` in ('pass','operator','agent'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `maintenance_report_rows`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -476,6 +524,55 @@ CREATE TABLE `tool_invocations` (
   KEY `index_tool_invocations_on_error_category_and_created_at` (`error_category`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `topic_assignments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `topic_assignments` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `topic_label_id` bigint(20) NOT NULL,
+  `memory_observation_id` bigint(20) DEFAULT NULL,
+  `memory_entity_id` bigint(20) DEFAULT NULL,
+  `source` varchar(16) NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_topic_assignments_on_label_and_fact` (`topic_label_id`,`memory_observation_id`),
+  UNIQUE KEY `index_topic_assignments_on_label_and_entity` (`topic_label_id`,`memory_entity_id`),
+  KEY `index_topic_assignments_on_memory_observation_id` (`memory_observation_id`),
+  KEY `index_topic_assignments_on_memory_entity_id` (`memory_entity_id`),
+  CONSTRAINT `fk_rails_70726eae59` FOREIGN KEY (`memory_observation_id`) REFERENCES `memory_observations` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_rails_99b0bd5b66` FOREIGN KEY (`topic_label_id`) REFERENCES `topic_labels` (`id`),
+  CONSTRAINT `fk_rails_dac4e1a8d2` FOREIGN KEY (`memory_entity_id`) REFERENCES `memory_entities` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `topic_assignments_one_target` CHECK (`memory_observation_id` is null <> (`memory_entity_id` is null)),
+  CONSTRAINT `topic_assignments_source` CHECK (`source` in ('pass','operator','agent'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `topic_labels`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `topic_labels` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `key` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `label` varchar(64) NOT NULL,
+  `label_group` varchar(16) NOT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'counting',
+  `source` varchar(16) NOT NULL DEFAULT 'learned',
+  `variant_of_id` bigint(20) DEFAULT NULL,
+  `uses` int(11) NOT NULL DEFAULT 0,
+  `holders` int(11) NOT NULL DEFAULT 0,
+  `projects` int(11) NOT NULL DEFAULT 0,
+  `own_project_ids` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`own_project_ids`)),
+  `counted_at` datetime(6) DEFAULT NULL,
+  `decided_by` varchar(255) DEFAULT NULL,
+  `decided_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_topic_labels_on_key` (`key`),
+  KEY `index_topic_labels_on_variant_of_id` (`variant_of_id`),
+  KEY `index_topic_labels_on_label_group_and_status` (`label_group`,`status`),
+  CONSTRAINT `fk_rails_ec359cf7d1` FOREIGN KEY (`variant_of_id`) REFERENCES `topic_labels` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -487,6 +584,7 @@ CREATE TABLE `tool_invocations` (
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
 INSERT INTO `schema_migrations` (version) VALUES
+('20261221120000'),
 ('20261209120000'),
 ('20261208120100'),
 ('20261208120000'),

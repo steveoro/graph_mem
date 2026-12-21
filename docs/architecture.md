@@ -424,6 +424,29 @@ one). One row per (from, to, type), active or ended; no default scope.
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
+## Topic labels and knowledge consolidation (Dream State R4-1a)
+
+Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
+[dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row, an export or an MCP
+payload yet: R4-1a writes labels, the read side comes with R4-1b and R4-3.
+
+- **Tables** (outside the graph tables, so no graph_mem-sql format change): `topic_labels` (the vocabulary:
+  `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
+  `topic_assignments` (one label on one fact or one entity, `source` `pass`, `agent` or `operator`),
+  `consolidation_facts` and `consolidation_entities` (the pass's state: kind, content digest, attempts), and
+  `fact_resolutions` (the "fixed by" link between an issue fact and its fix, empty until R4-2). Foreign keys
+  to facts and entities cascade on delete; a merge carries the merged entity's facts, so their labels follow.
+- **Models:** `TopicLabel` sets `key` from `label` (`FactKeywords::LlmWords.key`) on every validation;
+  `TopicAssignment` and `FactResolution` are `Auditable` and never updated, and `ChangeSetUndo::AuditInverse`
+  undoes them (a row removed since is skipped, a deleted one re-created unless its pair is held again).
+- **The vocabulary:** `TopicLabelSeed` (16 aspects, fixed in code, and 32 seed themes) and `TopicLabelMatch`
+  (a theme by key through variants, else by embedding within `LABEL_SHARE_DISTANCE`, else new; and the cloud
+  rule for what a cloud-capable prompt may list or map onto).
+- **The pass:** `KnowledgeConsolidationJob`, a step of the scheduled run (`ScheduledRun::ORDER`, after
+  `FactKeywordsJob`), runs `KnowledgeConsolidation::Pass`: per project, `Labeller` builds the batches and
+  prompts, `Llm::Router` task `:consolidation` answers, `Answer` parses strictly, `Writer` replaces the pass's
+  own assignments in one short transaction per batch. One `dream.consolidation` change set per pass.
+
 ## Review queue: classification, limits and policies (UI-5a)
 
 The review rows (`maintenance_report_rows`) that dream-state compaction, the stale scan, project scans and imports seed, shown on the Review & Fix page (`/review`, UI-5b).

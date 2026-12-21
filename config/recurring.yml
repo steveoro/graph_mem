@@ -16,6 +16,11 @@ development:
     class: FactKeywordsJob
     queue: low_priority
     schedule: every day at 4:15am
+  # Dream State R4-1a: topic labels (off until knowledge_consolidation_enabled is on).
+  knowledge_consolidation:
+    class: KnowledgeConsolidationJob
+    queue: low_priority
+    schedule: every day at 4:30am
   review_policy:
     class: ReviewPolicyJob
     queue: low_priority

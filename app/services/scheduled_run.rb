@@ -17,7 +17,8 @@ module ScheduledRun
 
   ORDER = %w[
     DatabaseBackupJob GarbageCollectionJob DreamStateCompactionJob EmbeddingScheduledBackfillJob FactKeywordsJob
-    StaleMemoryScanJob ReviewPolicyJob MaintenanceReportRowCleanupJob ChangeSetPruneJob ExportJob.cleanup_old_exports
+    KnowledgeConsolidationJob StaleMemoryScanJob ReviewPolicyJob MaintenanceReportRowCleanupJob ChangeSetPruneJob
+    ExportJob.cleanup_old_exports
   ].freeze
 
   # Each job's own on/off setting (an AppSettings predicate): a step whose setting is off is skipped.
@@ -27,12 +28,13 @@ module ScheduledRun
     "DreamStateCompactionJob" => :dream_state_compactor_enabled?,
     "EmbeddingScheduledBackfillJob" => :scheduled_embedding_backfill_enabled?,
     "FactKeywordsJob" => :fact_keywords_enabled?,
+    "KnowledgeConsolidationJob" => :knowledge_consolidation_enabled?,
     "StaleMemoryScanJob" => :stale_memory_scan_enabled?
   }.freeze
 
   # Jobs that stop between batches when a stop is requested (CooperativeStop); their progress lives
   # in the database, so running them again continues the work.
-  STOPPABLE = %w[EmbeddingScheduledBackfillJob FactKeywordsJob].freeze
+  STOPPABLE = %w[EmbeddingScheduledBackfillJob FactKeywordsJob KnowledgeConsolidationJob].freeze
 
   # Scheduled jobs that are not steps of the run: the catch-up job starts the run, so it can't be one.
   EXCLUDED = %w[ScheduledRunCatchUpJob].freeze

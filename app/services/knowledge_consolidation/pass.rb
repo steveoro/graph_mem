@@ -1,0 +1,135 @@
+# frozen_string_literal: true
+
+module KnowledgeConsolidation
+  # One knowledge consolidation pass (docs/plans/knowledge-consolidation-plan.md item 8): the seed, then one
+  # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches.
+  # One `dream.consolidation` change set for the whole pass, actor `knowledge_consolidation:<report id>`; its
+  # counts go to an internal MaintenanceReport (`knowledge_consolidation_run`). Between LLM calls it checks
+  # CooperativeStop and reports StepProgress; it stops after CALLS_PER_RUN calls, and after EMPTY_BATCHES batches
+  # in a row with no usable answer. No LLM call runs inside a transaction. KnowledgeConsolidationJob runs it.
+  #
+  #   report = KnowledgeConsolidation::Pass.new.call
+  #   report.data["summary"] # => "Consolidation: 412 facts and 37 entities labelled in SynthApp, 9 new themes"
+  #   report.data["skipped"] # => ["SynthKit: not labelled (cloud off)"]
+  class Pass
+    PROGRESS_LABEL = "Topic labels"
+
+    # @param calls [Integer] the most LLM calls (CALLS_PER_RUN)
+    def initialize(calls: CALLS_PER_RUN)
+      @limit = calls
+      @calls = 0
+      @empty = 0
+      @counts = Hash.new(0)
+      @projects = []
+      @skipped = []
+      @stopped = nil
+    end
+
+    # @return [MaintenanceReport] the pass's report
+    def call
+      TopicLabelSeed.ensure!
+      @report = MaintenanceReport.create!(report_type: REPORT_TYPE, data: { "started_at" => Time.current.iso8601, "finished_at" => nil })
+      actor = "knowledge_consolidation:#{@report.id}"
+      Current.set(actor: actor) do
+        ChangeSet.record(kind: CHANGE_SET_KIND, actor: actor) do |context|
+          KnowledgeConsolidation.project_roots.each do |root|
+            break if @stopped
+
+            label_project(root)
+          end
+          context.id && ChangeSet.find(context.id).update_columns(summary: summary.truncate(255))
+        end
+      end
+      finish
+    end
+
+    private
+
+    def label_project(root)
+      return @skipped << "#{root.name}: not labelled (cloud off)" unless KnowledgeConsolidation.labelled?(root)
+
+      match = TopicLabelMatch.new(project_id: root.id, cloud_capable: KnowledgeConsolidation.cloud_capable?(root))
+      labeller = Labeller.new(root, match)
+      writer = Writer.new(project_id: root.id, match: match)
+      fact_batches = labeller.fact_batches
+      run_batches(labeller, writer, match, fact_batches)
+      # Entities after the facts: built now, so their hints read the labels this pass gave.
+      entity_batches = labeller.entity_batches
+      run_batches(labeller, writer, match, entity_batches)
+      asked = (fact_batches + entity_batches).sum { |batch| batch.items.size }
+      @counts["pending"] += asked - %w[facts entities stamped].sum { |key| writer.counts[key] }
+      record_project(root, writer)
+    end
+
+    def run_batches(labeller, writer, match, batches)
+      total = batches.sum { |batch| batch.items.size }
+      done = 0
+      batches.each do |batch|
+        break if stop?
+
+        run_batch(labeller, writer, match, batch)
+        done += batch.items.size
+        StepProgress.report(done: done, total: total, label: PROGRESS_LABEL)
+      end
+    end
+
+    def run_batch(labeller, writer, match, batch)
+      text = labeller.ask(batch)
+      return @counts["refused"] += 1 if text == :refused
+
+      @calls += 1
+      answer = text == :failed ? nil : Answer.parse(text, batch.ids, facts: batch.facts)
+      return unanswered(writer, batch, text) unless answer&.usable?
+
+      @empty = 0
+      answer.resolve!(name_keys: labeller.name_keys, match: match) if batch.facts
+      answer.counts.each { |key, value| @counts["answer_#{key}"] += value }
+      writer.write!(batch, answer)
+      match.reload!
+    end
+
+    # A call no provider answered writes nothing (the LLM is down); an answer with nothing usable is an attempt.
+    def unanswered(writer, batch, text)
+      @empty += 1
+      @counts["failed_batches"] += 1
+      writer.attempt!(batch) unless text == :failed
+      # Set here too: after the pass's last batch nothing asks stop? again.
+      @stopped ||= "LLM unavailable" if @empty >= EMPTY_BATCHES
+    end
+
+    def stop?
+      @stopped ||= if CooperativeStop.requested? then "stop requested"
+      elsif @calls >= @limit then "call cap"
+      elsif @empty >= EMPTY_BATCHES then "LLM unavailable"
+      end
+    end
+
+    def record_project(root, writer)
+      @projects << { "id" => root.id, "name" => root.name, **writer.counts.to_h }
+      %w[facts entities new_labels].each { |key| @counts[key] += writer.counts[key] }
+    end
+
+    def summary
+      names = @projects.map { |project| project["name"] }
+      text = "Consolidation: #{@counts['facts']} facts and #{@counts['entities']} entities labelled"
+      text += " in #{names.to_sentence}" if names.any?
+      text += ", #{@counts['new_labels']} new themes" if @counts["new_labels"].positive?
+      text
+    end
+
+    def finish
+      data = @report.data.merge("finished_at" => Time.current.iso8601, "calls" => @calls, "stopped" => @stopped, "summary" => summary,
+                                "projects" => @projects, "skipped" => @skipped, "counts" => @counts.to_h, "digest" => digest)
+      @report.update!(data: data)
+      @report
+    end
+
+    # The line the report shows: what the pass did, what it couldn't (item 8).
+    def digest
+      parts = [ summary ]
+      parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
+      parts.concat(@skipped)
+      parts.join("; ")
+    end
+  end
+end
