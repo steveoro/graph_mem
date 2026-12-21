@@ -23,8 +23,9 @@ class MaintenanceDashboardSnapshot
   # Everything the cards read, without the graph totals (an anti-join), so a poll stays cheap.
   #
   # @return [Hash] `{ refreshed_at:, compaction:, latest_reports:, operations:, schedules:,
-  #   cursor_entity:, scheduled_run:, relation_types:, relation_links:, active: }` (`active`: some job is
-  #   running, so the page polls faster; `relation_links`: RelationLinkDigest.line, the Dream State card's)
+  #   cursor_entity:, scheduled_run:, relation_types:, relation_links:, consolidation:, topic_labels:, active: }`
+  #   (`active`: some job is running, so the page polls faster; `relation_links`: RelationLinkDigest.line and
+  #   `consolidation`: KnowledgeConsolidationDigest.line, the Dream State card's; `topic_labels`: #topic_labels_snapshot)
   def cards
     data = {
       refreshed_at: Time.current,
@@ -35,7 +36,9 @@ class MaintenanceDashboardSnapshot
       cursor_entity: cursor_entity,
       scheduled_run: scheduled_run_snapshot,
       relation_types: relation_types_snapshot,
-      relation_links: RelationLinkDigest.line
+      relation_links: RelationLinkDigest.line,
+      consolidation: KnowledgeConsolidationDigest.line,
+      topic_labels: topic_labels_snapshot
     }
     data.merge(active: data.dig(:scheduled_run, :state).in?(%i[running stopping]) || data.dig(:compaction, :dream_state) == "running" ||
                        data.dig(:operations, :garbage_collection, :status) == "running" ||
@@ -58,6 +61,13 @@ class MaintenanceDashboardSnapshot
       unmapped_count: UnmappedRelationTypes.cached_count,
       verbs: RelationVerb.waiting_counts
     }
+  end
+
+  # The "Topic vocabulary" card (Dream State R4-1b): the labels per group and status, and the last count.
+  #
+  # @return [Hash] `{ counts: { ["theme", "adopted"] => 40, … }, counted_at: Time, nil }`
+  def topic_labels_snapshot
+    { counts: TopicLabel.group(:label_group, :status).count, counted_at: TopicLabel.maximum(:counted_at) }
   end
 
   # The "Run all scheduled jobs now" card (1.81.0): the switch's state, the latest run (its

@@ -1,0 +1,63 @@
+-# The Topic vocabulary (R4-1b): the aspects (fixed in code, no action), then the themes by status, each with its
+-# counts and, for a variant, the label it reads as. Themes take Rename…, Merge into…, Ignore and Restore
+-# (System::TopicLabelsController). After a refused Rename, `@offer` shows the Merge it points to.
+- scope = "system.topic_labels.index"
+- content_for :title, t("#{scope}.title")
+- content_for :page_header do
+  = ui_page_header(t("#{scope}.title"), subtitle: t("#{scope}.subtitle")) do
+    = link_to t("#{scope}.back"), system_jobs_path, class: "ui-btn", data: { testid: "topic-labels-back" }
+
+.system-page{ data: { testid: "topic-labels-page" } }
+  %p.system-hint{ data: { testid: "topic-labels-last-count" } }
+    = @counted_at ? t("#{scope}.last_count", time: l(@counted_at, format: :short)) : t("#{scope}.never_counted")
+  - if @offer
+    %section.ui-card#merge-offer{ "aria-labelledby": "merge-offer-title", data: { testid: "topic-label-merge-offer" } }
+      %h2.system-card__title#merge-offer-title= t("#{scope}.offer_title")
+      %p.system-hint= t("#{scope}.offer", form: params[:form].presence || @offer[:into].label, label: @offer[:label].label, into: @offer[:into].label)
+      = button_to t("#{scope}.offer_button", label: @offer[:label].label, into: @offer[:into].label), system_merge_topic_label_path(@offer[:label]),
+        method: :post, params: { into_id: @offer[:into].id }, class: "ui-btn ui-btn-primary", data: { testid: "btn-topic-label-merge-offer" }
+  - if @aspects.empty? && @themes.empty?
+    %p.system-hint{ data: { testid: "topic-labels-empty" } }= t("#{scope}.empty")
+  - else
+    %section.ui-card{ "aria-labelledby": "topic-aspects-title", data: { testid: "topic-aspects" } }
+      %h2.system-card__title#topic-aspects-title= t("#{scope}.aspects_title")
+      %p.system-hint= t("#{scope}.aspects_hint")
+      .system-table-wrap
+        %table.system-table
+          %thead
+            %tr
+              - %w[label counts].each do |column|
+                %th{ scope: "col" }= t("#{scope}.columns.#{column}")
+          %tbody
+            - @aspects.each do |label|
+              %tr{ data: { testid: "topic-label", key: label.key, status: label.status, group: "aspect" } }
+                %td.system-mono= label.label
+                %td= t("#{scope}.counts", uses: number_with_delimiter(label.uses), holders: number_with_delimiter(label.holders), projects: label.projects)
+
+    %section.ui-card{ "aria-labelledby": "topic-themes-title", data: { testid: "topic-themes" } }
+      %h2.system-card__title#topic-themes-title= t("#{scope}.themes_title")
+      %p.system-hint= t("#{scope}.themes_hint")
+      %datalist#topic-label-targets
+        - @targets.each do |form|
+          %option{ value: form }
+      - System::TopicLabelsController::STATUS_ORDER.each do |status|
+        - rows = @themes.fetch(status, [])
+        - table = capture do
+          - if rows.empty?
+            %p.system-hint= t("#{scope}.none")
+          - else
+            .system-table-wrap
+              %table.system-table{ data: { testid: "topic-themes-#{status}" } }
+                %thead
+                  %tr
+                    - %w[label counts canonical actions].each do |column|
+                      %th{ scope: "col" }= t("#{scope}.columns.#{column}")
+                %tbody
+                  = render partial: "system/topic_labels/theme_row", collection: rows, as: :label, locals: { scope: scope }
+        - if %w[variant ignored].include?(status)
+          %details.system-card__details{ data: { testid: "topic-themes-#{status}-details" } }
+            %summary= t("#{scope}.statuses.#{status}", count: rows.size)
+            = table
+        - else
+          %h3.system-card__title= t("#{scope}.statuses.#{status}", count: rows.size)
+          = table

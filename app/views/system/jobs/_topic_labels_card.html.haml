@@ -1,0 +1,17 @@
+-# Topic vocabulary (Dream State R4-1b): the labels per group and status, the last count, and the page.
+-# locals: data (MaintenanceDashboardSnapshot#topic_labels_snapshot)
+- scope = "system.topic_labels.card"
+- count = ->(group, status) { number_with_delimiter(data[:counts].fetch([ group, status ], 0)) }
+.ui-card.system-card--state{ data: { testid: "topic-labels-card" } }
+  .system-card__header
+    %h2.system-card__title= t("#{scope}.title")
+    %span.system-hint= t("#{scope}.hint")
+  .system-card__body
+    %p.system-hint{ data: { testid: "topic-labels-aspects" } }= t("#{scope}.aspects", adopted: count.call("aspect", "adopted"))
+    %p.system-hint{ data: { testid: "topic-labels-themes" } }
+      = t("#{scope}.themes", adopted: count.call("theme", "adopted"), counting: count.call("theme", "counting"),
+        variant: count.call("theme", "variant"), ignored: count.call("theme", "ignored"))
+    %p.system-hint{ data: { testid: "topic-labels-counted" } }
+      = data[:counted_at] ? t("#{scope}.last_count", time: l(data[:counted_at], format: :short)) : t("#{scope}.never_counted")
+  .system-actions
+    = link_to t("#{scope}.link"), system_topic_labels_path, class: "ui-btn", data: { testid: "topic-labels-link" }

@@ -50,6 +50,13 @@
         = "Last links written #{format_dashboard_time(relation_links[:at])}: #{relation_links[:summary].presence || '—'}#{relation_links[:undone] ? ' (undone)' : ''}."
         = link_to "Activity", system_activity_path, class: "system-link"
 
+    -# R4-1b: the newest knowledge consolidation pass (KnowledgeConsolidationDigest.line): its digest, what it
+    -# couldn't do included; its Undo is on Activity.
+    - if local_assigns[:consolidation]
+      %p.system-hint{ data: { testid: "compaction-consolidation" } }
+        = "Last topic labels pass #{consolidation[:at] ? format_dashboard_time(consolidation[:at]) : '(running)'}: #{consolidation[:summary].presence || '—'}#{consolidation[:undone] ? ' (undone)' : ''}."
+        = link_to "Activity", system_activity_path, class: "system-link"
+
     - if schedules["dream_state_compaction"].present?
       %p.system-hint
         Scheduled: #{schedules["dream_state_compaction"]}
