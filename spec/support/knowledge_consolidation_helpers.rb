@@ -54,6 +54,16 @@ module KnowledgeConsolidationHelpers
     TopicAssignment.create!(topic_label: row, column => target, source: source)
   end
 
+  # The state row a pass leaves on a fact it classified.
+  #
+  # @param fact [MemoryObservation]
+  # @param kind [String, nil]
+  # @return [ConsolidationFact]
+  def kc_kind!(fact, kind)
+    ConsolidationFact.find_or_initialize_by(memory_observation_id: fact.id)
+                     .tap { |state| state.update!(kind: kind, content_sha: KnowledgeConsolidation.sha(fact.content), classified_at: Time.current) }
+  end
+
   # @param angle [Float] radians
   # @return [Array<Float>] a unit vector in the first plane: two vectors' cosine distance is 1 - cos(their angle)
   def kc_vector(angle)
@@ -66,6 +76,15 @@ module KnowledgeConsolidationHelpers
   # @param distance [Float] a cosine distance from kc_vector(0)
   # @return [Float] the angle that gives it
   def kc_angle(distance) = Math.acos(1.0 - distance)
+
+  # Embeds a fact at a cosine distance from the ones placed at 0 (`:with_test_embeddings` specs).
+  #
+  # @param fact [MemoryObservation]
+  # @param distance [Float]
+  # @return [MemoryObservation]
+  def kc_place!(fact, distance)
+    fact.reload.tap { |row| EmbeddingService.instance.send(:store_vector, row, kc_vector(kc_angle(distance))) }.reload
+  end
 end
 
 RSpec::Matchers.define_negated_matcher :exclude, :include unless RSpec::Matchers.method_defined?(:exclude)

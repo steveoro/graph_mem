@@ -367,7 +367,18 @@ RSpec.describe AppSettings, type: :model do
       expect(described_class.review_policy_enabled?(:auto_apply_relationships)).to be(false)
       expect(described_class.review_policy_enabled?(:auto_apply_expired_validity)).to be(false)
       expect(described_class.review_policy_enabled?(:auto_apply_fact_supersede)).to be(false)
-      expect(described_class::REVIEW_NUMBERS.keys.map { |name| described_class.review_number(name) }).to eq([ 300, 40, 30, 0.9, 0.45, 0.9, 0.1, 2, 3, 3, 70, 100, 20 ])
+      expect(described_class::REVIEW_NUMBERS.keys.map { |name| described_class.review_number(name) }).to eq([ 300, 40, 30, 0.9, 0.45, 35, 0.9, 0.1, 2, 3, 3, 70, 100, 20 ])
+    end
+
+    # Dream State R4-2 (answer 46): the limit on themes too common to pair by.
+    it "defaults the common theme limit to 35%, refuses a value outside 10 to 100 and clamps one written past it" do
+      expect(described_class::REVIEW_NUMBERS.fetch("pairing_theme_max_percent")).to eq([ 35, 10..100 ])
+      [ 9, 101 ].each { |value| expect { described_class.pairing_theme_max_percent = value }.to raise_error(ActiveRecord::RecordInvalid) }
+
+      write_past_validation("pairing_theme_max_percent", 5)
+      expect(described_class.review_number(:pairing_theme_max_percent)).to eq(10)
+    ensure
+      described_class.where(var: "pairing_theme_max_percent").delete_all
     end
 
     # Dream State R3-2 (answers 14 and 28): the verb candidate bar, clamped like every review number.

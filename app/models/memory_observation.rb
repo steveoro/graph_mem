@@ -94,6 +94,12 @@ class MemoryObservation < ApplicationRecord
     status == ACTIVE_STATUS
   end
 
+  # @param other [MemoryObservation]
+  # @return [Boolean] written before `other` (the id decides between two of the same time)
+  def older_than?(other)
+    ([ created_at, id ] <=> [ other.created_at, other.id ]).negative?
+  end
+
   # @return [Array<String>] the entities the fact mentions besides its own and its project: its
   #   keyword path after its own entity (1.77.0, FactKeywords); [] while pending or without any
   def keyword_mentions

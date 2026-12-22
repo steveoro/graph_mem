@@ -389,6 +389,9 @@ en:
         fact_supersede_max_distance:
           label: "Source fact similarity distance"
           description: "How close (cosine distance) an observation must be to a source fact to be checked against it. Smaller is stricter."
+        pairing_theme_max_percent:
+          label: "Common theme limit for pairing (%)"
+          description: "With knowledge consolidation on, two facts that both have themes are checked against each other only when they share one (or are nearly the same text). A theme on more than this share of a project's labelled facts says little about any two of them, so it doesn't count there; the label itself stays everywhere else. Projects with fewer than 20 labelled facts have no limit. 100 turns the limit off."
         compaction_review_row_retention_days:
           label: "Review rows retention (days)"
           description: "Approved, dismissed and ignored review rows older than this are pruned with the scheduled jobs. Suggestions you dismissed stay suppressed; ignored ones may be proposed again. 0 uses the default (30)."

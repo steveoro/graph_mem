@@ -205,6 +205,10 @@ class AppSettings < RailsSettings::Base
   # candidate. Wider than the contradiction 0.35: a supersede usually differs in its key term.
   field :fact_supersede_max_distance, default: 0.45, type: :float,
         validates: { numericality: { greater_than_or_equal_to: 0.2, less_than_or_equal_to: 0.6 } }
+  # Dream State R4-2 (TopicLabels::Pairing; answer 46): a theme on more than this percent of a project's labelled
+  # facts doesn't count for pairing there. 100 is off. Only used with knowledge consolidation on.
+  field :pairing_theme_max_percent, default: 35, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 10, less_than_or_equal_to: 100 } }
   # Off by default; when on, only confident, unguarded, scoped rows of operator-confirmed facts.
   field :enable_auto_apply_fact_supersede, default: false, type: :boolean
   field :auto_apply_fact_supersede_min_confidence, default: 0.9, type: :float,
@@ -257,6 +261,7 @@ class AppSettings < RailsSettings::Base
     "review_expire_low_confidence_days" => [ 30, 7..365 ],
     "auto_apply_relationship_min_confidence" => [ 0.9, 0.8..1.0 ],
     "fact_supersede_max_distance" => [ 0.45, 0.2..0.6 ],
+    "pairing_theme_max_percent" => [ 35, 10..100 ],
     "auto_apply_fact_supersede_min_confidence" => [ 0.9, 0.8..0.99 ],
     "auto_apply_contradiction_max_distance" => [ 0.10, 0.02..0.15 ],
     "auto_apply_contradiction_max_tokens" => [ 2, 1..2 ],

@@ -29,6 +29,9 @@
 # negative word. A key-value change skips the keyword gate (the same key is the same subject); a
 # free-text one keeps it. The row is an ordinary contradiction row: which kind of pair it is gets
 # recomputed from the live texts (.value_change), never stored.
+#
+# Topic labels (Dream State R4-2, with knowledge consolidation on): a pair with a work log on either side is
+# skipped, and so is one the theme rule refuses (.themes_allow?), before it can become a pair or a fallback.
 class ContradictionDetector
   DEFAULT_MAX_DISTANCE = 0.35
   # The most a pair of facts that mention no entity may differ (cosine distance) and still be handed
@@ -73,8 +76,10 @@ class ContradictionDetector
     # @param max_distance [Float] cosine distance threshold (smaller = closer)
     # @param max_results [Integer] max pairs of each list
     # @param persist [Boolean] whether to create a MaintenanceReport (when there are contradiction pairs)
+    # @param pairing [TopicLabels::Pairing, nil] the theme rule, passed in by a caller that scans many
+    #   entities; built here by default (nil with knowledge consolidation off)
     # @return [Scan]
-    def scan(entity_id, max_distance: DEFAULT_MAX_DISTANCE, max_results: DEFAULT_MAX_RESULTS, persist: true)
+    def scan(entity_id, max_distance: DEFAULT_MAX_DISTANCE, max_results: DEFAULT_MAX_RESULTS, persist: true, pairing: nil)
       none = Scan.new(pairs: [], fallback: [])
       return none unless AppSettings.contradiction_detection_enabled? && EmbeddingService.vector_enabled?
 
@@ -82,7 +87,7 @@ class ContradictionDetector
       observations = load_observations(entity_ids)
       return none if observations.length < 2
 
-      found = find_contradiction_pairs(observations, max_distance, max_results)
+      found = find_contradiction_pairs(observations, max_distance, max_results, pairing || TopicLabels::Pairing.build)
       create_report(entity_id, found.pairs, max_distance) if persist && found.pairs.any?
       found
     end
@@ -184,8 +189,25 @@ class ContradictionDetector
       FactKeywords::TokenDiff.value_change(first.content, second.content)
     end
 
+    # Whether the theme rule (TopicLabels::Pairing, R4-2) lets two facts pair here: the newer one stands for
+    # the source fact. A key-value change always may: the same key is the same subject, as for the keyword gate.
+    #
+    # @param first [MemoryObservation] its entity loaded
+    # @param second [MemoryObservation]
+    # @param distance [Float, nil] their cosine distance
+    # @param pairing [TopicLabels::Pairing, nil] nil with knowledge consolidation off: every pair may
+    # @param change [Hash, nil] their .value_change, when the caller has it
+    # @return [Boolean]
+    def themes_allow?(first, second, distance:, pairing:, change: value_change(first, second))
+      return true if pairing.nil? || key_value?(change)
+
+      older, newer = first.older_than?(second) ? [ first, second ] : [ second, first ]
+      pairing.pairs?(newer, older, distance: distance)
+    end
+
     # The re-check behind review policies (1.85.0): whether two live observations would still make a
-    # contradiction row under the current rules. Both active, opposite polarity or a value change
+    # contradiction row under the current rules, but the theme rule (ReviewPolicies::ThemeCheck asks
+    # that one). Both active, opposite polarity or a value change
     # (1.92.0), not two dated events, and (with fact keywords on, except for a key-value change)
     # .pairable; pending keyword paths are computed first (no LLM call). The vector distance isn't
     # re-checked: an edit makes a new observation.
@@ -273,20 +295,27 @@ class ContradictionDetector
       end
     end
 
+    # @return [Set<Integer>] the ids of the work logs among them (never contradicted; R4-2)
+    def work_logs(observations)
+      KnowledgeConsolidation::Kinds.read(observations).select { |_id, kind| kind == KnowledgeConsolidation::Kinds::WORK_LOG }.keys.to_set
+    end
+
     # @return [Scan]
-    def find_contradiction_pairs(observations, max_distance, max_results)
+    def find_contradiction_pairs(observations, max_distance, max_results, pairing)
       pairs = []
       fallback = []
       entity_ids = observations.map(&:memory_entity_id).uniq
       by_id = observations.index_by(&:id)
       gate = keyword_gate?
+      logs = pairing ? work_logs(observations) : Set.new
+      pairing&.load(observations)
 
       # Query each anchor observation against the set of candidate embeddings.
       # For small N (same entity + 1-hop) this is simple and correct; it can be
       # optimized later if contradiction detection is run on large subgraphs.
       vectors = anchor_vectors(observations)
       observations.each do |anchor|
-        next if anchor.embedded_at.blank?
+        next if anchor.embedded_at.blank? || logs.include?(anchor.id)
 
         vector = vectors[anchor.id]
         next unless vector
@@ -300,6 +329,8 @@ class ContradictionDetector
           next if dated_events?(anchor.content, candidate.content)
 
           distance = candidate[:vec_distance].to_f
+          next if pairing && (other.nil? || logs.include?(other.id) || !themes_allow?(anchor, other, distance: distance, pairing: pairing, change: change))
+
           comparison = nil
           # A key-value change is the same subject by construction: no keyword gate (1.92.0).
           if gate && !key_value?(change)

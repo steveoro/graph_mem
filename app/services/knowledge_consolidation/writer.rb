@@ -37,7 +37,7 @@ module KnowledgeConsolidation
     def write!(batch, answer)
       ActiveRecord::Base.transaction do
         current = current_items(batch)
-        fixes = batch.facts ? FactResolution.where(fix_observation_id: current.keys, source: %w[agent operator]).pluck(:fix_observation_id).to_set : Set.new
+        fixes = batch.facts ? FactResolution.stated.where(fix_observation_id: current.keys).pluck(:fix_observation_id).to_set : Set.new
         current.each_value do |item|
           entry = answer.entries[item.id]
           next attempt(batch, item) unless entry

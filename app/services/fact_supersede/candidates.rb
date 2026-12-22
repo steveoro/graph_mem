@@ -17,7 +17,9 @@ module FactSupersede
   #   computed first when pending. Since 1.82.0 only a same-subject candidate the fact covers is
   #   boosted (SHARED_BOOST, STRONG_BOOST with a different detail); the answer is kept on the
   #   candidate (never in the row's signals), and Proposals seeds an unjudged row only for the same
-  #   fact with a different detail.
+  #   fact with a different detail;
+  # - themes (Dream State R4-2, with knowledge consolidation on): a candidate the theme rule doesn't
+  #   let the fact pair with (TopicLabels::Pairing) is `subject: :unrelated`, whatever the keywords say.
   #
   #   result = FactSupersede::Candidates.call(fact, terms: ["fast-mcp"])
   #   result.candidates.first # => #<struct Candidate observation=…, score=0.6, term="fast-mcp", scoped=true, …>
@@ -42,16 +44,19 @@ module FactSupersede
     # @param terms [Array<String>] more terms (the MCP tool's `terms`)
     # @param limit [Integer] 1-MAX_LIMIT
     # @param include_inactive [Boolean] list inactive rows too (for viewing only)
+    # @param pairing [TopicLabels::Pairing, nil] the theme rule, passed in by a caller that loops over
+    #   facts; built here by default (nil with knowledge consolidation off)
     # @return [Result] empty when `fact` is not a source fact
-    def self.call(fact, query: nil, terms: [], limit: DEFAULT_LIMIT, include_inactive: false)
-      new(fact, query: query, terms: terms, limit: limit, include_inactive: include_inactive).call
+    def self.call(fact, query: nil, terms: [], limit: DEFAULT_LIMIT, include_inactive: false, pairing: nil)
+      new(fact, query: query, terms: terms, limit: limit, include_inactive: include_inactive, pairing: pairing).call
     end
 
-    def initialize(fact, query:, terms:, limit:, include_inactive:)
+    def initialize(fact, query:, terms:, limit:, include_inactive:, pairing: nil)
       @fact = fact
       @terms = SourceFact.normalize_terms([ query, *terms, *fact.replaces_terms ])
       @limit = limit.to_i.clamp(1, MAX_LIMIT)
       @include_inactive = include_inactive
+      @pairing = pairing
     end
 
     # @return [Result]
@@ -65,6 +70,8 @@ module FactSupersede
       observations = scope.where(id: ids).includes(:memory_entity).to_a
       @keywords = AppSettings.fact_keywords_enabled?
       FactKeywords.ensure!(observations + [ @fact ]) if @keywords
+      @pairing ||= TopicLabels::Pairing.build
+      @pairing&.load(observations + [ @fact ])
       candidates = observations.map { |observation| candidate(observation, distances, hits) }
       candidates = candidates.sort_by { |entry| [ -entry.score, entry.observation.id ] }.first(@limit)
       Result.new(candidates: candidates, terms: @terms, vector: vector_usable?, project_id: @project_id)
@@ -80,9 +87,15 @@ module FactSupersede
       comparison = keyword_comparison(observation)
       score += boost(comparison)
       Candidate.new(observation: observation, score: [ score, MAX_SCORE ].min.round(3), distance: distance, term: hits[observation.id],
-                    polarity_flip: flip, scoped: scoped_entity?(observation.memory_entity), subject: candidate_subject(comparison),
+                    polarity_flip: flip, scoped: scoped_entity?(observation.memory_entity),
+                    subject: themes_apart?(observation, distance) ? :unrelated : candidate_subject(comparison),
                     shared_keywords: comparison&.shared, strong: comparison&.strong, level: comparison&.level,
                     same_fact: comparison&.same_fact_different_detail?)
+    end
+
+    # R4-2: both facts have themes and the theme rule doesn't let them pair.
+    def themes_apart?(observation, distance)
+      !@pairing.nil? && !@pairing.pairs?(@fact, observation, distance: distance)
     end
 
     # The candidate's subject. Unrelated by entity mentions or, since 1.96.1, by LLM words
