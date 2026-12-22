@@ -11,9 +11,9 @@
 > "Answers" says what became of each earlier answer.
 >
 > Eight PRs: R4-0 measures again, for labels, on a copy (no release); R4-1a and R4-1b shipped as 1.101.0; R4-1c
-> (labels in exports, format v3) and R4-2 (pairs facts by a shared theme) ship as 1.101.1; R4-3a (retrieval by topic and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the
-> adoption-eval check) ship together as 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`;
-> each kickoff rechecks them.
+> (labels in exports, format v3) and R4-2 (pairs facts by a shared theme) ship as 1.101.1; R4-3a (retrieval by topic
+> and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the adoption-eval check) ship together as
+> 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`; each kickoff rechecks them.
 >
 > **Approved on 2026-12-17:** A1 (the tables, with exports carrying labels), A2 (the read-side wording), A5 (the MCP
 > changes, with `graph_write`'s `topics`, `search`'s label lookup and answer 33's two outputs) and A8 (the
