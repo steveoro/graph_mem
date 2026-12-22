@@ -9,6 +9,7 @@
   explore_read_only_value: (!can_write?).to_s, explore_scope_value: @explore[:scope],
   explore_entity_id_value: @explore[:entity_id], explore_project_id_value: @explore[:project_id],
   explore_ids_value: @explore[:ids], explore_depth_value: @explore[:depth], explore_include_ended_value: @explore[:include_ended].to_s,
+  explore_topic_value: @explore[:topic], explore_topic_mode_value: @explore[:topic_mode],
   explore_panel_url_value: entity_panel_path(id: "ENTITY_ID"),
   explore_new_relation_url_value: (new_explore_relation_path(from_id: "FROM", to_id: "TO") if can_write?),
   explore_new_move_url_value: (new_explore_move_path(node_id: "NODE", parent_id: "PARENT") if can_write?),
@@ -49,6 +50,21 @@
         %option{ value: "" }= t("explore.toolbar.all_relations")
         - @relation_type_options.each do |type|
           %option{ value: type }= type
+    -# R4-1b: a topic label in use (by group), highlighted (own solid, inherited dashed, on a fact dotted; the rest
+    -# dimmed) or filtered (only those entities and their part_of ancestors in the view).
+    .explore-toolbar__group{ title: t("explore.toolbar.topic_hint") }
+      %label.explore-toolbar__label{ for: "explore-topic-filter" }= t("explore.toolbar.topic")
+      %select#explore-topic-filter.ui-input{ data: { explore_target: "topicFilter", action: "change->explore#changeTopic", testid: "explore-topic-filter" } }
+        %option{ value: "" }= t("explore.toolbar.no_topic")
+        - @topic_options.sort.each do |group, labels|
+          %optgroup{ label: t("explore.labels.groups.#{group}") }
+            - labels.each do |label|
+              %option{ value: label.id, selected: label.id == @explore[:topic] }= label.label
+    .explore-toolbar__group{ title: t("explore.toolbar.topic_hint") }
+      %label.explore-toolbar__label{ for: "explore-topic-mode" }= t("explore.toolbar.topic_mode")
+      %select#explore-topic-mode.ui-input{ data: { explore_target: "topicMode", action: "change->explore#changeTopic", testid: "explore-topic-mode" } }
+        - %w[highlight filter].each do |mode|
+          %option{ value: mode, selected: mode == @explore[:topic_mode] }= t("explore.toolbar.#{mode}")
     -# R2-3: ended relations are left out of the graph unless asked for; then drawn dashed.
     %label.explore-toolbar__toggle{ title: t("explore.toolbar.show_ended_hint") }
       %input#explore-show-ended{ type: "checkbox", checked: @explore[:include_ended],

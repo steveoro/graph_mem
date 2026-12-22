@@ -24,6 +24,7 @@
   - if can_write?
     = render "entities/edit_entity", entity: entity, root: root, state: state
     = render "entities/entity_actions", entity: entity, root: root
+  = render "entities/topic_labels", panel: panel
 
   %section.entity-panel__section{ data: { testid: "entity-panel-observations" } }
     %h3.entity-panel__heading= t("entity_panel.observations")
@@ -33,7 +34,8 @@
       %p.entity-panel__empty= t("entity_panel.no_observations")
     - else
       %ul.entity-panel__list
-        = render partial: "entities/observation", collection: panel.observations, locals: { state: state, focus: panel.focus }
+        = render partial: "entities/observation", collection: panel.observations,
+          locals: { state: state, focus: panel.focus, fact_labels: panel.fact_topic_labels }
     .entity-panel__pager
       - if panel.page > 1
         = link_to t("search.results.previous"), entity_panel_path(entity, page: panel.page - 1, obsolete: (panel.include_obsolete ? "1" : nil))

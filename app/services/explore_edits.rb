@@ -15,6 +15,7 @@ class ExploreEdits
   include ExploreEdits::Observations
   include ExploreEdits::Relations
   include ExploreEdits::Proposals
+  include ExploreEdits::Labels
 
   ROOT_RENAME_ONLY = "Project roots can only be renamed."
   ROOT_MOVE = "Project roots can't be moved."

@@ -64,6 +64,13 @@ class TopicLabelMatch
   # @return [TopicLabel, nil] the row with that key, whatever its status
   def label_for_key(key) = @by_key[key]
 
+  # @param id [Integer]
+  # @return [TopicLabel, nil] the row with that id, whatever its status
+  def label(id) = @labels[id]
+
+  # @return [Array<TopicLabel>] every row of the vocabulary as read at the last reload
+  def labels = @labels.values
+
   # @param theme [String] a clean theme
   # @return [Result, nil] nil when the theme lands on an ignored label (dropped)
   def map(theme)
@@ -145,8 +152,10 @@ class TopicLabelMatch
     folded.sort_by { |label, uses| [ -uses, label.label ] }.first(limit).map { |label, uses| [ label.label, uses ] }
   end
 
-  private
-
+  # Also the vocabulary's growth fold (TopicLabelCount, R4-1b): a counting theme is never adopted, so it never
+  # finds itself.
+  #
+  # @param theme [String] a clean theme
   # @return [TopicLabel, nil] the adopted theme within the distance and the margin (cloud-safe ones only in a
   #   cloud-capable project); nil without vectors
   def nearest(theme)
@@ -163,7 +172,16 @@ class TopicLabelMatch
     second.nil? || second - best_distance >= VARIANT_MARGIN ? best : nil
   end
 
-  # @return [Array<Float>, nil] the label's framed vector, cached by model and text; nil once the service failed
+  # @param left [Array<Float>]
+  # @param right [Array<Float>]
+  # @return [Float] their cosine distance
+  def distance(left, right)
+    norm = Math.sqrt(left.sum { |a| a * a }) * Math.sqrt(right.sum { |b| b * b })
+    norm.zero? ? 1.0 : 1.0 - (left.zip(right).sum { |a, b| a * b } / norm)
+  end
+
+  # @param form [String] a label's form
+  # @return [Array<Float>, nil] its framed vector, cached by model and text; nil once the service failed
   def vector(form)
     return @vectors[form] if @vectors.key?(form)
     return nil if @offline || !EmbeddingService.vector_enabled?
@@ -175,10 +193,7 @@ class TopicLabelMatch
     @vectors[form] = found.presence
   end
 
-  def distance(left, right)
-    norm = Math.sqrt(left.sum { |a| a * a }) * Math.sqrt(right.sum { |b| b * b })
-    norm.zero? ? 1.0 : 1.0 - (left.zip(right).sum { |a, b| a * b } / norm)
-  end
+  private
 
   # One dictionary for the union of the listed labels' own projects (Llm::Anonymizer::Dictionary.build); nil
   # when it can't be built (then no label but a seed is listed in a cloud-capable prompt).

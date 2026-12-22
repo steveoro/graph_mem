@@ -102,11 +102,15 @@ Rails.application.routes.draw do
   namespace :explore do
     resources :entities, only: [ :update ] do
       post :propose_deletion, on: :member
+      # R4-1b: the panel's topic labels, and Relabel.
+      post :relabel, on: :member, to: "topic_labels#relabel"
       resources :observations, only: [ :create ]
+      resources :topic_labels, only: [ :create, :destroy ]
     end
     resources :observations, only: [ :update ] do
       post :retire, on: :member
       post :fact, on: :member
+      resources :topic_labels, only: [ :create, :destroy ]
     end
     resources :relations, only: [ :new, :create, :destroy ] do
       post :end_relation, on: :member
@@ -226,6 +230,12 @@ Rails.application.routes.draw do
     end
     # R3-3a: Remove on the list of the last pass's edges (a revert, like Explore's Remove).
     delete "jobs/relation_types/links/:id", to: "relation_verbs#remove_link", as: :relation_link
+    # R4-1b: the Topic vocabulary (Rename, Merge into, Ignore, Restore; themes only).
+    get "jobs/topic_labels", to: "topic_labels#index", as: :topic_labels
+    patch "jobs/topic_labels/:id", to: "topic_labels#rename", as: :topic_label
+    %w[merge ignore restore].each do |action|
+      post "jobs/topic_labels/:id/#{action}", to: "topic_labels##{action}", as: :"#{action}_topic_label"
+    end
   end
   # Mission Control (System › Queue). Its base controller is System::QueueDashboardController.
   mount MissionControl::Jobs::Engine, at: "/system/queue"

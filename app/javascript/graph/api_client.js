@@ -3,7 +3,9 @@
 export class GraphApiClient {
   // scope: root | full | project | entity | search. Returns { elements, options[, truncated, total] }.
   // includeEnded: ended relations too (R2-3), drawn dashed; left out otherwise.
-  async fetchGraphData({ scope = 'root', entityId = null, projectId = null, ids = null, depth = 1, includeEnded = false } = {}) {
+  // topic, topicMode (R4-1b): a label id; nodes carrying it get topic_match, and "filter" keeps only those.
+  async fetchGraphData({ scope = 'root', entityId = null, projectId = null, ids = null, depth = 1, includeEnded = false,
+                         topic = null, topicMode = 'highlight' } = {}) {
     const params = new URLSearchParams();
 
     if (scope === 'search' && ids) {
@@ -17,6 +19,10 @@ export class GraphApiClient {
       params.set('root_only', 'true');
     }
     if (includeEnded) params.set('include_ended', '1');
+    if (topic) {
+      params.set('topic', topic);
+      params.set('topic_mode', topicMode === 'filter' ? 'filter' : 'highlight');
+    }
 
     const query = params.toString();
     const response = await fetch('/api/v1/graph_data' + (query ? '?' + query : ''), {

@@ -1,0 +1,84 @@
+en:
+  system:
+    topic_labels:
+      card:
+        title: "Topic vocabulary"
+        hint: "The labels the knowledge consolidation pass gives facts and entities."
+        aspects: "Aspects: %{adopted} (a closed list)"
+        themes: "Themes: %{adopted} adopted · %{counting} counting · %{variant} variants · %{ignored} ignored"
+        last_count: "Last count %{time}."
+        never_counted: "Not counted yet: the first knowledge consolidation pass counts them."
+        link: "Topic vocabulary"
+      index:
+        title: "Topic vocabulary"
+        subtitle: "Each consolidation pass recounts the labels, adopts a theme used often enough and folds near forms into it. Rename, merge or ignore a theme here: every fact and entity reads the change at once."
+        back: "Back to Background jobs"
+        last_count: "Last count %{time}."
+        never_counted: "Not counted yet: the counts come with the first knowledge consolidation pass."
+        empty: "No label yet: the seed (16 aspects, 32 themes) is written by the first knowledge consolidation pass."
+        aspects_title: "Aspects"
+        aspects_hint: "What kind of knowledge a fact holds or what an entity is for. A closed list, fixed in code: no action changes it."
+        themes_title: "Themes"
+        themes_hint: "What a fact or an entity is about. A theme is adopted at 10 uses from 3 holders in 2 projects, or written by you; a variant reads as its canonical label everywhere; an ignored one is never read."
+        statuses:
+          adopted:
+            one: "Adopted (1)"
+            other: "Adopted (%{count})"
+          counting:
+            one: "Counting (1)"
+            other: "Counting (%{count})"
+          variant:
+            one: "Variants (1)"
+            other: "Variants (%{count})"
+          ignored:
+            one: "Ignored (1)"
+            other: "Ignored (%{count})"
+        none: "None."
+        columns:
+          label: "Label"
+          counts: "Counts"
+          canonical: "Reads as"
+          actions: "Actions"
+        counts: "%{uses} · %{holders} · %{projects}"
+        uses:
+          one: "%{n} use"
+          other: "%{n} uses"
+        holders:
+          one: "%{n} holder"
+          other: "%{n} holders"
+        projects:
+          one: "%{n} project"
+          other: "%{n} projects"
+        sources:
+          seed: "seed"
+          learned: "learned"
+          agent: "agent"
+          operator: "yours"
+        decided: "Decided %{time} by %{actor}."
+        rename: "Rename…"
+        rename_label: "New form of %{label}"
+        rename_button: "Rename"
+        merge: "Merge into…"
+        merge_label: "Label to merge %{label} into"
+        merge_button: "Merge"
+        ignore: "Ignore"
+        ignore_confirm: "Ignore %{label}? It is never offered, mapped onto or read again until you restore it; its assignments stay, hidden."
+        restore: "Restore"
+        offer_title: "Merge instead?"
+        offer: "%{form} is a name of %{into}. Merge %{label} into %{into}: both names then read as %{into}."
+        offer_button: "Merge %{label} into %{into}"
+      decision:
+        renamed: "Renamed: every fact and entity now reads %{label}."
+        swapped: "Renamed back: every fact and entity now reads %{label}, and the other form stays a name for it."
+        unchanged: "Nothing changed: %{label} already has that form."
+        bad_form: "\"%{form}\" is not a label: 1-40 characters, with a letter and no | , or ;."
+        taken: "\"%{form}\" is already a name of %{other}. Merge %{label} into it instead (below)."
+        merged: "%{label} is now a variant of %{into}: it reads as %{into} everywhere."
+        unknown_target: "No label is called that: pick one from the list."
+        other_group: "A label merges only into a label of its own group."
+        own_variant: "%{label} can't be merged into one of its own variants."
+        ignored_target: "%{into} is ignored: restore it first, or merge into another label."
+        ignored: "%{label} is ignored: never offered, mapped onto or read. Restore brings it back."
+        restored: "%{label} is back, and no pass folds it into another label again."
+        aspect: "Aspects are fixed in code: they can't be renamed, merged or ignored."
+        wrong_status: "%{label} changed meanwhile: nothing was done."

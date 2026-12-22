@@ -1456,6 +1456,23 @@ paths:
         schema:
           type: boolean
           default: false
+      - name: topic
+        in: query
+        required: false
+        description: A topic label's id or name (a variant reads as its canonical label; an ignored or unknown one
+          is a 422). Each node that carries it gets topic_match "own", "inherited" (from a part_of ancestor) or
+          "facts" (one of its active facts carries it), and the body adds topic (Explore's Topic select)
+        schema:
+          type: string
+      - name: topic_mode
+        in: query
+        required: false
+        description: With topic, highlight (default, every node of the view) or filter (only the nodes that carry
+          it and their part_of ancestors in the view)
+        schema:
+          type: string
+          enum: [highlight, filter]
+          default: highlight
       responses:
         '200':
           description: Graph elements (nodes + edges)
@@ -1479,6 +1496,22 @@ paths:
                   total_is_minimum:
                     type: boolean
                     description: Present (true) only on a capped neighbourhood (entity_id), which stops reading at the cap
+                  topic:
+                    type: object
+                    description: Present only with topic, the label as read, the mode and how many nodes carry it
+                    properties:
+                      id:
+                        type: integer
+                      label:
+                        type: string
+                      group:
+                        type: string
+                        enum: [aspect, theme]
+                      mode:
+                        type: string
+                        enum: [highlight, filter]
+                      matched:
+                        type: integer
         '404':
           description: Referenced entity not found
           content:
@@ -1486,7 +1519,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/error_response"
         '422':
-          description: Invalid ids, depth or project_id
+          description: Invalid ids, depth, project_id, topic or topic_mode
           content:
             application/json:
               schema:

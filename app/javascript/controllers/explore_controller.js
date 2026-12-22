@@ -13,6 +13,16 @@ import { submitTurboForm } from "lib/turbo_form"
 // Explore's own style; cytoscape_config.js is shared with the MCP Apps view, which has its own.
 const ENDED_EDGE_STYLE = { selector: "edge[status = 'ended']", style: { "line-style": "dashed", "opacity": 0.6 } }
 
+// R4-1b: the Topic select's ring (own solid, inherited dashed, only on a fact dotted) and Highlight's dimming.
+const TOPIC_RING = { "border-color": "#0ea5e9", "border-opacity": 1 }
+const TOPIC_STYLES = [
+  { selector: "node.topic-own", style: { ...TOPIC_RING, "border-width": 5, "border-style": "solid" } },
+  { selector: "node.topic-inherited", style: { ...TOPIC_RING, "border-width": 5, "border-style": "dashed" } },
+  { selector: "node.topic-facts", style: { ...TOPIC_RING, "border-width": 4, "border-style": "dotted" } },
+  { selector: ".topic-dim", style: { "opacity": 0.25 } }
+]
+const TOPIC_MATCHES = { own: "topic-own", inherited: "topic-inherited", facts: "topic-facts" }
+
 const LAYOUTS = {
   cose: LAYOUT_OPTIONS,
   breadthfirst: { name: "breadthfirst", directed: true, padding: 30, spacingFactor: 1.2, animate: false },
@@ -34,7 +44,7 @@ Turbo.StreamActions.graph_changed = function () {
 }
 
 // Explore's canvas (UI-4b): owns the Cytoscape instance (`this.cy`, public: the system specs drive
-// it), the toolbar's scope, layout, depth, filters and "Show ended relations", and the entity panel frame. The current
+// it), the toolbar's scope, layout, depth, filters, "Show ended relations" and topic (R4-1b), and the entity panel frame. The current
 // scope is written to the URL with history.replaceState, so a reload lands on the same view.
 //
 // Events: dispatches `entity:selected` ({ id }) when a node is selected; `graph:changed` (from
@@ -42,10 +52,11 @@ Turbo.StreamActions.graph_changed = function () {
 //
 // Connects to data-controller="explore"
 export default class extends Controller {
-  static targets = ["canvas", "panel", "status", "scope", "layout", "depth", "typeFilter", "relationFilter", "showEnded"]
+  static targets = ["canvas", "panel", "status", "scope", "layout", "depth", "typeFilter", "relationFilter", "showEnded", "topicFilter", "topicMode"]
   static values = {
     readOnly: Boolean, scope: { type: String, default: "root" }, entityId: Number, projectId: Number,
     ids: String, depth: { type: Number, default: 1 }, includeEnded: Boolean, panelUrl: String,
+    topic: Number, topicMode: { type: String, default: "highlight" },
     // Operator only (absent for the guest): URL templates for the dialogs and Remove relation.
     newRelationUrl: String, newMoveUrl: String, newMergeUrl: String, relationUrl: String
   }
@@ -107,6 +118,13 @@ export default class extends Controller {
   // Show ended relations: refetch the scope with or without them.
   toggleEnded() {
     this.includeEndedValue = this.showEndedTarget.checked
+    this.load()
+  }
+
+  // Topic and its mode (R4-1b): refetch the scope with the label, which the server marks or filters.
+  changeTopic() {
+    this.topicValue = Number(this.topicFilterTarget.value) || 0
+    this.topicModeValue = this.hasTopicModeTarget && this.topicModeTarget.value === "filter" ? "filter" : "highlight"
     this.load()
   }
 
@@ -180,6 +198,7 @@ export default class extends Controller {
     })
     selected.forEach((id) => this.cy.$id(id).select())
     this.applyFilters()
+    this.#applyTopic(data)
     this.#showTruncation(data)
   }
 
@@ -190,7 +209,8 @@ export default class extends Controller {
     try {
       const data = await this.api.fetchGraphData({
         scope: this.scopeValue, entityId: this.entityIdValue || null, projectId: this.projectIdValue || null,
-        ids: this.idsValue || null, depth: this.depthValue, includeEnded: this.includeEndedValue
+        ids: this.idsValue || null, depth: this.depthValue, includeEnded: this.includeEndedValue,
+        topic: this.topicValue || null, topicMode: this.topicModeValue
       })
       return ticket === this.requestSeq ? data : null
     } catch (error) {
@@ -205,12 +225,32 @@ export default class extends Controller {
     this.tooltip.hide()
     this.contextMenu.hide()
     this.cy?.destroy()
-    this.cy = cytoscape({ container: this.canvasTarget, elements: data.elements, style: [...GRAPH_STYLES, ENDED_EDGE_STYLE], layout: { name: "preset" } })
+    this.cy = cytoscape({ container: this.canvasTarget, elements: data.elements, style: [...GRAPH_STYLES, ENDED_EDGE_STYLE, ...TOPIC_STYLES], layout: { name: "preset" } })
     this.#bindEvents()
     this.dragDrop?.initialize(this.cy, this.canvasTarget)
     this.#runLayout(this.cy.elements())
     this.applyFilters()
+    this.#applyTopic(data)
     this.#showTruncation(data)
+  }
+
+  // Rings the nodes the server marked with topic_match; with Highlight, dims the others and their edges.
+  #applyTopic(data) {
+    if (!this.cy) return
+    const topic = data?.topic
+    this.cy.batch(() => {
+      this.cy.elements().removeClass("topic-own topic-inherited topic-facts topic-dim")
+      if (!topic) return
+      const highlight = topic.mode !== "filter"
+      this.cy.nodes().forEach((node) => {
+        const ring = TOPIC_MATCHES[node.data("topic_match")]
+        if (ring) node.addClass(ring)
+        else if (highlight) node.addClass("topic-dim")
+      })
+      if (highlight) this.cy.edges().forEach((edge) => { if (edge.source().hasClass("topic-dim") || edge.target().hasClass("topic-dim")) edge.addClass("topic-dim") })
+    })
+    const count = Number(topic?.matched || 0).toLocaleString("en-US")
+    if (topic) this.#setStatus(`${count} ${count === "1" ? "entity carries" : "entities carry"} \u201c${topic.label}\u201d (own, inherited or on a fact).`)
   }
 
   #runLayout(elements) {
@@ -297,6 +337,8 @@ export default class extends Controller {
     }
     if (this.hasDepthTarget) this.depthTarget.value = String(this.depthValue)
     if (this.hasShowEndedTarget) this.showEndedTarget.checked = this.includeEndedValue
+    if (this.hasTopicFilterTarget) this.topicFilterTarget.value = this.topicValue ? String(this.topicValue) : ""
+    if (this.hasTopicModeTarget) this.topicModeTarget.value = this.topicModeValue
   }
 
   #writeUrl() {
@@ -309,6 +351,10 @@ export default class extends Controller {
     }
     if (this.scopeValue === "search" && this.idsValue) params.set("ids", this.idsValue)
     if (this.includeEndedValue) params.set("ended", "1")
+    if (this.topicValue) {
+      params.set("topic", this.topicValue)
+      if (this.topicModeValue === "filter") params.set("topic_mode", "filter")
+    }
     const query = params.toString()
     window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : ""))
   }

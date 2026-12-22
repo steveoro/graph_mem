@@ -1,0 +1,10 @@
+-# R4-1b: add a topic label (a name from the vocabulary, or a new theme) to an entity or a fact.
+-# locals: url (the create path), field_id, testid
+%details.entity-panel__edit{ data: { testid: testid } }
+  %summary= t("explore.labels.add")
+  = form_with url: url, method: :post, class: "entity-panel__form", data: { turbo_stream: true } do
+    %label.ui-label{ for: field_id }= t("explore.labels.name")
+    = text_field_tag :name, nil, id: field_id, class: "ui-input", required: true, maxlength: TopicLabel::MAX_LENGTH, list: "topic-label-choices",
+      autocomplete: "off"
+    %p.entity-panel__meta= t("explore.labels.name_hint")
+    = submit_tag t("explore.labels.add_button"), class: "ui-btn ui-btn-primary", name: nil, data: { testid: "#{testid}-submit" }

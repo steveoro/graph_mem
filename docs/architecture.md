@@ -424,11 +424,12 @@ one). One row per (from, to, type), active or ended; no default scope.
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
-## Topic labels and knowledge consolidation (Dream State R4-1a)
+## Topic labels and knowledge consolidation (Dream State R4-1a, R4-1b)
 
 Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
 [dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row, an export or an MCP
-payload yet: R4-1a writes labels, the read side comes with R4-1b and R4-3.
+payload yet: R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, and the MCP read
+side comes with R4-3.
 
 - **Tables** (outside the graph tables, so no graph_mem-sql format change): `topic_labels` (the vocabulary:
   `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
@@ -446,6 +447,21 @@ payload yet: R4-1a writes labels, the read side comes with R4-1b and R4-3.
   `FactKeywordsJob`), runs `KnowledgeConsolidation::Pass`: per project, `Labeller` builds the batches and
   prompts, `Llm::Router` task `:consolidation` answers, `Answer` parses strictly, `Writer` replaces the pass's
   own assignments in one short transaction per batch. One `dream.consolidation` change set per pass.
+- **The count** (R4-1b): `TopicLabelCount`, the pass's last step, writes each label's uses, holders, projects and
+  `own_project_ids` with `update_columns` (no audit row, no change set), adopts counting themes at
+  `ADOPT_USES`/`ADOPT_HOLDERS`/`ADOPT_PROJECTS` (10/3/2) unless the anonymizer's dictionary masks them in an own
+  project, and folds a counting theme into an adopted one within `LABEL_SHARE_DISTANCE` and `VARIANT_MARGIN`
+  (`TopicLabelMatch#nearest`). A fold changes only the label row: assignments keep their `topic_label_id` and
+  read through `variant_of`.
+- **Inheritance** (R4-1b): `TopicLabels::Effective` computes on read, never stores, what an entity or a fact
+  carries: own labels (the strongest source per label, variants folded, ignored dropped) plus each `part_of`
+  ancestor's, from the nearest carrier (`Entry#from`), walking active `part_of` edges level by level with a
+  visited set. `#matches` tells own, inherited and fact-only holders apart for `GET /api/v1/graph_data`'s
+  `topic` (Explore's Topic select).
+- **Curation** (R4-1b): `TopicLabelDecision` (Rename, Merge, Ignore, Restore on themes; aspects refused) behind
+  `System::TopicLabelsController`; the decisions stamp `decided_by`/`decided_at` on the label row and touch no
+  assignment. The operator's own labels on Explore go through `ExploreEdits::Labels` (`explore.topic_label`
+  change sets).
 
 ## Review queue: classification, limits and policies (UI-5a)
 

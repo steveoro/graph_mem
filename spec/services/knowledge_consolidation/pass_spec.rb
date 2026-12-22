@@ -103,6 +103,22 @@ RSpec.describe KnowledgeConsolidation::Pass do
     expect(provider.calls.size).to eq(1)
     expect(ConsolidationFact.count).to eq(20)
     expect(report.data["stopped"]).to eq("stop requested")
+    expect(report.data["growth"]).to be_nil
+  end
+
+  # R4-1b, step 5: the vocabulary's count runs last, with no LLM call, and the digest names what it adopted.
+  it "counts the vocabulary last and names its adoptions in the digest" do
+    shop = fs_project!("SynthShop")
+    holders = [ billing, fs_member!(app, "SynthLedger"), fs_member!(shop, "SynthCart") ]
+    Array.new(10) { |index| kc_assign!(fs_observe!(holders[index % 3], "Retries number #{index}."), "retry policy", source: "agent") }
+    kc_enable!(projects: "SynthApp")
+
+    report = run_pass
+
+    expect(provider.calls.size).to eq(2)
+    expect(report.data["growth"]).to include("adopted" => [ "retry policy" ], "folded" => [])
+    expect(report.data["digest"]).to include("themes adopted: 1, folded: 0")
+    expect(TopicLabel.find_by!(key: "retry policy")).to have_attributes(status: "adopted", uses: 10, holders: 3, projects: 2)
   end
 
   it "ends after 3 batches in a row with no answer, writing nothing" do

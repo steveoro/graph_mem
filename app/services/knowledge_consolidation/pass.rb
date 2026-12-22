@@ -2,7 +2,9 @@
 
 module KnowledgeConsolidation
   # One knowledge consolidation pass (docs/plans/knowledge-consolidation-plan.md item 8): the seed, then one
-  # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches.
+  # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches;
+  # last (R4-1b, step 5, no LLM call) the vocabulary's count, adoptions and folds (TopicLabelCount), unless a stop
+  # was requested.
   # One `dream.consolidation` change set for the whole pass, actor `knowledge_consolidation:<report id>`; its
   # counts go to an internal MaintenanceReport (`knowledge_consolidation_run`). Between LLM calls it checks
   # CooperativeStop and reports StepProgress; it stops after CALLS_PER_RUN calls, and after EMPTY_BATCHES batches
@@ -40,6 +42,7 @@ module KnowledgeConsolidation
           context.id && ChangeSet.find(context.id).update_columns(summary: summary.truncate(255))
         end
       end
+      @growth = TopicLabelCount.call unless CooperativeStop.requested?
       finish
     end
 
@@ -119,7 +122,8 @@ module KnowledgeConsolidation
 
     def finish
       data = @report.data.merge("finished_at" => Time.current.iso8601, "calls" => @calls, "stopped" => @stopped, "summary" => summary,
-                                "projects" => @projects, "skipped" => @skipped, "counts" => @counts.to_h, "digest" => digest)
+                                "projects" => @projects, "skipped" => @skipped, "counts" => @counts.to_h, "growth" => @growth,
+                                "digest" => digest)
       @report.update!(data: data)
       @report
     end
@@ -128,8 +132,13 @@ module KnowledgeConsolidation
     def digest
       parts = [ summary ]
       parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
+      parts << growth_line if @growth && (@growth["adopted"].any? || @growth["folded"].any?)
       parts.concat(@skipped)
       parts.join("; ")
+    end
+
+    def growth_line
+      "themes adopted: #{@growth['adopted'].size}, folded: #{@growth['folded'].size}"
     end
   end
 end

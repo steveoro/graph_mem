@@ -11,6 +11,10 @@ module Api
     # Ended relations (R2-3) are history: left out, and not walked, unless `include_ended` is set
     # (Explore's "Show ended relations"); an ended edge's data then carries status "ended",
     # ended_at and ended_reason.
+    # A `topic` (Dream State R4-1b: a label's id or name, read as its canonical label) marks each node
+    # that carries it with `topic_match` ("own", "inherited" from a part_of ancestor, or "facts": one of
+    # its active facts carries it), and the body adds `topic`; `topic_mode=filter` keeps only those
+    # entities and their part_of ancestors in the view (TopicLabels::Effective).
     class GraphDataController < BaseController
       # "Show as graph" (UI-3) sends one page of search results; UI-4b's Explore reuses it.
       MAX_IDS = EntityIdList::MAX
@@ -20,10 +24,16 @@ module Api
       DEPTH_ERROR = "depth must be 1 or 2."
       PROJECT_ERROR = "project_id must be a project root's id."
       NODE_COLUMNS = %i[id name entity_type aliases memory_observations_count].freeze
+      TOPIC_MODES = %w[highlight filter].freeze
+      TOPIC_ERROR = "topic must be a label's id or name; an ignored label matches nothing."
+      TOPIC_MODE_ERROR = "topic_mode must be highlight or filter."
 
-      # GET /api/v1/graph_data(?ids=1,2,3 | ?project_id= | ?scoped_entity_id= | ?entity_id=[&depth=1|2] | ?root_only=true)[&include_ended=1]
+      # GET /api/v1/graph_data(?ids=1,2,3 | ?project_id= | ?scoped_entity_id= | ?entity_id=[&depth=1|2] | ?root_only=true)
+      #   [&include_ended=1][&topic=<label id or name>[&topic_mode=highlight|filter]]
       def index
         return render_error(DEPTH_ERROR) if params.key?(:depth) && depth.nil?
+        return render_error(TOPIC_ERROR) if params[:topic].present? && topic.nil?
+        return render_error(TOPIC_MODE_ERROR) if params[:topic_mode].present? && !TOPIC_MODES.include?(params[:topic_mode])
 
         if params.key?(:ids)
           render_ids_graph(params[:ids])
@@ -131,30 +141,55 @@ module Api
         MemoryEntity.where(id: ids).select(*NODE_COLUMNS).order(:id).to_a
       end
 
+      # @return [TopicLabel, nil] the `topic` as read (canonical); nil when absent, unknown or ignored
+      def topic
+        return @topic if defined?(@topic)
+
+        raw = params[:topic].to_s.strip
+        row = raw.match?(/\A\d+\z/) ? TopicLabel.find_by(id: raw) : (TopicLabel.find_by(key: TopicLabel.key_for(raw)) if raw.present?)
+        @topic = row && topic_labels.read(row)
+      end
+
+      def topic_labels = @topic_labels ||= TopicLabels::Effective.new
+
+      # @return [Array(Array<MemoryEntity>, Hash{Integer => Symbol})] the entities left by the topic filter, and how
+      #   each carries the topic
+      def apply_topic(entities)
+        return [ entities, {} ] unless topic
+
+        matches = topic_labels.matches(entities.map(&:id), topic)
+        return [ entities, matches ] unless params[:topic_mode] == "filter"
+
+        shown = entities.to_set(&:id)
+        kept = matches.keys.flat_map { |id| [ id, *topic_labels.ancestors(id).select { |ancestor| shown.include?(ancestor) } ] }.to_set
+        [ entities.select { |entity| kept.include?(entity.id) }, matches ]
+      end
+
       def render_graph_data(entities, options = {}, **extra)
+        entities, matches = apply_topic(entities)
+        extra[:topic] = { id: topic.id, label: topic.label, group: topic.label_group, mode: params[:topic_mode].presence || "highlight", matched: matches.size } if topic
         ids = entities.map(&:id)
         counts = MemoryObservation.active.where(memory_entity_id: ids).group(:memory_entity_id).count
         names = entities.to_h { |entity| [ entity.id, entity.name ] }
         relations = relation_scope.where(from_entity_id: ids, to_entity_id: ids).order(:id)
 
-        nodes = entities.map { |entity| node_element(entity, counts.fetch(entity.id, 0), options) }
+        nodes = entities.map { |entity| node_element(entity, counts.fetch(entity.id, 0), options, matches[entity.id]) }
         edges = relations.map { |relation| edge_element(relation, names) }
 
         render json: { elements: nodes + edges, options: options, **extra }
       end
 
-      def node_element(entity, observation_count, options)
-        {
-          group: "nodes",
-          data: {
-            id: entity.id.to_s,
-            label: entity.name,
-            type: entity.entity_type,
-            aliases: entity.aliases,
-            memory_observations_count: observation_count,
-            is_focus: options[:focus_entity_id] == entity.id.to_s
-          }
+      def node_element(entity, observation_count, options, topic_match = nil)
+        data = {
+          id: entity.id.to_s,
+          label: entity.name,
+          type: entity.entity_type,
+          aliases: entity.aliases,
+          memory_observations_count: observation_count,
+          is_focus: options[:focus_entity_id] == entity.id.to_s
         }
+        data[:topic_match] = topic_match.to_s if topic_match
+        { group: "nodes", data: data }
       end
 
       def edge_element(relation, names)

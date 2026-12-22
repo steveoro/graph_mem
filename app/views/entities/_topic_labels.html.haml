@@ -1,0 +1,32 @@
+-# R4-1b: the entity's topic labels, its own (with their origin) and those it inherits down part_of (with the
+-# entity they come from). The operator adds a label (from the vocabulary, or a new theme), removes an own one
+-# (each an undoable explore.topic_label change set) and presses Relabel; a guest reads them only.
+- entity = panel.entity
+- entries = panel.topic_labels
+%section.entity-panel__section{ data: { testid: "entity-panel-topic-labels" } }
+  %h3.entity-panel__heading= t("explore.labels.title")
+  - if entries.empty?
+    %p.entity-panel__empty= t("explore.labels.none")
+  - else
+    %ul.entity-panel__labels
+      - entries.each do |entry|
+        %li{ data: { testid: "entity-panel-topic-label", label: entry.label.label, from: entry.from } }
+          %span.ui-badge{ class: ("ui-badge--ok" if entry.own?), title: t("explore.labels.groups.#{entry.label.label_group}") }= entry.label.label
+          %span.entity-panel__meta
+            - if entry.own?
+              = t("explore.labels.own", source: t("explore.labels.sources.#{entry.source}"))
+            - else
+              = t("explore.labels.from", name: panel.label_carriers[entry.from] || "##{entry.from}")
+          - if can_write? && entry.own?
+            = button_to "×", explore_entity_topic_label_path(entity, entry.label), method: :delete, class: "ui-btn entity-panel__inline-action",
+              form: { class: "entity-panel__inline-form", data: { turbo_stream: true } }, "aria-label": t("explore.labels.remove", label: entry.label.label),
+              data: { testid: "entity-panel-remove-topic-label" }
+  - if can_write?
+    %datalist#topic-label-choices
+      - panel.label_choices.each do |form|
+        %option{ value: form }
+    = render "entities/topic_label_form", url: explore_entity_topic_labels_path(entity), field_id: "topic-label-entity-#{entity.id}",
+      testid: "entity-panel-add-topic-label"
+    = button_to t("explore.labels.relabel"), relabel_explore_entity_path(entity), method: :post, class: "ui-btn",
+      form: { data: { turbo_stream: true } },
+      data: { testid: "entity-panel-relabel", turbo_confirm: t(entity.project_root? ? "explore.labels.relabel_project_confirm" : "explore.labels.relabel_confirm", name: entity.name) }
