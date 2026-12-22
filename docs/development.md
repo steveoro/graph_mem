@@ -215,11 +215,29 @@ bundle exec rubocop -a
 GraphMem uses RSpec for testing. To run all tests:
 
 ```bash
-bundle exec rspec
+bin/parallel_specs    # in parallel parts: about 3 minutes on 16 cores
+bundle exec rspec     # one by one, as CI does: about 8 minutes
 ```
 
 The suite needs a MariaDB 11.8+ server (see [Prerequisites](#prerequisites)). On an older
 server the boot succeeds but any spec touching embeddings or vector search fails.
+
+### The suite in parallel parts
+
+`bin/parallel_specs` splits the spec files into parts (6, or half the cores when that is less; `--parts N`)
+and runs one `rspec` process per part, all at once. It exits 1 when any part fails, and prints the
+`rspec <file>:<line>` lines to run again and the total. For a few files, plain `bundle exec rspec <files>` is faster.
+
+- **Databases:** each part has its own, `graph_mem_test_p1` to `pN`, created from `db/structure.sql` and dropped
+  at the end, after a Ctrl-C too. The test user of `config/database.yml` must be allowed to create them.
+  `graph_mem_test` isn't used, so you can run a single spec meanwhile.
+- **Balance:** each run saves the time each file took (`tmp/parallel_specs/times.json`) and the next one splits
+  by it. The first run in a checkout estimates by file size, so it is slower. `--list` prints the split.
+- **Logs:** `tmp/parallel_specs/part_N.log`.
+- **Specs that share files on disk** can now run at the same time. Give each example its own file name
+  (`SecureRandom.hex`) or a `Dir.mktmpdir`. A spec that compares what a whole shared folder holds must stay in one
+  part with the others that use the folder: the script keeps the import specs (`tmp/imports`) together (`TOGETHER`).
+- **One run at a time:** a second one on the same machine, from any checkout, waits for the first.
 
 ### Membership drift guard
 
@@ -448,7 +466,7 @@ bundle exec rubocop
 6. **Run Tests**:
 
 ```bash
-bundle exec rspec
+bin/parallel_specs
 ```
 
 7. **Commit Your Changes**:

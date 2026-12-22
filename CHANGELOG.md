@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **"Fixed by" links** (`fact_resolutions`, staging table `gm_stage_fact_resolutions`) travel when both facts are in the export, and merge by the same rule.
 - **Guards** for the staged labels, assignments and links: group, form, key and origin, keys that name no staged row, a link from a fact to itself, a `created_at` more than a day ahead.
 - **Projects › Imports** names the new tables ("Topic labels", "Label assignments", "Fixed-by links") and their actions in the preview and the report when the script carries some; the script's `counts:` line gains `labels`, `label_assignments` and `fact_resolutions`.
+- **`bin/parallel_specs`** runs the whole suite in parallel parts, each `rspec` process with its own test database: about 3 minutes instead of 8 on 16 cores. It exits 1 when a part fails, drops its databases at the end, and balances the parts by the times of the last run. CI still runs `bundle exec rspec`. See [docs/development.md](docs/development.md#the-suite-in-parallel-parts).
 
 ### Changed
 - A new graph_mem-sql format version now also comes when a script starts carrying another table; `max_schema` moves in every version that still imports (v2 and v3), and `template_spec` checks both, with a digest of the released v1 and v2 files.
