@@ -2144,7 +2144,12 @@ What else the run showed:
     every project, 4 passes;
   - **rows over 40 facts:** 4 lists. Aspect rows: 70, 67, 58, 54 and 49 facts, broken down by theme as answer 36 says.
     Theme rows: 66 of 105 facts in one list and 48 of 104 in another, which nothing breaks down yet.
-- **State:** built (2026-12-22), not yet reviewed. Also new: `app/services/topic_labels/filter.rb` (the `topics`
+- **Done-check** (on the copy, 2026-12-22, through the services): a `topics` load of the two longest lists returns what
+  its outline row counts ("testing": 70 of 186 facts, 57 KB against 151 KB for the whole list, and 22 of 105); "release
+  dates" finds "release" first; the User factory comparison brings back 3 projects at the top. A topic load takes 14 to
+  25 ms, a lookup about 70 ms, a filtered search with a query 108 to 185 ms. Ten real summaries, of groups of 5 to 70
+  facts, were all usable, at 8 to 46 seconds each.
+- **State:** built, in review (2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
   parameter) and `app/services/entities_fetch_service/topics.rb`; step 4 is in `knowledge_consolidation/pass.rb`.
   Settled on the way:
   - **`kind` on a work log.** Item 2 reads every `experience` fact as a work log, labelled or not, so showing it always
