@@ -98,8 +98,7 @@ module TopicLabels
       total = labelled.distinct.count(:memory_observation_id)
       return Set.new if total < THEME_LIMIT_MIN_FACTS
 
-      labelled.group(Effective.canonical_column(canonical)).distinct.count(:memory_observation_id)
-              .select { |id, facts| facts * 100 > limit * total && canonical[id]&.theme? }.keys.to_set
+      Effective.count_facts(labelled, canonical).select { |id, facts| facts * 100 > limit * total && canonical[id]&.theme? }.keys.to_set
     end
 
     def limit = @limit ||= AppSettings.review_number(:pairing_theme_max_percent)

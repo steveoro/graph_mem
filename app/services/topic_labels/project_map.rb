@@ -49,8 +49,8 @@ module TopicLabels
 
     # @return [Hash{Array(Integer, Integer) => Integer}] active facts by [ entity id, canonical label id ], own labels only
     def own_facts
-      TopicAssignment.joins(:memory_observation).merge(MemoryObservation.active).where(memory_observations: { memory_entity_id: @ids })
-                     .group("memory_observations.memory_entity_id", @effective.canonical_column).distinct.count(:memory_observation_id)
+      rows = TopicAssignment.joins(:memory_observation).merge(MemoryObservation.active).where(memory_observations: { memory_entity_id: @ids })
+      @effective.count_facts(rows, by: "memory_observations.memory_entity_id")
     end
 
     def add(sums, facts)

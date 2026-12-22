@@ -157,6 +157,13 @@ RSpec.describe TopicLabels::Pairing do
       expect(pairs?(other)).to be(true)
     end
 
+    it "holds in a vocabulary with many variants" do
+      labelled!(common: 8)
+      12.times { |index| TopicLabel.create!(label: "synth name #{('a'..'l').to_a[index]}", label_group: "theme", status: "variant", source: "learned", variant_of: label("invoice")) }
+
+      expect(pairs?(other)).to be(false)
+    end
+
     it "is each project's own: a theme too common in one counts in another, by the source fact's project" do
       labelled!(common: 8)
       shop = fs_project!("SynthShop")
