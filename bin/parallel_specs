@@ -34,6 +34,9 @@ class ParallelSpecs
   TIMES = File.join(LOG_DIR, "times.json")
   LOCK = File.join(Dir.tmpdir, "graph_mem_parallel_specs.lock")
   DATABASE = "graph_mem_test_p%d"
+  # An interrupted db:schema:load leaves a database with no environment mark, which Rails refuses to drop or to load
+  # again. These commands only ever touch the DATABASE names.
+  NO_CHECK = "DISABLE_DATABASE_ENVIRONMENT_CHECK=1"
   MAX_DEFAULT_PARTS = 6
   # Seconds per byte of a file no run has timed yet: the slow folders', then the others'.
   SLOW = %r{\Aspec/(system|integration|tasks|db)/}
@@ -98,7 +101,7 @@ class ParallelSpecs
     numbers = (1..parts.size).to_a
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     puts "Running #{parts.sum(&:size)} spec files in #{parts.size} parts (logs: tmp/parallel_specs/)."
-    unless all(numbers, "database") { %w[rails db:create db:schema:load] }.values.all?
+    unless all(numbers, "database") { [ "rails", "db:create", "db:schema:load", NO_CHECK ] }.values.all?
       warn "A test database could not be prepared: see tmp/parallel_specs/database_*.log."
       return false
     end
@@ -106,19 +109,23 @@ class ParallelSpecs
     passed = all(numbers, "part") { |number| [ "rspec", "--format", "progress", "--format", "json", "--out", result_path(number), *parts[number - 1] ] }
     report(passed, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
   ensure
+    # A second Ctrl-C must not cut the cleanup short: this process ignores it, and the db:drop ones are in process
+    # groups of their own, since a terminal sends it to the whole group and the Rails command line exits on it.
+    %w[INT TERM].each { |signal| Signal.trap(signal, "IGNORE") }
     stop_running
-    all(numbers, "drop") { %w[rails db:drop] } if numbers
+    all(numbers, "drop", pgroup: true) { [ "rails", "db:drop", NO_CHECK ] } if numbers
   end
 
   # Runs one command per part, all at once, and waits for them.
   #
+  # @param options [Hash] more options for Process.spawn
   # @yieldparam number [Integer] the part
   # @yieldreturn [Array<String>] the command, run through `bundle exec`
   # @return [Hash{Integer => Boolean}] per part, whether its command exited 0
-  def all(numbers, log)
+  def all(numbers, log, **options)
     numbers.each do |number|
       pid = Process.spawn(environment(number), "bundle", "exec", *yield(number),
-                          chdir: ROOT, in: File::NULL, %i[out err] => File.join(LOG_DIR, "#{log}_#{number}.log"))
+                          chdir: ROOT, in: File::NULL, %i[out err] => File.join(LOG_DIR, "#{log}_#{number}.log"), **options)
       @running[pid] = number
     end
     numbers.to_h do
@@ -178,6 +185,7 @@ if $PROGRAM_NAME == __FILE__
     parser.on("--parts N", Integer, "how many parts (default here: #{options[:parts]})") { |count| options[:parts] = count }
     parser.on("--list", "print which file runs in which part, and run nothing") { options[:list] = true }
   end.parse!
+  abort "bin/parallel_specs runs the whole suite and takes no files: use `bundle exec rspec <files>` for some of them." if ARGV.any?
   abort "--parts must be 1 or more" unless options[:parts].positive?
 
   specs = ParallelSpecs.new(options[:parts])
