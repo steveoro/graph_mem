@@ -546,7 +546,7 @@ cloud-allowed project used in its own words, never one holding a name the anonym
 import). An alias of an aspect is a theme's row that reads as the aspect, and its uses count for the aspect; a theme in
 an answer that reads as an aspect takes one of the fact's 2 aspects, or is dropped when both are given. The 46 built-in
 ones are never written over a label the operator decided on or added; a counting or adopted theme of the pass or an agent
-with such a name becomes the alias. The operator adds his own on the page below.
+with such a name becomes the alias. The operator adds others on the page below.
 
 The last step also embeds the vocabulary's labels that have no cached vector, so the MCP label lookup can match by
 meaning without embedding them itself.

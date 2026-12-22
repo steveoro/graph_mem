@@ -58,7 +58,7 @@ class TopicLabelSeed
     private
 
     # Each alias on its seed's row, wherever that now reads. The operator's own theme with an alias's name stays, and so
-    # does one he merged the seed into.
+    # does one the seed was merged into.
     def write_aliases(existing)
       match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
       ALIASES.sum do |seed, names|
