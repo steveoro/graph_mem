@@ -10,9 +10,8 @@
 > `part_of` descendants, and long lists are made light when they are read. Git history keeps the tree version;
 > "Answers" says what became of each earlier answer.
 >
-> Eight PRs: R4-0 measures again, for labels, on a copy (no release); R4-1a and R4-1b ship as 1.101.0, and R4-1c
-> (labels in exports, format v3) goes in it or in the next patch; R4-2 pairs facts by a shared theme (1.101.0 or
-> 1.101.1); R4-3a (retrieval by topic and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the
+> Eight PRs: R4-0 measures again, for labels, on a copy (no release); R4-1a and R4-1b shipped as 1.101.0; R4-1c
+> (labels in exports, format v3) and R4-2 (pairs facts by a shared theme) ship as 1.101.1; R4-3a (retrieval by topic and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the
 > adoption-eval check) ship together as 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`;
 > each kickoff rechecks them.
 >
@@ -390,6 +389,9 @@ with cloud access off (code item 15), so the target's pass skips it (item 2).
   types canonical (`SqlExport::Template.relation_type`), and an assignment of an ignored label is left out, since the
   source doesn't read it.
   `label_key` is the key (`key` is a reserved word in SQL), `label` the form reads show, `label_group` the group.
+- **Folded to one row per (label, target)** (R4-1c's kickoff): where a variant's row meets its canonical label's, or a
+  duplicate fact the export drops leaves its labels to the kept copy, the strongest origin's row travels, of two equal
+  ones the earliest. The links fold the same way, and one the fold turns into a link from a fact to itself is left out.
 - **What stays behind:** summaries (derived from the facts; the target's pass writes its own once a group reaches the
   minimum, item 6); the state rows (`consolidation_facts`, `consolidation_entities`: one machine's model and
   vocabulary shouldn't decide what another's pass asks); the vocabulary's counts, statuses and decisions (Rename,
@@ -411,8 +413,24 @@ with cloud access off (code item 15), so the target's pass skips it (item 2).
    are always inserted. A fact new here keeps the source's pass labels until the target's pass asks for it, which
    happens only once its project is labelled here; that pass then replaces them, as for any fact with no state row.
 
+R4-1c's kickoff and its implementation settled the cases these steps leave open:
+
+- **Folding here** (steps 1 and 3): staged labels that are one label here leave one staged assignment per (label,
+  target), the strongest origin's, before anything is compared with the target's rows. A target's row on a *variant* of
+  the label counts as the label's, as reads take it, so a re-import into the source adds nothing; a stronger staged row
+  replaces every such row, each with its `delete` audit row.
+- **A key of the other group** (step 2): keys are unique across both groups, so a staged label whose key is the other
+  group's here drops its assignments, as an unknown aspect does.
+- **"Already answered"** (step 4) is a state row with `classified_at` set: a row with failed attempts only is no answer.
+  A `pass` assignment the target carries already counts as unchanged, not as skipped.
+- **A new theme's row** (step 2) is created only when one of its assignments is written, one row per key, so a theme
+  whose assignments are all skipped leaves no unused label.
+- **The report's actions:** for assignments `new`, `replaced`, `unchanged`, `skipped_ignored`, `skipped_unknown` and
+  `skipped_pass`; for links `new`, `replaced`, `unchanged` and `skipped_self` (its two facts are one fact here). The new
+  and the skipped ones are counted only; each replaced row and each new label is listed.
+
 Before the merge, `SqlImport::Executor` writes the seed (`TopicLabelSeed.ensure!`, next to the relation types' step
-at `executor.rb:108`), so a target whose pass never ran still knows the 16 aspects. A
+at `executor.rb:108`), when the script stages a label, so a target whose pass never ran still knows the 16 aspects. A
 [hand run](../data_exchange.md#hand-runs) skips that step: on such a target it drops the aspects, and its report says
 how many.
 
@@ -1608,8 +1626,8 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 | **R4-0** | The measuring run for labels, on a copy | small | none |
 | **R4-1a** | Labels on facts and entities, the job, the task, Undo | large, about 2,850 | 1.101.0 (merged off) |
 | **R4-1b** | The vocabulary grows, its page, inheritance, Explore | large, about 2,400 | 1.101.0 (carries it) |
-| **R4-1c** | Labels and links in exports and imports, format v3 | medium, about 1,600 | 1.101.0, or 1.101.1 |
-| **R4-2** | Pairing by a shared theme, and the pass's "fixed by" links | medium, about 1,300 | 1.101.0, or 1.101.1 |
+| **R4-1c** | Labels and links in exports and imports, format v3 | medium, about 1,600 | 1.101.1 |
+| **R4-2** | Pairing by a shared theme, and the pass's "fixed by" links | medium, about 1,300 | 1.101.1 |
 | **R4-3a** | Retrieval by topic (A5, A10), the label lookup and the summaries | large, about 3,000 | 1.102.0 (merged) |
 | **R4-3b** | Labels on write: `graph_write`'s `topics` and `fixes` | medium, about 1,200 | 1.102.0 (merged) |
 | **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,400 | 1.102.0 (carries it) |
@@ -1880,7 +1898,7 @@ What else the run showed:
   themes R4-0 listed, a Merge made on the page is reversed by Restore, and Explore's filter on "testing" shows the
   entities R4-0 counted.
 
-### R4-1c: labels in exports and imports, format v3 (1.101.0 or 1.101.1)
+### R4-1c: labels in exports and imports, format v3 (1.101.1)
 
 - **Scope:** item 1's "Labels in exports and imports", and item 7's `fact_resolutions` rows (answer 42; about 200
   lines more); builds on R4-1a only.
@@ -1926,7 +1944,7 @@ What else the run showed:
   this repository's own Project, imported into an empty scratch database, gives every fact and entity the labels it
   reads on the copy, and every fact its links.
 
-### R4-2: pairing by a shared theme (1.101.0 or 1.101.1)
+### R4-2: pairing by a shared theme (1.101.1)
 
 - **Scope:** item 7, with the "fixed by" step of `KnowledgeConsolidationJob` (item 8, step 3), the judge's fourth
   verdict `resolves` and the pass's `fact_resolutions` rows (about 500 lines more, specs included; the table and
