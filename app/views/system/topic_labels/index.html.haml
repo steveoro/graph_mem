@@ -1,6 +1,6 @@
--# The Topic vocabulary (R4-1b): the aspects (fixed in code, no action), then the themes by status, each with its
--# counts and, for a variant, the label it reads as. Themes take Rename…, Merge into…, Ignore and Restore
--# (System::TopicLabelsController). After a refused Rename, `@offer` shows the Merge it points to.
+-# The Topic vocabulary (R4-1b): the aspects (fixed in code: Add alias… only), then the themes by status, each with its
+-# counts, its aliases and, for a variant, the label it reads as. Themes take Rename…, Merge into…, Add alias…, Ignore
+-# and Restore (System::TopicLabelsController). After a refused Rename or alias, `@offer` shows the Merge it points to.
 - scope = "system.topic_labels.index"
 - content_for :title, t("#{scope}.title")
 - content_for :page_header do
@@ -13,7 +13,8 @@
   - if @offer
     %section.ui-card#merge-offer{ "aria-labelledby": "merge-offer-title", data: { testid: "topic-label-merge-offer" } }
       %h2.system-card__title#merge-offer-title= t("#{scope}.offer_title")
-      %p.system-hint= t("#{scope}.offer", form: params[:form].presence || @offer[:into].label, label: @offer[:label].label, into: @offer[:into].label)
+      - offered = TopicLabel.key_for(params[:form]) == @offer[:label].key ? "offer_alias" : "offer"
+      %p.system-hint= t("#{scope}.#{offered}", form: params[:form].presence || @offer[:into].label, label: @offer[:label].label, into: @offer[:into].label)
       = button_to t("#{scope}.offer_button", label: @offer[:label].label, into: @offer[:into].label), system_merge_topic_label_path(@offer[:label]),
         method: :post, params: { into_id: @offer[:into].id }, class: "ui-btn ui-btn-primary", data: { testid: "btn-topic-label-merge-offer" }
   - if @aspects.empty? && @themes.empty?
@@ -26,13 +27,17 @@
         %table.system-table
           %thead
             %tr
-              - %w[label counts].each do |column|
+              - %w[label counts actions].each do |column|
                 %th{ scope: "col" }= t("#{scope}.columns.#{column}")
           %tbody
             - @aspects.each do |label|
-              %tr{ data: { testid: "topic-label", key: label.key, status: label.status, group: "aspect" } }
-                %td.system-mono= label.label
+              %tr{ id: "topic-label-#{label.id}", data: { testid: "topic-label", key: label.key, status: label.status, group: "aspect" } }
+                %td
+                  %span.system-mono= label.label
+                  = render "system/topic_labels/aliases", label: label, scope: scope
                 %td= label_counts(label)
+                %td
+                  .system-actions= render "system/topic_labels/alias_form", label: label, scope: scope
 
     %section.ui-card{ "aria-labelledby": "topic-themes-title", data: { testid: "topic-themes" } }
       %h2.system-card__title#topic-themes-title= t("#{scope}.themes_title")

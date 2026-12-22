@@ -3,9 +3,10 @@
 module System
   # The Topic vocabulary page (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md item 4), under
   # Background jobs next to the Relation vocabulary: every label by group and status, with its counts (the last
-  # pass's TopicLabelCount) and, for a variant, its canonical label. Themes take Rename, Merge into, Ignore and
-  # Restore (TopicLabelDecision); aspects are fixed in code and take none. Operator only, like every System page;
-  # no MCP tool changes the vocabulary, and nothing here writes a change set or an assignment.
+  # pass's TopicLabelCount), its aliases (the variants that read as it) and, for a variant, its canonical label. Themes
+  # take Rename, Merge into, Add alias, Ignore and Restore (TopicLabelDecision); aspects are fixed in code and take an
+  # alias only. Operator only, like every System page; no MCP tool changes the vocabulary, and nothing here writes a
+  # change set or an assignment.
   class TopicLabelsController < BaseController
     self.nav_section = :jobs
 
@@ -14,7 +15,7 @@ module System
 
     helper_method :label_counts
 
-    # GET /system/jobs/topic_labels (merge=<id>&into=<id>: after a refused Rename, the Merge it offers)
+    # GET /system/jobs/topic_labels (merge=<id>&into=<id>: after a refused Rename or alias, the Merge it offers)
     def index
       labels = TopicLabel.order(uses: :desc, label: :asc).to_a
       by_id = labels.index_by(&:id)
@@ -22,7 +23,8 @@ module System
       @aspects = labels.select(&:aspect?).sort_by { |label| TopicLabelSeed::ASPECTS.index(label.label) || TopicLabelSeed::ASPECTS.size }
       @themes = labels.select(&:theme?).group_by(&:status)
       @canonical = labels.select(&:variant?).to_h { |label| [ label.id, match.canonical(label) ] }
-      @targets = labels.select { |label| label.theme? && %w[adopted counting].include?(label.status) }.map(&:label).sort
+      @aliases = @canonical.group_by { |_id, label| label.id }.transform_values { |rows| rows.map { |id, _label| by_id[id].label }.sort }
+      @targets = labels.select { |label| %w[adopted counting].include?(label.status) }.map(&:label).sort
       @counted_at = labels.filter_map(&:counted_at).max
       @offer = by_id[params[:merge].to_i] && by_id[params[:into].to_i] && { label: by_id[params[:merge].to_i], into: by_id[params[:into].to_i] }
     end
@@ -42,6 +44,15 @@ module System
       into = params[:into_id].present? ? TopicLabel.find_by(id: params[:into_id]) : TopicLabel.find_by(key: TopicLabel.key_for(params[:into].to_s))
       result = TopicLabelDecision.merge(label, into)
       decided(label, result, into: into && TopicLabelDecision.canonical(into).label)
+    end
+
+    # POST /system/jobs/topic_labels/:id/add_alias (alias: the other name)
+    def add_alias
+      label = TopicLabel.find(params[:id])
+      result = TopicLabelDecision.add_alias(label, params[:alias].to_s)
+      form = params[:alias].to_s.squish.truncate(60)
+      offer = result.key == :alias_in_use ? { merge: result.other.id, into: label.id, form: form } : {}
+      decided(label, result, offer: offer, form: form)
     end
 
     # POST /system/jobs/topic_labels/:id/ignore

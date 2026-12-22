@@ -1,11 +1,12 @@
--# One theme of the Topic vocabulary (R4-1b) with its actions: Rename… and Merge into… (adopted or counting),
--# Ignore (and a variant's), Restore (ignored or merged). locals: label (TopicLabel), scope
+-# One theme of the Topic vocabulary (R4-1b) with its actions: Rename…, Merge into… and Add alias… (adopted or
+-# counting), Ignore (and a variant's), Restore (ignored or merged). locals: label (TopicLabel), scope
 - status = label.status
 - canonical = @canonical[label.id]
 %tr{ id: "topic-label-#{label.id}", data: { testid: "topic-label", key: label.key, status: status, group: "theme" } }
   %td
     %span.system-mono= label.label
     %span.ui-badge= t("#{scope}.sources.#{label.source}")
+    = render "system/topic_labels/aliases", label: label, scope: scope
     - if label.decided_at
       %div.system-hint= t("#{scope}.decided", time: l(label.decided_at, format: :short), actor: label.decided_by.presence || "—")
   %td.system-nowrap= label_counts(label)
@@ -30,6 +31,7 @@
             = text_field_tag :into, nil, id: "topic-label-merge-#{label.id}", class: "ui-input", required: true, list: "topic-label-targets",
               maxlength: TopicLabel::MAX_LENGTH, autocomplete: "off"
             = submit_tag t("#{scope}.merge_button"), class: "ui-btn", name: nil, data: { testid: "btn-merge-topic-label" }
+        = render "system/topic_labels/alias_form", label: label, scope: scope
       - if %w[adopted counting variant].include?(status)
         = button_to t("#{scope}.ignore"), system_ignore_topic_label_path(label), method: :post, class: "ui-btn",
           data: { testid: "btn-ignore-topic-label", turbo_confirm: t("#{scope}.ignore_confirm", label: label.label) }

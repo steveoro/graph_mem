@@ -1,0 +1,7 @@
+-# Add alias… on a theme or an aspect (R4-3b): another name for it. locals: label (TopicLabel), scope
+%details.system-card__details{ data: { testid: "topic-label-alias" } }
+  %summary= t("#{scope}.add_alias")
+  = form_with url: system_add_alias_topic_label_path(label), method: :post, class: "system-inline-form" do
+    %label.system-sr-only{ for: "topic-label-alias-#{label.id}" }= t("#{scope}.alias_label", label: label.label)
+    = text_field_tag :alias, nil, id: "topic-label-alias-#{label.id}", class: "ui-input", required: true, maxlength: TopicLabel::MAX_LENGTH, autocomplete: "off"
+    = submit_tag t("#{scope}.alias_button"), class: "ui-btn", name: nil, data: { testid: "btn-add-topic-label-alias" }

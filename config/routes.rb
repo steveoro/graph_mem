@@ -230,10 +230,10 @@ Rails.application.routes.draw do
     end
     # R3-3a: Remove on the list of the last pass's edges (a revert, like Explore's Remove).
     delete "jobs/relation_types/links/:id", to: "relation_verbs#remove_link", as: :relation_link
-    # R4-1b: the Topic vocabulary (Rename, Merge into, Ignore, Restore; themes only).
+    # R4-1b: the Topic vocabulary (Rename, Merge into, Ignore, Restore on themes; since R4-3b Add alias on aspects too).
     get "jobs/topic_labels", to: "topic_labels#index", as: :topic_labels
     patch "jobs/topic_labels/:id", to: "topic_labels#rename", as: :topic_label
-    %w[merge ignore restore].each do |action|
+    %w[merge add_alias ignore restore].each do |action|
       post "jobs/topic_labels/:id/#{action}", to: "topic_labels##{action}", as: :"#{action}_topic_label"
     end
   end
