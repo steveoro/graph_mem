@@ -6,15 +6,22 @@
 # compaction run's lock. Off (knowledge_consolidation_enabled, default false), it does nothing and builds no
 # prompt. One pass at a time: a database advisory lock (GET_LOCK, as FactKeywordsJob's), since the scheduled run
 # performs it inline and perform_now skips limits_concurrency. No pass starts while a compaction run is running,
-# so it reads a graph no merge is changing.
+# so it reads a graph no merge is changing. Since R4-2 a pass also asks the judge (the "fixed by" links), so it takes
+# the one cloud slot while either task's chain names a cloud provider.
 class KnowledgeConsolidationJob < ApplicationJob
   queue_as :low_priority
   limits_concurrency to: 1, duration: 2.hours,
-                     group: ->(*) { Llm::Router.concurrency_for(:consolidation, self.class.name, Llm::Router::CLOUD_GROUP) },
-                     key: ->(*) { Llm::Router.concurrency_for(:consolidation, "knowledge_consolidation", Llm::Router::CLOUD_KEY) }
+                     group: ->(*) { Llm::Router.concurrency_for(self.class.cloud_task, self.class.name, Llm::Router::CLOUD_GROUP) },
+                     key: ->(*) { Llm::Router.concurrency_for(self.class.cloud_task, "knowledge_consolidation", Llm::Router::CLOUD_KEY) }
 
   # The advisory lock's name, before ":<database>" (GET_LOCK names are server-wide).
   LOCK_NAME = "graph_mem.knowledge_consolidation"
+
+  # The tasks a pass calls.
+  TASKS = %i[consolidation judge].freeze
+
+  # @return [Symbol] the task that decides the concurrency key: the first with a cloud chain, else the pass's own
+  def self.cloud_task = TASKS.find { |task| Llm::Router.cloud_chain?(task) } || TASKS.first
 
   # @return [MaintenanceReport, nil] the pass's report; nil when off, during a compaction run, or while another
   #   pass holds the lock

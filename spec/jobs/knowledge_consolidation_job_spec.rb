@@ -61,6 +61,11 @@ RSpec.describe KnowledgeConsolidationJob do
     AppSettings.llm_chain_consolidation = "devin,ollama"
     expect(described_class.new.concurrency_key).to eq("llm/llm_cloud")
     expect(described_class.concurrency_limit).to eq(1)
+
+    # R4-2: a pass also asks the judge (the "fixed by" links).
+    AppSettings.llm_chain_consolidation = "ollama"
+    AppSettings.llm_chain_judge = "devin,ollama"
+    expect(described_class.new.concurrency_key).to eq("llm/llm_cloud")
   ensure
     AppSettings.clear_cache
   end

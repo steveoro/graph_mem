@@ -2,7 +2,8 @@
 
 # What the newest knowledge consolidation pass did (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md
 # item 8), for the Dream State card, as RelationLinkDigest.line does for the link pass: its report's digest (the
-# labels written, the themes adopted and folded, what it couldn't do: projects skipped, the LLM down) and whether
+# labels written, the fixes linked to their issues (R4-2), the themes adopted and folded, what it couldn't do:
+# projects skipped, fixes still to check, the LLM down) and whether
 # its change set was undone (System › Activity lists it with its Undo). A pass that wrote nothing still has its
 # report, so the line always shows the newest one.
 #

@@ -21,6 +21,10 @@ module FactSupersede
   # - themes (Dream State R4-2, with knowledge consolidation on): a candidate the theme rule doesn't
   #   let the fact pair with (TopicLabels::Pairing) is `subject: :unrelated`, whatever the keywords say.
   #
+  # The `resolutions` mode (R4-2) is the "fixed by" step's (KnowledgeConsolidation::Resolutions): the fact is any active
+  # fix of a project, the scope its active facts that read as an `issue` and are older, source facts included; the
+  # signals and the rules are the same.
+  #
   #   result = FactSupersede::Candidates.call(fact, terms: ["fast-mcp"])
   #   result.candidates.first # => #<struct Candidate observation=…, score=0.6, term="fast-mcp", scoped=true, …>
   #   result.vector           # => false (similarity search off: term match only)
@@ -46,28 +50,31 @@ module FactSupersede
     # @param include_inactive [Boolean] list inactive rows too (for viewing only)
     # @param pairing [TopicLabels::Pairing, nil] the theme rule, passed in by a caller that loops over
     #   facts; built here by default (nil with knowledge consolidation off)
-    # @return [Result] empty when `fact` is not a source fact
-    def self.call(fact, query: nil, terms: [], limit: DEFAULT_LIMIT, include_inactive: false, pairing: nil)
-      new(fact, query: query, terms: terms, limit: limit, include_inactive: include_inactive, pairing: pairing).call
+    # @param resolutions [Boolean] the "fixed by" step's mode: `fact` is a fix, the candidates its older issues
+    # @return [Result] empty when `fact` is not a source fact (in the `resolutions` mode: not an active project fact)
+    def self.call(fact, query: nil, terms: [], limit: DEFAULT_LIMIT, include_inactive: false, pairing: nil, resolutions: false)
+      new(fact, query: query, terms: terms, limit: limit, include_inactive: include_inactive, pairing: pairing, resolutions: resolutions).call
     end
 
-    def initialize(fact, query:, terms:, limit:, include_inactive:, pairing: nil)
+    def initialize(fact, query:, terms:, limit:, include_inactive:, pairing: nil, resolutions: false)
       @fact = fact
       @terms = SourceFact.normalize_terms([ query, *terms, *fact.replaces_terms ])
       @limit = limit.to_i.clamp(1, MAX_LIMIT)
       @include_inactive = include_inactive
       @pairing = pairing
+      @resolutions = resolutions
     end
 
     # @return [Result]
     def call
-      return Result.new(candidates: [], terms: @terms, vector: false, project_id: nil) unless @fact.source_fact?
+      return Result.new(candidates: [], terms: @terms, vector: false, project_id: nil) unless searchable_fact?
 
       @project_id = @fact.fact_project_id
       distances = vector_distances
       hits = term_hits
       ids = distances.keys | hits.keys
       observations = scope.where(id: ids).includes(:memory_entity).to_a
+      observations = issues_among(observations) if @resolutions
       @keywords = AppSettings.fact_keywords_enabled?
       FactKeywords.ensure!(observations + [ @fact ]) if @keywords
       @pairing ||= TopicLabels::Pairing.build
@@ -78,6 +85,10 @@ module FactSupersede
     end
 
     private
+
+    def searchable_fact?
+      @resolutions ? @fact.active? && @fact.fact_project_id.present? : @fact.source_fact?
+    end
 
     def candidate(observation, distances, hits)
       distance = distances[observation.id]
@@ -142,9 +153,25 @@ module FactSupersede
         members = MemoryEntity.where(project_id: @project_id).or(MemoryEntity.where(id: @project_id)).select(:id)
         relation = MemoryObservation.where(memory_entity_id: members).or(MemoryObservation.where(memory_entity_id: unscoped_entity_ids))
                                     .where.not(id: @fact.id)
-                                    .where("NOT JSON_CONTAINS(memory_observations.tags, ?)", [ SourceFact::SOURCE_FACT_TAG ].to_json)
-        @include_inactive ? relation : relation.active
+        @resolutions ? older_issues(relation) : outdatable(relation)
       end
+    end
+
+    def outdatable(relation)
+      relation = relation.where("NOT JSON_CONTAINS(memory_observations.tags, ?)", [ SourceFact::SOURCE_FACT_TAG ].to_json)
+      @include_inactive ? relation : relation.active
+    end
+
+    # MemoryObservation#older_than? in SQL.
+    def older_issues(relation)
+      relation.active.where(id: ConsolidationFact.where(kind: KnowledgeConsolidation::Kinds::ISSUE).select(:memory_observation_id))
+              .where("(memory_observations.created_at, memory_observations.id) < (?, ?)", @fact.created_at, @fact.id)
+    end
+
+    # The stored kind may be of an older text, or give way to another rule (KnowledgeConsolidation::Kinds).
+    def issues_among(observations)
+      kinds = KnowledgeConsolidation::Kinds.read(observations)
+      observations.select { |observation| kinds[observation.id] == KnowledgeConsolidation::Kinds::ISSUE }
     end
 
     # Entities without a project (never a Project root: that is another project) related to the
