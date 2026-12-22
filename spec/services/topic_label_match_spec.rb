@@ -75,6 +75,27 @@ RSpec.describe TopicLabelMatch do
     end
   end
 
+  describe "given the names' vectors", :with_test_embeddings do
+    before do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      stub_vectors("feature flag" => 0.0, "release train" => 1.5)
+    end
+
+    it "folds the given names onto labels with a cached vector, and asks the embedding service for nothing" do
+      flag = theme!("feature flag", owners: [ app ])
+      theme!("release train", owners: [ app ])
+      described_class.new(project_id: app.id, cloud_capable: false).vector("feature flag")
+      RSpec::Mocks.space.proxy_for(EmbeddingService.instance).reset
+      expect(EmbeddingService.instance).not_to receive(:embed)
+
+      match = described_class.new(project_id: app.id, cloud_capable: false,
+                                  vectors: { "flag switch" => kc_vector(kc_angle(0.04)), "train of releases" => kc_vector(1.5) })
+      expect(match.map("flag switch")).to have_attributes(label: flag, how: :near)
+      expect(match.map("train of releases")).to have_attributes(label: nil, how: :new)
+      expect(match.map("flag toggle")).to have_attributes(label: nil, how: :new)
+    end
+  end
+
   describe "the cloud rule" do
     let(:pay) { fs_member!(app, "SynthPay") }
 

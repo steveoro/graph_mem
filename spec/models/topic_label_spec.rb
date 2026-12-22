@@ -24,6 +24,24 @@ RSpec.describe TopicLabel do
     expect(copy.errors[:key]).to be_present
   end
 
+  it "writes a label's row, or finds the one with its key that another writer put there" do
+    row = described_class.write_or_find!("retry policy", label_group: "theme", status: "counting", source: "agent", own_project_ids: [ 7 ])
+    expect(row).to have_attributes(key: "retry policy", source: "agent", previously_new_record?: true)
+
+    found = described_class.write_or_find!("retry policies", label_group: "theme", status: "counting", source: "learned")
+    expect(found).to eq(row).and have_attributes(label: "retry policy", source: "agent", previously_new_record?: false)
+    expect { described_class.write_or_find!("a | b", label_group: "theme", status: "counting", source: "agent") }.to raise_error(ActiveRecord::RecordInvalid)
+  end
+
+  it "adds a project that used its own words once, and none to a seed" do
+    row = described_class.create!(label: "retry policy", label_group: "theme", status: "counting", source: "learned", own_project_ids: [ 9 ])
+    2.times { row.used_by!(4) }
+    expect(row.reload.own_project_ids).to eq([ 4, 9 ])
+
+    seed = described_class.create!(label: "factory", label_group: "theme", status: "adopted", source: "seed")
+    expect { seed.used_by!(4) }.not_to change { seed.reload.own_projects }
+  end
+
   it "holds the form rules: 1-40 characters with a letter and no separator" do
     expect(described_class.clean("  Test   Fixtures ")).to eq("test fixtures")
     [ "billing|invoice", "a, b", "x;y", "1234", "", nil, 7, "x" * 41 ].each { |raw| expect(described_class.clean(raw)).to be_nil }

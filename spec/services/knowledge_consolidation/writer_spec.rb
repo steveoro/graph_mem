@@ -30,6 +30,18 @@ RSpec.describe KnowledgeConsolidation::Writer do
     expect(counts).to include("facts" => 1, "assignments" => 3, "new_labels" => 1)
   end
 
+  it "gives the fact the row an agent's write made for a theme while the answer was asked, and counts it as no new label" do
+    fact = fs_observe!(billing, "Failed charges retry three times.")
+    batch = labeller.fact_batches.sole
+    made = TopicLabel.create!(label: "retry policy", label_group: "theme", status: "counting", source: "agent", own_project_ids: [ app.id ])
+
+    counts = write(batch, fact.id => { aspects: [ "implementation" ], themes: [ "retry policies" ], kind: "rule" })
+
+    expect(kc_labels(fact)).to eq([ "implementation", "retry policy" ])
+    expect(made.reload).to have_attributes(source: "agent", status: "counting")
+    expect(counts).to include("assignments" => 2).and exclude("new_labels")
+  end
+
   it "makes an experience fact a work log, and the fix side of an agent's or operator's link a fix, whatever the answer says" do
     issue = fs_observe!(billing, "Invoices skipped a number.")
     logged = fs_observe!(billing, "Moved the numbering after the charge.", perspective: "experience")

@@ -177,13 +177,7 @@ class TopicLabelCount
   # @return [Boolean] no Project root's, member's (of its own projects) or person's name in the label
   def clean?(label, own)
     ids = own.to_a.sort
-    dictionary = @dictionaries.fetch(ids) do
-      @dictionaries[ids] = begin
-        Llm::Anonymizer::Dictionary.build(Llm::Scope.new(-> { ids }))
-      rescue Llm::Anonymizer::Refused
-        nil
-      end
-    end
+    dictionary = @dictionaries.fetch(ids) { @dictionaries[ids] = TopicLabelMatch.dictionary(ids) }
     dictionary ? dictionary.matches(label.label).empty? : false
   end
 

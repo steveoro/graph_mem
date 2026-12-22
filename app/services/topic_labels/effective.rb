@@ -71,7 +71,7 @@ module TopicLabels
 
     # @param name [String] a label's name, or a variant's
     # @return [TopicLabel, nil] the label its key reads as (#read); nil for an ignored or unknown one
-    def find(name) = (row = @match.label_for_key(TopicLabel.key_for(name))) && read(row)
+    def find(name) = (row = @match.label_named(name)) && read(row)
 
     # @param label [TopicLabel] a canonical label
     # @return [Array<Integer>] the ids of every row that reads as it (itself and its variants)

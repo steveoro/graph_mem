@@ -2,8 +2,8 @@
 
 # The topic vocabulary's seed (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 4): the 16
 # aspects (the closed list, fixed in code) and 32 themes, `source: seed`, `status: adopted`, each its own key.
-# Written by a service rather than a migration (a schema load carries no data), at the start of each pass,
-# idempotent as RelationVerbSeed.ensure!. A seed is found by key, a variant's included, so a row the operator
+# Written by a service rather than a migration (a schema load carries no data), at the start of each pass and before
+# an agent's write maps its first label (TopicLabels::AgentWrite), idempotent as RelationVerbSeed.ensure!. A seed is found by key, a variant's included, so a row the operator
 # renamed, merged or ignored is never written again; an undecided learned row with a seed's key becomes the seed.
 #
 #   TopicLabelSeed.ensure!                     # => 48 the first time, 0 after
@@ -42,10 +42,10 @@ class TopicLabelSeed
     private
 
     def write(row, label, group)
-      attributes = { label: label, label_group: group, status: "adopted", source: "seed" }
-      return row.update!(attributes) if row
+      attributes = { label_group: group, status: "adopted", source: "seed" }
+      return row.update!(label: label, **attributes) if row
 
-      TopicLabel.create_or_find_by!(key: TopicLabel.key_for(label)) { |created| created.assign_attributes(attributes) }.seed?
+      TopicLabel.write_or_find!(label, **attributes).seed?
     end
   end
 end
