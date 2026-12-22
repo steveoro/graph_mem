@@ -124,7 +124,7 @@ module SqlExport
     # The stored tags, without the source-fact tag when the fact is active and its entity is global and
     # not a Project (a library after its swap, a global root's member). The tag is inert there: the
     # fact is in no project, so SourceFact#source_fact? is false and nothing is outdated by it, and the
-    # model refuses the tag on such a fact when it is saved, as the target's 06_checks would refuse the
+    # model refuses the tag on such a fact when it is saved, as the target's 07_checks would refuse the
     # whole script. The source keeps its tag.
     # @param raw [String] the stored tags (JSON text)
     # @param entity_id [Integer]

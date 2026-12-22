@@ -23,13 +23,12 @@ module SqlExport
       @scope = scope
       @entity_keys = entity_keys
       @observation_keys = observation_keys
-      @match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
     end
 
     # @return [Array<Array>] sk, label_key, label, label_group: the labels the assignments use
     def labels
       label_keys.map do |id, sk|
-        label = @match.label(id)
+        label = match.label(id)
         [ sk, label.key, label.label, label.label_group ]
       end
     end
@@ -68,7 +67,11 @@ module SqlExport
     def label_keys = @label_keys ||= folded.keys.map(&:first).uniq.sort.each_with_index.to_h { |id, index| [ id, index + 1 ] }
 
     # @return [Integer, nil] the id of the label as read; nil when it is ignored
-    def read(label_id) = @match.read(@match.label(label_id))&.id
+    def read(label_id) = match.read(match.label(label_id))&.id
+
+    # The vocabulary, loaded at the first label read, after the assignments: the pass may add labels while
+    # an export runs, and a row's label must be in it.
+    def match = @match ||= TopicLabelMatch.new(project_id: nil, cloud_capable: false)
 
     # @return [Integer, nil] the staging key of the fact, or of the copy kept for it; nil outside the export
     def fact_key(observation_id) = @observation_keys[@scope.link(observation_id)]

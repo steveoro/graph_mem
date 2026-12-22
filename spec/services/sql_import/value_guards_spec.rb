@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# The value guards of a graph_mem-sql script (02_guards.sql, and the source-fact rules in 06_checks.sql):
+# The value guards of a graph_mem-sql script (02_guards.sql, and the source-fact rules in 07_checks.sql):
 # the SQL path skips the model validations, so each example edits one staged value of a real export
 # into one MemoryEntity, MemoryObservation, MemoryRelation, TopicLabel, TopicAssignment or FactResolution
 # would refuse, signs the file again (the

@@ -113,6 +113,14 @@ RSpec.describe "graph_mem-sql v3: topic labels" do
       )
     end
 
+    it "reads the vocabulary after the assignments, so a label the pass adds during the export is in it" do
+      rows = SqlExport::LabelRows.new(SqlExport::Scope.new([ app.id ]), entity_keys: { widget.id => 1 }, observation_keys: { fact.id => 1 })
+      kc_assign!(fact, "retry policy", source: "pass")
+
+      expect(rows.labels).to eq([ [ 1, "retry policy", "retry policy", "theme" ] ])
+      expect(rows.assignments.map { |row| row.first(4) }).to eq([ [ 1, nil, 1, "pass" ] ])
+    end
+
     it "lands a dropped duplicate fact's labels on the copy the export keeps" do
       dropped = fs_observe!(widget, fact.content)
       dropped.update_columns(status: "obsolete", obsoleted_at: Time.current)

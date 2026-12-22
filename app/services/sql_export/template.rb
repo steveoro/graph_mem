@@ -3,10 +3,10 @@
 module SqlExport
   # The fixed part of a graph_mem-sql script, one directory per format version under
   # lib/graph_mem/sql_exchange/ (v1: the plan's sections 1-8 as numbered files; v2, 1.97.0: v1 plus
-  # the relation lifecycle; v3, 1.101.1: v2 plus the topic labels and the "fixed by" links). A script is the header, then #before_data (session, lock, transaction,
-  # staging tables), the staging INSERTs (the only part that varies), then #after_data (guards, merge,
-  # checks, record, report, COMMIT). Both sides use it: SqlExport::Writer writes the current version,
-  # SqlImport::Validator requires the fixed part (#after_data?), and SqlImport::Executor runs this app's
+  # the relation lifecycle; v3, 1.101.1: v2 plus the topic labels and the "fixed by" links). A script is
+  # the header, then #before_data (session, lock, transaction, staging tables), the staging INSERTs (the
+  # only part that varies), then #after_data (guards, merge, checks, record, report, COMMIT). Both sides
+  # use it: SqlExport::Writer writes the current version, SqlImport::Validator requires the fixed part (#after_data?), and SqlImport::Executor runs this app's
   # copy of its statements, so the ceiling an import checks is always this app's MAX_SCHEMA.
   #
   #   template = SqlExport::Template.new(3)
@@ -19,9 +19,10 @@ module SqlExport
     # A migration that touches memory_entities, memory_observations or memory_relations (an index-only
     # one aside) adds a new version directory, and so does a script that starts carrying another table
     # (v3's label tables); any other migration moves the max_schema of every version that still imports,
-    # v2 on (a spec fails until one of the two is done). A released version's files never change. v1 stays frozen: a 1.97 target is past
-    # its ceiling, so its own guard refuses a v1 script with "upgrade graph_mem on the source machine". v2 moved
-    # from 20261201120000 (1.97.0) to 20261204120000 in 1.98.0 (the facts' FULLTEXT index, index only), then to
+    # v2 on (a spec fails until one of the two is done). A released version's files never change. v1 stays
+    # frozen: a 1.97 target is past its ceiling, so its own guard refuses a v1 script with "upgrade
+    # graph_mem on the source machine".
+    # v2 moved from 20261201120000 (1.97.0) to 20261204120000 in 1.98.0 (the facts' FULLTEXT index, index only), then to
     # 20261208120100 in R3-2 (relation_verbs and the mappings' description, no graph table), then to
     # 20261209120000 in R3-3b (activity_marks, the idle trigger's stamps, no graph table), then to 20261221120000 in
     # R4-1a (the topic labels' five tables, no graph table). v3 (R4-1c) starts there: it needed no migration.
