@@ -27,7 +27,8 @@ RSpec.describe GraphMem::ScanProfile::Runner do
     GraphMem::ScanProfile::Options.parse({ "REPOS" => "synth", "REPORT_DIR" => @report_dir }.merge(env), manifest: manifest)
   end
 
-  def workspaces = Dir.glob(File.join(Dir.tmpdir, "#{GraphMem::ScanProfile::Workspace::PREFIX}*"))
+  # This process's only (Dir.mktmpdir puts the pid in the name): another part of bin/parallel_specs may be making its own.
+  def workspaces = Dir.glob(File.join(Dir.tmpdir, "#{GraphMem::ScanProfile::Workspace::PREFIX}*-#{Process.pid}-*"))
 
   def database?(name)
     GraphMem::ScanProfile::Sandbox::AdminRecord.establish_connection(
