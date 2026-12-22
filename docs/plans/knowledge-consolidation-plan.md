@@ -10,11 +10,10 @@
 > `part_of` descendants, and long lists are made light when they are read. Git history keeps the tree version;
 > "Answers" says what became of each earlier answer.
 >
-> Eight PRs: R4-0 measures again, for labels, on a copy (no release); R4-1a and R4-1b ship as 1.101.0, and R4-1c
-> (labels in exports, format v3) goes in it or in the next patch; R4-2 pairs facts by a shared theme (1.101.0 or
-> 1.101.1); R4-3a (retrieval by topic and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the
-> adoption-eval check) ship together as 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`;
-> each kickoff rechecks them.
+> Eight PRs: R4-0 measures again, for labels, on a copy (no release); R4-1a and R4-1b shipped as 1.101.0; R4-1c
+> (labels in exports, format v3) and R4-2 (pairs facts by a shared theme) ship as 1.101.1; R4-3a (retrieval by topic
+> and the label lookup), R4-3b (labels on write) and R4-3c (the wording and the adoption-eval check) ship together as
+> 1.102.0, one MCP surface change. File:line references are to `fd2fd1f1`; each kickoff rechecks them.
 >
 > **Approved on 2026-12-17:** A1 (the tables, with exports carrying labels), A2 (the read-side wording), A5 (the MCP
 > changes, with `graph_write`'s `topics`, `search`'s label lookup and answer 33's two outputs) and A8 (the
@@ -29,7 +28,9 @@
 > idle job, and makes an agent's link mark its fact as a fix without storing a kind; the points it adds beyond answers
 > 40-43 go to Steve with the round ("Questions for Steve"). **R4-0 is done** (second full run, 2026-12-18): its
 > numbers are in "Kickoff measurements", and answers 44-45 follow from them (the pass gives entities aspects only;
-> facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18. Nothing is open.
+> facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18.
+> **Answer 46** (2026-12-22, after the first pass in production) adds a setting to R4-2: a theme on more than 35% of a
+> project's facts doesn't count for pairing. Nothing is open.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -390,6 +391,9 @@ with cloud access off (code item 15), so the target's pass skips it (item 2).
   types canonical (`SqlExport::Template.relation_type`), and an assignment of an ignored label is left out, since the
   source doesn't read it.
   `label_key` is the key (`key` is a reserved word in SQL), `label` the form reads show, `label_group` the group.
+- **Folded to one row per (label, target)** (R4-1c's kickoff): where a variant's row meets its canonical label's, or a
+  duplicate fact the export drops leaves its labels to the kept copy, the strongest origin's row travels, of two equal
+  ones the earliest. The links fold the same way, and one the fold turns into a link from a fact to itself is left out.
 - **What stays behind:** summaries (derived from the facts; the target's pass writes its own once a group reaches the
   minimum, item 6); the state rows (`consolidation_facts`, `consolidation_entities`: one machine's model and
   vocabulary shouldn't decide what another's pass asks); the vocabulary's counts, statuses and decisions (Rename,
@@ -411,8 +415,24 @@ with cloud access off (code item 15), so the target's pass skips it (item 2).
    are always inserted. A fact new here keeps the source's pass labels until the target's pass asks for it, which
    happens only once its project is labelled here; that pass then replaces them, as for any fact with no state row.
 
+R4-1c's kickoff and its implementation settled the cases these steps leave open:
+
+- **Folding here** (steps 1 and 3): staged labels that are one label here leave one staged assignment per (label,
+  target), the strongest origin's, before anything is compared with the target's rows. A target's row on a *variant* of
+  the label counts as the label's, as reads take it, so a re-import into the source adds nothing; a stronger staged row
+  replaces every such row, each with its `delete` audit row.
+- **A key of the other group** (step 2): keys are unique across both groups, so a staged label whose key is the other
+  group's here drops its assignments, as an unknown aspect does.
+- **"Already answered"** (step 4) is a state row with `classified_at` set: a row with failed attempts only is no answer.
+  A `pass` assignment the target carries already counts as unchanged, not as skipped.
+- **A new theme's row** (step 2) is created only when one of its assignments is written, one row per key, so a theme
+  whose assignments are all skipped leaves no unused label.
+- **The report's actions:** for assignments `new`, `replaced`, `unchanged`, `skipped_ignored`, `skipped_unknown` and
+  `skipped_pass`; for links `new`, `replaced`, `unchanged` and `skipped_self` (its two facts are one fact here). The new
+  and the skipped ones are counted only; each replaced row and each new label is listed.
+
 Before the merge, `SqlImport::Executor` writes the seed (`TopicLabelSeed.ensure!`, next to the relation types' step
-at `executor.rb:108`), so a target whose pass never ran still knows the 16 aspects. A
+at `executor.rb:108`), when the script stages a label, so a target whose pass never ran still knows the 16 aspects. A
 [hand run](../data_exchange.md#hand-runs) skips that step: on such a target it drops the aspects, and its report says
 how many.
 
@@ -1209,6 +1229,34 @@ at that distance they say nearly the same thing, whatever each answer called it.
 ten approved near pairs to the theme rule alone: a bug report and its fix at 0.06, labelled "booking, validation" and
 "controller, scheduling". The example pair sits at 0.41, far outside the bypass.
 
+**A theme that is too common doesn't count** (answer 46). A theme on more than `pairing_theme_max_percent` (35) of a
+project's facts says little about any two of them: in this repository's own Project "mcp" is a right label, and it is
+on 42% of the facts. For pairing in that project such a theme is left out; it stays on its facts, in Explore, in the
+outline and in retrieval by topic. The rule in full:
+
+- **The share** is the theme's active facts over the project's active facts that have a label, counted per project
+  (one grouped query per project and run), so a theme can be too common in one project and count in another. 100 turns
+  the limit off.
+- **A small project has no limit:** under `THEME_LIMIT_MIN_FACTS` (20) labelled facts every theme counts. Among five
+  facts, two that share a theme are 40% already.
+- **A fact whose themes are all too common** still has themes: it pairs only within the bypass, not as a fact with no
+  theme does.
+- **It applies wherever the rule does:** `Candidates`, its `resolutions` mode, `ContradictionDetector` and
+  `ThemeCheck`. The judge still sees every shared label.
+
+Measured on 2026-12-22 on the 584 facts the first production pass labelled, with the copy's embeddings. 540 pairs sit
+within 0.20; 113 of them are within the bypass and pair under any limit. Of the other 427:
+
+| Limit | Themes left out | Pairs that share a theme |
+|---|---|---|
+| none | none | 331 |
+| 20%, 25%, 35% or 40% | "mcp" | 213 |
+| 15% | "mcp", "knowledge graph" | 199 |
+| 10% | those and "view" | 180 |
+
+At 35%, 101 facts have no theme left that counts. 35 rather than 40, since "mcp" at 42% would cross a limit of 40 with
+a few new facts; and in the copy's other projects (R4-0's labels) no theme sits between 31% and 42%.
+
 **A fix doesn't outdate its issue** (answers 35 and 38). The judge gets both facts' kinds with their shared labels.
 When the newer fact is a `fix` and the older an `issue`, the judge is told that this is a resolution, not a
 correction, and answers `resolves` (below): both facts stay active, and the idle pass records that the issue was fixed
@@ -1492,6 +1540,7 @@ none of which carries this text, and the handshake fixture (`spec/fixtures/mcp/h
 | `knowledge_consolidation_local_llm` (label projects only Ollama may answer) | false | R4-1a (item 2) |
 | `llm_chain_consolidation` | "ollama" | R4-1a |
 | `llm_budget_consolidation_calls` / `llm_budget_consolidation_tokens` | 0 / 0, no limit (answer 11) | R4-1a |
+| `pairing_theme_max_percent` (a theme on more of a project's facts than this doesn't count for pairing; 10 to 100, 100 is off) | 35 | R4-2 (item 7, answer 46) |
 | `topic_outline_only_over` (facts past which a load is outline-first) | 0, off | R4-3a (item 5) |
 
 The tree's `topic_links_enabled` goes.
@@ -1505,6 +1554,7 @@ The tree's `topic_links_enabled` goes.
 | `NEW_THEMES_PER_BATCH` | 2 | new themes one batch, or one `graph_write` call, may add (items 2 and 5) |
 | `LABEL_SHARE_DISTANCE` | 0.05 | a theme's embedding against an adopted one's: closer maps or folds it (item 4; answer 37) |
 | `NEAR_BYPASS_DISTANCE` | 0.10 | two facts this near pair without sharing a theme (item 7; answer 34) |
+| `THEME_LIMIT_MIN_FACTS` | 20 | labelled facts a project has before a theme can be too common to pair by (item 7; answer 46) |
 | `VARIANT_MARGIN` | 0.03 | how much farther the second nearest adopted label must be (item 4) |
 | `VOCABULARY_IN_PROMPT` | 80 | vocabulary labels in a prompt, seeds first (item 2) |
 | `ADOPT_USES` / `ADOPT_HOLDERS` / `ADOPT_PROJECTS` | 10 / 3 / 2 | the bar a learned theme passes to be adopted |
@@ -1608,8 +1658,8 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 | **R4-0** | The measuring run for labels, on a copy | small | none |
 | **R4-1a** | Labels on facts and entities, the job, the task, Undo | large, about 2,850 | 1.101.0 (merged off) |
 | **R4-1b** | The vocabulary grows, its page, inheritance, Explore | large, about 2,400 | 1.101.0 (carries it) |
-| **R4-1c** | Labels and links in exports and imports, format v3 | medium, about 1,600 | 1.101.0, or 1.101.1 |
-| **R4-2** | Pairing by a shared theme, and the pass's "fixed by" links | medium, about 1,300 | 1.101.0, or 1.101.1 |
+| **R4-1c** | Labels and links in exports and imports, format v3 | medium, about 1,600 | 1.101.1 |
+| **R4-2** | Pairing by a shared theme, the limit on common themes, and the pass's "fixed by" links | medium, about 1,400 | 1.101.1 |
 | **R4-3a** | Retrieval by topic (A5, A10), the label lookup and the summaries | large, about 3,000 | 1.102.0 (merged) |
 | **R4-3b** | Labels on write: `graph_write`'s `topics` and `fixes` | medium, about 1,200 | 1.102.0 (merged) |
 | **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,400 | 1.102.0 (carries it) |
@@ -1880,7 +1930,7 @@ What else the run showed:
   themes R4-0 listed, a Merge made on the page is reversed by Restore, and Explore's filter on "testing" shows the
   entities R4-0 counted.
 
-### R4-1c: labels in exports and imports, format v3 (1.101.0 or 1.101.1)
+### R4-1c: labels in exports and imports, format v3 (1.101.1)
 
 - **Scope:** item 1's "Labels in exports and imports", and item 7's `fact_resolutions` rows (answer 42; about 200
   lines more); builds on R4-1a only.
@@ -1926,7 +1976,7 @@ What else the run showed:
   this repository's own Project, imported into an empty scratch database, gives every fact and entity the labels it
   reads on the copy, and every fact its links.
 
-### R4-2: pairing by a shared theme (1.101.0 or 1.101.1)
+### R4-2: pairing by a shared theme (1.101.1)
 
 - **Scope:** item 7, with the "fixed by" step of `KnowledgeConsolidationJob` (item 8, step 3), the judge's fourth
   verdict `resolves` and the pass's `fact_resolutions` rows (about 500 lines more, specs included; the table and
@@ -1937,7 +1987,12 @@ What else the run showed:
   `app/services/knowledge_consolidation/resolutions.rb` (new: the step), `app/jobs/knowledge_consolidation_job.rb`
   (step 3, its share of `CALLS_PER_RUN`), `app/services/knowledge_consolidation_digest.rb` (the links' count);
   `app/services/contradiction_detector.rb`; `app/services/review_policies/theme_check.rb` (new),
-  `app/services/review_policies/no_shared_subject.rb`; `docs/contradiction_detection.md`, `docs/dream_state.md`.
+  `app/services/review_policies/no_shared_subject.rb`; `docs/contradiction_detection.md`, `docs/dream_state.md`;
+  for the limit on common themes, `app/models/app_settings.rb` and `config/locales/system_settings.en.yml` (beside
+  "Source fact similarity distance"), and `docs/app_settings_reference.md`.
+- **Kickoff:** count on the copy the fix facts with an issue candidate, for the step's calls; and re-run R4-0's item 6
+  with the limit at 35%, on the production pass's labels where a fact has them: the ten approved near pairs must stay.
+  If one goes, the counts come to Steve before the default is fixed.
 - **Specs:**
   - pairing: the example with synthetic facts: two root facts with different themes are not paired; two facts on
     two entities that share a theme are; a theme inherited from an entity doesn't count, nor a root's, nor an
@@ -1946,6 +2001,9 @@ What else the run showed:
     `Candidates` and `ContradictionDetector` are today's; `ThemeCheck` dismisses a pending row whose facts share no
     theme, with its reason, only while the no-shared-subject policy is on; an agent's theme pairs like a pass's;
     `SubjectCheck`'s own cases unchanged;
+  - the limit: a theme over it pairs nothing beyond the bypass, at exactly the limit it counts; the same theme counts in
+    another project; under 20 labelled facts and at 100 there is no limit; a fact left with none that counts pairs only
+    within the bypass; retired facts aren't counted; the setting refuses a value outside 10 to 100;
   - the judge: `resolves` parsed as a fourth verdict, and an unknown verdict still unjudged; both kinds in the prompt
     as data when known, none when not; in `FactSupersedeJob`, a `resolves` verdict writes no review row and no link,
     and a pending unjudged row judged `resolves` is dismissed;
@@ -2279,9 +2337,16 @@ Steve, 2026-12-18, on the second full run:
 45. **The fact-label bar is accepted on the answered facts** (44 of 47), and facts an answer leaves out are asked
     again 5 at a time ("Accept, re-ask in small batches"; item 2).
 
+Steve, 2026-12-22, on the first labelling pass in production:
+
+46. **A theme that is too common doesn't count for pairing**, with a setting for the limit, his idea: "a setting
+    parameter that ignores labels with a very high usage percentage", then "add the setting to the R4-2 plan, with the
+    35% default" (items 7 and 10). The label itself stays everywhere else.
+
 ## Questions for Steve
 
-None open: answers 34-45 close the questions the two full label runs raised, and Steve agreed to the thresholds in
+None open: answers 34-45 close the questions the two full label runs raised, answer 46 the one the first production
+pass raised, and Steve agreed to the thresholds in
 "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by" link
 settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),

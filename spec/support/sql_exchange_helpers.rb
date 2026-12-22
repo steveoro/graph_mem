@@ -12,6 +12,47 @@ module SqlExchangeHelpers
     io.string
   end
 
+  # The same export as a graph_mem before R4-1c wrote it (format v2, 1.97.0 to 1.101.0): v2's fixed text
+  # around the rows, without the label tables.
+  # @return [String]
+  def sql_export_v2(*roots)
+    current = SqlExport::Template.new
+    v2 = SqlExport::Template.new(2)
+    header, body = sql_export(*roots).split(/^(?=-- Everything in this file)/, 2)
+    data = body.delete_prefix(current.before_data).delete_suffix(current.after_data)
+               .gsub(/^INSERT INTO gm_stage_(?:labels|label_assignments|fact_resolutions) .*?;\n/m, "")
+               .sub("('format', '#{current.version}')", "('format', '2')")
+    header = header.sub(/\A.*$/, "-- graph_mem-sql v2").sub(/ labels=.*$/, "")
+    resign("#{header}#{v2.before_data}#{data}#{v2.after_data}")
+  end
+
+  # A hand run: the script's own statements as the mariadb client reads them, with no validator and none of
+  # the executor's Ruby steps. Inside the example's transaction, so without its START TRANSACTION and COMMIT.
+  # @return [Array<Array<Hash>>] the two result sets
+  def sql_hand_run(text)
+    connection = ActiveRecord::Base.connection
+    template = SqlExport::Template.new
+    mode, zone, collation = connection.select_rows("SELECT @@SESSION.sql_mode, @@SESSION.time_zone, @@SESSION.collation_connection").first
+    GraphMem::SqlStatements.split(text).each_with_object([]) do |statement, results|
+      next if [ "START TRANSACTION", "COMMIT" ].include?(statement)
+
+      statement.start_with?("SELECT ") ? results << connection.select_all(statement).to_a : connection.execute(statement)
+    end
+  ensure
+    connection.execute(template.drop_statement)
+    connection.execute("DO RELEASE_LOCK(#{connection.quote(ProjectMembership.lock_name(connection))})")
+    connection.execute("SET SESSION sql_mode = #{connection.quote(mode)}, SESSION time_zone = #{connection.quote(zone)}, " \
+                       "SESSION collation_connection = #{connection.quote(collation)}, @gm_lock = NULL, @gm_op = NULL")
+  end
+
+  # @param text [String] a script
+  # @param table [String] a staging table
+  # @return [Array<Array<String>>] the values of its staged rows, as written, unquoted (for values without ", ")
+  def sql_staged(text, table)
+    text.scan(/^INSERT INTO #{table} .*?;$/m).flat_map(&:lines).filter_map { |line| line[/\A\((.*)\)[,;]\Z/, 1] }
+        .map { |row| row.split(", ").map { |value| value.delete_prefix("'").delete_suffix("'") } }
+  end
+
   # @return [SqlImport::Executor::Result]
   def sql_import(text, dry_run: false)
     SqlImport::Executor.call(SqlImport::Validator.validate(text), dry_run: dry_run)

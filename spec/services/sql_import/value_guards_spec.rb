@@ -2,9 +2,10 @@
 
 require "rails_helper"
 
-# The value guards of a graph_mem-sql script (02_guards.sql, and the source-fact rules in 06_checks.sql):
+# The value guards of a graph_mem-sql script (02_guards.sql, and the source-fact rules in 07_checks.sql):
 # the SQL path skips the model validations, so each example edits one staged value of a real export
-# into one MemoryEntity, MemoryObservation or MemoryRelation would refuse, signs the file again (the
+# into one MemoryEntity, MemoryObservation, MemoryRelation, TopicLabel, TopicAssignment or FactResolution
+# would refuse, signs the file again (the
 # validator only reads the grammar), and expects the import refused, naming the field, with nothing written.
 # An outdated_by link the model would refuse is the exception: the merge drops it (04) and lists it.
 RSpec.describe "graph_mem-sql: staged values the models would refuse" do
@@ -198,6 +199,121 @@ RSpec.describe "graph_mem-sql: staged values the models would refuse" do
                 /memory_relations\.status is ended on a "part_of" relation: a part_of is never ended/)
       end
     end
+  end
+
+  # v3: the staged labels, their assignments and the "fixed by" links.
+  describe "topic labels and \"fixed by\" links (graph_mem-sql v3)" do
+    let!(:other) { fs_observe!(gear, "SynthGear turns.") }
+    let!(:outside) { fs_member!(fs_project!("SynthOther"), "SynthOutside", "Service") }
+    let(:labels) { [ TopicLabel, TopicAssignment, FactResolution ].map(&:count) }
+
+    before do
+      MemoryRelation.create!(from_entity: gear, to_entity: outside, relation_type: "depends_on")
+      kc_assign!(fact, "Feature-toggle flags", source: "pass")
+      kc_assign!(widget, "caching", source: "operator")
+      FactResolution.create!(issue_observation: other, fix_observation: fact, source: "pass")
+      script
+      sql_delete_tree!(project)
+      TopicLabel.delete_all
+      labels
+    end
+
+    after { expect([ TopicLabel, TopicAssignment, FactResolution ].map(&:count)).to eq(labels) }
+
+    def flags = line(/^\(\d+, 'featuretoggle flag', .*$/)
+    def caching = line(/^\(\d+, 'caching', .*$/)
+    def on_fact = line(/^\(1, NULL, \d+, 'pass', .*$/)
+    def on_entity = line(/^\(2, \d+, NULL, 'operator', .*$/)
+    def link = line(/^INSERT INTO gm_stage_fact_resolutions .*\n\K.*$/)
+
+    # `staged` with its leading keys replaced (a label's assignment, or a link).
+    def keyed(staged, keys) = edited(staged, staged[/\A\((?:\d+|NULL)(?:, (?:\d+|NULL))*/], "(#{keys}")
+
+    it "refuses a group that is not aspect or theme (compared exactly)" do
+      refused(edited(caching, "'theme'", "'Theme'"), /topic_labels\.label_group "Theme" of "caching" is not aspect or theme \(staged label 2\)/)
+    end
+
+    it "refuses a label the form rules refuse, measured trimmed and squeezed as TopicLabel.clean does" do
+      message = ->(form) { /topic_labels\.label "#{Regexp.escape(form)}" is not 1-40 characters with a letter and no \| , or ; \(staged label 2\)/ }
+      [ "", "42", "a|b", "a,b", "a;b", "x" * 41 ].each do |form|
+        expect(TopicLabel.clean(form)).to be_nil
+        refused(edited(caching, "'caching', 'caching'", "'caching', '#{form}'"), message.call(form))
+      end
+      refused(edited(caching, "'caching', 'caching'", "'caching', ' \u00a0 '"), message.call(""))
+    end
+
+    it "refuses a key that isn't its label's before the last word, or in its word count, in the app and by hand" do
+      [ "'feature flag'", "'featuretoggle old flag'", "'flag'", "'Featuretoggle flag'", "'featuretoggle  flag'", "''" ].each do |key|
+        text = edited(flags, "'featuretoggle flag'", key)
+        message = /topic_labels\.key "#{key.delete("'")}" is not the key of "Feature-toggle flags" \(staged label 1\)/
+        refused(text, message)
+        expect { sql_hand_run(text) }.to raise_error(ActiveRecord::StatementInvalid, message)
+      end
+      refused(edited(caching, "'caching',", "'caching time',"), /topic_labels\.key "caching time" is not the key of "caching"/)
+    end
+
+    it "refuses an assignment whose label, entity or fact isn't staged, a reference's key included, or that has both or neither" do
+      reference = script[/^\((\d+), 'SynthOther', 'SynthOutside'/, 1]
+      { "7, NULL, 1" => /topic_label_id names 7, which is no staged label \(staged label assignment 1\)/,
+        "1, NULL, 99" => /memory_observation_id names 99, which is no staged observation \(staged label assignment 1 of "Feature-toggle flags"\)/,
+        "1, 99, NULL" => /memory_entity_id names 99, which is no staged entity/,
+        "1, #{reference}, NULL" => /memory_entity_id names #{reference}, which is no staged entity/,
+        "1, NULL, NULL" => /memory_entity_id and memory_observation_id are both missing/,
+        "1, 1, 1" => /memory_entity_id and memory_observation_id are both set/ }.each do |keys, message|
+        refused(keyed(on_fact, keys), /graph_mem-sql: topic_assignments\.#{message}/)
+      end
+    end
+
+    it "refuses an origin that is not pass, operator or agent, on an assignment and on a link" do
+      refused(edited(on_entity, "'operator'", "'Operator'"), /topic_assignments\.source "Operator" is not pass, operator or agent \(staged label assignment 2 of "caching"\)/)
+      refused(edited(link, "'pass'", "'someone'"), /fact_resolutions\.source "someone" is not pass, operator or agent \(staged fact resolution 1\)/)
+    end
+
+    it "refuses a link from a fact to itself, or with a fact missing or not staged" do
+      { "1, 1" => /fix_observation_id names 1, the issue itself/, "NULL, 1" => /issue_observation_id is missing/, "1, NULL" => /fix_observation_id is missing/,
+        "99, 1" => /issue_observation_id names 99, which is no staged observation/,
+        "1, 99" => /fix_observation_id names 99, which is no staged observation/ }.each do |keys, message|
+        refused(keyed(link, keys), /graph_mem-sql: fact_resolutions\.#{message} \(staged fact resolution 1\)/)
+      end
+    end
+
+    it "refuses a created_at more than a day ahead of the clock here, on an assignment and on a link" do
+      future = "'2099-01-01 00:00:00.000000'"
+      refused(edited(on_fact, /'\d{4}-[^']*'/, future), /topic_assignments\.created_at 2099-01-01 .* ahead .*: staged label assignment 1 of "Feature-toggle flags"/)
+      refused(edited(link, /'\d{4}-[^']*'/, future), /fact_resolutions\.created_at 2099-01-01 .* ahead .*: staged fact resolution 1/)
+    end
+  end
+
+  it "accepts the key of every label the app takes: a plural form with its singular key, separators, capitals, the seeds" do
+    forms = [ "Feature flags", "re-try policies", "snake_case names", "HTTP", "- odd - dashes", "código de barras", "x" * 40 ] + TopicLabelSeed::THEMES
+    forms.each { |form| kc_assign!(fact, form, source: "operator") }
+    exported = sql_export(project)
+    expect(sql_staged(exported, "gm_stage_labels").to_h { |row| [ row[2], row[1] ] }).to include("Feature flags" => "feature flag", "re-try policies" => "retry policy")
+    TopicAssignment.delete_all
+    TopicLabel.delete_all
+
+    sql_import(exported)
+
+    expect(TopicAssignment.count).to eq(forms.size)
+    expect(TopicLabel.all).to all(be_valid)
+  end
+
+  it "doesn't check a one-word key, nor the last word: in the app both are recomputed, a hand run takes the file's" do
+    kc_assign!(fact, "timeouts", source: "operator")
+    kc_assign!(fact, "feature flags", source: "operator")
+    exported = sql_export(project)
+    text = edited(line(/^\(\d+, 'timeout', .*$/, exported), "'timeout'", "'timeouts'", exported)
+    text = edited(line(/^\(\d+, 'feature flag', .*$/, text), "'feature flag'", "'feature flags'", text)
+    TopicAssignment.delete_all
+    TopicLabel.delete_all
+
+    sql_hand_run(text)
+    expect(TopicLabel.pluck(:key)).to contain_exactly("timeouts", "feature flags")
+    TopicAssignment.delete_all
+    TopicLabel.delete_all
+
+    sql_import(text)
+    expect(TopicLabel.where.not(source: "seed").pluck(:key)).to contain_exactly("timeout", "feature flag")
   end
 
   describe "timestamps more than a day ahead of the UTC clock here (they would win every newer-wins compare)" do

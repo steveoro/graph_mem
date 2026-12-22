@@ -7,11 +7,11 @@ module SqlExport
   # header, then the template's fixed part around the staging INSERTs (at most BATCH_ROWS rows or
   # BATCH_BYTES per statement, every value through connection.quote). Ids travel only as staging keys;
   # no embedding, keyword, trust score or cloud column is written. The header names no host and no path.
-  # Values travel as stored, but for the relation types (Template.relation_type) and the source-fact
-  # tag of an active fact on a global entity (#tags_for).
+  # Values travel as stored, but for the relation types (Template.relation_type), the source-fact tag of
+  # an active fact on a global entity (#tags_for) and the topic labels, written as they read (LabelRows).
   #
   #   SqlExport::Writer.new([ project.id ]).write_file("tmp/exports/synth_prj.sql")
-  #   # => { entities: 84, observations: 912, relations: 140, refs: 3 }
+  #   # => { entities: 84, observations: 912, relations: 140, refs: 3, labels: 12, label_assignments: 310, fact_resolutions: 4 }
   #   SqlExport::Writer.new([ project.id ]).write(io) { |table, rows| puts "#{table}: #{rows}" }
   class Writer
     MARKER = "-- graph_mem-sql v"
@@ -64,7 +64,12 @@ module SqlExport
       inserts(emit, "gm_stage_refs", ref_rows, &progress)
       inserts(emit, "gm_stage_observations", observation_rows, &progress)
       inserts(emit, "gm_stage_relations", relation_rows, &progress)
-      { entities: @entity_sk.size, observations: @observation_sk.size, relations: @relation_count, refs: @scope.ref_ids.size }
+      labels = LabelRows.new(@scope, entity_keys: @entity_sk, observation_keys: @observation_sk)
+      inserts(emit, "gm_stage_labels", labels.labels, &progress)
+      inserts(emit, "gm_stage_label_assignments", timed(labels.assignments), &progress)
+      inserts(emit, "gm_stage_fact_resolutions", timed(labels.resolutions), &progress)
+      { entities: @entity_sk.size, observations: @observation_sk.size, relations: @relation_count, refs: @scope.ref_ids.size,
+        labels: labels.labels.size, label_assignments: labels.assignments.size, fact_resolutions: labels.resolutions.size }
     end
 
     # Staging keys: entities 1..n, then references, in one key space; observations 1..m.
@@ -119,7 +124,7 @@ module SqlExport
     # The stored tags, without the source-fact tag when the fact is active and its entity is global and
     # not a Project (a library after its swap, a global root's member). The tag is inert there: the
     # fact is in no project, so SourceFact#source_fact? is false and nothing is outdated by it, and the
-    # model refuses the tag on such a fact when it is saved, as the target's 06_checks would refuse the
+    # model refuses the tag on such a fact when it is saved, as the target's 07_checks would refuse the
     # whole script. The source keeps its tag.
     # @param raw [String] the stored tags (JSON text)
     # @param entity_id [Integer]
@@ -164,6 +169,9 @@ module SqlExport
         [ sk.fetch(row[:id]), *row[:values], link == sk.fetch(row[:id]) ? nil : link, *row[:times] ]
       end
     end
+
+    # @param rows [Array<Array>] rows ending with created_at
+    def timed(rows) = rows.map { |*values, created_at| [ *values, time(created_at) ] }
 
     def entity_key(id) = @entity_sk[id] || @ref_sk.fetch(id)
 
