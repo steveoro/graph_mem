@@ -18,12 +18,13 @@ RSpec.describe SqlExport::Template do
   end
 
   # A script carries its version's text and is compared with it: another text would refuse the scripts out there.
-  it "keeps the files of the released versions v1 and v2 as they were" do
-    digests = [ 1, 2 ].map do |version|
+  it "keeps the files of the released versions v1, v2 and v3 as they were" do
+    digests = [ 1, 2, 3 ].map do |version|
       Digest::SHA256.hexdigest(described_class::ROOT.join("v#{version}").glob("*.sql").sort.map(&:read).join)
     end
 
-    expect(digests).to eq(%w[05548df89c7481f7ee22da33c8f0f09a2c9cdd858ebb7874f817624adafd9a20 97934dbfe6a769ca9f62baf8ace02b00d874e201c65d21e3bef3ea345c4a75fa])
+    expect(digests).to eq(%w[05548df89c7481f7ee22da33c8f0f09a2c9cdd858ebb7874f817624adafd9a20 97934dbfe6a769ca9f62baf8ace02b00d874e201c65d21e3bef3ea345c4a75fa
+                             724b4766746dfd9ec578fd95f4deb0bea70f7fda9dea64da36cbc9644310553a])
     expect(described_class.new(1).after_data).to end_with(described_class::ROOT.join("v1/08_report.sql").read)
     expect(described_class.new(2).after_data).to include(described_class::ROOT.join("v2/06_checks.sql").read)
   end
