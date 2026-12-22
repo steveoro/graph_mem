@@ -672,12 +672,14 @@ inherited from, and, with more than 20 active facts of which at least one is lab
 ```json
 [{ "label": "testing", "group": "aspect", "facts": 41, "summary": "Specs use real records …", "themes": [{ "label": "fixture", "facts": 19 }] },
  { "label": "release", "group": "aspect", "facts": 22 },
+ { "label": "backup", "facts": 2 },
  { "label": null, "facts": 6 }]
 ```
 
-One row per label its active facts carry as their own, the 15 on the most facts, then the facts with none (`label:
-null`). A fact with two labels counts in both rows. An aspect on more than 40 facts is broken down by theme. The
-counts are of the whole entity, whatever the call's filters. `summary` appears once the idle pass wrote one.
+One row per label its active facts carry as their own, the most facts first, then the facts with none (`label: null`).
+The first 15 are full rows; the others have a name and a count only. A fact with two labels counts in both rows. Among
+the full rows, an aspect on more than 40 facts is broken down by theme (`themes`) and a theme by aspect (`aspects`), 15
+at most. The counts are of the whole entity, whatever the call's filters. `summary` appears once the idle pass wrote one.
 
 **Outline-first.** With `topic_outline_only_over` above 0 (off by default, [settings](app_settings_reference.md)), an
 entity with an outline and more active facts than that returns only its facts with no label of their own, unless the

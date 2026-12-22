@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **Upgrade.** One migration, a new table (`topic_summaries`). With knowledge consolidation on, the passes write a summary per topic of each entity with more than 20 facts, one LLM call each inside the pass's 60 calls, so the first round can take several passes.
 
 ### Added
-- **`get_entities`: `topics` and `kinds`** load only the facts with one of these labels (their own or their entity's) or of these kinds. An entity with labels lists them in `topics`; one with more than 20 active facts has a `topic_outline`: the facts per label, an aspect on more than 40 facts broken down by theme, and a summary once a pass wrote it. See [topic labels on read](docs/mcp_tools.md#topic-labels-on-read).
+- **`get_entities`: `topics` and `kinds`** load only the facts with one of these labels (their own or their entity's) or of these kinds. An entity with labels lists them in `topics`; one with more than 20 active facts has a `topic_outline`: the facts per label, the 15 biggest in full (with a summary once a pass wrote it, and over 40 facts a breakdown, an aspect by theme and a theme by aspect), the others by name and count. See [topic labels on read](docs/mcp_tools.md#topic-labels-on-read).
 - **`search`: `topics`, `kinds` and `subtree_entity_id`** filter before ranking, in every project unless `project_id` is given. With no `query` they list the entities with the most matching facts first (`mode: "topics"`).
 - **`search`: `list_topics`** finds the labels in use, by name or by meaning, or lists the most used (`mode: "topic_list"`).
 - **`get_context`: `topics`**, the active project's ten most used aspects and themes, with their facts and entities; absent when it has none.

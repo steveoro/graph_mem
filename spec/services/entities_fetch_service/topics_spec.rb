@@ -131,14 +131,26 @@ RSpec.describe EntitiesFetchService::Topics do
       expect(fetch[:entities].sole.keys).to eq(%i[entity_id name entity_type description created_at updated_at observations_truncated observations])
     end
 
-    it "breaks an aspect over 40 facts down by theme, and not a theme" do
+    it "lists the labels past the fifteenth by name and count only, before the facts with none" do
+      common = ("a".."o").map { |letter| "synth part #{letter}" }
+      common.each { |label| 2.times { |index| fact!("Note #{index} on #{label}.", label) } }
+      fact!("Each release bumps the minor version.", "release", "changelog")
+      fact!("Unlabelled.")
+      TopicSummary.create!(memory_entity: hub, topic_label: TopicLabel.find_by!(key: "release"), summary: "Release steps.",
+                           facts_digest: "0", summarized_at: Time.current)
+
+      expect(fetch[:entities].sole[:topic_outline]).to eq([ *common.map { |label| { label: label, group: "theme", facts: 2 } },
+                                                            { label: "changelog", facts: 1 }, { label: "release", facts: 1 }, { label: nil, facts: 1 } ])
+    end
+
+    it "breaks an aspect over 40 facts down by theme, and a theme by aspect" do
       19.times { |index| fact!("Fixture note #{index}.", "testing", "fixture", "factory") }
       15.times { |index| fact!("Factory note #{index}.", "testing", "factory") }
       8.times { |index| fact!("Other testing note #{index}.", "testing") }
       8.times { |index| fact!("Factory detail #{index}.", "factory") }
 
       rows = fetch[:entities].sole[:topic_outline]
-      expect(rows).to eq([ { label: "factory", group: "theme", facts: 42 },
+      expect(rows).to eq([ { label: "factory", group: "theme", facts: 42, aspects: [ { label: "testing", facts: 34 }, { label: nil, facts: 8 } ] },
                            { label: "testing", group: "aspect", facts: 42,
                              themes: [ { label: "factory", facts: 34 }, { label: "fixture", facts: 19 }, { label: nil, facts: 8 } ] },
                            { label: "fixture", group: "theme", facts: 19 } ])

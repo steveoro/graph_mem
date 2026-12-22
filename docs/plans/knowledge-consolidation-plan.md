@@ -30,7 +30,8 @@
 > numbers are in "Kickoff measurements", and answers 44-45 follow from them (the pass gives entities aspects only;
 > facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18.
 > **Answer 46** (2026-12-22, after the first pass in production) adds a setting to R4-2: a theme on more than 35% of a
-> project's facts doesn't count for pairing. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
+> project's facts doesn't count for pairing. **Answers 47-48** (same day, on R4-3a's pull request) complete the outline
+> agents receive: every label is in it, and a long theme row is broken down too. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
 > numbers and the points it settled in "R4-2" below.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
@@ -879,12 +880,14 @@ or inherited labels hold one of the requested ones; an entity, when its own or i
   12}]` (12 being the id of the ancestor that carries it). Absent when the entity has none, so an unlabelled entity
   reads as today.
 - **output `topic_outline`**, on each entity with more than `OUTLINE_MIN_FACTS` (20) active facts: one row per label
-  its facts carry as their own, the most facts first, at most `OUTLINE_ROWS` (15), as
-  `{"label": "release", "group": "aspect", "facts": 22, "summary": "…"}`, then `{"label": null, "facts": 6}` for the
-  facts with no own label. A fact with two labels counts in both rows. `summary` is item 6's, absent until written.
+  its facts carry as their own, the most facts first. The first `OUTLINE_ROWS` (15) are
+  `{"label": "release", "group": "aspect", "facts": 22, "summary": "…"}`, the others a name and a count, `{"label":
+  "backup", "facts": 2}` (answer 47), then `{"label": null, "facts": 6}` for the facts with no own label. A fact with
+  two labels counts in both rows. `summary` is item 6's, absent until written.
   An aspect row over `OUTLINE_SPLIT_FACTS` (40) facts carries its breakdown (answer 36): `"themes": [{"label":
   "fixture", "facts": 19}, …, {"label": null, "facts": 7}]`, the themes of that aspect's facts, the most facts first,
-  so an agent loads one theme's slice instead of the whole aspect. On the
+  so an agent loads one theme's slice instead of the whole aspect. A theme row over 40 facts carries `"aspects"` the
+  same way (answer 48). On the
   first run's 186-fact list the aspect rows were 69 and 59 facts, and no theme row was over 28.
 - **input `kinds`** (answer 39), on `get_entities` and `search`: optional, a list of kinds (item 2's seven); only
   facts of those kinds are returned, as `search(query: "calendar clash", kinds: ["issue", "fix"])`. An unknown kind is
@@ -1594,8 +1597,8 @@ The tree's `topic_links_enabled` goes.
 | `ADOPT_USES` / `ADOPT_HOLDERS` / `ADOPT_PROJECTS` | 10 / 3 / 2 | the bar a learned theme passes to be adopted |
 | `CALLS_PER_RUN` | 60 | LLM calls per pass, the link step's judge calls included (item 8) |
 | `OUTLINE_MIN_FACTS` | 20 | facts an entity holds before `get_entities` adds its outline (item 5) |
-| `OUTLINE_ROWS` | 15 | rows of an outline |
-| `OUTLINE_SPLIT_FACTS` | 40 | an aspect row over this many facts lists its themes (item 5; answer 36) |
+| `OUTLINE_ROWS` | 15 | rows of an outline shown in full, the others by name and count (item 5; answer 47) |
+| `OUTLINE_SPLIT_FACTS` | 40 | an aspect row over this many facts lists its themes, a theme row its aspects (item 5; answers 36 and 48) |
 | `SUMMARY_MIN_FACTS` | 5 | facts of one label a summary needs (item 6) |
 | `MAX_TOPICS` | 10 | labels one `topics` parameter takes |
 | `MAX_FIXES` | 5 | distinct ids one `fixes` parameter takes; more is a `validation` error (item 5) |
@@ -2143,12 +2146,14 @@ What else the run showed:
   - **the summaries:** 19 entities over 20 facts, 236 rows of 5 facts or more, so 236 calls for the first round over
     every project, 4 passes;
   - **rows over 40 facts:** 4 lists. Aspect rows: 70, 67, 58, 54 and 49 facts, broken down by theme as answer 36 says.
-    Theme rows: 66 of 105 facts in one list and 48 of 104 in another, which nothing breaks down yet.
+    Theme rows: 66 of 105 facts in one list and 48 of 104 in another, which nothing broke down until answer 48.
 - **Done-check** (on the copy, 2026-12-22, through the services): a `topics` load of the two longest lists returns what
   its outline row counts ("testing": 70 of 186 facts, 57 KB against 151 KB for the whole list, and 22 of 105); "release
   dates" finds "release" first; the User factory comparison brings back 3 projects at the top. A topic load takes 14 to
   25 ms, a lookup about 70 ms, a filtered search with a query 108 to 185 ms. Ten real summaries, of groups of 5 to 70
-  facts, were all usable, at 8 to 46 seconds each.
+  facts, were all usable, at 8 to 46 seconds each. With answers 47-48 the 186-fact list's outline has 54
+  rows, "release" and "versioning" among them, in 4 KB of the entity's 157; the two long theme rows split into aspects
+  of at most 31 and 43 facts.
 - **State:** built, in review (2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
   parameter) and `app/services/entities_fetch_service/topics.rb`; step 4 is in `knowledge_consolidation/pass.rb`.
   Settled on the way:
@@ -2170,8 +2175,7 @@ What else the run showed:
   - **The project map's `entities`** are those that carry the label or hold a fact with it, what `search` finds with the
     label and the project.
   - **The outline:** an aspect's breakdown has at most 15 rows too; a list with no labelled fact has no outline, so it
-    never loads outline-first; the row of unlabelled facts is left out at 0. A theme row's breakdown would be one more
-    pair in `Outline::SPLIT_BY`.
+    never loads outline-first; the row of unlabelled facts is left out at 0.
   - **The summaries:** a big group's facts are cut shorter, so that each is in the prompt; the label is read under the
     cloud rule of the project's prompts (item 4); an unusable answer leaves the summary written before in place.
 - **Known limits:** an answer's summary can lag its facts until a pass has calls left for it; a group whose summary
@@ -2449,10 +2453,16 @@ Steve, 2026-12-22, on the first labelling pass in production:
     parameter that ignores labels with a very high usage percentage", then "add the setting to the R4-2 plan, with the
     35% default" (items 7 and 10). The label itself stays everywhere else.
 
+Steve, 2026-12-22, on what R4-3a's done-check showed ("yes for all"):
+
+47. **The outline lists every label:** the 15 on the most facts in full, the others by name and count, without a
+    summary (item 5). Before, a 186-fact list hid "release" and "versioning", the topics a release needs.
+48. **A theme row of more than 40 facts is broken down by aspect**, as an aspect row is by theme (item 5; answer 36).
+
 ## Questions for Steve
 
 None open: answers 34-45 close the questions the two full label runs raised, answer 46 the one the first production
-pass raised, and Steve agreed to the thresholds in
+pass raised, answers 47-48 the two R4-3a's done-check raised, and Steve agreed to the thresholds in
 "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by" link
 settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
