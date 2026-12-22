@@ -17,7 +17,8 @@ require "set"
 #   own projects finds a name in it (a Project root's, a member's or a person's).
 #
 # A label the operator decided (decided_at) is never folded or grouped; only status and variant_of_id change.
-# Embeddings come from TopicLabelMatch's cache (Ollama); without them nothing folds or groups.
+# Embeddings come from TopicLabelMatch's cache (Ollama); without them nothing folds or groups. It ends by caching
+# every label's vector, for `search`'s label lookup (GraphSearch::TopicList).
 #
 #   TopicLabelCount.call # => { "labels" => 61, "adopted" => ["feature flag"], "folded" => ["feature flags"] }
 class TopicLabelCount
@@ -49,10 +50,18 @@ class TopicLabelCount
     write_counts!(usage)
     folded = fold!
     adopted = adopt!(usage)
+    cache_vectors
     { "labels" => @labels.size, "adopted" => adopted.map(&:label), "folded" => folded.map(&:label) }
   end
 
   private
+
+  # Every label's vector, cached for `search`'s label lookup, which embeds nothing but its query: #fold! embeds the
+  # themes only, and no aspect.
+  def cache_vectors
+    match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
+    match.labels.each { |label| match.vector(label.label) unless label.ignored? }
+  end
 
   def empty_usage = Usage.new(0, Set.new, Set.new, Set.new)
 

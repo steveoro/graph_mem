@@ -36,4 +36,26 @@ RSpec.describe KnowledgeConsolidation::Kinds do
 
     expect(read).to eq("work_log")
   end
+
+  it "finds the facts of the kinds asked for by the same rules, as SQL" do
+    issue = fs_observe!(service, "The import skips the last row.")
+    kc_kind!(issue, "issue")
+    log = fs_observe!(service, "Rewrote the import.", perspective: "experience").tap { |fact| kc_kind!(fact, "rule") }
+    stale = fs_observe!(service, "Rows are read in blocks.").tap { |fact| kc_kind!(fact, "issue") }
+    stale.update!(content: "Rows are read one by one.")
+    accented = fs_observe!(service, "Perché le righe vuote bloccano l'importazione.").tap { |fact| kc_kind!(fact, "issue") }
+    FactResolution.create!(issue_observation: issue, fix_observation: observation, source: "agent")
+
+    all = [ issue, log, stale, accented, observation ]
+    KnowledgeConsolidation::KINDS.each do |kind|
+      expect(described_class.scope([ kind ]).pluck(:id)).to match_array(described_class.read(all.map(&:reload)).select { |_id, found| found == kind }.keys)
+    end
+    expect(described_class.scope(%w[issue fix]).pluck(:id)).to contain_exactly(issue.id, accented.id, observation.id)
+  end
+
+  it "takes the seven kinds, each once, and refuses any other value" do
+    expect(described_class.validate!([ "Issue ", "issue", "fix" ])).to eq(%w[issue fix])
+    expect([ described_class.validate!(nil), described_class.validate!([]) ]).to eq([ nil, nil ])
+    expect { described_class.validate!(%w[fix bug]) }.to raise_error(GraphMem::InvalidArgumentsError, /kinds must be among rule, .*received bug\./)
+  end
 end

@@ -131,4 +131,15 @@ RSpec.describe TopicLabelCount do
       expect(TopicLabel.where(key: [ "ledger syncing", "ledger synching" ]).pluck(:status)).to all(eq("counting"))
     end
   end
+
+  # Dream State R4-3a: `search`'s label lookup embeds its query only, so every label's vector is cached here.
+  it "caches the vector of every label but the ignored ones, the aspects' included", :with_test_embeddings do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    record_embedding_calls!
+    TopicLabel.find_by!(key: "backup").update!(status: "ignored")
+    described_class.call
+
+    forms = TopicLabel.pluck(:label)
+    expect(TopicLabelMatch.new(project_id: nil, cloud_capable: false).cached_vectors(forms).keys).to match_array(forms - [ "backup" ])
+  end
 end

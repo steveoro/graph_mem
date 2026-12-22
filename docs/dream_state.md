@@ -459,12 +459,13 @@ Configure under **System › Settings › Feature Flags**.
 
 ## Knowledge consolidation
 
-Dream State R4-1a and R4-1b (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
+Dream State R4-1a to R4-3a (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
 of a project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary.
 Nothing in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. Since R4-1b the
 vocabulary grows by count, the operator curates it on its own page and labels entities on Explore. Since R4-2 facts
 are compared by a shared theme ([contradiction detection](contradiction_detection.md#pairing-by-a-shared-theme)) and
-the pass links a fix to the issue it resolves. The MCP read side comes with R4-3.
+the pass links a fix to the issue it resolves. Since R4-3a the pass summarizes the labels of long fact lists, and
+agents read by topic over MCP ([topic labels on read](mcp_tools.md#topic-labels-on-read)).
 
 **It ships off.** `knowledge_consolidation_enabled` (Feature flags, default off): off, the job builds no prompt,
 facts are compared as if they had no label, and labels and links already written stay. `knowledge_consolidation_projects` limits it to some Project roots by name.
@@ -483,7 +484,8 @@ running. One pass, one project at a time:
 2. **Entities:** every member (never a root or a global entity), aspects only, with its parent and up to 5
    same-project neighbours and their labels as a hint (never inherited).
 3. **"Fixed by" links** (R4-2, `KnowledgeConsolidation::Resolutions`), once every project is labelled: see below.
-4. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
+4. **Topic summaries** (R4-3a, `KnowledgeConsolidation::Summarizer`): see below.
+5. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
 
 A theme on an entity comes from the operator (Explore) only: the pass gives entities aspects, and agents label
 facts.
@@ -509,6 +511,20 @@ nothing, and there is never a review row. A fix with no such issue costs no call
 - A pair that has a link already, whoever gave it, is never asked or written again.
 - An issue recorded later than its fix isn't linked, nor one that names another project.
 
+**Topic summaries** (R4-3a). For each entity of a labelled project with more than 20 active facts, each label that at
+least 5 of them carry as their own gets 1-2 sentences, one `consolidation` call per label, the biggest groups first.
+`get_entities` shows them in the entity's `topic_outline`. They are derived text in a table of their own
+(`topic_summaries`): no change set, no Undo, and they don't travel in exports.
+
+- A summary is written again when its group's facts or their text change, and deleted when the group falls under 5
+  facts or the entity to 20 or fewer.
+- An answer that isn't one summary of at most 450 characters is dropped: the summary written before stays, and the
+  group waits for the next pass.
+- The calls come out of the pass's 60, after the links, so a first round over many long lists takes several passes; the
+  digest says how many are still to write. Stop and the 3 batches without an answer apply as above.
+- The prompt holds one entity's facts, its name and the label as data, scoped to its project, under the same cloud
+  rule as the labelling.
+
 **Cloud-off projects.** A project is labelled only when its prompts can reach a cloud entry: its Cloud switch is
 on and the chain names a cloud provider. The others are skipped and named in the pass's report ("SynthKit: not
 labelled (cloud off)"), unless `knowledge_consolidation_local_llm` is on. Each batch holds one project's data,
@@ -519,6 +535,9 @@ each pass), and the themes the answers add (`counting`, `source: learned`). A th
 (a variant reads as its canonical label, an ignored one drops the theme), else by embedding within 0.05 of an
 adopted theme, else it is new. A cloud-capable prompt lists only seeds, its own project's labels and labels a
 cloud-allowed project used in its own words, never one holding a name the anonymizer would mask.
+
+The last step also embeds the vocabulary's labels that have no cached vector, so the MCP label lookup can match by
+meaning without embedding them itself.
 
 **How it grows** (R4-1b). The pass's last step counts every label, without an audit row or a change set: its
 uses (assignments on active facts and entities), its holders (the distinct entities that carry it or hold a fact
@@ -560,7 +579,7 @@ internal `knowledge_consolidation_run` report, and the Dream State card shows th
 pass <time>: …", with Activity for its Undo). An Undo removes the labels and links the pass wrote and restores the labels it
 replaced; one removed or given again since is skipped. The pass's state rows stay, so an undone pass isn't
 asked again, nor a fix checked again, until a text changes. The digest counts the fixes linked and those still to
-check. To ask again on purpose:
+check, and the summaries written and those still to write. To ask again on purpose:
 `bin/rails graph_mem:knowledge_consolidation:relabel ENTITY_ID=<id>` (an entity and its facts; a Project root,
 the whole project), or **Relabel** in the entity's panel on Explore. It deletes state rows only, never a label or a link.
 

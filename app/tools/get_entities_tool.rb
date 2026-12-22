@@ -18,7 +18,9 @@ class GetEntitiesTool < ApplicationTool
   description "Load one or more known entities with observations and a relation projection. Pass required `entity_ids` " \
     "(array of IDs or resolvable names); optional `relations` (all or internal), `include_ended`, `include_obsolete`, `include_ranked`, " \
     "`query`, `observation_limit`, `perspective`, `occurred_after`/`occurred_before`/`as_of` (ISO 8601) to restrict observations " \
-    "to a temporal window, and `max_tokens` to pack the response under an estimated token budget. One unique ID " \
+    "to a temporal window, and `max_tokens` to pack the response under an estimated token budget. " \
+    "An entity with topic labels lists them in `topics`, and one with a long fact list a `topic_outline` with the facts per label: " \
+    "pass `topics` to load only those facts, `kinds` for only the rules, issues or fixes. One unique ID " \
     "defaults relations to all incident edges; multiple IDs default " \
     "to internal edges only. Returns entities in input order plus missing_entity_ids. " \
     "Do not use for keyword discovery or catalog paging; use `search` instead. " \
@@ -37,12 +39,15 @@ class GetEntitiesTool < ApplicationTool
     optional(:occurred_before).maybe(:string).description("ISO 8601 upper bound for observation occurred time.")
     optional(:as_of).maybe(:string).description("ISO 8601 instant observations must cover (exclusive with after/before).")
     optional(:perspective).filled(:string).description("Observation perspective hard filter: world or experience.")
+    optional(:topics).array(:string).description("Only facts with one of these topic labels, their own or their entity's (1-10, e.g. from " \
+      "`topic_outline`); `search` with `list_topics: true` finds others.")
+    optional(:kinds).array(:string).description("Only facts of these kinds: #{KnowledgeConsolidation::KINDS.join(', ')}.")
     optional(:max_tokens).filled(:integer).description("Estimated token budget (chars/4) for packing the response.")
   end
 
   def call(entity_ids:, relations: nil, include_ended: false, include_obsolete: false, include_ranked: false,
            query: nil, observation_limit: nil, occurred_after: nil, occurred_before: nil,
-           as_of: nil, perspective: nil, max_tokens: nil)
+           as_of: nil, perspective: nil, topics: nil, kinds: nil, max_tokens: nil)
     max_tokens = TokenBudget.validate_max_tokens!(max_tokens, error_class: GraphMem::InvalidArgumentsError)
     EntitiesFetchService.call(
       entity_ids: entity_ids,
@@ -54,6 +59,8 @@ class GetEntitiesTool < ApplicationTool
       observation_limit: observation_limit,
       temporal_window: temporal_window_for(occurred_after, occurred_before, as_of),
       perspective: perspective,
+      topics: topics,
+      kinds: kinds,
       max_tokens: max_tokens,
       context_active: graph_mem_context.active?
     )

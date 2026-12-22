@@ -19,7 +19,7 @@ class GraphSearch
     # @param filter [SearchFilter, nil] nil when nothing is narrowed
     # @param retrieval_options [Hash] page-only EntityRetrievalService options (`semantic:`,
     #   `ambient_context:`, `text:`); the tool passes none, so today's defaults apply
-    # @return [Hash] `{ mode: "summary", results:, pagination:, retrieval: }`
+    # @return [Hash] `{ mode: "summary", results:, pagination:, retrieval: }`, with SearchFilter#response_fields
     def self.call(query, page:, per_page:, context_scope:, temporal_window: nil, max_tokens: nil, perspective: nil,
                   filter: nil, retrieval_options: {})
       offset = (page - 1) * per_page
@@ -38,13 +38,9 @@ class GraphSearch
       retrieval = payload[:retrieval].merge(result_count: page_results.size)
       pagination = { per_page: per_page, current_page: page }
 
-      results = page_results
-      if max_tokens.present?
-        results = pack(page_results, retrieval, pagination: pagination, max_tokens: max_tokens,
-                                                context_active: context_scope.present?)
-      end
-
-      { mode: "summary", results: results, pagination: pagination, retrieval: retrieval }
+      response = { mode: "summary", results: page_results, pagination: pagination, retrieval: retrieval }.merge(filter&.response_fields || {})
+      response[:results] = pack(response, max_tokens: max_tokens, context_active: context_scope.present?) if max_tokens.present?
+      response
     end
 
     # The budget applies per page: the page is sliced first, then packed,
@@ -54,7 +50,13 @@ class GraphSearch
     # Diagnostics and a next_move slot are seeded BEFORE the envelope is
     # estimated — fields written after the fit would push the real
     # response over the budget.
-    def self.pack(page_results, retrieval, pagination:, max_tokens:, context_active:)
+    #
+    # @param response [Hash] the page's response, `results:` and `retrieval:` included (its diagnostics are written here)
+    # @param max_tokens [Integer] validated budget
+    # @param context_active [Boolean]
+    # @return [Array<Hash>] the results that fit
+    def self.pack(response, max_tokens:, context_active:)
+      page_results, retrieval = response.values_at(:results, :retrieval)
       retrieval[:token_budget] = TokenBudget.diagnostics_placeholder(max_tokens: max_tokens, dropped_on_page: true)
       # The hint text is seeded at full length so a truncated page never
       # pushes the final response over budget; removed when nothing dropped.
@@ -63,8 +65,7 @@ class GraphSearch
       # the tool returns (version, next_move, and the context block only
       # when no context is active) — all part of the delivered
       # structuredContent, so they must be inside the counted envelope.
-      envelope = { mode: "summary", results: [], pagination: pagination, retrieval: retrieval }
-                 .merge(TokenBudget.wrapper_reserve(context_active: context_active))
+      envelope = response.merge(results: []).merge(TokenBudget.wrapper_reserve(context_active: context_active))
       budget_fit = TokenBudget.fit_with_envelope(page_results, envelope: envelope, max_tokens: max_tokens)
       retrieval[:result_count] = budget_fit.items.size
       retrieval[:token_budget] = TokenBudget.diagnostics(
@@ -77,6 +78,5 @@ class GraphSearch
       retrieval.delete(:next_move) unless budget_fit.truncated
       budget_fit.items
     end
-    private_class_method :pack
   end
 end

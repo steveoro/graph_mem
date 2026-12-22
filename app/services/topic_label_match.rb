@@ -187,13 +187,23 @@ class TopicLabelMatch
     return nil if @offline || !EmbeddingService.vector_enabled?
 
     text = format(FRAME, form)
-    key = "topic_labels/vector/#{EmbeddingConfig.resolved_config[:model]}/#{Digest::SHA256.hexdigest(text)}"
-    found = Rails.cache.fetch(key, expires_in: CACHE_TTL, skip_nil: true) { EmbeddingService.instance.embed(text) }
+    found = Rails.cache.fetch(cache_key(text), expires_in: CACHE_TTL, skip_nil: true) { EmbeddingService.instance.embed(text) }
     @offline = true if found.blank?
     @vectors[form] = found.presence
   end
 
+  # `search`'s label lookup (GraphSearch::TopicList) reads these: a form with no cached vector is left out.
+  #
+  # @param forms [Array<String>] labels' forms
+  # @return [Hash{String => Array<Float>}] the framed vectors a pass cached, in one read and with no embedding call
+  def cached_vectors(forms)
+    keys = forms.uniq.index_by { |form| cache_key(format(FRAME, form)) }
+    Rails.cache.read_multi(*keys.keys).transform_keys { |key| keys.fetch(key) }
+  end
+
   private
+
+  def cache_key(text) = "topic_labels/vector/#{EmbeddingConfig.resolved_config[:model]}/#{Digest::SHA256.hexdigest(text)}"
 
   # One dictionary for the union of the listed labels' own projects (Llm::Anonymizer::Dictionary.build); nil
   # when it can't be built (then no label but a seed is listed in a cloud-capable prompt).

@@ -62,6 +62,21 @@ A relation that stopped being true: `graph_delete` `end_relation` with a reason 
 Use the `recall` prompt for query strategy. Canonical type examples are
 published as soft `graph_write` schema examples; novel types remain valid.
 
+## Topic labels
+
+Where the server has labelled a project, its facts and entities carry topic labels: aspects ("testing", "release")
+and themes ("factory", "authentication"). Absent fields mean no labels: call the tools as usual.
+
+- `get_context` lists the project's most used labels in `topics`. `search` with `list_topics: true` finds others by
+  `query`, `project_id`, or both; it takes nothing else but `page` and `per_page`.
+- `get_entities` with `topics: ["release"]` loads only the facts with that label, their own or their entity's. An
+  entity with more than 20 facts has a `topic_outline` (label, facts, summary): pick labels from it.
+- `search` with `topics`, `kinds` or `subtree_entity_id` filters before ranking, in every project unless `project_id`
+  is given. With no `query` it lists the entities with the most matching facts first (`mode: "topics"`).
+- `kinds` keeps facts of a kind: `rule`, `how_it_works`, `decision`, `location`, `fix`, `issue`, `work_log`.
+- `topics_unknown` names the labels you asked for that don't exist; look them up instead of guessing again.
+- `fixed_by` on an issue fact names the facts that resolved it; `fixes` on a fix names its issues.
+
 ## Observations
 
 - Keep observations **crisp and factual**; include timestamps and code paths where relevant.

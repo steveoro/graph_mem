@@ -8,7 +8,8 @@ module TopicLabels
   # Project root (active edges only, a visited set against a cycle); a fact's own labels plus its entity's. Own and
   # inherited add up; each label says where it comes from, "own" or the id of the nearest entity that carries it.
   # A variant reads as its canonical label and an ignored one not at all (TopicLabelMatch#read, no cloud rule: this
-  # is the operator's and the tools' read). One instance caches the vocabulary and the walk for one request.
+  # is the operator's and the tools' read). One instance caches the vocabulary, the walk and the entities' own
+  # labels for one request.
   #
   #   effective = TopicLabels::Effective.new
   #   effective.entities([ layout.id ])[layout.id]
@@ -31,11 +32,46 @@ module TopicLabels
     def initialize
       @match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
       @parents = {}
+      @entity_labels = {}
     end
+
+    # @param labels [Hash{Integer => TopicLabel}] the label each row's id reads as
+    # @return [Arel::Nodes::Node, Arel::Attribute] topic_assignments.topic_label_id, a variant's as its canonical
+    #   label's, for a grouped count that takes a fact with both once
+    def self.canonical_column(labels)
+      column = TopicAssignment.arel_table[:topic_label_id]
+      variants = labels.reject { |id, label| id == label.id }
+      return column if variants.empty?
+
+      variants.reduce(Arel::Nodes::Case.new(column)) { |node, (id, label)| node.when(id).then(label.id) }.else(column)
+    end
+
+    # @return [Arel::Nodes::Node, Arel::Attribute] .canonical_column over the whole vocabulary
+    def canonical_column = self.class.canonical_column(labels.to_h { |label| [ label.id, read(label) ] }.compact)
+
+    # @return [Array<TopicLabel>] every row of the vocabulary, whatever its status
+    def labels = @match.labels
+
+    # @param query [String] words, not a label
+    # @return [Array<Float>, nil] their vector in the labels' frame; nil without the embedding service
+    def query_vector(query) = @match.vector(query)
+
+    # @param vector [Array<Float>]
+    # @param forms [Array<String>]
+    # @return [Hash{String => Float}] the cosine distance of each form that has a cached vector; nothing is embedded
+    def cached_distances(vector, forms) = @match.cached_vectors(forms).transform_values { |other| @match.distance(vector, other) }
 
     # @param label [TopicLabel]
     # @return [TopicLabel, nil] the label as read: its canonical label; nil when that is ignored
     def read(label) = @match.read(label)
+
+    # @param label_id [Integer] a vocabulary row's id
+    # @return [TopicLabel, nil] the label that row is read as (#read); nil for an ignored or unknown one
+    def canonical(label_id) = (row = @match.label(label_id)) && read(row)
+
+    # @param name [String] a label's name, or a variant's
+    # @return [TopicLabel, nil] the label its key reads as (#read); nil for an ignored or unknown one
+    def find(name) = (row = @match.label_for_key(TopicLabel.key_for(name))) && read(row)
 
     # @param label [TopicLabel] a canonical label
     # @return [Array<Integer>] the ids of every row that reads as it (itself and its variants)
@@ -46,11 +82,11 @@ module TopicLabels
     #   nearest first, each label once
     def entities(ids)
       chains = chains(ids)
-      own = own_labels(:memory_entity_id, chains.values.flatten.uniq)
+      own = entity_labels(chains.values.flatten.uniq)
       chains.transform_values do |chain|
         found = {}
         chain.each_with_index do |carrier, depth|
-          own.fetch(carrier, []).each { |label, source| found[label.id] ||= Entry.new(label, depth.zero? ? "own" : carrier, source) }
+          own.fetch(carrier).each { |label, source| found[label.id] ||= Entry.new(label, depth.zero? ? "own" : carrier, source) }
         end
         found.values
       end
@@ -94,6 +130,21 @@ module TopicLabels
       end
     end
 
+    # Every entity that carries a label, own or inherited, in the whole graph: the ones assigned it and their
+    # `part_of` descendants, one query per level.
+    #
+    # @param label_ids [Array<Integer>] vocabulary row ids (#folding_ids)
+    # @return [Array<Integer>] entity ids
+    def carriers(label_ids)
+      ids = TopicAssignment.where(topic_label_id: label_ids).where.not(memory_entity_id: nil).distinct.pluck(:memory_entity_id)
+      frontier = ids
+      until frontier.empty?
+        frontier = MemoryRelation.active.where(relation_type: "part_of", to_entity_id: frontier).distinct.pluck(:from_entity_id) - ids
+        ids |= frontier
+      end
+      ids
+    end
+
     # @param id [Integer] an entity id
     # @return [Array<Integer>] its part_of ancestors, nearest first (active edges; a cycle stops the walk)
     def ancestors(id) = chain(id).drop(1)
@@ -128,6 +179,14 @@ module TopicLabels
       end
     end
 
+    # One query for the entities not seen yet.
+    #
+    # @return [Hash{Integer => Array<Array(TopicLabel, String)>}] #own_labels of at least these entities
+    def entity_labels(ids)
+      missing = ids - @entity_labels.keys
+      @entity_labels.merge!(missing.index_with([]), own_labels(:memory_entity_id, missing))
+    end
+
     # @return [Hash{Integer => Array<Array(TopicLabel, String)>}] per target id, each label as read with its
     #   strongest origin, aspects first, then by form
     def own_labels(column, ids)
@@ -137,8 +196,7 @@ module TopicLabels
       rows.group_by(&:first).transform_values do |list|
         best = {}
         list.each do |_target, label_id, source|
-          label = (row = @match.label(label_id)) && read(row)
-          next unless label
+          next unless (label = canonical(label_id))
 
           best[label] = source if best[label].nil? || TopicAssignment.stronger?(source, best[label])
         end

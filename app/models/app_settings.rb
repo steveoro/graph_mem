@@ -41,6 +41,11 @@ class AppSettings < RailsSettings::Base
   KNOWLEDGE_CONSOLIDATION_TIMEOUT = [ 420, 30..600 ].freeze
   field :knowledge_consolidation_timeout, default: KNOWLEDGE_CONSOLIDATION_TIMEOUT.first, type: :integer,
         validates: { numericality: { greater_than_or_equal_to: 30, less_than_or_equal_to: 600 } }
+  # R4-3a (item 5): `get_entities` loads an entity with more active facts than this outline-first: its topic outline
+  # and the facts with no label of their own, unless the call narrows the list. 0 (the default) is off.
+  TOPIC_OUTLINE_ONLY_OVER = [ 0, 0..1000 ].freeze
+  field :topic_outline_only_over, default: TOPIC_OUTLINE_ONLY_OVER.first, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1000 } }
 
   # Database backup settings
   field :backup_folder_path, default: "db/backup", type: :string
@@ -503,6 +508,12 @@ class AppSettings < RailsSettings::Base
   def self.knowledge_consolidation_timeout_seconds
     default, range = KNOWLEDGE_CONSOLIDATION_TIMEOUT
     clamped_number("knowledge_consolidation_timeout", default, range)
+  end
+
+  # @return [Integer] the active facts past which `get_entities` loads an entity outline-first, read uncached; 0 is off
+  def self.topic_outline_only_over_facts
+    default, range = TOPIC_OUTLINE_ONLY_OVER
+    clamped_number("topic_outline_only_over", default, range)
   end
 
   def self.dream_state_compactor_enabled?

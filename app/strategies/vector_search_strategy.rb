@@ -58,8 +58,9 @@ class VectorSearchStrategy
   # Search observations semantically.
   # @param scope [ActiveRecord::Relation, nil] MemoryEntity relation the observations' entities
   #   must belong to (SearchFilter#entity_scope), joined into the exact scan
+  # @param facts [ActiveRecord::Relation, nil] MemoryObservation relation the facts must be in (SearchFilter#fact_scope)
   # @return [Array<Integer>] Entity IDs whose observations match
-  def search_observations(query, limit: 50, perspective: nil, scope: nil)
+  def search_observations(query, limit: 50, perspective: nil, scope: nil, facts: nil)
     return [] unless EmbeddingService.vector_enabled?
 
     query_vector = @embedding_service.embed(query)
@@ -76,6 +77,7 @@ class VectorSearchStrategy
                    .with_embedding
     observations = observations.where(perspective: perspective) if perspective.present?
     observations = observations.joins(:memory_entity).merge(scope) if scope
+    observations = observations.where(id: facts.select(:id)) if facts
     observations
       .select(:memory_entity_id, Arel.sql(distance_sql))
       .group(:memory_entity_id)

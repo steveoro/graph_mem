@@ -83,7 +83,7 @@ module GraphMem
       },
       "search" => {
         properties: {
-          mode: { enum: %w[catalog summary subgraph] },
+          mode: { enum: %w[catalog summary subgraph topics topic_list] },
           entities: { type: "array", items: { "$ref": "#/$defs/entity" } },
           results: { type: "array", items: { type: "object", additionalProperties: true } },
           relations: { type: "array", items: { "$ref": "#/$defs/relation" } },
@@ -93,7 +93,9 @@ module GraphMem
         oneOf: [
           { properties: { mode: { const: "catalog" } }, required: %w[entities pagination] },
           { properties: { mode: { const: "summary" } }, required: %w[results pagination retrieval] },
-          { properties: { mode: { const: "subgraph" } }, required: %w[entities pagination retrieval] }
+          { properties: { mode: { const: "subgraph" } }, required: %w[entities pagination retrieval] },
+          { properties: { mode: { const: "topics" } }, required: %w[results pagination retrieval] },
+          { properties: { mode: { const: "topic_list" } }, required: %w[results pagination retrieval] }
         ]
       },
       "get_entities" => {

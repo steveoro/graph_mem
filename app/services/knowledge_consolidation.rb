@@ -72,6 +72,23 @@ module KnowledgeConsolidation
   # @return [Boolean] the pass labels it: cloud-capable, or knowledge_consolidation_local_llm is on (item 2)
   def labelled?(root) = cloud_capable?(root) || AppSettings.knowledge_consolidation_local_llm?
 
+  # One `:consolidation` LLM call of a pass (Labeller, Summarizer). Never inside a transaction.
+  #
+  # @param num_predict [Integer] the answer's tokens at most
+  # @yieldreturn [Llm::Prompt] scoped to the project's entities in it
+  # @return [String, Symbol] the answer's text; :refused when nothing was sent (the cloud gate); :failed when no
+  #   provider answered
+  def ask(num_predict:)
+    options = { num_predict: num_predict, format: "json", timeout: AppSettings.knowledge_consolidation_timeout_seconds }
+    result = Llm::Router.generate(:consolidation, yield, style: "concise", options: options)
+    return :refused if result.is_a?(Hash) && Llm::CloudCall.refusal?(result)
+
+    result.is_a?(Hash) && result[:ok] ? result[:text].to_s : :failed
+  rescue StandardError => e
+    Rails.logger.warn("[KnowledgeConsolidation] #{e.class}: #{e.message}")
+    :failed
+  end
+
   # Relabel (item 8): deletes the state rows of an entity and its facts, or of a whole project for a Project
   # root, so the next pass asks again. No assignment or link is deleted.
   #

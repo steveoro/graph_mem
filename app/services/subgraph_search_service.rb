@@ -43,10 +43,12 @@ class SubgraphSearchService
     # C3a: hard filter on observation perspective — `world` surfaces only
     # factual obs, `experience` only work-log obs, nil everything.
     @perspective = perspective
-    # Project/type filter (SearchFilter), applied in every candidate query; the search_in_* flags
-    # above keep choosing the lexical fields. nil is the unfiltered path.
+    # Project/type/topic/kind/subtree filter (SearchFilter), applied in every candidate query; the search_in_*
+    # flags above keep choosing the lexical fields. nil is the unfiltered path. With topics or kinds, only the
+    # facts of @fact_scope match and are returned.
     @filter = filter
     @entity_scope = filter&.entity_scope
+    @fact_scope = filter&.fact_scope
   end
 
   def call
@@ -87,6 +89,7 @@ class SubgraphSearchService
       retrieval: retrieval_for(context_ids)
     }
     response[:relations] = relations if relations
+    response.merge!(@filter.response_fields) if @filter
     apply_token_budget!(response)
     response
   end
@@ -147,7 +150,7 @@ class SubgraphSearchService
     in_window = if scoped.empty?
       Set.new
     else
-      TemporalSearchStrategy.new.search(@temporal_window, limit: nil, entity_ids: scoped).to_set
+      TemporalSearchStrategy.new.search(@temporal_window, limit: nil, entity_ids: scoped, **fact_options.slice(:facts)).to_set
     end
     [ ids, in_window ]
   end
@@ -157,7 +160,7 @@ class SubgraphSearchService
   # via retrieval.temporal.candidates_truncated.
   def temporal_candidate_ids(context_ids)
     ids = TemporalSearchStrategy.new.search(
-      @temporal_window, limit: MAX_TEMPORAL_CANDIDATES + 1, entity_ids: context_ids, **scope_option
+      @temporal_window, limit: MAX_TEMPORAL_CANDIDATES + 1, entity_ids: context_ids, **fact_options
     )
     @temporal_candidates_truncated = ids.size > MAX_TEMPORAL_CANDIDATES
     ids.first(MAX_TEMPORAL_CANDIDATES)
@@ -178,6 +181,10 @@ class SubgraphSearchService
       if @perspective.present?
         condition += " AND memory_observations.perspective = :perspective"
         params[:perspective] = @perspective
+      end
+      if @fact_scope
+        condition += " AND memory_observations.id IN (:fact_ids)"
+        params[:fact_ids] = @fact_scope.select(:id)
       end
       conditions << "#{condition})"
       params[:active_status] = MemoryObservation::ACTIVE_STATUS
@@ -204,7 +211,7 @@ class SubgraphSearchService
     end
     if fact_channel && settings.observation_fulltext
       fulltext_ids += ObservationFulltextSearchStrategy.new.search(@effective_query, limit: MAX_FULLTEXT_CANDIDATES, perspective: @perspective,
-                                                                                     require_all: true, **scope_option)
+                                                                                     require_all: true, **fact_options)
     end
     fulltext_ids.empty? ? matching_ids : (matching_ids + fulltext_ids).uniq
   end
@@ -213,7 +220,7 @@ class SubgraphSearchService
     strategy = VectorSearchStrategy.new
     if @perspective.present?
       vector_ids = strategy.search_observations(@effective_query, limit: @per_page * 2, perspective: @perspective,
-                                                                  **scope_option)
+                                                                  **fact_options)
       (matching_ids + vector_ids).uniq
     else
       vector_ids = strategy.search(@effective_query, limit: @per_page * 2, **scope_option).map { |result| result.entity.id }
@@ -231,18 +238,43 @@ class SubgraphSearchService
     @entity_scope ? { scope: @entity_scope } : {}
   end
 
+  # The fact channels also get `facts:` when the filter has topics or kinds.
+  def fact_options = @filter&.channel_options || {}
+
   def entities_for(entity_ids)
     return [] if entity_ids.empty?
 
     order_sql = entity_ids.map.with_index { |id, index| "WHEN #{id} THEN #{index}" }.join(" ")
-    MemoryEntity.where(id: entity_ids)
-                .includes(:active_memory_observations)
-                .order(Arel.sql("CASE id #{order_sql} END"))
-                .map { |entity| entity_payload(entity) }
+    entities = MemoryEntity.where(id: entity_ids)
+                           .includes(:active_memory_observations)
+                           .order(Arel.sql("CASE id #{order_sql} END")).to_a
+    return entities.map { |entity| entity_payload(entity) } unless @include_observations
+
+    observations = observations_for(entities)
+    fact_fields = FactResolutions::Reader.call(observations.values.flatten, every_kind: @filter&.kinds.present?)
+    entities.map do |entity|
+      entity_payload(entity).merge(observations: observations[entity.id].map do |observation|
+        MemoryObservationSerializer.call(observation).merge(fact_fields.fetch(observation.id, {}))
+      end)
+    end
+  end
+
+  # Each entity's active facts in the window, of the perspective, and of the filter's topics and kinds.
+  #
+  # @return [Hash{Integer => Array<MemoryObservation>}] by entity id
+  def observations_for(entities)
+    allowed = @fact_scope&.where(memory_entity_id: entities.map(&:id))&.pluck(:id)&.to_set
+    entities.to_h do |entity|
+      observations = entity.active_memory_observations.to_a
+      observations = observations.select { |observation| @temporal_window.covers?(observation) } if @temporal_window
+      observations = observations.select { |observation| observation.perspective == @perspective } if @perspective.present?
+      observations = observations.select { |observation| allowed.include?(observation.id) } if allowed
+      [ entity.id, observations ]
+    end
   end
 
   def entity_payload(entity)
-    payload = {
+    {
       entity_id: entity.id,
       name: entity.name,
       entity_type: entity.entity_type,
@@ -250,17 +282,6 @@ class SubgraphSearchService
       created_at: entity.created_at.iso8601,
       updated_at: entity.updated_at.iso8601
     }
-    if @include_observations
-      observations = entity.active_memory_observations
-      observations = observations.select { |observation| @temporal_window.covers?(observation) } if @temporal_window
-      if @perspective.present?
-        observations = observations.select { |observation| observation.perspective == @perspective }
-      end
-      payload[:observations] = observations.map do |observation|
-        MemoryObservationSerializer.call(observation)
-      end
-    end
-    payload
   end
 
   # Packs entities (then relations for whatever budget remains) under the

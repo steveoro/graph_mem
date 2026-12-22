@@ -98,17 +98,8 @@ module TopicLabels
       total = labelled.distinct.count(:memory_observation_id)
       return Set.new if total < THEME_LIMIT_MIN_FACTS
 
-      labelled.group(canonical_column).distinct.count(:memory_observation_id)
+      labelled.group(Effective.canonical_column(canonical)).distinct.count(:memory_observation_id)
               .select { |id, facts| facts * 100 > limit * total && canonical[id]&.theme? }.keys.to_set
-    end
-
-    # @return [Arel::Nodes::Node, Arel::Attribute] topic_label_id, a variant's read as its canonical label's
-    def canonical_column
-      column = TopicAssignment.arel_table[:topic_label_id]
-      variants = canonical.reject { |id, label| id == label.id }
-      return column if variants.empty?
-
-      variants.reduce(Arel::Nodes::Case.new(column)) { |node, (id, label)| node.when(id).then(label.id) }.else(column)
     end
 
     def limit = @limit ||= AppSettings.review_number(:pairing_theme_max_percent)

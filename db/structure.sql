@@ -573,6 +573,23 @@ CREATE TABLE `topic_labels` (
   CONSTRAINT `fk_rails_ec359cf7d1` FOREIGN KEY (`variant_of_id`) REFERENCES `topic_labels` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `topic_summaries`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `topic_summaries` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `memory_entity_id` bigint(20) NOT NULL,
+  `topic_label_id` bigint(20) NOT NULL,
+  `summary` varchar(450) NOT NULL,
+  `facts_digest` varchar(64) NOT NULL,
+  `summarized_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_topic_summaries_on_entity_and_label` (`memory_entity_id`,`topic_label_id`),
+  KEY `index_topic_summaries_on_topic_label_id` (`topic_label_id`),
+  CONSTRAINT `fk_rails_87895c1ce2` FOREIGN KEY (`topic_label_id`) REFERENCES `topic_labels` (`id`),
+  CONSTRAINT `fk_rails_f25d80626c` FOREIGN KEY (`memory_entity_id`) REFERENCES `memory_entities` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -584,6 +601,7 @@ CREATE TABLE `topic_labels` (
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
 INSERT INTO `schema_migrations` (version) VALUES
+('20261222120000'),
 ('20261221120000'),
 ('20261209120000'),
 ('20261208120100'),

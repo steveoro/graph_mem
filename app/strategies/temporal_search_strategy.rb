@@ -16,14 +16,17 @@ class TemporalSearchStrategy
   #   explicit "no candidates" and returns nothing (never the whole graph).
   # @param scope [ActiveRecord::Relation, nil] MemoryEntity relation the entities must belong to
   #   (SearchFilter#entity_scope), applied in the query
+  # @param facts [ActiveRecord::Relation, nil] MemoryObservation relation the counted facts must be in
+  #   (SearchFilter#fact_scope)
   # @return [Array<Integer>] entity ids ordered by in-window observation count
-  def search(window, limit: 50, entity_ids: nil, perspective: nil, scope: nil)
+  def search(window, limit: 50, entity_ids: nil, perspective: nil, scope: nil, facts: nil)
     return [] if entity_ids && entity_ids.empty?
 
     sql, binds = window.observation_predicate
     observations = MemoryObservation.active.where(sql, **binds)
     observations = observations.where(memory_entity_id: entity_ids) if entity_ids
     observations = observations.where(memory_entity_id: scope.select(:id)) if scope
+    observations = observations.where(id: facts.select(:id)) if facts
     observations = observations.where(perspective: perspective) if perspective.present?
 
     observations = observations

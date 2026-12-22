@@ -30,7 +30,8 @@
 > numbers are in "Kickoff measurements", and answers 44-45 follow from them (the pass gives entities aspects only;
 > facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18.
 > **Answer 46** (2026-12-22, after the first pass in production) adds a setting to R4-2: a theme on more than 35% of a
-> project's facts doesn't count for pairing. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
+> project's facts doesn't count for pairing. **Answers 47-48** (same day, on R4-3a's pull request) complete the outline
+> agents receive: every label is in it, and a long theme row is broken down too. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
 > numbers and the points it settled in "R4-2" below.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
@@ -879,12 +880,14 @@ or inherited labels hold one of the requested ones; an entity, when its own or i
   12}]` (12 being the id of the ancestor that carries it). Absent when the entity has none, so an unlabelled entity
   reads as today.
 - **output `topic_outline`**, on each entity with more than `OUTLINE_MIN_FACTS` (20) active facts: one row per label
-  its facts carry as their own, the most facts first, at most `OUTLINE_ROWS` (15), as
-  `{"label": "release", "group": "aspect", "facts": 22, "summary": "…"}`, then `{"label": null, "facts": 6}` for the
-  facts with no own label. A fact with two labels counts in both rows. `summary` is item 6's, absent until written.
+  its facts carry as their own, the most facts first. The first `OUTLINE_ROWS` (15) are
+  `{"label": "release", "group": "aspect", "facts": 22, "summary": "…"}`, the others a name and a count, `{"label":
+  "backup", "facts": 2}` (answer 47), then `{"label": null, "facts": 6}` for the facts with no own label. A fact with
+  two labels counts in both rows. `summary` is item 6's, absent until written.
   An aspect row over `OUTLINE_SPLIT_FACTS` (40) facts carries its breakdown (answer 36): `"themes": [{"label":
   "fixture", "facts": 19}, …, {"label": null, "facts": 7}]`, the themes of that aspect's facts, the most facts first,
-  so an agent loads one theme's slice instead of the whole aspect. On the
+  so an agent loads one theme's slice instead of the whole aspect. A theme row over 40 facts carries `"aspects"` the
+  same way (answer 48). On the
   first run's 186-fact list the aspect rows were 69 and 59 facts, and no theme row was over 28.
 - **input `kinds`** (answer 39), on `get_entities` and `search`: optional, a list of kinds (item 2's seven); only
   facts of those kinds are returned, as `search(query: "calendar clash", kinds: ["issue", "fix"])`. An unknown kind is
@@ -966,7 +969,8 @@ its own, which no other use shares:
   R4-3a's kickoff measures it) of the query's, in item 4's frame, with `distance`. A match on a variant answers with
   its canonical row, whose `variants` lists the variant's form; `match` has no `"variant"` value. "release dates" finds
   "release" by name and "versioning" and "changelog" by meaning. `name` stays its own channel after the Rename rule:
-  `key` needs the whole key, while `name` finds a label from part of its words, or from words around it.
+  `key` needs the whole key, while `name` finds a label from part of its words, or from words around it. At most
+  `LOOKUP_NEAR` (5) rows come from `near`: the kickoff found the right label first or third, and noise after it.
 - **nothing found:** a query no label matches (no key, name or `near` match, or no `near` channel while the embedding
   service is down) returns an empty `results` and the `next_move` "No label matches these words; try other words, or
   `list_topics: true` with no `query` for the labels most used." It names `search` only, which every profile has.
@@ -980,7 +984,7 @@ its own, which no other use shares:
   seed's lists from their constants, with no counts: `search` is a read-only tool and writes no row. The cloud rule
   (item 4) governs graph_mem's own LLM prompts, not tool output, so it doesn't narrow this list.
 - **cost:** one grouped query over `topic_labels` (the counts are its columns, item 4), and with `project_id` the
-  project map's cached counts. With a `query`, one embedding of the query, cached by text; the labels' vectors are the
+  project map's counts. With a `query`, one embedding of the query, cached by text; the labels' vectors are the
   ones the pass and the count cache (item 4), and a label with none cached yet is matched by key and name only. When
   the embedding service is down, the `"near"` channel is skipped and `retrieval` says so.
 - **profiles and snapshots:** `search` is in all three profiles, so all three snapshots change: the input `list_topics`
@@ -1015,8 +1019,8 @@ removed. `docs/mcp_tools.md` documents the parameters and fields.
 **Cost.** The labels of a call's entities take one query for their assignments and one walk up their `part_of`
 chains (depth at most 3 in production), cached per call. A `topics` filter on `search` resolves its entity ids once
 per request: the entities carrying the label, their descendants, and the holders of facts carrying it.
-`get_context`'s counts are one grouped query per project; R4-3a's kickoff times them on the copy and caches them per
-project if they pass 50 ms. The links of the facts a call returns take two queries, whatever their number: one for
+`get_context`'s counts are one grouped query per project, not cached: R4-3a's kickoff timed them at 4 to 24 ms.
+The links of the facts a call returns take two queries, whatever their number: one for
 `fixed_by` (on the issue ids, through the unique key; the active fixes with their entity names, the newest 5 per
 issue) and one for `fixes` (on the fix ids, through the index on `fix_observation_id`), so a long list adds no query
 per fact. The derived `fix` kind comes from the second query on read; the `kinds` filter on `search` reads it as one
@@ -1593,8 +1597,8 @@ The tree's `topic_links_enabled` goes.
 | `ADOPT_USES` / `ADOPT_HOLDERS` / `ADOPT_PROJECTS` | 10 / 3 / 2 | the bar a learned theme passes to be adopted |
 | `CALLS_PER_RUN` | 60 | LLM calls per pass, the link step's judge calls included (item 8) |
 | `OUTLINE_MIN_FACTS` | 20 | facts an entity holds before `get_entities` adds its outline (item 5) |
-| `OUTLINE_ROWS` | 15 | rows of an outline |
-| `OUTLINE_SPLIT_FACTS` | 40 | an aspect row over this many facts lists its themes (item 5; answer 36) |
+| `OUTLINE_ROWS` | 15 | rows of an outline shown in full, the others by name and count (item 5; answer 47) |
+| `OUTLINE_SPLIT_FACTS` | 40 | an aspect row over this many facts lists its themes, a theme row its aspects (item 5; answers 36 and 48) |
 | `SUMMARY_MIN_FACTS` | 5 | facts of one label a summary needs (item 6) |
 | `MAX_TOPICS` | 10 | labels one `topics` parameter takes |
 | `MAX_FIXES` | 5 | distinct ids one `fixes` parameter takes; more is a `validation` error (item 5) |
@@ -1602,7 +1606,7 @@ The tree's `topic_links_enabled` goes.
 | `RETRY_BATCH` | 5 | facts or entities with an attempt behind them, asked this many at a time (item 2; answer 45) |
 | `HINT_NEIGHBOURS` | 5 | entities joined by a typed edge, shown to the entity pass as a hint (item 3) |
 | `FOLD_EMBEDS_PER_CALL` | 6 | names of one `graph_write` call embedded to fold onto a near label (item 5) |
-| `LOOKUP_DISTANCE` | 0.25 | the lookup's `"near"` channel; R4-3a's kickoff measures it on the copy (item 5) |
+| `LOOKUP_DISTANCE` / `LOOKUP_NEAR` | 0.25 / 5 | the lookup's `"near"` channel, and its rows at most; from R4-3a's kickoff (item 5) |
 
 The tree's `SPLIT_BAR`, `MIN_TOPIC_FACTS`, `MAX_TOPIC_DEPTH`, `MAX_TOPIC_NAME`, `TOPIC_REUSE_DISTANCE` and
 `REPARENT_PER_RUN` go.
@@ -2131,6 +2135,52 @@ What else the run showed:
   three synthetic projects plays the comparison; on the copy, a `topics` load of the two longest lists returns no more
   than R4-0's largest outline row, and a lookup for "release dates" returns "release" first; the kickoff sets
   `LOOKUP_DISTANCE` from 10 such queries on the copy.
+- **Kickoff numbers** (on the copy, 2026-12-22, every project labelled):
+  - **the lookup:** 12 queries against 129 labels. A right label came first for 10 of them, at 0.05 to 0.23
+    ("release dates" gives "release" at 0.09, "slow queries" gives "query optimization" at 0.23), third for "login
+    problems" ("authentication", 0.24), and was not among the first 8 for "translations" ("localization"). What
+    follows the right label is noise from 0.12 up, so no distance separates them: `LOOKUP_DISTANCE` stays 0.25, with at
+    most `LOOKUP_NEAR` (5) rows from `near`;
+  - **the project map:** the grouped query and the inheritance walk take 4 to 24 ms per project (134 entities in the
+    largest), under the 50 ms bar, so `get_context`'s counts aren't cached;
+  - **the summaries:** 19 entities over 20 facts, 236 rows of 5 facts or more, so 236 calls for the first round over
+    every project, 4 passes;
+  - **rows over 40 facts:** 4 lists. Aspect rows: 70, 67, 58, 54 and 49 facts, broken down by theme as answer 36 says.
+    Theme rows: 66 of 105 facts in one list and 48 of 104 in another, which nothing broke down until answer 48.
+- **Done-check** (on the copy, 2026-12-22, through the services): a `topics` load of the two longest lists returns what
+  its outline row counts ("testing": 70 of 186 facts, 57 KB against 151 KB for the whole list, and 22 of 105); "release
+  dates" finds "release" first; the User factory comparison brings back 3 projects at the top. A topic load takes 14 to
+  25 ms, a lookup about 70 ms, a filtered search with a query 108 to 185 ms. Ten real summaries, of groups of 5 to 70
+  facts, were all usable, at 8 to 46 seconds each. With answers 47-48 the 186-fact list's outline has 54
+  rows, "release" and "versioning" among them, in 4 KB of the entity's 157; the two long theme rows split into aspects
+  of at most 31 and 43 facts.
+- **State:** built, in review (2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
+  parameter) and `app/services/entities_fetch_service/topics.rb`; step 4 is in `knowledge_consolidation/pass.rb`.
+  Settled on the way:
+  - **`kind` on a work log.** Item 2 reads every `experience` fact as a work log, labelled or not, so showing it always
+    would change today's output. It is left out while no pass has seen the fact and no agent's or operator's link names
+    it, unless the call has `kinds`.
+  - **The active context** kept `search`'s fact channels inside the context project, against answer 8's comparison and
+    the tool's own text ("boosts"). With `topics`, `kinds` or `subtree_entity_id` it now only boosts; a call without
+    them is unchanged, so `project_id` naming another project still gets no fact-channel hits while a context is active.
+  - **The listing** (mode `"topics"`) also serves `kinds` and `subtree_entity_id` alone. With `kinds` an entity passes only
+    when it holds such a fact; with a subtree only, `topic_facts` counts every active fact.
+  - **`topics_unknown`** is in every answer to a call with `topics`, empty when all are known; the `next_move` comes only
+    with an unknown one.
+  - **`subtree_entity_id` walks active edges:** `ProjectSubtree.resolve` followed ended ones too, so it gained
+    `active_only:`; its other callers are unchanged.
+  - **The lookup's vectors.** No pass embedded the aspects, and themes only when it compared them, so `near` could never
+    find an aspect. The count (step 5) now ends by caching the vector of every label that isn't ignored. `near` takes a
+    label's nearest form, a variant's included. `kinds` is refused with `list_topics` too.
+  - **The project map's `entities`** are those that carry the label or hold a fact with it, what `search` finds with the
+    label and the project.
+  - **The outline:** an aspect's breakdown has at most 15 rows too; a list with no labelled fact has no outline, so it
+    never loads outline-first; the row of unlabelled facts is left out at 0.
+  - **The summaries:** a big group's facts are cut shorter, so that each is in the prompt; the label is read under the
+    cloud rule of the project's prompts (item 4); an unusable answer leaves the summary written before in place.
+- **Known limits:** an answer's summary can lag its facts until a pass has calls left for it; a group whose summary
+  never gets a usable answer is asked again at every pass, and three in a row, the biggest groups first, end the step
+  before the smaller ones; a label no count has embedded yet is found by its words only.
 
 ### R4-3b: labels on write (1.102.0, merged)
 
@@ -2403,10 +2453,16 @@ Steve, 2026-12-22, on the first labelling pass in production:
     parameter that ignores labels with a very high usage percentage", then "add the setting to the R4-2 plan, with the
     35% default" (items 7 and 10). The label itself stays everywhere else.
 
+Steve, 2026-12-22, on what R4-3a's done-check showed ("yes for all"):
+
+47. **The outline lists every label:** the 15 on the most facts in full, the others by name and count, without a
+    summary (item 5). Before, a 186-fact list hid "release" and "versioning", the topics a release needs.
+48. **A theme row of more than 40 facts is broken down by aspect**, as an aspect row is by theme (item 5; answer 36).
+
 ## Questions for Steve
 
 None open: answers 34-45 close the questions the two full label runs raised, answer 46 the one the first production
-pass raised, and Steve agreed to the thresholds in
+pass raised, answers 47-48 the two R4-3a's done-check raised, and Steve agreed to the thresholds in
 "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by" link
 settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
