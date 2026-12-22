@@ -36,7 +36,7 @@ module ReviewPolicies
     end
 
     def contradiction_status(payload, pairing)
-      first, second = active_pair(payload["observation_id_1"], payload["observation_id_2"])
+      first, second = SubjectCheck.active_pair(payload["observation_id_1"], payload["observation_id_2"])
       return :not_applicable unless first && second
 
       pairing.load([ first, second ])
@@ -44,17 +44,11 @@ module ReviewPolicies
     end
 
     def fact_supersede_status(payload, pairing)
-      fact, observation = active_pair(payload["fact_observation_id"], payload["observation_id"])
+      fact, observation = SubjectCheck.active_pair(payload["fact_observation_id"], payload["observation_id"])
       return :not_applicable unless fact && observation
 
       pairing.load([ fact, observation ]).pairs?(fact, observation, distance: payload.dig("signals", "distance")&.to_f) ? :keep : :dismiss
     end
-
-    # @return [Array(MemoryObservation, MemoryObservation), Array(nil, nil)] the active ones, in order
-    def active_pair(first_id, second_id)
-      MemoryObservation.active.where(id: [ first_id, second_id ].map(&:to_i)).includes(:memory_entity).index_by(&:id)
-                       .values_at(first_id.to_i, second_id.to_i)
-    end
-    private_class_method :contradiction_status, :fact_supersede_status, :active_pair
+    private_class_method :contradiction_status, :fact_supersede_status
   end
 end

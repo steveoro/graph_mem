@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The pass's last step also embeds the vocabulary's labels that have no cached vector, for the lookup.
 - graph_mem-sql v2 and v3 scripts accept a target at the new schema version. Summaries don't travel: they are derived, and the target's passes write their own.
 
+### Fixed
+- **Pending review rows about work logs are dismissed.** Since 1.101.1 no "Outdated by a fact" or contradiction row is made about a work log, but one queued before its facts had a kind stayed pending. With knowledge consolidation on, the no-shared-subject policy dismisses it too ("a work log is never outdated or contradicted"; `ReviewPolicies::WorkLogCheck`).
+
 ## [1.101.1] - 2026-12-22
 
 **Facts are compared when they share a theme, a fix is linked to the issue it resolves, and labels travel in exports** (Dream State R4-1c and R4-2, [plan](docs/plans/knowledge-consolidation-plan.md)). With knowledge consolidation on, "Outdated by a fact" and contradiction checks no longer compare two facts about different topics; the judge is told what kind of facts it compares; and the idle pass records that an issue was fixed, instead of calling it outdated. A transfer used to leave behind the labels the operator and the agents gave, and the pass's labels of a project the target doesn't label: graph_mem-sql format v3 carries them, with the "fixed by" links. With knowledge consolidation off, pairing, the judge and the review policies are as in 1.101.0. No migration, and no MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged).

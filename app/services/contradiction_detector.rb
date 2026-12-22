@@ -250,6 +250,14 @@ class ContradictionDetector
       NEGATIVE_MARKERS.any? { |marker| words.include?(marker) }
     end
 
+    # Read with knowledge consolidation on only (the callers check it).
+    #
+    # @param observations [Array<MemoryObservation>]
+    # @return [Set<Integer>] the ids of the work logs among them (never contradicted; R4-2)
+    def work_logs(observations)
+      KnowledgeConsolidation::Kinds.read(observations).select { |_id, kind| kind == KnowledgeConsolidation::Kinds::WORK_LOG }.keys.to_set
+    end
+
     private
 
     def related_entity_ids(entity_id)
@@ -293,11 +301,6 @@ class ContradictionDetector
         list = homes.fetch(name, [])
         list.any? && list.none? { |home| home.nil? || projects.include?(home) }
       end
-    end
-
-    # @return [Set<Integer>] the ids of the work logs among them (never contradicted; R4-2)
-    def work_logs(observations)
-      KnowledgeConsolidation::Kinds.read(observations).select { |_id, kind| kind == KnowledgeConsolidation::Kinds::WORK_LOG }.keys.to_set
     end
 
     # @return [Scan]

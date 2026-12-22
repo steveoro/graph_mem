@@ -93,6 +93,6 @@ module ReviewPolicies
       rows = MemoryObservation.active.where(id: [ first_id, second_id ].map(&:to_i)).includes(:memory_entity).index_by(&:id)
       [ rows[first_id.to_i], rows[second_id.to_i] ]
     end
-    private_class_method :contradiction_status, :fact_supersede_status, :active_pair
+    private_class_method :contradiction_status, :fact_supersede_status
   end
 end
