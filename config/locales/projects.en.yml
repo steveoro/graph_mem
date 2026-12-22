@@ -240,7 +240,7 @@ en:
       formats:
         sql:
           name: "SQL script"
-          hint: "Exports a graph_mem-sql script that syncs the project to another machine; import it on Projects › Imports. Keeps retired facts and their links."
+          hint: "Exports a graph_mem-sql script that syncs the project to another machine; import it on Projects › Imports. Keeps retired facts and their links, topic labels and \"fixed by\" links."
         json:
           name: "JSON (retired)"
       index:

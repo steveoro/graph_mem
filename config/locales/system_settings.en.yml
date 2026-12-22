@@ -364,7 +364,7 @@ en:
           description: "Serve graph_mem's skills to MCP clients that support the Skills extension: the server declares it, answers skills/list and skills/get, and serves each skill's files as skill:// resources (project-scan not on the readonly profile). No client we use supports it yet (Nov 2026). Saving a change closes the open MCP sessions over HTTP (clients reconnect); a stdio runner picks it up when restarted. Turned off, MCP answers exactly as in 1.90.0."
         knowledge_consolidation_enabled:
           label: "Knowledge consolidation (topic labels)"
-          description: "With the scheduled jobs, ask the consolidation LLM for each fact's kind and topic labels (aspects and themes) and each entity's aspects, from one shared vocabulary. Nothing moves: labels sit beside the facts. Each pass is one undoable change set (System › Activity) and writes no review row. Turned off (the default), nothing is asked and the labels already written stay."
+          description: "With the scheduled jobs, ask the consolidation LLM for each fact's kind and topic labels (aspects and themes) and each entity's aspects, from one shared vocabulary. Nothing moves: labels sit beside the facts. Facts are then checked against each other only when they share a theme, and the pass links a fix to the issue it resolves. Each pass is one undoable change set (System › Activity) and writes no review row. Turned off (the default), nothing is asked, facts are checked as if they had no label, and what was written stays."
         knowledge_consolidation_projects:
           label: "Knowledge consolidation: projects"
           description: "The Project roots the pass labels, by name, comma-separated (case doesn't matter). Blank: every project the cloud rule allows."

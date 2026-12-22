@@ -424,19 +424,19 @@ one). One row per (from, to, type), active or ended; no default scope.
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
-## Topic labels and knowledge consolidation (Dream State R4-1a to R4-1c)
+## Topic labels and knowledge consolidation (Dream State R4-1a to R4-2)
 
 Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
 [dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row or an MCP payload
 yet: R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
-exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), and the MCP read side comes
-with R4-3.
+exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), R4-2 pairs facts by a shared
+theme and links fixes to issues, and the MCP read side comes with R4-3.
 
 - **Tables** (outside the graph tables): `topic_labels` (the vocabulary:
   `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
   `topic_assignments` (one label on one fact or one entity, `source` `pass`, `agent` or `operator`),
   `consolidation_facts` and `consolidation_entities` (the pass's state: kind, content digest, attempts), and
-  `fact_resolutions` (the "fixed by" link between an issue fact and its fix, empty until R4-2). Foreign keys
+  `fact_resolutions` (the "fixed by" link between an issue fact and its fix, written since R4-2). Foreign keys
   to facts and entities cascade on delete; a merge carries the merged entity's facts, so their labels follow.
 - **Models:** `TopicLabel` sets `key` from `label` (`FactKeywords::LlmWords.key`) on every validation;
   `TopicAssignment` and `FactResolution` are `Auditable` and never updated, and `ChangeSetUndo::AuditInverse`
@@ -448,6 +448,15 @@ with R4-3.
   `FactKeywordsJob`), runs `KnowledgeConsolidation::Pass`: per project, `Labeller` builds the batches and
   prompts, `Llm::Router` task `:consolidation` answers, `Answer` parses strictly, `Writer` replaces the pass's
   own assignments in one short transaction per batch. One `dream.consolidation` change set per pass.
+- **"Fixed by" links** (R4-2): `KnowledgeConsolidation::Resolutions`, the pass's step after every project's
+  labelling: each unchecked `fix` against its older `issue` facts (`FactSupersede::Candidates` with
+  `resolutions: true`, then `FactSupersede::Judge`), a `FactResolution` with source `pass` on `resolves`. The links
+  and the stamp of one fix (`consolidation_facts.resolutions_checked_at`) are one short transaction that re-reads both
+  facts. Because a pass asks both tasks, its job takes the cloud slot when either chain is cloud.
+- **Pairing** (R4-2): `TopicLabels::Pairing` answers whether two facts may be compared (a shared own theme that isn't
+  too common in the source fact's project, or within 0.10; `pairs?`), one grouped count per project and instance.
+  `KnowledgeConsolidation::Kinds` reads a fact's kind: experience first, then a stated link, then the pass's answer
+  while the text is the same. Both only with `knowledge_consolidation_enabled` on, which their callers check.
 - **The count** (R4-1b): `TopicLabelCount`, the pass's last step, writes each label's uses, holders, projects and
   `own_project_ids` with `update_columns` (no audit row, no change set), adopts counting themes at
   `ADOPT_USES`/`ADOPT_HOLDERS`/`ADOPT_PROJECTS` (10/3/2) unless the anonymizer's dictionary masks them in an own
@@ -480,7 +489,7 @@ The review rows (`maintenance_report_rows`) that dream-state compaction, the sta
   |---|---|---|
   | `snooze_expiry` | always | snoozed rows whose snooze ended → active, snoozed suppression removed |
   | `dangling` | on | rows pointing at something gone, or whose effect already holds (R1c: a `relation_review` row whose relation is gone, or whose fact is gone or inactive) → dismissed (no suppression) |
-  | `no_shared_subject` | on (needs `fact_keywords_enabled`) | 1.78.0: `contradiction` rows the detector would no longer pair (`ContradictionDetector.still_pairable?` since 1.85.0: dated events, another project's mention, two roots, no shared subject), and `fact_supersede` rows for unrelated facts (no term match; judged rows too since 1.80.0; since 1.96.1 also two facts on one entity whose LLM words share nothing, with their own reason), and since 1.82.0 unjudged rows that aren't the same fact with a different detail (a judged row is never dismissed just for being related), by their keyword paths → dismissed (no suppression). `bin/rails graph_mem:fact_keywords:review_report` counts them first, read-only |
+  | `no_shared_subject` | on (needs `fact_keywords_enabled`) | 1.78.0: `contradiction` rows the detector would no longer pair (`ContradictionDetector.still_pairable?` since 1.85.0: dated events, another project's mention, two roots, no shared subject), and `fact_supersede` rows for unrelated facts (no term match; judged rows too since 1.80.0; since 1.96.1 also two facts on one entity whose LLM words share nothing, with their own reason), and since 1.82.0 unjudged rows that aren't the same fact with a different detail (a judged row is never dismissed just for being related), by their keyword paths → dismissed (no suppression). `bin/rails graph_mem:fact_keywords:review_report` counts them first, read-only. 1.101.1, with `knowledge_consolidation_enabled` (which is enough for the policy to run): also rows whose facts share no theme (`ReviewPolicies::ThemeCheck`), not counted by that report |
   | `no_longer_flagged` | on | stale_memory rows the scanner no longer flags → dismissed (no suppression) |
   | `still_qualifies` | on | 1.85.0: `entity_merge`, `relationship_proposal` and `orphan_parent` rows the dream-state producers would no longer queue under their current evidence rules (R1b: an `orphan_parent` row whose entity a Project now `depends_on`, or whose type is dependency-like, too) → dismissed (no suppression) |
   | `expire_low_confidence` | on, 30 days | confidence < 0.4, untouched for N days → expired + 90-day suppression |
@@ -558,12 +567,16 @@ and nothing acts across projects. Step list: `docs/plans/done/fact-supersede-pla
   computes its own facts' words before its dedupe (a subset of the stored words is a duplicate), and
   `graph_mem:fact_keywords:llm_refresh` / `llm_report` refresh and count them. Setting
   `llm_keywords_enabled` (on; needs `fact_keywords_enabled`).
+  **Themes** (1.101.1, with `knowledge_consolidation_enabled`): a candidate the theme rule
+  (`TopicLabels::Pairing`) doesn't let the fact pair with is unrelated too, whatever its keywords,
+  unless a search term matched ([contradiction detection](contradiction_detection.md#pairing-by-a-shared-theme)).
   Related entities without a project come back as **unscoped**: shown
   with a warning, applied by hand only (without `outdated_by`), never auto-applied.
 - **Legacy guard** (`FactSupersede::LegacyGuard`, again at apply): `keep` (never proposed) when the
   text names another project by name or alias; `context` (proposed, never auto-applied, the
   judge is told) for a version, an environment or branch word the fact doesn't name, or an
-  `experience` row.
+  `experience` row. With `knowledge_consolidation_enabled` (1.101.1) a work log, an `experience` row or one
+  of that kind, is `keep`.
 - **Judge** (`FactSupersede::Judge`): one Ollama call per 8 candidates through
   `Llm::Router` (task `:judge`, `options: { num_ctx:, num_predict:, format: "json" }`). The
   prompt says the fact is authoritative for this project only and that age is not evidence; the
@@ -571,7 +584,9 @@ and nothing acts across projects. Step list: `docs/plans/done/fact-supersede-pla
   or invalid leaves the candidate `unjudged`. `context` candidates are capped at 0.7. Since 1.82.0
   each statement carries its `subject` level (`same`, `related` or `unclear`), and the rules say
   "superseded" requires the same thing with a different detail: a statement about a related topic
-  is "still_valid".
+  is "still_valid". Since 1.101.1 `FactSupersede::JudgeHints` adds, as one more data segment, the kinds and the
+  shared topic labels it knows (none known, or knowledge consolidation off: the same prompt as before), and
+  for a `fix` and an older `issue` a fourth verdict, `resolves`.
 - **Proposals** (`FactSupersede::Proposals`): `FactSupersedeJob` (queued by the observation's
   `after_commit` for a new fact, a fact's new text or a new tag, when `fact_supersede_enabled`;
   one job per fact via Solid Queue's `limits_concurrency`) seeds `fact_supersede` rows
@@ -585,7 +600,7 @@ and nothing acts across projects. Step list: `docs/plans/done/fact-supersede-pla
   supersedes (a replacement text) or retires inside `review.apply`, after re-checking the fact,
   the observation (under its row lock), the project and the guard. Pairs that already have a
   pending row or a suppression are skipped before the judge, except pending `unjudged` rows while
-  the LLM is usable: a `superseded` verdict refreshes them, `still_valid` / `unrelated` dismisses
+  the LLM is usable: a `superseded` verdict refreshes them, `still_valid` / `unrelated` / `resolves` dismisses
   them (no suppression). `detect_contradictions` with
   `mode: "outdated_by_fact"` runs the same pipeline for agents on `/mcp/maintenance`, judging at
   most 2 batches per call (the rest come back unjudged and the job, queued then, judges them), so a
