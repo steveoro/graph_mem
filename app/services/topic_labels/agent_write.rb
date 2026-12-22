@@ -95,11 +95,18 @@ module TopicLabels
     def initialize(names)
       @enabled = KnowledgeConsolidation.enabled?
       @vectors = @enabled ? vectors(names) : {}
+      restart!
+    end
+    private_class_method :new
+
+    # Forgets what a transaction that was rolled back had read and made. The vectors stay.
+    #
+    # @return [void]
+    def restart!
       @views = {}
       @new_themes = {}
       @dropped = false
     end
-    private_class_method :new
 
     # Inside the lock and the write's transaction, once every operation of the call has run.
     #

@@ -87,8 +87,7 @@ class GraphWriteService
     semantic = skip_mode? ? semantic_candidates : semantic_duplicate_response
     return semantic if semantic.is_a?(Hash) && semantic[:status] == "possible_duplicate"
 
-    results = []
-    counts = Hash.new(0)
+    results = counts = nil
     # Membership lock BEFORE the transaction: GET_LOCK taken while holding
     # row locks deadlocks against the backfill (advisory-first rule).
     ProjectMembership.with_membership_lock do
@@ -98,7 +97,9 @@ class GraphWriteService
         return exact
       end
 
-      ActiveRecord::Base.transaction do
+      write_transaction do
+        results = []
+        counts = Hash.new(0)
         dependency_ordered_operations.each do |operation|
           payload, additional_counts = execute_operation(operation)
           additional_counts.each { |key, count| counts[key] += count }
@@ -160,6 +161,25 @@ class GraphWriteService
   # membership lock; nil when no operation gives them, and nothing is read.
   def prepare_topics
     @topics = TopicLabels::AgentWrite.prepare(@operations)
+  end
+
+  # The call's one transaction. A fact's labels touch rows that the idle count and passes write too,
+  # and MariaDB refuses the write of a row changed since the transaction began (TransientDbError): a
+  # call with `topics` then runs again and sees the change. Any other call runs once.
+  def write_transaction(&)
+    return ActiveRecord::Base.transaction(&) unless @topics
+
+    TransientDbError.with_fresh_transaction do
+      @topics.restart!
+      ActiveRecord::Base.transaction(&)
+    end
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless @topics && TransientDbError.busy?(e)
+
+    raise McpGraphMemErrors::OperationFailed.new(
+      "Another write changed the same topic labels at the same time; nothing was written.",
+      category: "concurrency", retriable: true, code: "concurrent_write", next_move: "Retry the same `graph_write` shortly."
+    )
   end
 
   # In the transaction, after every operation: a relation of the same call may have put the fact's
@@ -235,7 +255,7 @@ class GraphWriteService
       exact = exact_duplicate_response
       return exact if exact
 
-      ActiveRecord::Base.transaction do
+      write_transaction do
         payload = dispatch(operation[:type], operation[:attributes])
         add_topics!([ GraphMutationBatch.result(operation, payload) ])
         add_next_move(payload)
