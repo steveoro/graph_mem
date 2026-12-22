@@ -462,11 +462,12 @@ Configure under **System › Settings › Feature Flags**.
 Dream State R4-1a and R4-1b (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
 of a project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary.
 Nothing in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. Since R4-1b the
-vocabulary grows by count, the operator curates it on its own page and labels entities on Explore; the MCP read
-side comes with R4-3.
+vocabulary grows by count, the operator curates it on its own page and labels entities on Explore. Since R4-2 facts
+are compared by a shared theme ([contradiction detection](contradiction_detection.md#pairing-by-a-shared-theme)) and
+the pass links a fix to the issue it resolves. The MCP read side comes with R4-3.
 
-**It ships off.** `knowledge_consolidation_enabled` (Feature flags, default off): off, the job builds no prompt
-and labels already written stay. `knowledge_consolidation_projects` limits it to some Project roots by name.
+**It ships off.** `knowledge_consolidation_enabled` (Feature flags, default off): off, the job builds no prompt,
+facts are compared as if they had no label, and labels and links already written stay. `knowledge_consolidation_projects` limits it to some Project roots by name.
 
 **What runs, and when.** `KnowledgeConsolidationJob` is a step of the scheduled run, after the keyword paths and
 before the stale scan (development also has a 4:30 entry in `config/recurring.yml`). It is not a compaction
@@ -481,7 +482,8 @@ running. One pass, one project at a time:
    fact is a work log; the fix side of an agent's or operator's "fixed by" link is a fix.
 2. **Entities:** every member (never a root or a global entity), aspects only, with its parent and up to 5
    same-project neighbours and their labels as a hint (never inherited).
-3. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
+3. **"Fixed by" links** (R4-2, `KnowledgeConsolidation::Resolutions`), once every project is labelled: see below.
+4. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
 
 A theme on an entity comes from the operator (Explore) only: the pass gives entities aspects, and agents label
 facts.
@@ -491,6 +493,21 @@ gets an attempt; after 3 it is stamped with no label. The pass stops between LLM
 and after 3 batches in a row with no usable answer ("LLM unavailable, N pending": nothing is written). Its
 calls use the `consolidation` chain (`llm_chain_consolidation`, default `ollama`) with
 `knowledge_consolidation_timeout` seconds each (420 by default).
+
+**"Fixed by" links** (R4-2). A fix doesn't outdate the issue it solves: both facts stay active, and a row of
+`fact_resolutions` links them. For each `fix` fact not checked yet, the pass takes the project's active `issue` facts
+that are older, within the source fact similarity distance, and allowed by the theme rule (not the keyword one); it asks the
+judge (`llm_chain_judge`) 8 at a time, and on `resolves` writes the link with source `pass`. Any other verdict writes
+nothing, and there is never a review row. A fix with no such issue costs no call.
+
+- The calls count in the pass's 60, after every project's labelling, and a pass whose labelling used them up links
+  nothing. Stop and the 3 batches without an answer apply as above.
+- A project with a fact still waiting for its labels is left for a later pass: an issue may not have its kind yet.
+- A fix is checked **once**, until its text changes or it is relabelled. It stays unchecked, and is tried again at the
+  next pass, while the judge left an issue unanswered, or while no real search is possible: vector search is off, or
+  the fix or an older issue has no embedding yet.
+- A pair that has a link already, whoever gave it, is never asked or written again.
+- An issue recorded later than its fix isn't linked, nor one that names another project.
 
 **Cloud-off projects.** A project is labelled only when its prompts can reach a cloud entry: its Cloud switch is
 on and the chain names a cloud provider. The others are skipped and named in the pass's report ("SynthKit: not
@@ -540,11 +557,12 @@ labels drop out. Nothing inherited is stored.
 **The digest, Undo and Relabel.** Each pass is one `dream.consolidation` change set (actor
 `knowledge_consolidation:<report id>`, System › Activity), undoable for 30 days; its counts and digest are in an
 internal `knowledge_consolidation_run` report, and the Dream State card shows the newest one ("Last topic labels
-pass <time>: …", with Activity for its Undo). An Undo removes the labels the pass wrote and restores those it
-replaced; a label removed or given again since is skipped. The pass's state rows stay, so an undone pass isn't
-asked again until a text changes. To ask again on purpose:
+pass <time>: …", with Activity for its Undo). An Undo removes the labels and links the pass wrote and restores the labels it
+replaced; one removed or given again since is skipped. The pass's state rows stay, so an undone pass isn't
+asked again, nor a fix checked again, until a text changes. The digest counts the fixes linked and those still to
+check. To ask again on purpose:
 `bin/rails graph_mem:knowledge_consolidation:relabel ENTITY_ID=<id>` (an entity and its facts; a Project root,
-the whole project), or **Relabel** in the entity's panel on Explore. It deletes state rows only, never a label.
+the whole project), or **Relabel** in the entity's panel on Explore. It deletes state rows only, never a label or a link.
 
 **On Explore** (R4-1b) the entity panel lists the entity's labels, own (with who gave them) and inherited (with
 the entity they come from), and each fact's own. The operator adds a label to the entity or to a fact (a name of

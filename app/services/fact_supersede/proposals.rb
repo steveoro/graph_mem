@@ -3,8 +3,9 @@
 module FactSupersede
   # Candidates → LegacyGuard → Judge → review rows: the one pipeline behind FactSupersedeJob and
   # detect_contradictions' `outdated_by_fact` mode. It never writes an observation: "keep"
-  # candidates are dropped, `still_valid` and `unrelated` verdicts are dropped, and the
-  # `superseded` and `unjudged` ones become `fact_supersede` rows ("Outdated by a fact"). A pair the
+  # candidates are dropped, `still_valid`, `unrelated` and `resolves` verdicts are dropped (a fix doesn't
+  # outdate its issue; the "fixed by" link comes from the idle pass, KnowledgeConsolidation::Resolutions), and
+  # the `superseded` and `unjudged` ones become `fact_supersede` rows ("Outdated by a fact"). A pair the
   # keyword paths call unrelated and no search term found (Candidate#unrelated?) is neither judged
   # nor proposed (1.80.0; 1.78.0 skipped only its unjudged row): the paths already say the two facts
   # are about different things, so a `superseded` verdict on it would be the judge's mistake. Since
@@ -12,7 +13,7 @@ module FactSupersede
   #
   # Pairs that already have a row aren't judged again, except a pending `unjudged` row while the
   # LLM is usable (seeded with the LLM off, or past the tool's cap): a `superseded` verdict
-  # refreshes it, `still_valid` / `unrelated` dismisses it without suppression.
+  # refreshes it, `still_valid` / `unrelated` / `resolves` dismisses it without suppression.
   #
   #   result = FactSupersede::Proposals.call(fact)
   #   result.items.first # => { "kind" => "fact_supersede", "fact_observation_id" => 12, "observation_id" => 15, "verdict" => "superseded", ... }
@@ -139,8 +140,9 @@ module FactSupersede
         payload = item(verdict).merge("detected_at" => row.payload["detected_at"])
         row.update!(payload: payload, **ReviewRowClassifier.call(kind: KIND, payload: payload, created_at: row.created_at).slice(:confidence, :priority))
       else
+        found = verdict.verdict == Judge::RESOLVES ? "a resolution" : verdict.verdict.tr("_", " ")
         row.update!(status: "dismissed", dismissed_at: Time.current, resolved_by: "generator", expires_at: nil,
-                    resolution_reason: "the judge found it #{verdict.verdict.tr('_', ' ')}")
+                    resolution_reason: "the judge found it #{found}")
       end
       true
     end

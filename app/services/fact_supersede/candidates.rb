@@ -17,7 +17,14 @@ module FactSupersede
   #   computed first when pending. Since 1.82.0 only a same-subject candidate the fact covers is
   #   boosted (SHARED_BOOST, STRONG_BOOST with a different detail); the answer is kept on the
   #   candidate (never in the row's signals), and Proposals seeds an unjudged row only for the same
-  #   fact with a different detail.
+  #   fact with a different detail;
+  # - themes (Dream State R4-2, with knowledge consolidation on): a candidate the theme rule doesn't
+  #   let the fact pair with (TopicLabels::Pairing) is `subject: :unrelated`, whatever the keywords say.
+  #
+  # The `resolutions` mode (R4-2) is the "fixed by" step's (KnowledgeConsolidation::Resolutions): the fact is any active
+  # fix of a project, the scope its active facts that read as an `issue` and are older, source facts included. The
+  # theme rule holds there; what the keyword paths call unrelated doesn't: a fix and its issue often name different
+  # things, and the judge tells them apart.
   #
   #   result = FactSupersede::Candidates.call(fact, terms: ["fast-mcp"])
   #   result.candidates.first # => #<struct Candidate observation=…, score=0.6, term="fast-mcp", scoped=true, …>
@@ -42,35 +49,47 @@ module FactSupersede
     # @param terms [Array<String>] more terms (the MCP tool's `terms`)
     # @param limit [Integer] 1-MAX_LIMIT
     # @param include_inactive [Boolean] list inactive rows too (for viewing only)
-    # @return [Result] empty when `fact` is not a source fact
-    def self.call(fact, query: nil, terms: [], limit: DEFAULT_LIMIT, include_inactive: false)
-      new(fact, query: query, terms: terms, limit: limit, include_inactive: include_inactive).call
+    # @param pairing [TopicLabels::Pairing, nil] the theme rule, passed in by a caller that loops over
+    #   facts; built here by default (nil with knowledge consolidation off)
+    # @param resolutions [Boolean] the "fixed by" step's mode: `fact` is a fix, the candidates its older issues
+    # @return [Result] empty when `fact` is not a source fact (in the `resolutions` mode: not an active project fact)
+    def self.call(fact, query: nil, terms: [], limit: DEFAULT_LIMIT, include_inactive: false, pairing: nil, resolutions: false)
+      new(fact, query: query, terms: terms, limit: limit, include_inactive: include_inactive, pairing: pairing, resolutions: resolutions).call
     end
 
-    def initialize(fact, query:, terms:, limit:, include_inactive:)
+    def initialize(fact, query:, terms:, limit:, include_inactive:, pairing: nil, resolutions: false)
       @fact = fact
       @terms = SourceFact.normalize_terms([ query, *terms, *fact.replaces_terms ])
       @limit = limit.to_i.clamp(1, MAX_LIMIT)
       @include_inactive = include_inactive
+      @pairing = pairing
+      @resolutions = resolutions
     end
 
     # @return [Result]
     def call
-      return Result.new(candidates: [], terms: @terms, vector: false, project_id: nil) unless @fact.source_fact?
+      return Result.new(candidates: [], terms: @terms, vector: false, project_id: nil) unless searchable_fact?
 
       @project_id = @fact.fact_project_id
       distances = vector_distances
       hits = term_hits
       ids = distances.keys | hits.keys
       observations = scope.where(id: ids).includes(:memory_entity).to_a
+      observations = issues_among(observations) if @resolutions
       @keywords = AppSettings.fact_keywords_enabled?
       FactKeywords.ensure!(observations + [ @fact ]) if @keywords
+      @pairing ||= TopicLabels::Pairing.build
+      @pairing&.load(observations + [ @fact ])
       candidates = observations.map { |observation| candidate(observation, distances, hits) }
       candidates = candidates.sort_by { |entry| [ -entry.score, entry.observation.id ] }.first(@limit)
       Result.new(candidates: candidates, terms: @terms, vector: vector_usable?, project_id: @project_id)
     end
 
     private
+
+    def searchable_fact?
+      @resolutions ? @fact.active? && @fact.fact_project_id.present? : @fact.source_fact?
+    end
 
     def candidate(observation, distances, hits)
       distance = distances[observation.id]
@@ -80,16 +99,23 @@ module FactSupersede
       comparison = keyword_comparison(observation)
       score += boost(comparison)
       Candidate.new(observation: observation, score: [ score, MAX_SCORE ].min.round(3), distance: distance, term: hits[observation.id],
-                    polarity_flip: flip, scoped: scoped_entity?(observation.memory_entity), subject: candidate_subject(comparison),
+                    polarity_flip: flip, scoped: scoped_entity?(observation.memory_entity),
+                    subject: themes_apart?(observation, distance) ? :unrelated : candidate_subject(comparison),
                     shared_keywords: comparison&.shared, strong: comparison&.strong, level: comparison&.level,
                     same_fact: comparison&.same_fact_different_detail?)
+    end
+
+    # R4-2: both facts have themes and the theme rule doesn't let them pair.
+    def themes_apart?(observation, distance)
+      !@pairing.nil? && !@pairing.pairs?(@fact, observation, distance: distance)
     end
 
     # The candidate's subject. Unrelated by entity mentions or, since 1.96.1, by LLM words
     # (Comparison#words_unrelated?, any one entity) is :unrelated, which Candidate#unrelated? skips
     # unless a search term matched; 1.83.0 to 1.96.0 read the words' answer as :unknown and judged it.
+    # Not asked in the `resolutions` mode (R4-2).
     def candidate_subject(comparison)
-      return nil unless comparison
+      return nil if comparison.nil? || @resolutions
       return :unrelated if comparison.words_unrelated?
 
       comparison.subject
@@ -129,9 +155,25 @@ module FactSupersede
         members = MemoryEntity.where(project_id: @project_id).or(MemoryEntity.where(id: @project_id)).select(:id)
         relation = MemoryObservation.where(memory_entity_id: members).or(MemoryObservation.where(memory_entity_id: unscoped_entity_ids))
                                     .where.not(id: @fact.id)
-                                    .where("NOT JSON_CONTAINS(memory_observations.tags, ?)", [ SourceFact::SOURCE_FACT_TAG ].to_json)
-        @include_inactive ? relation : relation.active
+        @resolutions ? older_issues(relation) : outdatable(relation)
       end
+    end
+
+    def outdatable(relation)
+      relation = relation.where("NOT JSON_CONTAINS(memory_observations.tags, ?)", [ SourceFact::SOURCE_FACT_TAG ].to_json)
+      @include_inactive ? relation : relation.active
+    end
+
+    # MemoryObservation#older_than? in SQL.
+    def older_issues(relation)
+      relation.active.where(id: ConsolidationFact.where(kind: KnowledgeConsolidation::Kinds::ISSUE).select(:memory_observation_id))
+              .where("(memory_observations.created_at, memory_observations.id) < (?, ?)", @fact.created_at, @fact.id)
+    end
+
+    # The stored kind may be of an older text, or give way to another rule (KnowledgeConsolidation::Kinds).
+    def issues_among(observations)
+      kinds = KnowledgeConsolidation::Kinds.read(observations)
+      observations.select { |observation| kinds[observation.id] == KnowledgeConsolidation::Kinds::ISSUE }
     end
 
     # Entities without a project (never a Project root: that is another project) related to the

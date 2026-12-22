@@ -53,6 +53,35 @@ RSpec.describe FactSupersede::LegacyGuard do
     expect(check("The MCP server runs on fast-mcp.")).to eq([ nil, nil ])
   end
 
+  # Dream State R4-2 (plan item 7): with knowledge consolidation on, a work log is never outdated.
+  describe "with knowledge consolidation on" do
+    before { kc_enable! }
+
+    it "keeps a work log, by its perspective or by the kind the pass gave it" do
+      kept = [ "keep", "is a work log (true when written)" ]
+      expect(check("On v1.7 we switched the MCP server to fast-mcp.", perspective: "experience")).to eq(kept)
+
+      logged = fs_observe!(widget, "Switched the MCP server to fast-mcp.")
+      expect(guard.check(logged)).to eq([ nil, nil ])
+      kc_kind!(logged, "work_log")
+      expect(described_class.new(fact).check(logged)).to eq(kept)
+      expect(described_class.new(fact).work_log?(logged)).to be(true)
+      expect(check("On v1.7 we pinned fast-mcp.").first).to eq("context")
+    end
+
+    it "reads the candidates' kinds once" do
+      5.times { |index| kc_kind!(fs_observe!(widget, "Statement #{index} about fast-mcp."), index.zero? ? "work_log" : "rule") }
+      candidates = FactSupersede::Candidates.call(fs_fact!(gadget, tags: [ "replaces:fast-mcp" ])).candidates
+      queries = 0
+      counter = ->(*, payload) { queries += 1 if payload[:sql].include?("consolidation_facts") }
+
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { guard.apply(candidates) }
+
+      expect(candidates.map(&:guard).tally).to eq("keep" => 1, nil => 4)
+      expect(queries).to eq(1)
+    end
+  end
+
   it "ignores a version or environment the fact names too" do
     versioned = described_class.new(fs_fact!(gadget, "Since v1.7 production uses the mcp gem."))
 

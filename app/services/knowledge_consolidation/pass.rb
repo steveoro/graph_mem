@@ -3,8 +3,9 @@
 module KnowledgeConsolidation
   # One knowledge consolidation pass (docs/plans/knowledge-consolidation-plan.md item 8): the seed, then one
   # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches;
-  # last (R4-1b, step 5, no LLM call) the vocabulary's count, adoptions and folds (TopicLabelCount), unless a stop
-  # was requested.
+  # then (R4-2, step 3), over the same projects, so that the labelling spends the calls first, the "fixed by" links
+  # (Resolutions), one judge call per batch of a fix's issues; last (R4-1b, step 5, no LLM call) the vocabulary's
+  # count, adoptions and folds (TopicLabelCount), unless a stop was requested.
   # One `dream.consolidation` change set for the whole pass, actor `knowledge_consolidation:<report id>`; its
   # counts go to an internal MaintenanceReport (`knowledge_consolidation_run`). Between LLM calls it checks
   # CooperativeStop and reports StepProgress; it stops after CALLS_PER_RUN calls, and after EMPTY_BATCHES batches
@@ -15,6 +16,7 @@ module KnowledgeConsolidation
   #   report.data["skipped"] # => ["SynthKit: not labelled (cloud off)"]
   class Pass
     PROGRESS_LABEL = "Topic labels"
+    LINKS_LABEL = "Fixed-by links"
 
     # @param calls [Integer] the most LLM calls (CALLS_PER_RUN)
     def initialize(calls: CALLS_PER_RUN)
@@ -24,6 +26,7 @@ module KnowledgeConsolidation
       @counts = Hash.new(0)
       @projects = []
       @skipped = []
+      @labelled = []
       @stopped = nil
     end
 
@@ -39,6 +42,7 @@ module KnowledgeConsolidation
 
             label_project(root)
           end
+          link_fixes
           context.id && ChangeSet.find(context.id).update_columns(summary: summary.truncate(255))
         end
       end
@@ -62,6 +66,48 @@ module KnowledgeConsolidation
       asked = (fact_batches + entity_batches).sum { |batch| batch.items.size }
       @counts["pending"] += asked - %w[facts entities stamped].sum { |key| writer.counts[key] }
       record_project(root, writer)
+      @labelled << [ root, match ]
+    end
+
+    # Step 3 (R4-2). A project with facts still pending waits for a later pass: an older issue may have no kind yet.
+    def link_fixes
+      pairing = nil
+      @labelled.each do |root, match|
+        break if @stopped
+
+        step = Resolutions.new(Labeller.new(root, match), pairing: pairing ||= TopicLabels::Pairing.build)
+        next if step.waiting?
+
+        fixes = step.fixes
+        fixes.each_with_index do |fix, index|
+          break if stop?
+
+          check_fix(step, fix)
+          StepProgress.report(done: index + 1, total: fixes.size, label: LINKS_LABEL)
+        end
+        record_links(root, step, fixes.size) if fixes.any?
+      end
+    end
+
+    # A fix with no issue candidate costs no call. What the judge answered before a stop is written, without the stamp.
+    def check_fix(step, fix)
+      candidates = step.candidates(fix)
+      return unless candidates
+
+      verdicts = candidates.each_slice(FactSupersede::Judge::BATCH_SIZE).flat_map { |batch| judge(step, fix, batch) }
+      step.write!(fix, verdicts, complete: verdicts.size == candidates.size)
+    end
+
+    # @return [Array<FactSupersede::Judge::Verdict>] [] when the batch wasn't sent
+    def judge(step, fix, batch)
+      return [] if stop? || !Llm::Router.usable?(:judge)
+
+      verdicts = step.judge(fix, batch)
+      return [].tap { @counts["refused"] += 1 } if verdicts == :refused
+
+      @calls += 1
+      verdicts.any?(&:judged) ? @empty = 0 : empty_batch!
+      verdicts
     end
 
     def run_batches(labeller, writer, match, batches)
@@ -93,9 +139,13 @@ module KnowledgeConsolidation
 
     # A call no provider answered writes nothing (the LLM is down); an answer with nothing usable is an attempt.
     def unanswered(writer, batch, text)
+      empty_batch!
+      writer.attempt!(batch) unless text == :failed
+    end
+
+    def empty_batch!
       @empty += 1
       @counts["failed_batches"] += 1
-      writer.attempt!(batch) unless text == :failed
       # Set here too: after the pass's last batch nothing asks stop? again.
       @stopped ||= "LLM unavailable" if @empty >= EMPTY_BATCHES
     end
@@ -112,11 +162,19 @@ module KnowledgeConsolidation
       %w[facts entities new_labels].each { |key| @counts[key] += writer.counts[key] }
     end
 
+    def record_links(root, step, fixes)
+      counts = { "links" => 0, "fixes_linked" => 0 }.merge(step.counts.slice("links", "fixes_linked"),
+                                                           "fixes_unchecked" => fixes - step.counts["fixes_checked"])
+      @projects.find { |project| project["id"] == root.id }.merge!(counts)
+      counts.each { |key, value| @counts[key] += value }
+    end
+
     def summary
       names = @projects.map { |project| project["name"] }
       text = "Consolidation: #{@counts['facts']} facts and #{@counts['entities']} entities labelled"
       text += " in #{names.to_sentence}" if names.any?
       text += ", #{@counts['new_labels']} new themes" if @counts["new_labels"].positive?
+      text += ", #{@counts['fixes_linked']} #{'fix'.pluralize(@counts['fixes_linked'])} linked" if @counts["fixes_linked"].positive?
       text
     end
 
@@ -132,6 +190,7 @@ module KnowledgeConsolidation
     def digest
       parts = [ summary ]
       parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
+      parts << "#{@counts['fixes_unchecked']} #{'fix'.pluralize(@counts['fixes_unchecked'])} still to check" if @counts["fixes_unchecked"].positive?
       parts << growth_line if @growth && (@growth["adopted"].any? || @growth["folded"].any?)
       parts.concat(@skipped)
       parts.join("; ")

@@ -30,7 +30,8 @@
 > numbers are in "Kickoff measurements", and answers 44-45 follow from them (the pass gives entities aspects only;
 > facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18.
 > **Answer 46** (2026-12-22, after the first pass in production) adds a setting to R4-2: a theme on more than 35% of a
-> project's facts doesn't count for pairing. Nothing is open.
+> project's facts doesn't count for pairing. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
+> numbers and the points it settled in "R4-2" below.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -1222,7 +1223,12 @@ answered yet, a global entity) pairing is today's, with Part 0's 0.20.
 **The rule.** Two facts pair only when they share a theme, if both have one. A fact's themes, for pairing, are its
 own, whoever gave them. Inherited themes don't count (R4-0, "Kickoff measurements"): own themes kept all ten approved
 pairs, and an entity's themes now come only from the operator (answer 44). Aspects don't count: there
-are 16, and two "implementation" facts can be about anything. A fact with no theme pairs as today.
+are 16, and two "implementation" facts can be about anything. A fact with no theme pairs as today. Each theme is read
+as its canonical label (item 4): a variant as the end of its chain, and an ignored label doesn't count.
+
+**One class holds the rule,** `TopicLabels::Pairing` (`pairs?(source, other, distance:)`), so that it can't differ
+between its callers ("Where it applies"). It is built only while `knowledge_consolidation_enabled` is on: off, every
+caller behaves as it did before R4-2.
 
 **The near bypass** (answer 34). Two facts at `NEAR_BYPASS_DISTANCE` (0.10) or nearer pair without sharing a theme:
 at that distance they say nearly the same thing, whatever each answer called it. The first full run lost one of the
@@ -1235,14 +1241,18 @@ on 42% of the facts. For pairing in that project such a theme is left out; it st
 outline and in retrieval by topic. The rule in full:
 
 - **The share** is the theme's active facts over the project's active facts that have a label, counted per project
-  (one grouped query per project and run), so a theme can be too common in one project and count in another. 100 turns
-  the limit off.
+  (one grouped query per project and run), so a theme can be too common in one project and count in another. Only
+  labels that count make a fact a labelled one: a fact with nothing but ignored labels isn't in the total. "Over" is
+  strictly more than the limit. 100 turns the limit off.
+- **Whose limit:** the source fact's project, also for a pair across two projects; for a contradiction the source is
+  the newer fact, as for the judge. A source fact with no project (a global entity's) has no limit, and the rest of
+  the rule applies to it.
 - **A small project has no limit:** under `THEME_LIMIT_MIN_FACTS` (20) labelled facts every theme counts. Among five
   facts, two that share a theme are 40% already.
 - **A fact whose themes are all too common** still has themes: it pairs only within the bypass, not as a fact with no
   theme does.
 - **It applies wherever the rule does:** `Candidates`, its `resolutions` mode, `ContradictionDetector` and
-  `ThemeCheck`. The judge still sees every shared label.
+  `ThemeCheck`. The judge still sees every shared label, but for the cloud rule ("Where it applies").
 
 Measured on 2026-12-22 on the 584 facts the first production pass labelled, with the copy's embeddings. 540 pairs sit
 within 0.20; 113 of them are within the bypass and pair under any limit. Of the other 427:
@@ -1283,12 +1293,18 @@ before, and was it solved?" in one read.
   candidates, `FactSupersede::Candidates` with the theme rule and the near bypass, within the distance, restricted to
   active facts older than the fix whose kind is `issue`. `Candidates` answers only for a source fact and leaves every
   source fact out of its scope (`candidates.rb:59`, `:132`), so the step calls it in a mode of its own
-  (`resolutions: true`) that lifts both and keeps the rest. A pair that already has a row is left out. The rest go to
-  `FactSupersede::Judge`, in its batches of 8 on the `:judge` chain as `FactSupersedeJob`'s do, with both kinds; on
-  `resolves` the step writes a `source: pass` row inside the pass's `dream.consolidation` change set, and any other
+  (`resolutions: true`) that lifts both, and the keyword rule (below), and keeps the rest. A pair that already has a row is left out. The rest go to
+  `FactSupersede::Judge`, in its batches of 8 on the `:judge` chain as `FactSupersedeJob`'s do, with both kinds. An
+  issue `LegacyGuard` keeps because it names another project isn't asked about (its `context` guard doesn't stop a
+  link). What the keyword paths call unrelated is: a fix and its issue often name different things, and on the copy
+  that rule dropped 8 of 58 pairs, 6 of them real links ("Kickoff numbers", R4-2). On `resolves` the step writes a `source: pass` row inside the pass's `dream.consolidation` change set, and any other
   verdict writes nothing. No review row either way. Then it sets the fix fact's `resolutions_checked_at`; a fix fact
-  with an unjudged candidate stays unchecked for the next pass. The backlog and new facts take the same path: a new
-  fact is labelled by the next idle pass, then checked. The step takes a project's fix facts once its fact pass has
+  with an unjudged candidate stays unchecked for the next pass. "No candidate" is concluded only from a real search:
+  a fix with no embedding yet, one with an older issue that has none, and every fix while vector search is off stay
+  unchecked, with no call. The links and the stamp of one fix are one short transaction, after the judge's calls: it
+  re-reads the fix and the issues under a shared lock, writes a link only when both are active with the text the judge
+  read, and leaves the fix unchecked when it or an active issue was edited meanwhile. The backlog and new facts take
+  the same path: a new fact is labelled by the next idle pass, then checked. The step takes a project's fix facts once its fact pass has
   nothing pending there, so the older issues have their kinds by then.
 - **The calls.** The step adds judge calls, which answers 40-43 didn't count: one per batch of up to 8 issue
   candidates of a fix fact. A fix fact with no issue candidate costs none and is checked at once. The calls count in
@@ -1297,10 +1313,15 @@ before, and was it solved?" in one read.
   switched on.
 - **The judge's fourth verdict.** `FactSupersede::Judge::VERDICTS` are `superseded`, `still_valid` and `unrelated`
   (`judge.rb:20`); R4-2 adds `resolves`: the fact fixes the problem the statement reports. The judge gets the two
-  facts' kinds as a hint when they are known, and decides from the texts otherwise. `FactSupersedeJob` runs when a
-  source fact is created, before the idle pass knows its kind; there `FactSupersede::Proposals` reads `resolves` as
+  facts' kinds as a hint when they are known. `resolves` is offered in the prompt only when a batch holds an older
+  `issue` and the fact is a `fix`, and accepted only for such a pair: anywhere else it is an unknown verdict, and the
+  candidate stays unjudged. (Corrected in R4-2: this said that the judge decides from the texts when no kind is known.
+  A prompt with no kind and no label stays byte for byte today's, so it can't offer a fourth verdict.)
+  `FactSupersedeJob` runs when a source fact is created, usually before the idle pass knows its kind; when an edit or a new tag runs it
+  again on a labelled fact, `FactSupersede::Proposals` reads `resolves` as
   "not outdated", as it reads `still_valid`: no review row and no link (a pending unjudged row it judges again is
-  dismissed, "the judge found it a resolution"). The link comes from the idle pass.
+  dismissed, "the judge found it a resolution"). `FactSupersede::ContradictionFallback`, which asks the judge itself,
+  reads it the same way. The link comes from the idle pass.
 - **"Checked"** is `consolidation_facts.resolutions_checked_at` (item 2), cleared with the rest of the fact's state
   when its text changes, so an edited fix is checked again. Relabel deletes the state row, so the fix fact is checked
   again after its new answer; pairs already linked are left out before the judge, so the re-check costs calls only for
@@ -1335,12 +1356,21 @@ with own themes, the narrowest, so R4-2 takes own themes with the near bypass.
 - **`FactSupersede::Candidates`.** The scope and the vector query stay project-wide. A candidate that has themes and
   shares none with the source fact gets `subject: :unrelated`, which `Candidate#unrelated?` already skips unless a
   search term found it: a `replaces:` tag or the operator's term still reaches a fact across themes.
-- **`ContradictionDetector`.** The pool doesn't change; `pairable` returns nil for two facts that both have themes
-  and share none.
+- **`ContradictionDetector`.** The pool doesn't change; the scan skips two facts the rule doesn't let pair, before the
+  keyword paths are compared, so such a pair is no fallback for the judge either, and the rule holds with fact keywords
+  off (R4-2; this said `pairable` returns nil, which hands a pair to the fallback). A `Key: value` line with another
+  value is paired whatever its themes, as it is whatever its keywords: the same key is the same subject.
+- **`FactSupersede::ContradictionFallback`** asks the rule again: a pair a scan put off for its keywords may have been
+  labelled since. `ReviewPolicies::AutoApplyFactSupersede` applies no row whose facts share no theme, as it applies
+  none the keyword paths call unrelated.
 - **The judge** gets the two facts' shared labels, aspects included, and each fact's kind, before the statements,
-  as one data segment (learned and agent labels are an LLM's or an agent's words, never trusted text).
-- **Work logs are never outdated.** `LegacyGuard#check` returns `keep` for a work log: kind `work_log`, which includes
-  every `perspective: "experience"` fact (today such a fact gets `context`). `ContradictionDetector` skips a pair where
+  as one data segment (learned and agent labels are an LLM's or an agent's words, never trusted text). The cloud rule
+  for labels (item 4) holds here too: while the judge's chain names a cloud provider, a label is read and listed as a
+  cloud-capable project's prompt may list it, so a cloud-off project's label a variant leads to, or one holding a
+  masked name, is left out.
+- **Work logs are never outdated.** With the feature on, `LegacyGuard#check` returns `keep` for a work log: kind
+  `work_log`, which includes every `perspective: "experience"` fact (today, and with it off, such a fact gets
+  `context`). `ContradictionDetector` skips a pair where
   either fact is a work log.
 - **Pending rows.** A new `ReviewPolicies::ThemeCheck` dismisses a pending `fact_supersede` or `contradiction` row
   whose facts no longer pair by this rule, with a reason of its own ("the facts share no theme"), when the
@@ -1369,7 +1399,9 @@ gets a development entry in `config/recurring.yml`, like `FactKeywordsJob`'s; pr
 1. facts with no state row or a changed text (the fact pass, item 2), the entities with the most such facts first;
 2. entities with no state row or a changed name, type or description (item 3);
 3. in R4-2, the "fixed by" links: the `fix` facts not yet checked, once the project's fact pass has nothing pending,
-   each against its older `issue` candidates through the judge (item 7);
+   each against its older `issue` candidates through the judge (item 7). It runs after every project's steps 1 and 2,
+   in a loop of its own over the same projects, so that labelling spends the calls first, and counts one call per judge
+   batch;
 4. in R4-3a, the summaries whose group's digest changed (item 6);
 5. in R4-1b, the vocabulary's count, adoptions and variants (item 4).
 
@@ -1378,7 +1410,8 @@ Between LLM calls it checks `CooperativeStop.requested?` and calls `StepProgress
 that budget in their order: the labelling calls first, then the links' judge calls, then the summaries; step 5 makes
 no LLM call. An advisory lock (`GET_LOCK('graph_mem.knowledge_consolidation:<database>', 0)`, as `FactKeywordsJob`'s)
 allows one pass at a time. `limits_concurrency` uses `Llm::Router.concurrency_for(:consolidation, …)`, so at most one
-cloud job runs at once. A pass doesn't start while a compaction run is running, so it reads a graph no merge is
+cloud job runs at once; since R4-2 the pass also asks `:judge`, so either chain naming a cloud provider takes that one
+slot. A pass doesn't start while a compaction run is running, so it reads a graph no merge is
 changing.
 
 **Writes.** No LLM call inside a transaction. Each batch's answer is written in one short transaction: each fact or
@@ -1993,6 +2026,32 @@ What else the run showed:
 - **Kickoff:** count on the copy the fix facts with an issue candidate, for the step's calls; and re-run R4-0's item 6
   with the limit at 35%, on the production pass's labels where a fact has them: the ten approved near pairs must stay.
   If one goes, the counts come to Steve before the default is fixed.
+- **Kickoff numbers** (on the copy, 2026-12-22):
+  - approved "outdated" rows that still pair at 35%: 11 of 11, and also at 40% and 25%. 8 of them depend on the theme
+    rule, 2 are within the bypass, 1 was found by a term. One of the 8 sits at 0.40, beyond the 0.20 distance, so it is
+    no candidate today whatever its themes. Pending rows: 6 of 6 still pair. Dismissed ones: 2 of 5;
+  - fix facts with an issue candidate at 35%, over every project of the copy: 41 of 344, 59 pairs, 41 judge calls (per
+    project 17, 14, 6, 2, 1, 1). With the production pass's labels and kinds for this repository's own Project: 40 of
+    340, 58 pairs, 40 calls. So the whole backlog fits in one pass's 60 calls;
+  - the same with the step's own code, on the copy's labels: 40 fixes, 58 pairs, 40 calls; with the keyword rule kept,
+    35 fixes, 50 pairs, 35 calls. The judge (the production chain's first model) answered all 58: `resolves` for 48,
+    `still_valid` for 9 and `unrelated` for 1. Of the 8 pairs the keyword rule drops it resolved 6, all right on
+    reading, so the step doesn't apply that rule. The lead read all 48 links: none is plainly wrong; 4 come from 3 fixes
+    that a later fact says didn't last.
+  - two real passes on the copy, then their Undo: 27 links (32 calls), then 22 more (20 calls) from the one project that
+    had waited for 10 unlabelled facts. No review row, and no other count moved; each Undo removed exactly its pass's
+    links and labels. Of the 49 links 45 are among the 48 above. Of the other 4, 1 is right (its pair wasn't asked about
+    before) and 3 are half right: one fix that solved one of the three missing files its issues name, refused in the
+    first run. So the judge wavers on a partial fix.
+- **State:** built, in review (2026-12-22). Settled on the way, each written where it belongs in items 7 and 8: the
+  one class of the rule and whose limit applies; what the feature flag leaves as it was; when `resolves` is offered;
+  the cloud rule on the judge's labels; the step's own loop after the labelling; when a fix stays unchecked; what one
+  write holds. Also new: `app/services/topic_labels/pairing.rb`, `app/services/knowledge_consolidation/kinds.rb` (the
+  kind a fact reads as, item 2's rules) and `app/services/fact_supersede/judge_hints.rb`. The export form's hint now
+  names topic labels and "fixed by" links, left over from R4-1c.
+- **Known limits:** a fix whose judge batch never gets a usable answer is asked again at every pass, and three such
+  fixes in a row, by id, end the step before the later ones; an issue embedded or labelled as one only after a fix was
+  checked isn't asked for that fix again until the fix is edited or relabelled.
 - **Specs:**
   - pairing: the example with synthetic facts: two root facts with different themes are not paired; two facts on
     two entities that share a theme are; a theme inherited from an entity doesn't count, nor a root's, nor an
@@ -2006,7 +2065,8 @@ What else the run showed:
     within the bypass; retired facts aren't counted; the setting refuses a value outside 10 to 100;
   - the judge: `resolves` parsed as a fourth verdict, and an unknown verdict still unjudged; both kinds in the prompt
     as data when known, none when not; in `FactSupersedeJob`, a `resolves` verdict writes no review row and no link,
-    and a pending unjudged row judged `resolves` is dismissed;
+    and a pending unjudged row judged `resolves` is dismissed; `resolves` for any other pair leaves it unjudged; with no
+    kind and no label the prompt is byte for byte the one before R4-2;
   - the step: a fix and an older issue that share a theme, or sit within the bypass, go to the judge; a newer issue,
     a fact of another kind, an inactive one and a pair already linked don't; `Candidates`' `resolutions` mode takes a
     fix that isn't a source fact and an issue that is one; `resolves` writes one `pass` row inside the pass's

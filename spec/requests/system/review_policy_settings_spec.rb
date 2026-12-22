@@ -47,6 +47,21 @@ RSpec.describe "Settings › Review policies", type: :request do
       expect(AppSettings.review_number(:auto_apply_relationship_min_confidence)).to eq(0.85)
     end
 
+    # Dream State R4-2 (answer 46).
+    it "shows the common theme limit right after the source fact distance, and refuses one outside 10 to 100" do
+      get system_settings_path(tab: "review_policies")
+      keys = Nokogiri::HTML(response.body).css("[data-testid^='setting-']").map { |input| input["data-testid"].sub(/\Asetting-(range-)?/, "") }.uniq
+      expect(keys[keys.index("fact_supersede_max_distance") + 1]).to eq("pairing_theme_max_percent")
+
+      %w[9 101].each do |value|
+        save("pairing_theme_max_percent" => value)
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.body).to include("must be between 10 and 100")
+      end
+      save("pairing_theme_max_percent" => "40")
+      expect(AppSettings.review_number(:pairing_theme_max_percent)).to eq(40)
+    end
+
     it "ignores review settings posted under another tab (only the posted group is saved)" do
       save(tab: "telemetry", "review_backlog_ceiling" => "10", "tool_invocation_retention_days" => "40")
 

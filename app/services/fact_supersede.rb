@@ -6,7 +6,8 @@
 #
 # - Candidates: the fact's project's observations that may contradict it (vector and term match);
 # - LegacyGuard: keeps statements about another project, a version, an environment or a work log;
-# - Judge: asks the local LLM, per candidate, superseded / still_valid / unrelated.
+# - Judge: asks the local LLM, per candidate, superseded / still_valid / unrelated, and since R4-2 resolves,
+#   for a fix and an older issue only (JudgeHints tells it the kinds and the labels the two share).
 module FactSupersede
   # One observation that may be outdated by the fact.
   #
@@ -19,7 +20,8 @@ module FactSupersede
   # @!attribute guard [String, nil] "keep" (never proposed), "context" (never auto-applied) or nil
   # @!attribute guard_reason [String, nil]
   # @!attribute subject [Symbol, nil] the keyword paths' answer (FactKeywords::Relatedness: :related,
-  #   :unrelated, :one_sided or :unknown), nil with fact keywords off (1.78.0)
+  #   :unrelated, :one_sided or :unknown), nil with fact keywords off (1.78.0); :unrelated too when the
+  #   theme rule keeps the two apart (TopicLabels::Pairing, R4-2)
   # @!attribute shared_keywords [Array<String>, nil] the names both paths share
   # @!attribute strong [Boolean, nil] the paths share their first mention
   # @!attribute level [String, nil] "same", "related" or "unclear" (1.82.0, Comparison#level), for the judge
@@ -36,8 +38,8 @@ module FactSupersede
 
     # @return [Boolean] the keyword paths say the two facts are about different things
     #   (FactKeywords::Relatedness: siblings, or mentions with none in common; since 1.96.1 also two
-    #   facts on one entity whose LLM words share nothing) and no search term matched: the pair is
-    #   neither judged nor proposed (1.80.0)
+    #   facts on one entity whose LLM words share nothing), or their themes do (R4-2), and no search
+    #   term matched: the pair is neither judged nor proposed (1.80.0)
     def unrelated?
       subject == :unrelated && term.nil?
     end

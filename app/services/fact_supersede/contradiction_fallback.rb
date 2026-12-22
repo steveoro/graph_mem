@@ -10,9 +10,12 @@ module FactSupersede
   #   pair a subject, and the next stale scan retries it once they land;
   # - skipped across projects (a fact never outdates another project) and when the pair already has
   #   a pending fact_supersede row or a dismissal;
+  # - skipped when the theme rule refuses it (TopicLabels::Pairing, R4-2): the detector no longer finds such a
+  #   pair, but one kept from an earlier scan, or an old row's, may have been labelled since;
   # - LegacyGuard, with the newer observation as the fact: "keep" drops the pair;
   # - Judge (task :judge), newer as the fact, older as the candidate, at most MAX_JUDGE_CALLS calls
-  #   per scan (one batch per fact); only a judged `superseded` verdict becomes an item.
+  #   per scan (one batch per fact); only a judged `superseded` verdict becomes an item (`resolves` writes
+  #   nothing here: the "fixed by" link comes from the idle pass).
   #
   # Nothing at all with fact supersede off (AppSettings.fact_supersede_enabled?). Every pair the judge
   # couldn't take (past the cap, cut from a fact's batch, no usable LLM, no answer) comes back in
@@ -32,12 +35,12 @@ module FactSupersede
 
     # @!attribute items [Array<Hash>] fact_supersede review items (superseded verdicts only)
     # @!attribute outcomes [Hash{Array(Integer, Integer) => String}] by the pair's sorted ids, what was
-    #   decided: "judged: <verdict>", "kept: <why>" (LegacyGuard, or two projects) or "already queued"
+    #   decided: "judged: <verdict>", "kept: <why>" (LegacyGuard, two projects or no shared theme) or "already queued"
     #   (a pending fact_supersede row or a dismissal); deferred and leftover pairs have none
     # @!attribute leftovers [Array<ContradictionDetector::Result>] pairs the judge couldn't take, to retry
     # @!attribute judge_calls [Integer] judge calls made
     # @!attribute deferred [Integer] pairs skipped while LLM words are pending
-    # @!attribute kept [Integer] pairs LegacyGuard kept, or across two projects
+    # @!attribute kept [Integer] pairs LegacyGuard kept, across two projects, or with no shared theme
     # @!attribute known [Integer] pairs with a pending row or a dismissal already
     # @!attribute over_cap [Integer] pairs left unjudged by MAX_JUDGE_CALLS or by a fact's one batch
     Result = Data.define(:items, :outcomes, :leftovers, :judge_calls, :deferred, :kept, :known, :over_cap)
@@ -121,6 +124,7 @@ module FactSupersede
       fact, older = older, fact if ([ older.created_at, older.id ] <=> [ fact.created_at, fact.id ]).positive?
       return count(:deferred) if words_pending?(fact, older)
       return decide(pair, :kept, "kept: two projects") unless fact.fact_project_id == older.fact_project_id
+      return decide(pair, :kept, "kept: #{TopicLabels::Pairing::REASON}") if pairing && !pairing.pairs?(fact, older, distance: pair.distance&.to_f)
 
       candidate = candidate(older, pair.distance)
       candidate.guard, candidate.guard_reason = guard(fact, older)
@@ -129,10 +133,11 @@ module FactSupersede
 
     # LegacyGuard's answer, except that a pair one owner holds about another project's thing
     # (ContradictionDetector.foreign_only?) names that project by nature: "keep" becomes "context", so
-    # the judge decides and the row is never auto-applied (Graphy, #172).
+    # the judge decides and the row is never auto-applied (Graphy, #172). A work log stays kept (R4-2).
     def guard(fact, older)
-      guard, reason = LegacyGuard.new(fact).check(older)
-      return [ guard, reason ] unless guard == LegacyGuard::KEEP && ContradictionDetector.foreign_only?(fact, older)
+      legacy = LegacyGuard.new(fact)
+      guard, reason = legacy.check(older)
+      return [ guard, reason ] unless guard == LegacyGuard::KEEP && !legacy.work_log?(older) && ContradictionDetector.foreign_only?(fact, older)
 
       [ LegacyGuard::CONTEXT, "#{reason}: about another project's thing, the judge decides" ]
     end
@@ -166,6 +171,13 @@ module FactSupersede
     def count(key)
       @counts[key] += 1
       nil
+    end
+
+    # @return [TopicLabels::Pairing, nil] nil with knowledge consolidation off
+    def pairing
+      return @pairing if defined?(@pairing)
+
+      @pairing = TopicLabels::Pairing.build&.load(observations.values)
     end
 
     def observations
