@@ -221,7 +221,7 @@ Names compare with the tables' collation (`utf8mb4_general_ci`), as their unique
 
 **Topic labels (v3).** Before the merge the app writes the vocabulary's seed (`TopicLabelSeed`) when the script stages a label, so a target whose labelling pass never ran knows the 16 aspects, and recomputes each staged `label_key` from its `label`. Then:
 
-1. A staged label maps onto the label here with its key and group, read as its canonical label when it is a variant here; so a name renamed or merged here still finds its label. When that label is **ignored here**, its assignments are skipped.
+1. A staged label maps onto the label here with its key and group, read as its canonical label when it is a variant here (an alias of an aspect as the aspect); so a name renamed or merged here still finds its label. When that label is **ignored here**, its assignments are skipped.
 2. A theme with no such key here is added as a `counting` label (`source: learned`), one row per key, when at least one of its assignments is written. The next labelling pass counts it; under the [cloud rule](dream_state.md#knowledge-consolidation) it is no cloud-safe label until a project allowed to the cloud uses it. An aspect not known here is skipped (the aspects are a closed list), and so is a label whose key belongs to the other group here (a key is unique across both).
 3. Each assignment lands on its mapped fact or entity. Of several staged ones that are one label on one row here, the strongest origin's counts.
 4. Where that fact or entity carries the label already (its own row, or a variant's), **the stronger origin keeps it**: operator, then agent, then pass. A stronger incoming one replaces the row here; an equal or weaker one leaves it as it is (`unchanged`).

@@ -75,6 +75,11 @@ and themes ("factory", "authentication"). Absent fields mean no labels: call the
   is given. With no `query` it lists the entities with the most matching facts first (`mode: "topics"`).
 - `kinds` keeps facts of a kind: `rule`, `how_it_works`, `decision`, `location`, `fix`, `issue`, `work_log`.
 - `topics_unknown` names the labels you asked for that don't exist; look them up instead of guessing again.
+- `graph_write`'s `create_observation` takes `topics`: up to 2 aspects and 3 themes, an existing label first. Names
+  stored under another label are in `topics_mapped`, dropped ones in `topics_dropped` with the reason; the fact is
+  written anyway.
+- It also takes `fixes`: up to 5 ids of the active facts it resolves, of the same project or global. A wrong id refuses
+  the whole call.
 - `fixed_by` on an issue fact names the facts that resolved it; `fixes` on a fix names its issues.
 
 ## Observations

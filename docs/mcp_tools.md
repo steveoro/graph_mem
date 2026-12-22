@@ -207,6 +207,8 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
   reactivates its row instead of answering `possible_duplicate`: the result adds
   `reactivated: { ended_at, ended_reason, valid_until }` (the end it undid) and the summary counts
   `relations_reactivated`. See [Relation lifecycle](#relation-lifecycle).
+- **Labels and fixes:** `create_observation` takes `topics` (label names) and `fixes` (the ids of the facts it
+  resolves). See [Labels and fixes on write](#labels-and-fixes-on-write).
 
 #### `graph_edit`
 - **Description:** Atomically update entities and observations, including observation supersession.
@@ -693,6 +695,51 @@ how to load the rest.
   such link names shows its kind only when the call has `kinds`.
 - `fixed_by`, on an issue: its active fixes, the newest first, at most 5, each `{ id, entity, created_at }` (the fact's
   id, its entity's name, a date). `fixes`, on a fix: the ids of the active issues it resolves.
+
+### Labels and fixes on write
+
+`graph_write`'s `create_observation`, and an item of its `observations` array, take two optional fields (unreleased,
+Dream State R4-3b). Both need [knowledge consolidation](dream_state.md#knowledge-consolidation) on: off, the fact is
+written and each topic or id is listed as dropped. `create_entity` and `graph_edit` take neither.
+
+```json
+{"tool": "graph_write", "arguments": {"operations": [{"type": "create_observation", "entity_id": 42,
+  "text_content": "The nightly export retries a dropped connection.", "topics": ["docs", "retries", "SynthBilling"], "fixes": [1747]}]}}
+```
+
+The fact's result then has:
+
+```json
+{ "topics": [{ "label": "documentation", "group": "aspect", "from": "own" }, { "label": "retries", "group": "theme", "from": "own" }],
+  "topics_mapped": [{ "given": "docs", "used": "documentation", "by": "variant" }],
+  "topics_dropped": [{ "topic": "SynthBilling", "reason": "names an entity, a project or a person" }],
+  "fixes_linked": [1747] }
+```
+
+**`topics`**, up to 2 aspects and 3 themes, in the order given. A name becomes the label with that name (any case,
+singular or plural), else the one it is a variant or an alias of, else the adopted theme within 0.05 by meaning, else a
+new theme, at most 2 per call. Built-in aliases such as "docs" (documentation), "tests" (testing) and "auth"
+(authentication) read as their label here and wherever a tool takes `topics`; `list_topics` finds a label by them too.
+`topics_mapped` lists the names stored under another label, `by` `variant` or `near`. A topic never fails the write:
+one that can't be stored is in `topics_dropped`, with one of these reasons:
+
+| Reason | When |
+|---|---|
+| `over the cap` | a third aspect, a fourth theme, or a third new theme in the call |
+| `names an entity, a project or a person` | a new theme with the name of an entity of the project, a project or a person |
+| `a new theme needs a project` | a new theme on a global entity's fact |
+| `ignored on this server` | the operator ignored the label |
+| `not a label: 1-40 characters, a letter, no separators` | the form isn't one |
+| `labels are off on this server` | knowledge consolidation is off |
+
+**`fixes`**, up to 5 ids of active facts of the same project, or global ones; a global fact fixes global ones only. Each
+gets a "fixed by" link (`fixes_linked`): on read the issue shows `fixed_by`, and the new fact is a `fix`. A wrong id
+refuses the whole call (`category: "validation"`, naming the id) and nothing is written. While knowledge consolidation
+is off no id is checked, and each is in `fixes_dropped`.
+
+A call that drops anything says so in `next_move`. Labels and links belong to the call's change set, so its Undo removes
+them. A call with either field that meets another writer on the same rows is tried up to 3 times, then fails with a
+retriable `concurrency` error (`code: "concurrent_write"`) and nothing written.
 
 ### The label lookup
 

@@ -430,8 +430,8 @@ Facts and member entities carry topic labels beside the graph (`docs/plans/knowl
 [dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row:
 R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
 exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), R4-2 pairs facts by a shared
-theme and links fixes to issues, and R4-3a reads by topic over MCP and writes the summaries. Labels on write come with
-R4-3b.
+theme and links fixes to issues, R4-3a reads by topic over MCP and writes the summaries, and R4-3b takes labels and
+"fixed by" links on write.
 
 - **Tables** (outside the graph tables): `topic_labels` (the vocabulary:
   `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
@@ -443,7 +443,8 @@ R4-3b.
 - **Models:** `TopicLabel` sets `key` from `label` (`FactKeywords::LlmWords.key`) on every validation;
   `TopicAssignment` and `FactResolution` are `Auditable` and never updated, and `ChangeSetUndo::AuditInverse`
   undoes them (a row removed since is skipped, a deleted one re-created unless its pair is held again).
-- **The vocabulary:** `TopicLabelSeed` (16 aspects, fixed in code, and 32 seed themes) and `TopicLabelMatch`
+- **The vocabulary:** `TopicLabelSeed` (16 aspects, fixed in code, 32 seed themes and 46 aliases, `variant` rows; a
+  theme's row may be a variant of an aspect, never the reverse) and `TopicLabelMatch`
   (a theme by key through variants, else by embedding within `LABEL_SHARE_DISTANCE`, else new; and the cloud
   rule for what a cloud-capable prompt may list or map onto).
 - **The pass:** `KnowledgeConsolidationJob`, a step of the scheduled run (`ScheduledRun::ORDER`, after
@@ -464,6 +465,12 @@ R4-3b.
   and `GraphSearch::Topics` lists with no query; `GraphSearch::TopicList` is the label lookup, on the labels' cached
   vectors; `TopicLabels::ProjectMap` counts a project's labels for `get_context`; `FactResolutions::Reader` loads the
   kinds and links of a list of facts in three queries. None checks `knowledge_consolidation_enabled`, and none writes.
+- **Labels and links on write** (R4-3b, [labels and fixes on write](mcp_tools.md#labels-and-fixes-on-write)):
+  `TopicLabels::AgentWrite` maps `graph_write`'s `topics` with `TopicLabelMatch`. It embeds the names no label has before
+  the membership lock (at most 6), and chooses inside the transaction, after every operation, from cached vectors alone.
+  `FactResolutions::AgentLink` checks and writes `fixes` there. A new label row goes through `TopicLabel.write_or_find!`,
+  as the seed's, the pass's and Explore's do. MariaDB refuses the write of a row changed since the transaction began, so
+  such a call runs in `TransientDbError.with_fresh_transaction`, as `GraphEditService` does.
 - **Pairing** (R4-2): `TopicLabels::Pairing` answers whether two facts may be compared (a shared own theme that isn't
   too common in the source fact's project, or within 0.10; `pairs?`), one grouped count per project and instance.
   `KnowledgeConsolidation::Kinds` reads a fact's kind: experience first, then a stated link, then the pass's answer
@@ -479,7 +486,7 @@ R4-3b.
   ancestor's, from the nearest carrier (`Entry#from`), walking active `part_of` edges level by level with a
   visited set. `#matches` tells own, inherited and fact-only holders apart for `GET /api/v1/graph_data`'s
   `topic` (Explore's Topic select).
-- **Curation** (R4-1b): `TopicLabelDecision` (Rename, Merge, Ignore, Restore on themes; aspects refused) behind
+- **Curation** (R4-1b): `TopicLabelDecision` (Rename, Merge, Add alias, Ignore, Restore on themes; aspects take an alias only) behind
   `System::TopicLabelsController`; the decisions stamp `decided_by`/`decided_at` on the label row and touch no
   assignment. The operator's own labels on Explore go through `ExploreEdits::Labels` (`explore.topic_label`
   change sets).
