@@ -21,8 +21,10 @@ module McpAppsViewHelpers
     JSON.parse(JSON.generate(reply)).fetch("result")
   end
 
-  # Loads the stub host with the view and waits for the view's ui/notifications/initialized.
+  # Loads the stub host with the view and waits for the view's ui/notifications/initialized. The browser keeps its
+  # console log from one spec to the next, so what an earlier page logged is dropped first (console_errors).
   def open_view
+    page.driver.browser.logs.get(:browser)
     html = GraphMem::McpApps::Views.provider_for(:readonly).read(GraphMem::McpApps::Views::GRAPH_URI).sole[:text]
     html = html.sub("<head>", %(<head>\n<meta http-equiv="Content-Security-Policy" content="#{HOST_CSP}">))
     dir = Dir.mktmpdir("mcp-apps-view")
