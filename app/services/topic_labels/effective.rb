@@ -37,6 +37,14 @@ module TopicLabels
     # @return [TopicLabel, nil] the label as read: its canonical label; nil when that is ignored
     def read(label) = @match.read(label)
 
+    # @param label_id [Integer] a vocabulary row's id
+    # @return [TopicLabel, nil] the label that row is read as (#read); nil for an ignored or unknown one
+    def canonical(label_id) = (row = @match.label(label_id)) && read(row)
+
+    # @param name [String] a label's name, or a variant's
+    # @return [TopicLabel, nil] the label its key reads as (#read); nil for an ignored or unknown one
+    def find(name) = (row = @match.label_for_key(TopicLabel.key_for(name))) && read(row)
+
     # @param label [TopicLabel] a canonical label
     # @return [Array<Integer>] the ids of every row that reads as it (itself and its variants)
     def folding_ids(label) = @match.labels.select { |row| read(row)&.id == label.id }.map(&:id)
@@ -94,6 +102,21 @@ module TopicLabels
       end
     end
 
+    # Every entity that carries a label, own or inherited, in the whole graph: the ones assigned it and their
+    # `part_of` descendants, one query per level.
+    #
+    # @param label_ids [Array<Integer>] vocabulary row ids (#folding_ids)
+    # @return [Array<Integer>] entity ids
+    def carriers(label_ids)
+      ids = TopicAssignment.where(topic_label_id: label_ids).where.not(memory_entity_id: nil).distinct.pluck(:memory_entity_id)
+      frontier = ids
+      until frontier.empty?
+        frontier = MemoryRelation.active.where(relation_type: "part_of", to_entity_id: frontier).distinct.pluck(:from_entity_id) - ids
+        ids |= frontier
+      end
+      ids
+    end
+
     # @param id [Integer] an entity id
     # @return [Array<Integer>] its part_of ancestors, nearest first (active edges; a cycle stops the walk)
     def ancestors(id) = chain(id).drop(1)
@@ -137,8 +160,7 @@ module TopicLabels
       rows.group_by(&:first).transform_values do |list|
         best = {}
         list.each do |_target, label_id, source|
-          label = (row = @match.label(label_id)) && read(row)
-          next unless label
+          next unless (label = canonical(label_id))
 
           best[label] = source if best[label].nil? || TopicAssignment.stronger?(source, best[label])
         end

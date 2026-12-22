@@ -68,7 +68,7 @@ The first lines of a script are comments, written by `SqlExport::Writer`. The fi
 ```
 -- graph_mem-sql v3
 -- app: 1.101.1
--- schema: 20261221120000
+-- schema: 20261222120000
 -- exported_at: 2026-12-22T10:00:00Z
 -- roots: SynthPrj (Project)
 -- counts: entities=84 observations=912 relations=140 refs=3 labels=12 label_assignments=310 fact_resolutions=4
@@ -139,7 +139,7 @@ An inert `source-fact` tag is left out (1.96.0): an active fact whose entity is 
 
 ### Format and schema versions
 
-A format version is a directory under `lib/graph_mem/sql_exchange/`: `v1` (1.94.0 to 1.96.x), `v2` (1.97.0, the relation lifecycle) and `v3` (1.101.1, topic labels and "fixed by" links). graph_mem writes the newest one and keeps the older directories. Each version declares the newest database schema it supports (`SqlExport::Template::MAX_SCHEMA`; v1's is frozen at `20261124120000`; v2's was `20261201120000` in 1.97.0, `20261204120000` in 1.98.0, the observations' FULLTEXT index, `20261208120100` in Dream State R3-2, whose two migrations touch no graph table (`relation_verbs` and the gloss of `relation_type_mappings`), `20261209120000` in R3-3b, whose `activity_marks` table, the idle trigger's stamps, is no graph table either, and is `20261221120000` since R4-1a, whose five topic label tables (`topic_labels`, `topic_assignments`, `consolidation_facts`, `consolidation_entities`, `fact_resolutions`) are outside the graph tables; v2 carries no label. v3 starts at `20261221120000`). The files of a released version never change: a script carries its version's text and is compared with it.
+A format version is a directory under `lib/graph_mem/sql_exchange/`: `v1` (1.94.0 to 1.96.x), `v2` (1.97.0, the relation lifecycle) and `v3` (1.101.1, topic labels and "fixed by" links). graph_mem writes the newest one and keeps the older directories. Each version declares the newest database schema it supports (`SqlExport::Template::MAX_SCHEMA`; v1's is frozen at `20261124120000`; v2's was `20261201120000` in 1.97.0, `20261204120000` in 1.98.0, the observations' FULLTEXT index, `20261208120100` in Dream State R3-2, whose two migrations touch no graph table (`relation_verbs` and the gloss of `relation_type_mappings`), `20261209120000` in R3-3b, whose `activity_marks` table, the idle trigger's stamps, is no graph table either, `20261221120000` in R4-1a, whose five topic label tables (`topic_labels`, `topic_assignments`, `consolidation_facts`, `consolidation_entities`, `fact_resolutions`) are outside the graph tables (v2 carries no label), and is `20261222120000` since R4-3a, whose `topic_summaries` is no graph table and never travels: the target's own pass writes its summaries. v3 started at `20261221120000` and moved with it). The files of a released version never change: a script carries its version's text and is compared with it.
 
 - **A new format version** comes with a migration that adds, removes or changes a column of `memory_entities`, `memory_observations` or `memory_relations`, and when a script starts carrying another table (v3's three label tables, with no migration).
 - **`max_schema` moves**, in every version that still imports (v2 and v3), for any other migration, and for an **index-only migration on a graph table** (an index adds no column a script carries, so it needs no new format: a FULLTEXT index on observations in 1.98.0 moves v2's `max_schema`, and a v2 export made on 1.97 still imports on 1.98). A spec fails until one of the two is done.

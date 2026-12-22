@@ -102,4 +102,25 @@ RSpec.describe TopicLabels::Effective do
     expect(described_class.new.matches([ app.id, controller.id, layout.id, model.id ], testing))
       .to eq(controller.id => :own, layout.id => :inherited, model.id => :facts)
   end
+
+  describe "#find and #carriers" do
+    it "finds a label by any of its forms, a variant's included, and never an ignored one" do
+      flag = TopicLabel.create!(label: "feature flag", label_group: "theme", status: "adopted", source: "learned")
+      TopicLabel.create!(label: "feature toggle", label_group: "theme", status: "variant", source: "learned", variant_of: flag)
+      TopicLabel.create!(label: "synth noise", label_group: "theme", status: "ignored", source: "learned")
+      effective = described_class.new
+
+      expect([ "Feature Flags", "feature toggles", " feature  flag " ].map { |name| effective.find(name) }).to all(eq(flag))
+      expect([ effective.find("synth noise"), effective.find("never used") ]).to eq([ nil, nil ])
+    end
+
+    it "lists the entities assigned a label and everything below them, one query per level" do
+      kc_assign!(controller, "implementation", source: "operator")
+      ids = [ controller.id, layout.id ]
+      fs_member!(app, "SynthModel")
+
+      expect(described_class.new.carriers([ TopicLabel.find_by!(key: "implementation").id ])).to match_array(ids)
+      expect(described_class.new.carriers([])).to eq([])
+    end
+  end
 end
