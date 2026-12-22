@@ -36,6 +36,8 @@ class GetContextTool < ApplicationTool
     end
 
     scope = context.scoped_entity_scope
+    # The project's topic labels with their facts and entities (Dream State R4-3a); no field while it has none.
+    topics = TopicLabels::ProjectMap.new(entity.id).top
 
     {
       status: "context_active",
@@ -47,7 +49,7 @@ class GetContextTool < ApplicationTool
       scope_entity_count: scope.entity_ids.size,
       scope_truncated: scope.truncated,
       scope_max_entities: scope.max_entities
-    }.merge(shared_client_id_warning || {})
+    }.merge(topics ? { topics: topics } : {}, shared_client_id_warning || {})
   rescue *ToolError::TIMEOUT_CLASSES
     raise
   rescue StandardError => e

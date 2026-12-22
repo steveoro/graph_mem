@@ -64,6 +64,21 @@ RSpec.describe GetContextTool, type: :model do
       end
     end
 
+    # Dream State R4-3a (plan item 5): the project map.
+    context 'with topic labels' do
+      before { GraphMemContext.current_project_id = project.id }
+
+      it "lists the project's labels with their facts and entities, and has no topics while it has none" do
+        fact = fs_observe!(fs_member!(project, 'SynthHub'), 'Pages are cached.')
+        kc_assign!(fs_observe!(fs_project!('SynthShop'), 'Orders are cached.'), 'cache', source: 'pass')
+        expect(tool.call.keys).to eq(%i[status entity_id entity_name entity_type description context_set_at
+                                        scope_entity_count scope_truncated scope_max_entities])
+
+        kc_assign!(fact, 'cache', source: 'pass')
+        expect(tool.call[:topics]).to eq(aspects: [], themes: [ { label: 'cache', facts: 1, entities: 1 } ])
+      end
+    end
+
     context 'when context entity no longer exists' do
       it 'clears stale context and returns context_cleared status' do
         GraphMemContext.current_project_id = 999_999
