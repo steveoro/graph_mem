@@ -48,6 +48,8 @@ class ExploreEdits
     # @param label_id [Integer, String] a label as the panel shows it (canonical)
     # @return [Hash] an ExploreEdits result
     def remove_topic_label(target, label_id)
+      return refused(Observations::INACTIVE) if target.is_a?(MemoryObservation) && !target.active?
+
       match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
       label = (row = match.label(label_id.to_i)) && match.read(row)
       rows = label ? own_rows(target, match, label) : []

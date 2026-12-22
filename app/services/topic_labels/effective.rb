@@ -45,7 +45,7 @@ module TopicLabels
     # @return [Hash{Integer => Array<Entry>}] each entity's labels: its own (aspects first), then its ancestors',
     #   nearest first, each label once
     def entities(ids)
-      chains = ids.index_with { |id| chain(id) }
+      chains = chains(ids)
       own = own_labels(:memory_entity_id, chains.values.flatten.uniq)
       chains.transform_values do |chain|
         found = {}
@@ -80,7 +80,7 @@ module TopicLabels
     #   carries it as its own label); an entity that carries it no way is absent
     def matches(ids, label)
       folding = folding_ids(label)
-      chains = ids.index_with { |id| chain(id) }
+      chains = chains(ids)
       carriers = TopicAssignment.where(memory_entity_id: chains.values.flatten.uniq, topic_label_id: folding).distinct.pluck(:memory_entity_id).to_set
       holders = TopicAssignment.joins(:memory_observation).merge(MemoryObservation.active)
                                .where(memory_observations: { memory_entity_id: ids }, topic_label_id: folding)
@@ -99,6 +99,14 @@ module TopicLabels
     def ancestors(id) = chain(id).drop(1)
 
     private
+
+    # Loads every entity's parents first, so the walk costs one query per level and not one per entity.
+    #
+    # @return [Hash{Integer => Array<Integer>}] each entity's chain
+    def chains(ids)
+      load_parents(ids)
+      ids.index_with { |id| chain(id) }
+    end
 
     # @return [Array<Integer>] the entity, then its ancestors
     def chain(id)

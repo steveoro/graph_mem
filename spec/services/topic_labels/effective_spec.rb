@@ -50,6 +50,21 @@ RSpec.describe TopicLabels::Effective do
     expect(effective.ancestors(left.id)).to eq([ right.id ])
   end
 
+  it "walks many entities with one part_of query per level, not one per entity" do
+    ids = Array.new(6) { |i| fs_member!(controller, "SynthPart#{i}").id }
+    testing = TopicLabel.find_by!(key: "testing")
+    walks = lambda do |&read|
+      queries = 0
+      counter = ->(*, payload) { queries += 1 if payload[:sql].include?("FROM `memory_relations`") && !payload[:cached] }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &read)
+      queries
+    end
+
+    # The parts, SynthController and the root, whose parent is looked for too.
+    expect(walks.call { described_class.new.entities(ids) }).to eq(3)
+    expect(walks.call { described_class.new.matches(ids, testing) }).to eq(3)
+  end
+
   it "gives a fact its own labels, then its entity's, from the entity or its ancestor" do
     kc_assign!(controller, "implementation", source: "operator")
     kc_assign!(layout, "view", source: "operator")

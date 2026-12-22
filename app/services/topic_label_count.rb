@@ -4,7 +4,7 @@ require "set"
 
 # The topic vocabulary's growth (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md item 4): the last
 # step of each knowledge consolidation pass, with no LLM call. It recounts every label from the assignments (on
-# entities and on active facts) and writes `uses`, `holders`, `projects` (its variants' included) and
+# entities and on active facts) and writes `uses`, `holders`, `projects` (all three with its variants' included) and
 # `own_project_ids` (the projects whose `pass` or `agent` rows carry the label itself) with update_columns: no
 # audit row, no change set. Then, for themes only:
 #
@@ -92,7 +92,7 @@ class TopicLabelCount
     TopicLabel.update_all(counted_at: now)
     @labels.each_value do |label|
       own, grouped = usage.fetch(label.id)
-      counts = { uses: own.uses, holders: own.holders.size, projects: grouped.projects.size, own_project_ids: own.own_words.to_a.sort }
+      counts = { uses: grouped.uses, holders: grouped.holders.size, projects: grouped.projects.size, own_project_ids: own.own_words.to_a.sort }
       label.update_columns(**counts) unless counts.all? { |column, value| column == :own_project_ids ? label.own_projects == value : label[column] == value }
       label.counted_at = now
     end

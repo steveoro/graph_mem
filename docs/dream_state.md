@@ -504,8 +504,8 @@ adopted theme, else it is new. A cloud-capable prompt lists only seeds, its own 
 cloud-allowed project used in its own words, never one holding a name the anonymizer would mask.
 
 **How it grows** (R4-1b). The pass's last step counts every label, without an audit row or a change set: its
-uses (assignments on active facts and entities), its holders (the distinct entities and facts) and its projects,
-a variant's counted with its canonical label. A label is the project's own words when the pass or an agent gave
+uses (assignments on active facts and entities), its holders (the distinct entities that carry it or hold a fact
+that does) and its projects, a variant's counted with its canonical label. A label is the project's own words when the pass or an agent gave
 it there (`own_project_ids`); the operator's labels never are. A counting theme is **adopted** at 10 uses, 3
 holders and 2 projects, unless it holds a name the anonymizer would mask in one of the projects it is the own
 words of. Two counting themes within 0.05 of each other (by embedding) are counted together and the most used

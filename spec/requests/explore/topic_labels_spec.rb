@@ -114,6 +114,16 @@ RSpec.describe "Explore topic labels", type: :request do
       expect([ TopicAssignment.count, ChangeSet.count ]).to eq([ 0, 0 ])
     end
 
+    it "refuses to remove a label from a retired fact" do
+      kc_assign!(fact, "fixture", source: "pass")
+      fact.mark_obsolete!(reason: "synthetic")
+
+      delete explore_observation_topic_label_path(fact, TopicLabel.find_by!(key: "fixture")), headers: stream_headers
+
+      expect(toast_text).to include("Only active observations can be changed.")
+      expect([ TopicAssignment.count, ChangeSet.count ]).to eq([ 1, 0 ])
+    end
+
     it "shows the entity's own labels and the inherited ones with where they come from, and each fact's own" do
       kc_assign!(controller, "implementation", source: "operator")
       kc_assign!(layout, "testing", source: "pass")

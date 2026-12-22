@@ -90,7 +90,8 @@ RSpec.describe TopicLabelCount do
       use!("feature toggle", [ ledger ], 4)
 
       expect(described_class.call["adopted"]).to eq([ "feature flag" ])
-      expect(flag.reload).to have_attributes(uses: 6, holders: 2, projects: 2)
+      expect(flag.reload).to have_attributes(uses: 10, holders: 3, projects: 2)
+      expect(TopicLabel.find_by!(key: "feature toggle")).to have_attributes(uses: 4, holders: 1, projects: 1)
     end
   end
 
