@@ -33,6 +33,32 @@ module TopicLabels
       @parents = {}
     end
 
+    # @param labels [Hash{Integer => TopicLabel}] the label each row's id reads as
+    # @return [Arel::Nodes::Node, Arel::Attribute] topic_assignments.topic_label_id, a variant's as its canonical
+    #   label's, for a grouped count that takes a fact with both once
+    def self.canonical_column(labels)
+      column = TopicAssignment.arel_table[:topic_label_id]
+      variants = labels.reject { |id, label| id == label.id }
+      return column if variants.empty?
+
+      variants.reduce(Arel::Nodes::Case.new(column)) { |node, (id, label)| node.when(id).then(label.id) }.else(column)
+    end
+
+    # @return [Arel::Nodes::Node, Arel::Attribute] .canonical_column over the whole vocabulary
+    def canonical_column = self.class.canonical_column(labels.to_h { |label| [ label.id, read(label) ] }.compact)
+
+    # @return [Array<TopicLabel>] every row of the vocabulary, whatever its status
+    def labels = @match.labels
+
+    # @param query [String] words, not a label
+    # @return [Array<Float>, nil] their vector in the labels' frame; nil without the embedding service
+    def query_vector(query) = @match.vector(query)
+
+    # @param vector [Array<Float>]
+    # @param forms [Array<String>]
+    # @return [Hash{String => Float}] the cosine distance of each form that has a cached vector; nothing is embedded
+    def cached_distances(vector, forms) = @match.cached_vectors(forms).transform_values { |other| @match.distance(vector, other) }
+
     # @param label [TopicLabel]
     # @return [TopicLabel, nil] the label as read: its canonical label; nil when that is ignored
     def read(label) = @match.read(label)

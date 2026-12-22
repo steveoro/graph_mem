@@ -763,6 +763,13 @@
               },
               "description": "Only this entity and its part_of descendants. Also accepts a name."
             },
+            "list_topics": {
+              "type": "boolean",
+              "not": {
+                "type": "null"
+              },
+              "description": "Return the topic labels in use, not entities: the most used, or those matching `query` by name or meaning. Takes only `query`, `project_id`, `page` and `per_page`."
+            },
             "page": {
               "type": "integer",
               "not": {
@@ -843,7 +850,8 @@
                 "catalog",
                 "summary",
                 "subgraph",
-                "topics"
+                "topics",
+                "topic_list"
               ]
             },
             "entities": {
@@ -1019,6 +1027,18 @@
               "properties": {
                 "mode": {
                   "const": "topics"
+                }
+              },
+              "required": [
+                "results",
+                "pagination",
+                "retrieval"
+              ]
+            },
+            {
+              "properties": {
+                "mode": {
+                  "const": "topic_list"
                 }
               },
               "required": [

@@ -50,6 +50,8 @@ class SearchTool < ApplicationTool
       "project unless `project_id` is given; `search` with `list_topics: true` finds others.")
     optional(:kinds).array(:string).description("Only facts of these kinds, and the entities that hold one: #{KnowledgeConsolidation::KINDS.join(', ')}.")
     optional(:subtree_entity_id).filled(:integer).description("Only this entity and its part_of descendants. Also accepts a name.")
+    optional(:list_topics).filled(:bool).description("Return the topic labels in use, not entities: the most used, or those matching `query` by name " \
+      "or meaning. Takes only `query`, `project_id`, `page` and `per_page`.")
     optional(:page).filled(:integer).description("Page number. Defaults to 1.")
     optional(:per_page).filled(:integer).description("Results per page (1-100). Defaults to 20.")
     optional(:limit).filled(:integer).description("Legacy alias for per_page; per_page wins when both are supplied.")
@@ -63,13 +65,14 @@ class SearchTool < ApplicationTool
   def call(query: nil, include: [], page: nil, per_page: nil, limit: nil,
            search_in_name: true, search_in_type: true, search_in_aliases: true,
            search_in_observations: true, project_id: nil, entity_types: nil, topics: nil, kinds: nil,
-           subtree_entity_id: nil, occurred_after: nil,
+           subtree_entity_id: nil, list_topics: false, occurred_after: nil,
            occurred_before: nil, as_of: nil, max_tokens: nil, perspective: nil)
     GraphSearch.call(
       query: query, include: include, page: page, per_page: per_page, limit: limit,
       search_in_name: search_in_name, search_in_type: search_in_type, search_in_aliases: search_in_aliases,
       search_in_observations: search_in_observations, project_id: project_id, entity_types: entity_types,
-      topics: topics, kinds: kinds, subtree_entity_id: subtree_entity_id, occurred_after: occurred_after,
+      topics: topics, kinds: kinds, subtree_entity_id: subtree_entity_id, list_topics: list_topics,
+      occurred_after: occurred_after,
       occurred_before: occurred_before, as_of: as_of, max_tokens: max_tokens, perspective: perspective,
       context_scope: graph_mem_context.scoped_entity_scope, logger: logger
     )
