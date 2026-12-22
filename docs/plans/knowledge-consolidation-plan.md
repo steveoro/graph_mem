@@ -2038,6 +2038,11 @@ What else the run showed:
     `still_valid` for 9 and `unrelated` for 1. Of the 8 pairs the keyword rule drops it resolved 6, all right on
     reading, so the step doesn't apply that rule. The lead read all 48 links: none is plainly wrong; 4 come from 3 fixes
     that a later fact says didn't last.
+  - two real passes on the copy, then their Undo: 27 links (32 calls), then 22 more (20 calls) from the one project that
+    had waited for 10 unlabelled facts. No review row, and no other count moved; each Undo removed exactly its pass's
+    links and labels. Of the 49 links 45 are among the 48 above. Of the other 4, 1 is right (its pair wasn't asked about
+    before) and 3 are half right: one fix that solved one of the three missing files its issues name, refused in the
+    first run. So the judge wavers on a partial fix.
 - **State:** built, in review (2026-12-22). Settled on the way, each written where it belongs in items 7 and 8: the
   one class of the rule and whose limit applies; what the feature flag leaves as it was; when `resolves` is offered;
   the cloud rule on the judge's labels; the step's own loop after the labelling; when a fix stays unchecked; what one
