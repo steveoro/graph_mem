@@ -64,7 +64,17 @@ RSpec.describe TopicLabels::AgentWrite do
   it "writes the seed first, so an aspect is one on a server whose pass never ran" do
     expect(TopicLabel.count).to eq(0)
     expect(label([ "release" ])[:topics]).to eq([ own("release", "aspect") ])
-    expect(TopicLabel.count).to eq(TopicLabelSeed::SEEDS.size)
+    expect(TopicLabel.where(status: "adopted").count).to eq(TopicLabelSeed::SEEDS.size)
+  end
+
+  it "stores a built-in alias as its label, an aspect's within the aspect cap" do
+    result = label([ "docs", "tests", "unit test", "ui", "docker" ])
+    expect(result).to include(topics: [ own("documentation", "aspect"), own("testing", "aspect"), own("container", "theme") ],
+                              topics_dropped: [ { topic: "ui", reason: "over the cap" } ])
+    expect(result[:topics_mapped]).to eq([ [ "docs", "documentation" ], [ "tests", "testing" ], [ "unit test", "testing" ], [ "docker", "container" ] ]
+      .map { |given, used| { given: given, used: used, by: "variant" } })
+    expect(TopicAssignment.where(memory_observation_id: result[:observation_id]).includes(:topic_label).map { |row| row.topic_label.key })
+      .to contain_exactly("documentation", "testing", "container")
   end
 
   it "drops an ignored label and a name the form rules refuse" do

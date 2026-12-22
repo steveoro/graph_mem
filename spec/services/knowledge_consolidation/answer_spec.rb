@@ -58,6 +58,16 @@ RSpec.describe KnowledgeConsolidation::Answer do
     let(:match) { TopicLabelMatch.new(project_id: app.id, cloud_capable: false) }
     let(:name_keys) { Set[described_class.name_key("SynthBilling"), described_class.name_key("Invoices")] }
 
+    it "moves a theme that reads as an aspect to the aspects while there is room, else drops it" do
+      answer = parse({ "7" => { aspects: [ "testing" ], themes: [ "docs", "unit tests", "docker" ], kind: "rule" },
+                       "8" => { aspects: [ "testing", "release" ], themes: [ "docs" ], kind: "rule" },
+                       "9" => { themes: [ "docs" ] } }).resolve!(name_keys: Set[described_class.name_key("Docker")], match: match)
+
+      expect(answer.entries.transform_values { |entry| [ entry.aspects, entry.themes.map(&:key) ] })
+        .to eq(7 => [ %w[testing documentation], [ "container" ] ], 8 => [ %w[testing release], [] ], 9 => [ [ "documentation" ], [] ])
+      expect(answer.counts).to include("new" => 0).and exclude("names")
+    end
+
     it "drops a theme naming a project entity, unless it is a seed" do
       answer = parse({ "7" => { aspects: [ "implementation" ], themes: [ "synth billing", "invoice", "retry policy" ] },
                      "8" => { aspects: [ "testing" ], themes: [ "factories" ] } }).resolve!(name_keys: name_keys | Set["factory"], match: match)

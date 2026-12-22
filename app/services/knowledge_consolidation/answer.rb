@@ -12,8 +12,9 @@ module KnowledgeConsolidation
   #   is an aspect's counts as that aspect.
   # - A theme is kept when TopicLabel.clean passes it (at most MAX_THEMES, one per key); a kind outside KINDS is
   #   no kind. An entity's answer gives aspects only (answer 44): a theme in it is dropped.
-  # - The name rule drops a fact's theme whose key is a project entity's name or alias, unless it is a seed; then
-  #   each theme is mapped (TopicLabelMatch) and only the first NEW_THEMES_PER_BATCH new keys of the batch stay.
+  # - The name rule drops a fact's theme whose key is a project entity's name or alias, unless it is a seed or one's
+  #   built-in alias; then each theme is mapped (TopicLabelMatch) and only the first NEW_THEMES_PER_BATCH new keys of the
+  #   batch stay. A theme that reads as an aspect ("docs") joins the aspects while there is room, else it is dropped.
   #
   #   answer = Answer.parse('{"7": {"aspects": ["Testing"], "themes": ["factories"], "kind": "rule"}}', [7, 8])
   #   answer.entries[7].aspects # => ["testing"]
@@ -86,7 +87,8 @@ module KnowledgeConsolidation
 
           match.map(theme) || drop("dropped")
         end
-        [ entry, results ]
+        aspects, themes = results.partition { |result| result.label&.aspect? }
+        [ entry.with(aspects: (entry.aspects | aspects.map { |result| result.label.label }).first(MAX_ASPECTS)), themes ]
       end
       kept = mapped.values.flat_map { |_entry, results| results.select(&:new?).map(&:key) }.uniq.first(NEW_THEMES_PER_BATCH).to_set
       @counts["new"] = kept.size

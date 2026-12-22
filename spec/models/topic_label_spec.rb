@@ -50,15 +50,20 @@ RSpec.describe TopicLabel do
     expect(row).not_to be_valid
   end
 
-  it "keeps a variant in its group and pointing at another row" do
+  it "keeps a variant pointing at another row, a theme's at an aspect too, and an aspect none" do
     seed = described_class.create!(label: "feature flag", label_group: "theme", status: "adopted", source: "learned")
     variant = described_class.new(label: "feature toggle", label_group: "theme", status: "variant", source: "learned")
     expect(variant).not_to be_valid
 
     variant.variant_of = seed
     expect(variant).to be_valid
-    aspect = described_class.new(label: "synthaspect", label_group: "aspect", status: "variant", source: "learned", variant_of: seed)
-    expect(aspect).not_to be_valid
+    aspect = described_class.create!(label: "synthaspect", label_group: "aspect", status: "adopted", source: "seed")
+    variant.variant_of = aspect
+    expect(variant).to be_valid
+    [ seed, described_class.create!(label: "synth aspect two", label_group: "aspect", status: "adopted", source: "seed") ].each do |target|
+      aspect.assign_attributes(status: "variant", variant_of: target)
+      expect(aspect).not_to be_valid
+    end
     expect(described_class.new(label: "synth other", label_group: "theme", status: "counting", source: "learned", variant_of: seed)).not_to be_valid
   end
 end

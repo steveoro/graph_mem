@@ -3,7 +3,8 @@
 # One label of the topic vocabulary (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 4):
 # an aspect (one of TopicLabelSeed::ASPECTS, closed and fixed in code) or a theme (open). `key` is what every
 # lookup compares; it is set from `label` before every validation, so no path writes one without the other.
-# A variant reads as the end of its `variant_of` chain; an ignored label is never read. Rows are never deleted.
+# A variant (an alias, on the page) reads as the end of its `variant_of` chain; an ignored label is never read. A theme
+# row may be a variant of an aspect ("docs" of "documentation", answer 49), an aspect of nothing. Rows are never deleted.
 #
 #   TopicLabel.clean(" Test  Factories ") # => "test factories"
 #   TopicLabel.key_for("User factories")  # => "user factory"
@@ -103,7 +104,7 @@ class TopicLabel < ApplicationRecord
   def variant_link
     if variant?
       errors.add(:variant_of, "must be set for a variant") if variant_of.nil?
-      errors.add(:variant_of, "must be in the same group") if variant_of && variant_of.label_group != label_group
+      errors.add(:variant_of, "is never set on an aspect") if aspect?
       errors.add(:variant_of, "can't be itself") if variant_of_id && variant_of_id == id
     elsif variant_of_id
       errors.add(:variant_of, "is only set on a variant")

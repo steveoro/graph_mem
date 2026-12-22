@@ -186,7 +186,7 @@ RSpec.describe "System › Background jobs › Topic vocabulary", type: :request
     get system_jobs_path
 
     expect(html.at_css("[data-testid='topic-labels-aspects']").text.squish).to eq("Aspects: 16 (a closed list)")
-    expect(html.at_css("[data-testid='topic-labels-themes']").text.squish).to eq("Themes: 32 adopted · 1 counting · 0 variants · 1 ignored")
+    expect(html.at_css("[data-testid='topic-labels-themes']").text.squish).to eq("Themes: 32 adopted · 1 counting · 46 variants · 1 ignored")
     expect(html.at_css("[data-testid='topic-labels-counted']").text).to include("Last count")
     expect(html.at_css("[data-testid='topic-labels-link']")["href"]).to eq(system_topic_labels_path)
     expect(html.at_css("[data-testid='compaction-consolidation']").text.squish).to include("Consolidation: 3 facts and 1 entities labelled in SynthApp.")
