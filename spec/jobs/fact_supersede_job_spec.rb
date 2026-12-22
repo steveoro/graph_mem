@@ -52,6 +52,34 @@ RSpec.describe FactSupersedeJob do
     expect(rows.sole.payload).to include("observation_id" => old.id, "verdict" => "superseded", "confidence" => 0.95)
   end
 
+  # Dream State R4-2 (plan item 7): a fix doesn't outdate its issue, and the "fixed by" link is the idle pass's.
+  describe "with a fix and its issue labelled" do
+    let(:verdict) { "resolves" }
+    let(:provider) { FakeProvider.new { |*, **| { ok: true, text: [ { id: old.id, verdict: verdict, confidence: 0.9 } ].to_json, error: nil, latency_ms: 1.0 } } }
+
+    before do
+      described_class.perform_now(fact.id) # the LLM is off: one unjudged row
+      kc_enable!
+      kc_kind!(old, "issue")
+      kc_kind!(fact, "fix")
+    end
+
+    it "dismisses the pending unjudged row judged resolves, and writes no other row and no link" do
+      result = with_llm_provider(provider) { described_class.perform_now(fact.id) }
+
+      expect(result).to have_attributes(rejudged: 1, items: [], rows: [])
+      expect(rows.sole).to have_attributes(status: "dismissed", resolution_reason: "the judge found it a resolution", resolved_by: "generator")
+      expect([ FactResolution.count, MaintenanceReportSuppression.count ]).to eq([ 0, 0 ])
+    end
+
+    it "proposes nothing for a pair judged resolves the first time" do
+      rows.delete_all
+
+      expect(with_llm_provider(provider) { described_class.perform_now(fact.id) }).to have_attributes(judged: true, items: [], rows: [])
+      expect([ rows.count, FactResolution.count ]).to eq([ 0, 0 ])
+    end
+  end
+
   it "doesn't duplicate on a re-run, and a dismissed pair stays suppressed" do
     2.times { described_class.perform_now(fact.id) }
     expect(rows.count).to eq(1)

@@ -6,7 +6,8 @@
 #
 # - Candidates: the fact's project's observations that may contradict it (vector and term match);
 # - LegacyGuard: keeps statements about another project, a version, an environment or a work log;
-# - Judge: asks the local LLM, per candidate, superseded / still_valid / unrelated.
+# - Judge: asks the local LLM, per candidate, superseded / still_valid / unrelated, and since R4-2 resolves,
+#   for a fix and an older issue only (JudgeHints tells it the kinds and the labels the two share).
 module FactSupersede
   # One observation that may be outdated by the fact.
   #

@@ -68,6 +68,43 @@ RSpec.describe FactSupersede::ContradictionFallback do
     expect(bodies.size).to eq(1)
   end
 
+  # Dream State R4-2 (plan item 7).
+  describe "with knowledge consolidation on" do
+    before { kc_enable! }
+
+    it "keeps a pair that shares no theme (a retried or rerouted one, labelled since), without calling the LLM" do
+      kc_assign!(older, "deployment steps", source: "pass")
+      kc_assign!(newer, "task runner", source: "pass")
+
+      result = described_class.call([ pair(distance: 0.12) ])
+
+      expect(result).to have_attributes(items: [], kept: 1, judge_calls: 0, leftovers: [])
+      expect(result.outcomes.values).to eq([ "kept: the facts share no theme" ])
+    end
+
+    it "keeps an older work log, even one owner's about another project's thing" do
+      legacy = fs_project!("Legacy Gadget")
+      older.update!(content: "Deploy Legacy Gadget by hand.", perspective: "experience")
+      newer.update!(content: "Do not deploy Legacy Gadget by hand.")
+      [ older, newer ].each { |fact| fact.update_columns(keywords: [ gadget.name, deployer.name, legacy.name ], keywords_at: Time.current) }
+      expect(ContradictionDetector.foreign_only?(newer, older)).to be(true)
+
+      expect(described_class.call([ pair ])).to have_attributes(items: [], kept: 1, judge_calls: 0)
+    end
+
+    it "writes nothing for a pair judged resolves" do
+      kc_kind!(older, "issue")
+      kc_kind!(newer, "fix")
+      answers << [ verdict(older, "resolves") ]
+
+      result = described_class.call([ pair ])
+
+      expect(result).to have_attributes(items: [], judge_calls: 1, leftovers: [])
+      expect(result.outcomes.values).to eq([ "judged: resolves" ])
+      expect(FactResolution.count).to eq(0)
+    end
+  end
+
   it "skips a pair while either side's LLM words are pending, without calling the LLM" do
     AppSettings.llm_keywords_enabled = true
     older.update_columns(llm_keywords: %w[deploy], llm_keywords_at: Time.current)

@@ -25,6 +25,8 @@ module TopicLabels
     NEAR_BYPASS_DISTANCE = 0.10
     THEME_LIMIT_MIN_FACTS = 20
     NO_LIMIT = 100
+    # Why a pair was refused, for the review rows and the stale scan's outcomes.
+    REASON = "the facts share no theme"
 
     # @return [Pairing, nil] nil with knowledge consolidation off (its callers then pair as before R4-2)
     def self.build = KnowledgeConsolidation.enabled? ? new : nil

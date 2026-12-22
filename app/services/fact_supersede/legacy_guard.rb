@@ -5,10 +5,11 @@ module FactSupersede
   # statement about another project, version or deployment can be true next to the fact:
   #
   # - "keep" (never proposed): the text names another project (the name or an alias of any other
-  #   Project root, as a whole word, case-insensitive);
+  #   Project root, as a whole word, case-insensitive), or, with knowledge consolidation on, the row reads
+  #   as a work log (KnowledgeConsolidation::Kinds: an experience fact, or one the pass called so; R4-2);
   # - "context" (proposed, never auto-applied, the judge is told): the text names a version or an
-  #   environment / branch word that the fact doesn't, or the row is a work-log entry
-  #   (`perspective: "experience"`, true when written).
+  #   environment / branch word that the fact doesn't, or, with knowledge consolidation off, the row is a
+  #   work-log entry (`perspective: "experience"`, true when written).
   #
   #   guard = FactSupersede::LegacyGuard.new(fact)
   #   guard.check(observation) # => ["keep", "names another project (Legacy Gadget)"]
@@ -25,11 +26,13 @@ module FactSupersede
     def initialize(fact)
       @fact = fact
       @project_id = fact.fact_project_id
+      @kinds = {}
     end
 
     # @param candidates [Array<Candidate>]
     # @return [Array<Candidate>] the same candidates, guard and guard_reason set
     def apply(candidates)
+      load_kinds(candidates.map(&:observation)) if labels?
       candidates.each { |candidate| candidate.guard, candidate.guard_reason = check(candidate.observation) }
     end
 
@@ -39,6 +42,7 @@ module FactSupersede
       content = observation.content.to_s
       other = other_project_name(content)
       return [ KEEP, "names another project (#{other})" ] if other
+      return [ KEEP, "is a work log (true when written)" ] if work_log?(observation)
 
       text = without_own_names(content)
       versions = text.scan(VERSION_PATTERN).map(&:downcase) - @fact.content.to_s.scan(VERSION_PATTERN).map(&:downcase)
@@ -51,7 +55,28 @@ module FactSupersede
       [ nil, nil ]
     end
 
+    # @param observation [MemoryObservation]
+    # @return [Boolean] it reads as a work log, which nothing outdates (always false with knowledge consolidation off)
+    def work_log?(observation)
+      return false unless labels?
+
+      load_kinds([ observation ]) unless @kinds.key?(observation.id)
+      @kinds[observation.id] == KnowledgeConsolidation::Kinds::WORK_LOG
+    end
+
     private
+
+    def labels?
+      return @labels if defined?(@labels)
+
+      @labels = KnowledgeConsolidation.enabled?
+    end
+
+    # A fact with no known kind is kept as nil, so it isn't asked again.
+    def load_kinds(observations)
+      found = KnowledgeConsolidation::Kinds.read(observations)
+      observations.each { |observation| @kinds[observation.id] = found[observation.id] }
+    end
 
     def words(text)
       text.downcase.scan(/[\p{Alnum}]+/).to_set
