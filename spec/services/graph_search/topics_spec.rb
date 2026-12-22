@@ -99,11 +99,11 @@ RSpec.describe GraphSearch::Topics do
       factories!
       MemoryRelation.create!(from_entity: layout, to_entity: core, relation_type: "depends_on")
 
-      found = search(topics: [ "factory", "never used" ], include: %w[observations relations], max_tokens: 700)
+      found = search(topics: [ "factory", "never used" ], include: %w[observations relations], max_tokens: 720)
       expect(names(found)).to eq([ "SynthShop Core", "SynthApp Conventions" ])
       expect(found[:relations]).to eq([])
       expect(found[:retrieval][:token_budget]).to include(truncated: true, dropped_on_page: 1)
-      expect(TokenBudget.estimate(found)).to be <= 700
+      expect(TokenBudget.estimate(found)).to be <= 720
       expect(search(topics: [ "factory" ], include: [ "relations" ], max_tokens: 5_000)[:relations].size).to eq(2)
     end
 

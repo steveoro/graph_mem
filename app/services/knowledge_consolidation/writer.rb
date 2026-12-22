@@ -87,7 +87,7 @@ module KnowledgeConsolidation
 
     # @return [Array<Integer>] the label ids the entry gives, aspects first
     def label_ids(entry)
-      aspects = entry.aspects.filter_map { |aspect| @match.label_for_key(TopicLabel.key_for(aspect))&.id }
+      aspects = entry.aspects.filter_map { |aspect| @match.label_named(aspect)&.id }
       themes = entry.themes.filter_map { |result| theme_label(result)&.id }
       (aspects + themes).uniq
     end
@@ -99,21 +99,12 @@ module KnowledgeConsolidation
         key = TopicLabel.key_for(result.form)
         return @created[key] if @created.key?(key)
 
-        label = TopicLabel.create_or_find_by!(key: key) do |row|
-          row.assign_attributes(label: result.form, label_group: "theme", status: "counting", source: "learned", own_project_ids: [ @project_id ])
-        end
+        label = TopicLabel.write_or_find!(result.form, label_group: "theme", status: "counting", source: "learned", own_project_ids: [ @project_id ])
         @counts["new_labels"] += 1 if label.previously_new_record?
         return @created[key] = label.previously_new_record? ? label : @match.read(label)
       end
-      own_words!(result.label) if result.how == :key
+      result.label.used_by!(@project_id) if result.how == :key
       result.label
-    end
-
-    # The project used the label's own words: it joins the label's own projects (the cloud rule reads them).
-    def own_words!(label)
-      return if label.seed? || label.own_projects.include?(@project_id)
-
-      label.update_columns(own_project_ids: (label.own_projects + [ @project_id ]).sort)
     end
 
     # Deletes the target's `pass` rows the answer doesn't give and creates the answer's labels no row holds.

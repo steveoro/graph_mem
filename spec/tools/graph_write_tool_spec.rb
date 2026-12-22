@@ -67,8 +67,19 @@ RSpec.describe GraphWriteTool, type: :model do
         properties: include(type: "object")
       )
       expect(schema.dig(:properties, :observations, :items, :properties).keys).to contain_exactly(
-        :entity_id, :text_content, :source, :confidence, :valid_from, :valid_until, :tags, :perspective
+        :entity_id, :text_content, :source, :confidence, :valid_from, :valid_until, :tags, :perspective, :topics, :fixes
       )
+    end
+
+    it "lists the closed aspects and the caps in the topics field, on both kinds of item" do
+      topics = operation_properties.fetch(:topics)
+      expect(topics).to include(type: "array", items: { type: "string" })
+      expect(topics[:description]).to start_with("create_observation only. Up to 2 aspects and 3 themes. Aspects: architecture, implementation, ")
+        .and include(", #{TopicLabelSeed::ASPECTS.last}. Any other name is a theme")
+      expect(TopicLabelSeed::ASPECTS.size).to eq(16)
+      expect(topics[:description]).to include(*TopicLabelSeed::ASPECTS)
+      expect(schema.dig(:properties, :observations, :items, :properties, :topics)).to eq(topics)
+      expect(operation_properties.fetch(:fixes)).to include(type: "array", items: { type: "integer" }, description: match(/\Acreate_observation only\. Up to 5 ids/))
     end
 
     it "persists every advertised observation field" do

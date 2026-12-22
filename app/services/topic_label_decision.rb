@@ -4,28 +4,32 @@
 # plan.md item 4, "The Topic vocabulary page"), from System › Background jobs › Topic vocabulary; no MCP tool changes
 # the vocabulary. Each action changes `topic_labels` rows only, stamped with `decided_by` and `decided_at`, and is
 # reversed by its opposite (a Rename back, Restore): no change set, and no fact, entity or assignment is written, since
-# every assignment reads its label through. Aspects are fixed in code (answer 32): every action refuses one.
+# every assignment reads its label through. Aspects are fixed in code (answer 32): every action but an alias refuses one.
 #
 # - **rename**: a new form under the form rules. The row keeps its id and takes the form's key; its old form stays a
 #   name for it (a `variant` row, `source: operator`). A form with the same key changes `label` only. A form whose key
 #   is another label's (or a variant's of another label) is refused, naming that label's canonical one for a Merge. A
 #   form whose key is one of the label's own variants (a Rename back) swaps the two rows' forms in one transaction;
-# - **merge**: the label becomes a variant of another label of its group (read as its canonical one), never of one of
-#   its own variants nor of an ignored label;
+# - **merge**: the label becomes a variant of another label, an aspect's included (read as its canonical one), never of
+#   one of its own variants nor of an ignored label;
+# - **add_alias** (answer 49): another name for a theme or an aspect, a `variant` row, `source: operator`. An ignored
+#   label with that name becomes the alias; a name in use is refused: a theme's for a Merge of it into this label, an
+#   aspect's, or another label's alias. Restore on the alias removes it;
 # - **ignore**: never offered, mapped onto or read; its assignments stay, hidden;
-# - **restore**: an ignored or merged label is back (`counting`, or `adopted` for a seed or the operator's own label),
-#   and the count never folds it again (it is decided).
+# - **restore**: an ignored or merged label is back (`counting`, or `adopted` for a seed or the operator's own label; a
+#   built-in alias is `counting`), and the count never folds it again (it is decided).
 #
 #   TopicLabelDecision.rename(label, "feature flag") # => #<data Result ok=true, key=:renamed, other=nil>
 #   TopicLabelDecision.rename(label, "billing")      # => #<data Result ok=false, key=:taken, other=#<TopicLabel "billing">>
 class TopicLabelDecision
   # @!attribute ok [Boolean]
   # @!attribute key [Symbol] the outcome (the page's message key)
-  # @!attribute other [TopicLabel, nil] for :taken, the label to merge into instead
+  # @!attribute other [TopicLabel, nil] the label that has the name: for :taken, the one to merge into instead; for
+  #   :alias_in_use, the one to merge into this label
   Result = Data.define(:ok, :key, :other)
 
   # The statuses each action starts from.
-  FROM = { rename: %w[counting adopted], merge: %w[counting adopted], ignore: %w[counting adopted variant],
+  FROM = { rename: %w[counting adopted], merge: %w[counting adopted], add_alias: %w[counting adopted], ignore: %w[counting adopted variant],
            restore: %w[ignored variant] }.freeze
   # A key no label can have (no letter but the prefix): frees a key for the length of a swap.
   SWAP_KEY = "~swap~%d"
@@ -51,17 +55,37 @@ class TopicLabelDecision
 
     # @param label [TopicLabel]
     # @param into [TopicLabel, nil] the label (or one of its variants) it becomes a variant of
-    # @return [Result] :merged, or :aspect, :wrong_status, :unknown_target, :other_group, :own_variant, :ignored_target
+    # @return [Result] :merged, or :aspect, :wrong_status, :unknown_target, :own_variant, :ignored_target
     def merge(label, into)
       decide(label, :merge) do
         next refused(:unknown_target) unless into
 
         target = canonical(into)
-        next refused(:other_group) unless target.label_group == label.label_group
         next refused(:own_variant) if target.id == label.id
         next refused(:ignored_target) if target.ignored?
 
         save(label, :merged, status: "variant", variant_of_id: target.id)
+      end
+    end
+
+    # @param label [TopicLabel] a theme, or an aspect
+    # @param raw [String] the other name
+    # @return [Result] :aliased, or :bad_form, :already_alias, :alias_aspect, :alias_in_use, :alias_of_other (the last two
+    #   with `other`), :wrong_status
+    def add_alias(label, raw)
+      decide(label, :add_alias, aspects: true) do
+        form = raw.to_s.squish
+        next refused(:bad_form) unless TopicLabel.clean(form)
+
+        row = TopicLabel.find_by(key: TopicLabel.key_for(form))
+        variant = { status: "variant", variant_of_id: label.id }
+        next save(row || TopicLabel.new(label_group: "theme", source: "operator"), :aliased, label: form, **variant) if row.nil? || (row.ignored? && row.theme?)
+
+        reads_as = canonical(row)
+        next refused(:already_alias) if reads_as.id == label.id
+        next refused(:alias_aspect) if row.aspect?
+
+        row.variant? ? refused(:alias_of_other, other: reads_as) : refused(:alias_in_use, other: row)
       end
     end
 
@@ -73,7 +97,8 @@ class TopicLabelDecision
     # @return [Result] :restored, or :aspect, :wrong_status
     def restore(label)
       decide(label, :restore) do
-        status = label.seed? || label.source == "operator" ? "adopted" : "counting"
+        seed = label.seed? && !TopicLabelSeed.alias_key?(label.label)
+        status = seed || label.source == "operator" ? "adopted" : "counting"
         save(label, :restored, status: status, variant_of_id: nil)
       end
     end
@@ -84,10 +109,10 @@ class TopicLabelDecision
 
     private
 
-    def decide(label, action)
+    def decide(label, action, aspects: false)
       TopicLabel.transaction do
         label.lock!
-        next refused(:aspect) if label.aspect?
+        next refused(:aspect) if label.aspect? && !aspects
         next refused(:wrong_status) unless FROM.fetch(action).include?(label.status)
 
         yield

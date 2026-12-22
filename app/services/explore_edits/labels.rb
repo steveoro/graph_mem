@@ -26,7 +26,7 @@ class ExploreEdits
       return refused(NOT_A_LABEL) unless TopicLabel.clean(form)
 
       match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
-      found = match.label_for_key(TopicLabel.key_for(form))
+      found = match.label_named(form)
       label = found && match.read(found)
       return refused(format(IGNORED_LABEL, found.label)) if found && !label
 
@@ -35,9 +35,7 @@ class ExploreEdits
 
       entity = panel_entity(target)
       record(KIND, entity, "labelled #{subject_of(target)} '#{label ? label.label : form}'") do
-        label ||= TopicLabel.create_or_find_by!(key: TopicLabel.key_for(form)) do |row|
-          row.assign_attributes(label: form, label_group: "theme", status: "adopted", source: "operator", own_project_ids: [])
-        end
+        label ||= TopicLabel.write_or_find!(form, label_group: "theme", status: "adopted", source: "operator", own_project_ids: [])
         rows.each(&:destroy!)
         TopicAssignment.create!(topic_label: label, target_column(target) => target.id, source: "operator")
         done("Label '#{label.label}' added to #{subject_of(target)}.", entity, label: label.label)

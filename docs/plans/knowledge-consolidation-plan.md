@@ -31,8 +31,10 @@
 > facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18.
 > **Answer 46** (2026-12-22, after the first pass in production) adds a setting to R4-2: a theme on more than 35% of a
 > project's facts doesn't count for pairing. **Answers 47-48** (same day, on R4-3a's pull request) complete the outline
-> agents receive: every label is in it, and a long theme row is broken down too. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
-> numbers and the points it settled in "R4-2" below.
+> agents receive: every label is in it, and a long theme row is broken down too. **Answer 49** (same day, during R4-3b)
+> adds label aliases, and **answers 50-51** a small pull request after it, R4-3d: the pass finds aliases itself, and a
+> local model's answers are no longer stored. Nothing is open. R4-1c (#258), R4-2 (#259) and R4-3a (#260) are merged;
+> R4-3b is in review, then R4-3d and R4-3c.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -675,7 +677,7 @@ relations". The model is R3's relation vocabulary (code item 13). Where labels d
 | `label_group` | `aspect` or `theme` (the tree's `level_group`, `area` or `subtopic`) |
 | `status` | `counting`, `adopted`, `variant` or `ignored` |
 | `source` | `seed`, `learned` (an answer's or an import's), `agent` (first given by an agent's write), or `operator` |
-| `variant_of_id` | the label a variant folds into (same group) |
+| `variant_of_id` | the label a variant or an alias reads as (a theme or an aspect, answer 49; an aspect is never a variant) |
 | `uses` | assignments carrying it, on facts and entities |
 | `holders` | entities that carry it or hold a fact that does |
 | `projects` | the projects that use it, its counting variants included |
@@ -701,9 +703,18 @@ edit the two lists before R4-1a:
   upload, localization, command line, container, backup, environment variable, secret, linting, code review,
   changelog, versioning, branching, pull request, upgrade.
 
+**Aliases** (answer 49, R4-3b). An alias is a row of the same table, a `variant` of the label it names, so every
+lookup by key finds it and no reader has a rule of its own. The row stays in the group "theme" also when its label is
+an aspect, and reads in the aspect's group. `TopicLabelSeed` writes 46 built-in ones (`ALIASES`, `source: seed`):
+"docs" is documentation, "tests" testing, "auth" authentication. An undecided theme of the pass or an agent with such
+a name becomes the alias; a row the operator made, decided, merged or ignored is left as it is. The operator's own
+come from the page's Add alias, and from R4-3d on the pass finds some too (answer 50). An answer's theme that reads as
+an aspect joins the fact's aspects while there is room (item 2's cap), else it is dropped.
+
 **Aspects are closed, and fixed in code** (answer 32). An answer's other aspect is dropped, never counted. The 16 are
 named in `graph_write`'s schema (item 5, "Labels on write"), which can't follow a database row, so the page shows them
-and doesn't rename, merge or ignore them. A change to an aspect is a change to the seed, in a PR.
+and doesn't rename, merge or ignore them; it can give one an alias. A change to an aspect is a change to the seed, in a
+PR.
 
 **Mapping an answer's theme** onto the vocabulary, with no LLM call:
 
@@ -802,7 +813,7 @@ System › Background jobs gets a Topic vocabulary card next to the Relation voc
 counting and variant labels per group, and the last count. It links to `/system/jobs/topic_labels`
 (`System::TopicLabelsController`), which lists the labels by group and status, each with its counts and, for a
 variant, its canonical label. Operator only, like every System page; no MCP tool changes the vocabulary. The four
-actions apply to themes; aspects are listed with their counts and no action.
+actions apply to themes; aspects are listed with their counts and take a fifth only, Add alias (answer 49).
 
 - **Rename** a label: a new form, under item 2's rules. The row keeps its id, so every assignment reads the new form
   at once, and its `key` becomes the new form's, so every lookup finds the label by the name it shows. The old form
@@ -814,8 +825,11 @@ actions apply to themes; aspects are listed with their counts and no action.
   Rename onto one of the label's own variants (its old form, for a Rename back) swaps the two in one transaction: the
   variant row is deleted, the label takes its key and form, and a variant row is written for the form it leaves, so
   both names keep finding it.
-- **Merge into** another label of the same group: the label becomes its variant. A Merge into a label whose chain
-  leads back to it (one of its own variants) is refused.
+- **Merge into** another theme or an aspect (answer 49): the label becomes its variant. A Merge into a label whose
+  chain leads back to it (one of its own variants) is refused.
+- **Add alias** (answer 49), on a theme or an aspect: another name for it, a `variant` row with `source: operator`. An
+  ignored label with that name becomes the alias. Refused: a name another theme has, with the offer to merge that theme
+  into this label; an aspect's name; another label's alias, naming that label. Restore on the alias removes it.
 - **Ignore** a label: never offered in a prompt, never a mapping's target, never read; its assignments stay in the
   table, hidden. **Restore** puts an ignored or merged label back (`counting`, or `adopted` for a seed theme) as the
   operator's decision: no pass folds it into another label again.
@@ -1083,7 +1097,7 @@ set of rules and one schema change:
 
 | The agent passes | What is written |
 |---|---|
-| a label's name or a variant's, in either group | an assignment of the label, or of the variant's canonical one |
+| a label's name, a variant's or an alias's, in either group | an assignment of the label, or of the variant's canonical one, which counts toward the cap of its own group |
 | a name near an adopted label, by the pass's rule | an assignment of that label, listed in `topics_mapped` |
 | any other name | a new theme: a `counting` row with `source: agent`, and its assignment |
 | an ignored label | nothing: dropped, "ignored on this server" |
@@ -1117,8 +1131,9 @@ set of rules and one schema change:
   canonical label; a name that gained a key match meanwhile takes it, and its vector goes unused. A page action that
   lands after the choice and before the commit is harmless: Ignore, Merge and Rename change label rows only, and
   an assignment written a moment before one reads exactly as the older ones do. A new label row is written with
-  `create_or_find_by!` on the unique key, so a pass that wrote the same key a moment before is found, not collided
-  with: the write never fails for it.
+  `TopicLabel.write_or_find!` on the unique key, so a pass that wrote the same key a moment before is found, not
+  collided with. A label row changed since the transaction began, which MariaDB refuses to write, runs the transaction
+  again (R4-3b's "State").
 - **Its cost and its outage.** A name to fold adds one call to the same Ollama service, before the lock, once per text,
   since vectors are cached by model and text for 90 days, as `RelationVerbSuggestion#vector` caches them
   (`relation_verb_suggestion.rb:105-112`). At most `FOLD_EMBEDS_PER_CALL` (6) names of one call are embedded; a name
@@ -1155,8 +1170,8 @@ set of rules and one schema change:
   every operation of the call over an optional field, and the pass labels the fact at idle time anyway. A `topics`
   that isn't a list of strings is refused as any wrongly typed input is (the usual `validation` envelope); that is the
   only error `topics` can cause, and a long list is cut by the caps, not refused.
-- **The seed comes first:** `TopicLabelSeed.ensure!` runs before the first mapping in a process, so "release" maps
-  onto the aspect even on a server whose pass never ran.
+- **The seed comes first:** `TopicLabelSeed.ensure!` runs at every call with `topics` (one count query once it is
+  written), so "release" maps onto the aspect even on a server whose pass never ran.
 
 **What the call answers.** Each fact written with `topics` carries `topics`, the labels it got, in `get_entities`'
 shape (`label`, `group`, `from: "own"`); when any name was folded, `topics_mapped`, such as `[{"given": "release
@@ -1698,7 +1713,8 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
 | **R4-1c** | Labels and links in exports and imports, format v3 | medium, about 1,600 | 1.101.1 |
 | **R4-2** | Pairing by a shared theme, the limit on common themes, and the pass's "fixed by" links | medium, about 1,400 | 1.101.1 |
 | **R4-3a** | Retrieval by topic (A5, A10), the label lookup and the summaries | large, about 3,000 | 1.102.0 (merged) |
-| **R4-3b** | Labels on write: `graph_write`'s `topics` and `fixes` | medium, about 1,200 | 1.102.0 (merged) |
+| **R4-3b** | Labels on write: `graph_write`'s `topics` and `fixes`; label aliases | medium, about 2,000 | 1.102.0 (merged) |
+| **R4-3d** | The pass finds aliases; no local answers; a refused batch is split | small, about 700 | 1.102.0 (merged) |
 | **R4-3c** | The wording (A2, A8) and the adoption-eval check | medium, about 1,400 | 1.102.0 (carries it) |
 
 - **R4-0:** the measuring script, revised for labels and run again on a copy; its counts written into this plan.
@@ -1721,6 +1737,8 @@ No gem. Nothing in the lockdown, the cloud gate or the anonymizer changes.
   lock, the caps, the name and cloud rules, the aspects in the description, `topics_mapped` and `topics_dropped`, the
   default and maintenance snapshots; and `fixes`, with `fixes_linked` and `fixes_dropped`. About 430 lines of code and
   770 of specs and docs.
+- **R4-3d:** the pass's alias question (answer 50), local answers left out (answer 51), and a batch the anonymizer
+  refuses split until the refused fact is alone. Before R4-3c, whose eval reads the vocabulary it leaves.
 - **R4-3c:** the wording (A2 and A8) and the adoption-eval check, T5 (load by topic) and T6 (label on write, and the
   `fixes` check).
 
@@ -2154,7 +2172,7 @@ What else the run showed:
   facts, were all usable, at 8 to 46 seconds each. With answers 47-48 the 186-fact list's outline has 54
   rows, "release" and "versioning" among them, in 4 KB of the entity's 157; the two long theme rows split into aspects
   of at most 31 and 43 facts.
-- **State:** built, in review (2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
+- **State:** merged (#260, 2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
   parameter) and `app/services/entities_fetch_service/topics.rb`; step 4 is in `knowledge_consolidation/pass.rb`.
   Settled on the way:
   - **`kind` on a work log.** Item 2 reads every `experience` fact as a work log, labelled or not, so showing it always
@@ -2185,7 +2203,8 @@ What else the run showed:
 ### R4-3b: labels on write (1.102.0, merged)
 
 - **Scope:** item 5's "Labels on write" (answer 26), with answer 32's fold of near forms and the aspects in the
-  schema, and `fixes` (answer 43); builds on R4-1b (the count folds agents' themes) and not on R4-3a.
+  schema, `fixes` (answer 43), and label aliases (answer 49; item 4); builds on R4-1b (the count folds agents' themes)
+  and not on R4-3a.
 - **New files:** `app/services/topic_labels/agent_write.rb` (the mapping through `TopicLabelMatch`, the fold, the
   rules, the caps, the mapped and dropped lists); `app/services/fact_resolutions/agent_link.rb` (`fixes`: the checks,
   the rows, `fixes_linked` and `fixes_dropped`).
@@ -2193,7 +2212,9 @@ What else the run showed:
   schemas, `topics`' description built from `TopicLabelSeed::ASPECTS`), `app/services/graph_write_service.rb`
   (`create_observation`, the names' vectors before the lock in `write_batch` and `write_one`, the `fixes` checks inside
   the transaction, the result's `next_move`); `spec/fixtures/mcp/snapshots/default.json` and `maintenance.json`;
-  `docs/mcp_tools.md`, `skills/graph-mem-mcp-toolset/references/tools.md`.
+  `docs/mcp_tools.md`, `skills/graph-mem-mcp-toolset/references/tools.md`; for the aliases, `TopicLabel`,
+  `TopicLabelSeed`, `TopicLabelDecision`, `KnowledgeConsolidation::Answer`, `GraphSearch::TopicList` and the Topic
+  vocabulary page.
 - **Specs:**
   - the mapping: a label's name, a plural form and a variant, in either group; a renamed label by its new and its old
     name, with no counting row made; a name near an adopted label stored as it, in `topics_mapped`, and not counted as
@@ -2223,6 +2244,10 @@ What else the run showed:
     no link;
   - Undo: the `graph.write` set has an audit row per assignment and per link, and its Undo removes the fact, its
     assignments and its links; the new label row stays;
+  - the aliases: each built-in one points at a seed, has no seed's key and shares none; written once, never over a row
+    the operator decided; an alias of an aspect read as the aspect by a fact's labels, the filter, the outline, the
+    project map, pairing, the count, the lookup, Explore, the export and the import; an answer's within the aspect cap;
+    the page's Add alias, each refusal, the Merge offer and Restore;
   - the profiles: the default and maintenance snapshots differ by `graph_write`'s `topics` and `fixes` only, the
     readonly snapshot is byte-identical, and a request spec over the three profiles finds `topics` and `fixes` where
     `graph_write` is.
@@ -2232,6 +2257,78 @@ What else the run showed:
   a near form of a seed theme (a stubbed vector within the distance) reads that seed, listed in `topics_mapped`; a
   third, "The SynthBooking clash check now tests the assessor", with `fixes` naming an issue fact of that project,
   answers `fixes_linked` and leaves one `agent` row.
+- **Also here, two small fixes** found while R4-2 and R4-3a were checked:
+  - **pending rows about work logs.** Since R4-2 the generators make no "Outdated by a fact" row for a work log and no
+    contradiction with one, but a row queued before its facts had a kind stays pending. The policy that dismisses rows
+    whose facts share no theme (`ReviewPolicies::NoSharedSubject`) dismisses these too, by the generators' own rule;
+  - **the token budget's reserve.** `TokenBudget::WRAPPER_RESERVE` holds 96 characters for the closing `next_move`, and
+    `search`'s hint has 153, so an answer can pass `max_tokens` by a few tokens (6 of 320 cases, at most 4). The
+    reserve is taken from the longest hint in `ToolSuccessResponse::DEFAULT_HINTS`.
+- **Kickoff numbers** (on the copy, 2026-12-22; 129 labels, 36 of them adopted themes):
+  - of 24 names an agent might choose, 4 match a label by key and none folds: the nearest adopted theme is 0.083 to
+    0.248 away, against `LABEL_SHARE_DISTANCE` 0.05 ("jobs" 0.083 from "background job", "caching" 0.101 from "cache",
+    "auth" 0.106 from "authentication"). The fold compares themes only, so "docs" and "ui" don't reach the aspects
+    "documentation" and "user interface" either;
+  - under the lock: the vocabulary is read in 20 ms, and a project's dictionary is built in 6 to 48 ms (133 members at
+    most). Embedding one name takes about 15 ms, before the lock.
+- **State:** built, in review (2026-12-22). Settled on the way:
+  - **After every operation.** `topics` and `fixes` are applied once all the call's operations have run, so a fact
+    counts with the project a relation of the same call puts its entity in.
+  - **A concurrent writer.** With MariaDB 11.8's snapshot isolation, a transaction that writes a row changed since it
+    began fails (error 1020), and the count updates every label row. A call with `topics` or `fixes` is tried up to 3
+    times in a fresh transaction (`TransientDbError.with_fresh_transaction`, shared with `GraphEditService`), then
+    answers a retriable `concurrency` error, `concurrent_write`, with nothing written. Any other call runs once, as
+    before.
+  - **`write_or_find!`** instead of `create_or_find_by!`, which raises when the other writer's row is already visible
+    (the model's uniqueness check comes before the unique key). The pass, the seed and Explore use it too.
+  - **With the flag off** the types of `topics` and `fixes` are still checked; no id is, nor the limit of 5.
+  - **The grouped counts.** `ProjectMap` and `Pairing` grouped by a `CASE` with one branch per variant. From 9 variants
+    on MariaDB cut the column's name and every key was lost, so R4-2's limit on common themes never applied there. Both
+    now count by the row and fold in Ruby (`Effective.count_facts`). The 46 aliases would have hit it everywhere.
+  - **Where an alias of an aspect needed a change:** the model's rule, Merge and Restore, `Answer#resolve!`, the seed,
+    and the lookup on a server with no vocabulary. The other readers take a label's group from the canonical label
+    already, and the released export and import files are unchanged.
+  - **The name rule** treats a built-in alias as a seed: a project with an entity "Docker" keeps the theme "docker",
+    read as "container". An alias is never pointed back at a theme the operator merged its seed into.
+  - **A new label's form** is the cleaned name as given ("retries"), as the pass writes it since R4-1a, not its key
+    ("retry") as item 4's table says.
+- **Checked on the copy** (2026-12-22, real embeddings): the seed wrote the 46 aliases and took over 2 counting themes
+  ("credential" and "permissions"); a write with 6 topics and one fix took 275 ms, against 33 ms without them; "docs",
+  "auth" and "Unit tests" were stored as their labels; of 144 near forms made from the 36 adopted themes ("the
+  factory"), 81 fold at 0.05; another project's fact id refused the call; Undo left every count as it was before.
+- **Known limits:** an alias of an aspect among an answer's themes takes one of the 3 places read; an alias in its
+  `aspects` list is still outside the closed list and dropped; Restore on an alias the operator added makes it an
+  adopted theme, as on any label the operator made; a pass's own transaction can still meet error 1020 in a window of
+  milliseconds, and the next pass goes on from there.
+
+### R4-3d: aliases from the pass, and no local answers (1.102.0, merged)
+
+- **Scope:** answers 50 and 51, and one fix. Builds on R4-3b (an alias is a `variant` row, of an aspect too). No MCP
+  change.
+- **The alias question** (answer 50). The pass asks the LLM once about each new undecided theme: does this word mean the
+  same topic as one of the labels listed, or none? The prompt asks for the same topic, not a related one, and "none"
+  is the expected answer. A yes stores the word as that label's alias.
+  - Item 4's cloud rule applies to the words sent and to the labels listed.
+  - The calls count toward `CALLS_PER_RUN`, and come after the labelling and before the count.
+  - Restore on the Topic vocabulary page takes an alias back, and the pass never asks about that word again, as with a
+    near form the count folds. The digest names the aliases made.
+  - An agent never writes an alias, and an entity's name never becomes one.
+  - How "asked once" is remembered is settled at the kickoff. If it needs a column, the migration comes to Steve first.
+- **No local answers** (answer 51). An answer Ollama gave writes nothing in any of the pass's steps, the link step's
+  `:judge` calls included (that chain still ends in Ollama), unless `knowledge_consolidation_local_llm` is on. It counts
+  as an unanswered call: no attempt is recorded and the fact stays pending.
+- **A refused batch** (the fix). When the anonymizer refuses a batch because one fact's text looks like a mask, all its
+  facts, up to 20, stay pending, and the project's link step waits for them at every pass. The batch is split until the
+  refused fact is alone, which sends nothing, and that fact gets an attempt, so after `MAX_ATTEMPTS` it no longer holds
+  up the project. The other refusals (cloud off, budget spent) are not split.
+- **Specs:** the prompt's list under the cloud rule; a yes, a "none", a label not in the list and an unusable answer; a
+  word asked about once; a decided, adopted or ignored label never asked about; Restore; the call cap; an answer from
+  Ollama in each step, with the setting off and on; a refused batch of several facts, of one, and the link step after it.
+- **Kickoff numbers** (2026-12-22): on 44 words with known answers the cloud model gave 28 right aliases and no wrong
+  one, and left the rest alone; on the copy's 63 new themes it gave one, right ("permissions" is authorization). The
+  local model gave about 50 on the same 63, nearly all wrong. That is why the question needs a cloud answer.
+- **Done when:** the suite and rubocop pass, the MCP snapshots are byte-identical, and a pass on the copy stores no
+  wrong alias among those it makes.
 
 ### R4-3c: the wording and the adoption-eval check (1.102.0)
 
@@ -2315,7 +2412,7 @@ Steve, 2026-12-16, the outline's decisions:
 2. **Tighten the distance to 0.20 now** (Part 0, his own change in Settings). *Stands.*
 3. **The LLM is today's chain**, Devin first and local Ollama as the fallback, behind the anonymizer and the
    per-project cloud gate, with a budget setting for the task. *Stands:* the `:consolidation` task (item 8); item 2
-   adds what a cloud-off project gets.
+   adds what a cloud-off project gets. *The fallback is dropped by 51.*
 4. **Topics form a tree**, with sub-topics and relations across branches. *Superseded by 22:* two groups of labels,
    inherited down `part_of` (item 1).
 
@@ -2459,12 +2556,23 @@ Steve, 2026-12-22, on what R4-3a's done-check showed ("yes for all"):
     summary (item 5). Before, a 186-fact list hid "release" and "versioning", the topics a release needs.
 48. **A theme row of more than 40 facts is broken down by aspect**, as an aspect row is by theme (item 5; answer 36).
 
+Steve, 2026-12-22, on R4-3b's kickoff numbers (of 24 names an agent might choose, 4 matched a label):
+
+49. **Label aliases are rows of the vocabulary:** 46 built in, the operator's on the page; a theme may be an alias of an
+    aspect (item 4, "Aliases"). Steve's idea: an expandable table of aliases instead of a fixed list in code.
+50. **The pass finds aliases itself** ("both approved", with 49): it asks the LLM once whether a new word means an
+    existing label, and stores the alias; Restore takes it back (R4-3d). Agents don't write aliases directly.
+51. **A local model's answers aren't stored** ("ignore local answers if they are unreliable. Or even remove Ollama from
+    the settings"), after two batches a local model answered in production left wrong labels on 6 facts (R4-3d). The
+    production chain for this task names the cloud model only since the same day; the 6 facts are labelled again once
+    1.102.0 is deployed.
+
 ## Questions for Steve
 
 None open: answers 34-45 close the questions the two full label runs raised, answer 46 the one the first production
-pass raised, answers 47-48 the two R4-3a's done-check raised, and Steve agreed to the thresholds in
-"Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by" link
-settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
+pass raised, answers 47-48 the two R4-3a's done-check raised, answers 49-51 the ones R4-3b's kickoff raised, and Steve
+agreed to the thresholds in "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by"
+link settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
 the judge calls of R4-2's link step inside `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead
 of a stored one (A10), and the `fixes_dropped` output while the flag is off (A10). One thing may still come back:

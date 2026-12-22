@@ -3,8 +3,7 @@
 class GraphEditService
   TYPES = %w[update_entity update_observation].freeze
   # Attempts for an edit refused by a concurrent writer (see #with_concurrent_write_retry).
-  TRANSIENT_ATTEMPTS = 3
-  TRANSIENT_RETRY_DELAY = 0.05
+  TRANSIENT_ATTEMPTS = TransientDbError::ATTEMPTS
 
   # Atomically applies entity and observation update operations.
   #
@@ -81,20 +80,12 @@ class GraphEditService
   # fresh transaction sees the committed state, so the edit is retried and lands after the other
   # writer. Inside a caller's transaction, or after TRANSIENT_ATTEMPTS, it answers a retryable
   # concurrency error instead of an internal one.
-  def with_concurrent_write_retry
-    attempts = 0
-    begin
-      attempts += 1
-      yield
-    rescue ActiveRecord::StatementInvalid => e
-      raise unless TransientDbError.busy?(e)
+  def with_concurrent_write_retry(&)
+    TransientDbError.with_fresh_transaction(attempts: TRANSIENT_ATTEMPTS, &)
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless TransientDbError.busy?(e)
 
-      if TransientDbError.retryable?(e) && attempts < TRANSIENT_ATTEMPTS && !ActiveRecord::Base.current_transaction.open?
-        sleep(TRANSIENT_RETRY_DELAY * attempts)
-        retry
-      end
-      raise concurrent_write_error
-    end
+    raise concurrent_write_error
   end
 
   def concurrent_write_error

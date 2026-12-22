@@ -35,19 +35,25 @@ module TopicLabels
       @entity_labels = {}
     end
 
+    # How many facts carry each label, a variant's rows counted as its canonical label's, so a fact with both counts once.
+    # Read by position (`pluck`): a grouped `count` finds its key by a name made of the whole SQL expression, which
+    # MariaDB cuts, so past 8 variants every key was nil.
+    #
+    # @param rows [ActiveRecord::Relation<TopicAssignment>] assignments of facts
     # @param labels [Hash{Integer => TopicLabel}] the label each row's id reads as
-    # @return [Arel::Nodes::Node, Arel::Attribute] topic_assignments.topic_label_id, a variant's as its canonical
-    #   label's, for a grouped count that takes a fact with both once
-    def self.canonical_column(labels)
+    # @param by [String, nil] a column to split the counts by first
+    # @return [Hash{Integer => Integer}, Hash{Array => Integer}] facts by canonical label id, or by [ the column's value, id ]
+    def self.count_facts(rows, labels, by: nil)
       column = TopicAssignment.arel_table[:topic_label_id]
       variants = labels.reject { |id, label| id == label.id }
-      return column if variants.empty?
-
-      variants.reduce(Arel::Nodes::Case.new(column)) { |node, (id, label)| node.when(id).then(label.id) }.else(column)
+      canonical = variants.empty? ? column : variants.reduce(Arel::Nodes::Case.new(column)) { |node, (id, label)| node.when(id).then(label.id) }.else(column)
+      keys = [ *by, canonical ]
+      rows.group(*keys).pluck(*keys, Arel.sql("COUNT(DISTINCT topic_assignments.memory_observation_id)"))
+          .to_h { |*key, facts| [ by ? key : key.sole, facts ] }
     end
 
-    # @return [Arel::Nodes::Node, Arel::Attribute] .canonical_column over the whole vocabulary
-    def canonical_column = self.class.canonical_column(labels.to_h { |label| [ label.id, read(label) ] }.compact)
+    # @return [Hash{Array => Integer}] .count_facts over the whole vocabulary
+    def count_facts(rows, by: nil) = self.class.count_facts(rows, labels.to_h { |label| [ label.id, read(label) ] }.compact, by: by)
 
     # @return [Array<TopicLabel>] every row of the vocabulary, whatever its status
     def labels = @match.labels
@@ -71,7 +77,7 @@ module TopicLabels
 
     # @param name [String] a label's name, or a variant's
     # @return [TopicLabel, nil] the label its key reads as (#read); nil for an ignored or unknown one
-    def find(name) = (row = @match.label_for_key(TopicLabel.key_for(name))) && read(row)
+    def find(name) = (row = @match.label_named(name)) && read(row)
 
     # @param label [TopicLabel] a canonical label
     # @return [Array<Integer>] the ids of every row that reads as it (itself and its variants)

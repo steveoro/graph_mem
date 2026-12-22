@@ -490,6 +490,11 @@ running. One pass, one project at a time:
 A theme on an entity comes from the operator (Explore) only: the pass gives entities aspects, and agents label
 facts.
 
+**Labels and links from agents** (R4-3b). An agent can label a fact as it writes it, and name the issues it fixes
+(`graph_write`'s [`topics` and `fixes`](mcp_tools.md#labels-and-fixes-on-write)). Its names go through the vocabulary as
+an answer's themes do, with the same caps, and are stored with source `agent`; an id becomes a `fact_resolutions` row
+with source `agent`. Both are in the write's own change set. The pass still asks such a fact for its kind and labels.
+
 The pass replaces only its own (`pass`) labels; the operator's and agents' stay. A fact the answer leaves out
 gets an attempt; after 3 it is stamped with no label. The pass stops between LLM calls on Stop, after 60 calls,
 and after 3 batches in a row with no usable answer ("LLM unavailable, N pending": nothing is written). Its
@@ -530,11 +535,18 @@ on and the chain names a cloud provider. The others are skipped and named in the
 labelled (cloud off)"), unless `knowledge_consolidation_local_llm` is on. Each batch holds one project's data,
 and a cloud send goes through the gate and the anonymizer as every cloud call does.
 
-**The vocabulary** (`topic_labels`): the 16 aspects and 32 seed themes (`TopicLabelSeed`, written at the start of
-each pass), and the themes the answers add (`counting`, `source: learned`). A theme maps onto a label by key
-(a variant reads as its canonical label, an ignored one drops the theme), else by embedding within 0.05 of an
-adopted theme, else it is new. A cloud-capable prompt lists only seeds, its own project's labels and labels a
+**The vocabulary** (`topic_labels`): the 16 aspects, 32 seed themes and their 46 aliases (`TopicLabelSeed`, written at
+the start of each pass and before an agent's first label), and the themes the answers (`counting`, `source: learned`)
+and the agents (`source: agent`) add. A theme maps onto a label by key (a variant reads as its canonical label, an
+ignored one drops the theme), else by embedding within 0.05 of an adopted theme, else it is new. A cloud-capable prompt lists only seeds, its own project's labels and labels a
 cloud-allowed project used in its own words, never one holding a name the anonymizer would mask.
+
+**Aliases** (R4-3b). An alias is another name for a label, stored as a variant of it: "docs" reads as "documentation",
+"auth" as "authentication", wherever a label is named (an answer, an agent's `topics`, a filter, the lookup, Explore, an
+import). An alias of an aspect is a theme's row that reads as the aspect, and its uses count for the aspect; a theme in
+an answer that reads as an aspect takes one of the fact's 2 aspects, or is dropped when both are given. The 46 built-in
+ones are never written over a label the operator decided on or added; a counting or adopted theme of the pass or an agent
+with such a name becomes the alias. The operator adds others on the page below.
 
 The last step also embeds the vocabulary's labels that have no cached vector, so the MCP label lookup can match by
 meaning without embedding them itself.
@@ -552,15 +564,19 @@ operator decided on is never folded. The pass's digest names the adoptions and f
 folded: 1").
 
 **The Topic vocabulary page** (System › Background jobs › Topic vocabulary, operator only) lists the aspects with
-their counts, read-only (they are fixed in code), and the themes by status: adopted, counting, variants (with the
-label each reads as) and ignored, each with its uses, holders and projects. Per theme:
+their counts (fixed in code: only an alias can be added), and the themes by status: adopted, counting, variants and
+aliases (with the label each reads as) and ignored, each with its uses, holders, projects and other names. Per theme:
 
 - **Rename…** gives the label a new form: every assignment reads it at once, and the old form stays as a variant,
   so an answer, a read or a lookup naming it lands on the renamed label. A change of case changes the label only.
   A form another label (or one of its variants) already has is refused, with an offer to merge into that label
   instead. Renaming back to the old form swaps the two.
-- **Merge into…** makes the label a variant of another label of the same group (never of one of its own
+- **Merge into…** makes the label a variant of another theme or of an aspect (never of one of its own
   variants); its variants follow it, read as the end of the chain.
+- **Add alias…**, on aspects too, gives the label another name. An ignored label with that name becomes the alias; a
+  theme with it is refused, with an offer to merge that theme into this label; an aspect's name and another label's
+  alias are refused. **Restore** on the alias takes it back: a built-in one is then a counting theme, which the seed
+  leaves alone.
 - **Ignore** hides a label everywhere: its assignments stay, but read, list and prompt nothing; an answer naming
   it drops the theme. **Restore** brings an ignored label or a variant back as a label of its own, decided by the
   operator, so no count folds it again.

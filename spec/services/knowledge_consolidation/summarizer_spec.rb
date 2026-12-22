@@ -103,12 +103,12 @@ RSpec.describe KnowledgeConsolidation::Summarizer do
 
   it "never gives a cloud-capable project's prompt a canonical label another, cloud-off project owns" do
     own = TopicLabel.create!(label: "zeta codename", label_group: "theme", status: "adopted", source: "learned", own_project_ids: [ fs_project!("SynthKit").id ])
-    TopicLabel.create!(label: "rollout", label_group: "theme", status: "variant", source: "learned", own_project_ids: [ app.id ], variant_of: own)
-    21.times { |index| fact!("Rollout rule number #{index}.", "rollout") }
+    TopicLabel.create!(label: "synth wave", label_group: "theme", status: "variant", source: "learned", own_project_ids: [ app.id ], variant_of: own)
+    21.times { |index| fact!("Synth wave rule number #{index}.", "synth wave") }
     app.update!(cloud_allowed: true)
     group = described_class.new(app, TopicLabelMatch.new(project_id: app.id, cloud_capable: true)).pending.sole
 
-    expect(group.label.label).to eq("rollout")
+    expect(group.label.label).to eq("synth wave")
     with_llm_provider(provider) { expect(step.write!(group, step.ask(group))).to be(true) }
     expect(provider.calls.sole.prompt.to_s).not_to include("zeta")
     expect(TopicSummary.texts([ hub.id ], TopicLabels::Effective.new)).to eq([ hub.id, own.id ] => "Each release bumps the minor version.")

@@ -192,8 +192,8 @@ RSpec.describe "GraphSearch", membership_drift: :allowed do
       expect(result[:retrieval].keys).to eq(%i[scope_entity_count scope_truncated scope_max_entities result_count semantic token_budget next_move])
       # estimated_tokens moves by a token or two with the ids' digit count, so it's checked by range.
       expect(result[:retrieval][:token_budget].except(:estimated_tokens))
-        .to eq(max_tokens: 600, truncated: true, envelope_tokens: 179, items_before: 10, items_after: 5, dropped_on_page: 5)
-      expect(result[:retrieval][:token_budget][:estimated_tokens]).to be_between(300, 600 - 179)
+        .to eq(max_tokens: 600, truncated: true, envelope_tokens: 194, items_before: 10, items_after: 5, dropped_on_page: 5)
+      expect(result[:retrieval][:token_budget][:estimated_tokens]).to be_between(300, 600 - 194)
     end
 
     it "boosts the active context's project without filtering" do

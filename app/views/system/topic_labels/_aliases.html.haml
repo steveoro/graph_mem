@@ -1,0 +1,4 @@
+-# The other names that read as a label (R4-3b), in its row. locals: label (TopicLabel), scope
+- names = @aliases[label.id]
+- if names
+  %div.system-hint{ data: { testid: "topic-label-aliases" } }= t("#{scope}.aliases", names: names.join(", "))

@@ -243,7 +243,7 @@ RSpec.describe "graph_mem-sql v3: topic labels" do
         result = sql_import(script)
 
         expect(sql_counts(result)).to include("topic_labels/new" => 1, "topic_assignments/new" => 3)
-        expect(TopicLabel.where(source: "seed").count).to eq(TopicLabelSeed::SEEDS.size)
+        expect(TopicLabel.where(source: "seed", status: "adopted").count).to eq(TopicLabelSeed::SEEDS.size)
         expect(TopicAssignment.joins(:topic_label).where(topic_labels: { label_group: "aspect" }).count).to eq(2)
       end
 

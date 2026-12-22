@@ -7,7 +7,7 @@ class GraphSearch
   # "key" (the query's key is one of the label's), "name" (every word of one key is a word of the other) and "near"
   # (by meaning: within LOOKUP_DISTANCE, on the vectors the passes cached, so a lookup embeds its query only). A
   # variant's form matches and is listed on its canonical row; an ignored label is never shown. A seed the vocabulary
-  # doesn't hold yet is listed from its constant with no counts: this read tool writes no row.
+  # doesn't hold yet is listed from its constant, with its aliases and no counts: this read tool writes no row.
   #
   #   GraphSearch::TopicList.call(query: "release dates", project_id: 12, page: 1, per_page: 20)
   #   # => { mode: "topic_list", results: [ { label: "release", group: "aspect", uses: 140, projects: 6, facts: 22,
@@ -56,13 +56,19 @@ class GraphSearch
     def topics
       rows = @effective.labels
       held = rows.to_set(&:key)
-      seeds = TopicLabelSeed::SEEDS.reject { |form, _group| held.include?(TopicLabel.key_for(form)) }
-                                   .map { |form, group| TopicLabel.new(key: TopicLabel.key_for(form), label: form, label_group: group, status: "adopted", source: "seed") }
       variants = rows.select(&:variant?).group_by { |row| @effective.read(row)&.id }
-      (rows.select { |row| @effective.read(row)&.id == row.id } + seeds).map do |label|
-        Topic.new(label: label, variants: label.id ? variants.fetch(label.id, []) : [], count: @counts&.fetch(label, nil))
+      found = rows.select { |row| @effective.read(row)&.id == row.id }.map do |label|
+        Topic.new(label: label, variants: variants.fetch(label.id, []), count: @counts&.fetch(label, nil))
+      end
+      found + TopicLabelSeed::SEEDS.filter_map do |form, group|
+        next if held.include?(TopicLabel.key_for(form))
+
+        names = TopicLabelSeed::ALIASES.fetch(form, []).map { |name| unwritten(name, "theme") }.reject { |name| held.include?(name.key) }
+        Topic.new(label: unwritten(form, group), variants: names)
       end
     end
+
+    def unwritten(form, group) = TopicLabel.new(key: TopicLabel.key_for(form), label: form, label_group: group, status: "adopted", source: "seed")
 
     # With no query. A project with no label yet gets the seeds and the adopted ones: no other project's undecided words.
     def listed

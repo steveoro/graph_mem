@@ -42,6 +42,16 @@ RSpec.describe TopicLabels::ProjectMap do
     expect(described_class.new(app.id).counts[cache].entities).to eq(listing[:pagination][:total_entities])
   end
 
+  it "counts the facts' own labels in a vocabulary with many variants" do
+    cache = TopicLabel.find_by!(key: "cache")
+    names = Array.new(12) { |index| "synth name #{('a'..'l').to_a[index]}" }
+    names.each { |name| TopicLabel.create!(label: name, label_group: "theme", status: "variant", source: "learned", variant_of: cache) }
+    fact!(hub, "Pages are cached.", names.first, names.last)
+    fact!(hub, "Titles are centred.", "view")
+
+    expect(top[:themes]).to eq([ { label: "cache", facts: 1, entities: 1 }, { label: "view", facts: 1, entities: 1 } ])
+  end
+
   it "lists the ten labels of each group with the most facts" do
     TopicLabelSeed::THEMES.first(12).each_with_index do |theme, index|
       (index + 1).times { |number| fact!(hub, "Synthetic note #{index} #{number}.", theme) }

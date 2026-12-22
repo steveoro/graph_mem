@@ -48,7 +48,7 @@ RSpec.describe GraphSearch::TopicList do
       2.times { |index| kc_assign!(fs_observe!(hub, "Synthetic cache note #{index}."), "cache", source: "pass") }
 
       found = lookup(project_id: app.id)
-      expect(found[:results].first).to eq(label: "cache", group: "theme", uses: 0, projects: 0, facts: 2, entities: 1)
+      expect(found[:results].first).to eq(label: "cache", group: "theme", uses: 0, projects: 0, facts: 2, entities: 1, variants: [ "caching" ])
       expect(found[:results].second).to include(label: "retry policy", facts: 0, entities: 0)
       empty = lookup(project_id: fs_project!("SynthShop").id, per_page: 100)
       expect(forms(empty)).to start_with("feature flag").and(exclude("retry policy"))
@@ -103,6 +103,7 @@ RSpec.describe GraphSearch::TopicList do
     expect(found[:results].size).to eq(TopicLabelSeed::SEEDS.size)
     expect(found[:results].first).to eq(label: "api", group: "aspect")
     expect(lookup("factories", project_id: app.id)[:results]).to eq([ { label: "factory", group: "theme", facts: 0, entities: 0, match: "key" } ])
+    expect(lookup("docs")[:results]).to eq([ { label: "documentation", group: "aspect", variants: [ "docs" ], match: "key" } ])
   end
 
   it "refuses every other argument, and a blank query" do

@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Agents can load a project's memory by topic** (Dream State R4-3a, [plan](docs/plans/knowledge-consolidation-plan.md)). Where knowledge consolidation has labelled a project, `get_entities` and `search` load only the facts about the topic at hand, in one project or across all of them, and a long fact list comes with an outline of its topics. A graph with no labels, kinds and links answers as before. The tool counts stay 12 / 9 / 22; `get_entities`' and `search`'s schemas and descriptions change in the `tools/list` snapshots.
+**Agents can load a project's memory by topic, and label what they write** (Dream State R4-3a and R4-3b, [plan](docs/plans/knowledge-consolidation-plan.md)). Where knowledge consolidation has labelled a project, `get_entities` and `search` load only the facts about the topic at hand, in one project or across all of them, and a long fact list comes with an outline of its topics. `graph_write` stores an agent's labels with a new fact, and the issues it fixes. A graph with no labels, kinds and links answers as before. The tool counts stay 12 / 9 / 22; the schemas and descriptions of `get_entities` and `search`, and `graph_write`'s schema, change in the `tools/list` snapshots (the readonly profile has no `graph_write`).
 
-**Upgrade.** One migration, a new table (`topic_summaries`). With knowledge consolidation on, the passes write a summary per topic of each entity with more than 20 facts, one LLM call each inside the pass's 60 calls, so the first round can take several passes.
+**Upgrade.** One migration, a new table (`topic_summaries`). With knowledge consolidation on, the passes write a summary per topic of each entity with more than 20 facts, one LLM call each inside the pass's 60 calls, so the first round can take several passes. The next pass, or an agent's first label, adds the 46 built-in aliases to the vocabulary: a theme the pass or an agent made with one of these names ("docker") becomes the alias, and its facts read as the label ("container"); one you decided on stays.
 
 ### Added
+- **`graph_write`: `topics`** on `create_observation` labels the fact, at most 2 aspects and 3 themes, by the pass's own rules: a known name, a variant or a near form is stored as the existing label (`topics_mapped`), any other name is a new theme, at most 2 per call. A topic that can't be stored is listed with its reason (`topics_dropped`) and the fact is written anyway. See [labels and fixes on write](docs/mcp_tools.md#labels-and-fixes-on-write).
+- **`graph_write`: `fixes`**, up to 5 ids of the facts the new one resolves, in the same project or global: each gets a "fixed by" link (`fixes_linked`). A wrong id refuses the whole call. With knowledge consolidation off both fields are listed as dropped (`fixes_dropped`).
+- **Label aliases:** 46 built-in names read as their label wherever one is named, "docs" as documentation, "auth" as authentication. On System › Background jobs › Topic vocabulary, **Add alias…** gives any theme or aspect another name, and each label shows its other names.
 - **`get_entities`: `topics` and `kinds`** load only the facts with one of these labels (their own or their entity's) or of these kinds. An entity with labels lists them in `topics`; one with more than 20 active facts has a `topic_outline`: the facts per label, the 15 biggest in full (with a summary once a pass wrote it, and over 40 facts a breakdown, an aspect by theme and a theme by aspect), the others by name and count. See [topic labels on read](docs/mcp_tools.md#topic-labels-on-read).
 - **`search`: `topics`, `kinds` and `subtree_entity_id`** filter before ranking, in every project unless `project_id` is given. With no `query` they list the entities with the most matching facts first (`mode: "topics"`).
 - **`search`: `list_topics`** finds the labels in use, by name or by meaning, or lists the most used (`mode: "topic_list"`).
@@ -22,7 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The pass's last step also embeds the vocabulary's labels that have no cached vector, for the lookup.
+- **A theme can be merged into an aspect** on the Topic vocabulary page. A theme in a pass's answer that reads as an aspect takes one of the fact's 2 aspects, or is dropped when both are given.
 - graph_mem-sql v2 and v3 scripts accept a target at the new schema version. Summaries don't travel: they are derived, and the target's passes write their own.
+
+### Fixed
+- **Label counts per project were lost in a vocabulary with 9 or more variants**, since 1.101.1: the common theme limit for pairing then never applied, so facts were compared on a theme nearly all of them have.
+- **Pending review rows about work logs are dismissed.** Since 1.101.1 no "Outdated by a fact" or contradiction row is made about a work log, but one queued before its facts had a kind stayed pending. With knowledge consolidation on, the no-shared-subject policy dismisses it too ("a work log is never outdated or contradicted"; `ReviewPolicies::WorkLogCheck`).
+- **An answer packed under `max_tokens` could pass it by a few tokens:** the room kept for the closing `next_move` was a fixed 96 characters, and `search`'s hint had grown to 153. It is now the longest hint itself (`TokenBudget::WRAPPER_RESERVE`).
 
 ## [1.101.1] - 2026-12-22
 

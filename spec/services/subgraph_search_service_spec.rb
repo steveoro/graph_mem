@@ -228,6 +228,25 @@ RSpec.describe SubgraphSearchService do
       expect(result[:entities]).not_to be_empty
       expect(TokenBudget.estimate(wrapped)).to be <= 400
     end
+
+    # A reserve a few tokens short only shows when the items fill the budget to the end, so the budgets span one item.
+    it "holds in both modes whatever the width of the ids and the length of the texts" do
+      [ 11, 10_011, 1_000_011 ].each_with_index do |id, width|
+        6.times do |i|
+          entity = MemoryEntity.create!(id: id + i, name: "Budget Width #{width} #{'x' * i}", entity_type: "Service")
+          entity.memory_observations.create!(content: "budget fact #{'x' * (width + i)}")
+        end
+        (400..512).step(4) do |max_tokens|
+          options = { query: "budget width #{width}", max_tokens: max_tokens, per_page: 10 }
+          [ described_class.call(include_observations: true, **options), GraphSearch.call(context_scope: nil, **options) ].each do |result|
+            wrapped, = ToolSuccessResponse.call(tool_name: "search", result: result, context: double(active?: false))
+
+            expect(result[:entities] || result[:results]).not_to be_empty
+            expect(TokenBudget.estimate(wrapped)).to be <= max_tokens
+          end
+        end
+      end
+    end
   end
 
   describe "context boost on temporal-only queries" do

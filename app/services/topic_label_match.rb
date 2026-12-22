@@ -16,6 +16,9 @@ require "digest"
 # seeds, its own labels and cloud-safe ones, and no label but a seed that holds a term the anonymizer's
 # dictionary masks for a project in its `own_project_ids`. A prompt only Ollama answers lists every adopted label.
 #
+# An agent's write maps under the membership lock, where nothing may be embedded: it gives `vectors:`, its names'
+# (TopicLabels::AgentWrite, R4-3b), and the labels' are read from the cache.
+#
 #   match = TopicLabelMatch.new(project_id: root.id, cloud_capable: true)
 #   match.map("factories")          # => #<data Result label=#<TopicLabel key="factory">, form="factories", how=:key>
 #   match.map("retry policy").new?  # => true
@@ -38,17 +41,30 @@ class TopicLabelMatch
     def key = label ? label.key : TopicLabel.key_for(form)
   end
 
+  # The names a label of these projects must not hold, for the cloud rule: every Project root's, the projects'
+  # members' and every person's.
+  #
+  # @param project_ids [Array<Integer>]
+  # @return [Llm::Anonymizer::Dictionary, nil] nil when it can't be built: then no label passes
+  def self.dictionary(project_ids)
+    Llm::Anonymizer::Dictionary.build(Llm::Scope.new(-> { project_ids }))
+  rescue Llm::Anonymizer::Refused
+    nil
+  end
+
   # @return [Boolean] whether this project's prompts may go to the cloud
   attr_reader :cloud_capable
 
   # @param project_id [Integer] the project whose answers are mapped and whose prompts are built
   # @param cloud_capable [Boolean] see KnowledgeConsolidation.cloud_capable?
-  def initialize(project_id:, cloud_capable:)
+  # @param vectors [Hash{String => Array<Float>}, nil] the only names to map by nearness, with their framed vectors:
+  #   then a label with no cached vector is no target and no embedding call is made; nil embeds what isn't cached
+  def initialize(project_id:, cloud_capable:, vectors: nil)
     @project_id = project_id
     @cloud_capable = cloud_capable
     @cloud_ids = MemoryEntity.cloud_projects.pluck(:id).to_set
-    @vectors = {}
-    @offline = false
+    @vectors = vectors.to_h.dup
+    @cached_only = @offline = !vectors.nil?
     reload!
   end
 
@@ -60,9 +76,11 @@ class TopicLabelMatch
     self
   end
 
-  # @param key [String]
-  # @return [TopicLabel, nil] the row with that key, whatever its status
-  def label_for_key(key) = @by_key[key]
+  # Where every name a pass, a read tool or an agent's write gives is looked up.
+  #
+  # @param name [String]
+  # @return [TopicLabel, nil] the row the name's key finds, a variant's included, whatever its status (see #read)
+  def label_named(name) = @by_key[TopicLabel.key_for(name)]
 
   # @param id [Integer]
   # @return [TopicLabel, nil] the row with that id, whatever its status
@@ -74,7 +92,7 @@ class TopicLabelMatch
   # @param theme [String] a clean theme
   # @return [Result, nil] nil when the theme lands on an ignored label (dropped)
   def map(theme)
-    found = @by_key[TopicLabel.key_for(theme)]
+    found = label_named(theme)
     if found
       target = read(found)
       return target && Result.new(label: target, form: theme, how: target.equal?(found) ? :key : :variant)
@@ -162,8 +180,9 @@ class TopicLabelMatch
     vector = vector(theme)
     return nil unless vector
 
-    ranked = @labels.values.select { |label| label.theme? && label.status == "adopted" && (!@cloud_capable || cloud_safe?(label)) }
-                    .filter_map { |label| (other = vector(label.label)) && [ label, distance(vector, other) ] }
+    targets = @labels.values.select { |label| label.theme? && label.status == "adopted" && (!@cloud_capable || cloud_safe?(label)) }
+    @vectors.merge!(cached_vectors(targets.map(&:label) - @vectors.keys)) if @cached_only
+    ranked = targets.filter_map { |label| (other = vector(label.label)) && [ label, distance(vector, other) ] }
                     .sort_by { |label, distance| [ distance, label.key ] }
     best, best_distance = ranked.first
     return nil unless best && best_distance <= LABEL_SHARE_DISTANCE
@@ -181,7 +200,8 @@ class TopicLabelMatch
   end
 
   # @param form [String] a label's form
-  # @return [Array<Float>, nil] its framed vector, cached by model and text; nil once the service failed
+  # @return [Array<Float>, nil] its framed vector, cached by model and text; nil once the service failed, and for a
+  #   form the match has no vector of when it was given `vectors:`
   def vector(form)
     return @vectors[form] if @vectors.key?(form)
     return nil if @offline || !EmbeddingService.vector_enabled?
@@ -192,7 +212,7 @@ class TopicLabelMatch
     @vectors[form] = found.presence
   end
 
-  # `search`'s label lookup (GraphSearch::TopicList) reads these: a form with no cached vector is left out.
+  # `search`'s label lookup (GraphSearch::TopicList) and an agent's write read these: a form with none is left out.
   #
   # @param forms [Array<String>] labels' forms
   # @return [Hash{String => Array<Float>}] the framed vectors a pass cached, in one read and with no embedding call
@@ -205,14 +225,8 @@ class TopicLabelMatch
 
   def cache_key(text) = "topic_labels/vector/#{EmbeddingConfig.resolved_config[:model]}/#{Digest::SHA256.hexdigest(text)}"
 
-  # One dictionary for the union of the listed labels' own projects (Llm::Anonymizer::Dictionary.build); nil
-  # when it can't be built (then no label but a seed is listed in a cloud-capable prompt).
+  # One dictionary for the union of the listed labels' own projects.
   def dictionary
-    @dictionary ||= begin
-      ids = @labels.values.reject(&:seed?).flat_map(&:own_projects).uniq
-      Llm::Anonymizer::Dictionary.build(Llm::Scope.new(-> { ids }))
-    rescue Llm::Anonymizer::Refused
-      nil
-    end
+    @dictionary ||= self.class.dictionary(@labels.values.reject(&:seed?).flat_map(&:own_projects).uniq)
   end
 end
