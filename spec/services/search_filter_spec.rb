@@ -139,5 +139,13 @@ RSpec.describe SearchFilter do
       expect(described_class.build(topics: [ "backups" ], kinds: [ "rule" ]).fact_scope.pluck(:id)).to eq([ fact.id ])
       expect(described_class.build(subtree_entity_id: gadget.id).fact_scope).to be_nil
     end
+
+    it "takes an entity's id as a number or its digits, and refuses anything else" do
+      expect(described_class.build(subtree_entity_id: gadget.id.to_s).entity_scope).to include(gadget)
+      [ "#{gadget.id}abc", "abc", "", 0, -1, MemoryEntity.maximum(:id).to_i + 1 ].each do |value|
+        expect { described_class.build(subtree_entity_id: value) }
+          .to raise_error(GraphMem::InvalidArgumentsError, "subtree_entity_id must be the id of an entity."), value.inspect
+      end
+    end
   end
 end

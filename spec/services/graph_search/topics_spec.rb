@@ -139,6 +139,23 @@ RSpec.describe GraphSearch::Topics do
       expect { search("calendar", kinds: [ "bug" ]) }.to raise_error(GraphMem::InvalidArgumentsError, /received bug/)
     end
 
+    it "lets an entity pass by its facts of the perspective asked for only, in every mode" do
+      fact!(core, "Synth orders were rebuilt.", "factory", kind: "work_log", perspective: "experience")
+      fact!(layout, "Synth pages are cached.", "factory", kind: "rule", perspective: "world")
+      kc_assign!(hub, "caching", source: "operator")
+
+      [ {}, { query: "synth" }, { query: "synth", include: [ "observations" ] } ].each do |arguments|
+        query = arguments[:query]
+        rest = arguments.except(:query)
+        expect(names(search(query, topics: [ "factory" ], perspective: "world", **rest))).to eq([ "SynthLayout" ])
+        expect(names(search(query, topics: [ "factory" ], perspective: "experience", **rest))).to eq([ "SynthShop Core" ])
+        expect(names(search(query, kinds: [ "work_log" ], perspective: "world", **rest))).to eq([])
+        expect(names(search(query, kinds: [ "work_log" ], perspective: "experience", **rest))).to eq([ "SynthShop Core" ])
+        # An entity that carries the label itself passes without a fact.
+        expect(names(search(query, topics: [ "caching" ], perspective: "experience", **rest))).to include("SynthApp Conventions")
+      end
+    end
+
     it "keeps the facts' vector channel and the temporal one to matching facts, whatever the active context", :with_test_embeddings do
       near = kc_place!(fact!(core, "Orders are built whole.", "factory", valid_from: Time.utc(2026, 5, 2)), 0.1)
       kc_place!(fact!(hub, "Pages are cached.", "caching", valid_from: Time.utc(2026, 5, 3)), 0.05)

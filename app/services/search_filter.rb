@@ -34,16 +34,18 @@ class SearchFilter
   # @param topics [Array<String>, nil] topic labels, 1-10 (TopicLabels::Filter)
   # @param kinds [Array<String>, nil] fact kinds (KnowledgeConsolidation::KINDS)
   # @param subtree_entity_id [Integer, nil] any entity: it and its active `part_of` descendants, at most 1,000
+  # @param perspective [String, nil] the call's validated perspective: with topics or kinds, only a matching fact of it
+  #   lets an entity pass. `fact_scope` leaves it out: every fact channel takes it itself
   # @param search_in_name [Boolean] and the other three flags: which fields the query matches
   # @return [SearchFilter] frozen
   # @raise [GraphMem::InvalidArgumentsError] with the tool's validation messages
-  def self.build(project_id: nil, entity_types: nil, topics: nil, kinds: nil, subtree_entity_id: nil, search_in_name: true,
-                 search_in_type: true, search_in_aliases: true, search_in_observations: true)
+  def self.build(project_id: nil, entity_types: nil, topics: nil, kinds: nil, subtree_entity_id: nil, perspective: nil,
+                 search_in_name: true, search_in_type: true, search_in_aliases: true, search_in_observations: true)
     flags = { search_in_name: search_in_name, search_in_type: search_in_type,
               search_in_aliases: search_in_aliases, search_in_observations: search_in_observations }
     new(project_id: normalize_project_id(project_id), entity_types: normalize_entity_types(entity_types),
         topics: TopicLabels::Filter.build(topics), kinds: KnowledgeConsolidation::Kinds.validate!(kinds),
-        subtree: resolve_subtree(subtree_entity_id), fields: FLAG_FIELDS.filter_map { |flag, field| field unless flags[flag] == false })
+        subtree: resolve_subtree(subtree_entity_id), perspective: perspective, fields: FLAG_FIELDS.filter_map { |flag, field| field unless flags[flag] == false })
   end
 
   def self.normalize_project_id(value)
@@ -67,15 +69,17 @@ class SearchFilter
     types
   end
 
-  def self.resolve_subtree(id)
-    return nil if id.nil?
-    raise GraphMem::InvalidArgumentsError, "subtree_entity_id must be the id of an entity." unless MemoryEntity.exists?(id: id)
+  def self.resolve_subtree(value)
+    return nil if value.nil?
+
+    id = value.is_a?(Integer) ? value : Integer(value.to_s, 10, exception: false)
+    raise GraphMem::InvalidArgumentsError, "subtree_entity_id must be the id of an entity." unless id&.positive? && MemoryEntity.exists?(id: id)
 
     ProjectSubtree.resolve(id, active_only: true)
   end
   private_class_method :new, :normalize_project_id, :normalize_entity_types, :resolve_subtree
 
-  def initialize(project_id:, entity_types:, fields:, topics: nil, kinds: nil, subtree: nil)
+  def initialize(project_id:, entity_types:, fields:, topics: nil, kinds: nil, subtree: nil, perspective: nil)
     if fields.empty?
       raise GraphMem::InvalidArgumentsError, "At least one search field (name, type, aliases, observations) must be enabled."
     end
@@ -86,6 +90,7 @@ class SearchFilter
     @topics = topics
     @kinds = kinds
     @subtree = subtree
+    @perspective = perspective
     @entity_ids = selected_entity_ids
     freeze
   end
@@ -164,7 +169,9 @@ class SearchFilter
     subtree_ids = @subtree&.entity_ids
     return subtree_ids unless topics || kinds
 
-    holders = fact_scope.active.distinct.pluck(:memory_entity_id)
+    facts = fact_scope.active
+    facts = facts.where(perspective: @perspective) if @perspective.present?
+    holders = facts.distinct.pluck(:memory_entity_id)
     ids = kinds ? holders : topics.carriers | holders
     subtree_ids ? ids & subtree_ids : ids
   end

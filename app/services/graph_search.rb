@@ -75,8 +75,9 @@ class GraphSearch
     if @query.nil? && @selection.any?
       raise GraphMem::InvalidArgumentsError, "temporal bounds require a query." if temporal_window.present?
 
-      return Topics.call(SearchFilter.build(**@filter_arguments, **@selection), page: page, per_page: per_page, projections: projections,
-                                                                                perspective: @perspective, max_tokens: max_tokens, context_active: @context_scope.present?)
+      return Topics.call(SearchFilter.build(**@filter_arguments, **@selection, perspective: @perspective),
+                         page: page, per_page: per_page, projections: projections, perspective: @perspective, max_tokens: max_tokens,
+                         context_active: @context_scope.present?)
     end
     if @query.nil?
       if projections.any? || temporal_window.present? || max_tokens.present?
@@ -91,7 +92,7 @@ class GraphSearch
     end
     raise GraphMem::InvalidArgumentsError, "Query term cannot be blank." if @query.blank?
 
-    filter = SearchFilter.build(**@filter_arguments, **@selection, **@search_fields)
+    filter = SearchFilter.build(**@filter_arguments, **@selection, **@search_fields, perspective: @perspective)
     # A default filter narrows nothing: pass nil so the unfiltered code path runs unchanged.
     options = { page: page, per_page: per_page, temporal_window: temporal_window, max_tokens: max_tokens,
                 perspective: @perspective, filter: (filter unless filter.default?) }
