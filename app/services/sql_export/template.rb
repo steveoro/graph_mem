@@ -6,8 +6,9 @@ module SqlExport
   # the relation lifecycle; v3, 1.101.1: v2 plus the topic labels and the "fixed by" links). A script is
   # the header, then #before_data (session, lock, transaction, staging tables), the staging INSERTs (the
   # only part that varies), then #after_data (guards, merge, checks, record, report, COMMIT). Both sides
-  # use it: SqlExport::Writer writes the current version, SqlImport::Validator requires the fixed part (#after_data?), and SqlImport::Executor runs this app's
-  # copy of its statements, so the ceiling an import checks is always this app's MAX_SCHEMA.
+  # use it: SqlExport::Writer writes the current version, SqlImport::Validator requires the fixed part
+  # (#after_data?), and SqlImport::Executor runs this app's copy of its statements, so the ceiling an
+  # import checks is always this app's MAX_SCHEMA.
   #
   #   template = SqlExport::Template.new(3)
   #   template.before_data              # => "-- Everything in this file but the staging INSERTs ...\nSET NAMES utf8mb4;\n..."

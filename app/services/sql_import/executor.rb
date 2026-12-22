@@ -168,7 +168,7 @@ module SqlImport
         target = TopicLabel.key_for(label)
         next if target == key
 
-        @connection.execute("UPDATE gm_stage_labels SET label_key = #{@connection.quote(target)} WHERE sk = #{Integer(sk)}")
+        @connection.execute(TopicLabel.sanitize_sql([ "UPDATE gm_stage_labels SET label_key = ? WHERE sk = ?", target, sk ]))
       end
     end
 
