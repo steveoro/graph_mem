@@ -1293,20 +1293,18 @@ before, and was it solved?" in one read.
   candidates, `FactSupersede::Candidates` with the theme rule and the near bypass, within the distance, restricted to
   active facts older than the fix whose kind is `issue`. `Candidates` answers only for a source fact and leaves every
   source fact out of its scope (`candidates.rb:59`, `:132`), so the step calls it in a mode of its own
-  (`resolutions: true`) that lifts both and keeps the rest. A pair that already has a row is left out. The rest go to
-  `FactSupersede::Judge`, in its batches of 8 on the `:judge` chain as `FactSupersedeJob`'s do, with both kinds; the
-  keyword paths' answer is one of the rules kept, so an issue they call unrelated to the fix (two entities no relation
-  or mention joins) isn't asked about, nor one `LegacyGuard` keeps because it names another project (its `context`
-  guard doesn't stop a link); on
-  `resolves` the step writes a `source: pass` row inside the pass's `dream.consolidation` change set, and any other
+  (`resolutions: true`) that lifts both, and the keyword rule (below), and keeps the rest. A pair that already has a row is left out. The rest go to
+  `FactSupersede::Judge`, in its batches of 8 on the `:judge` chain as `FactSupersedeJob`'s do, with both kinds. An
+  issue `LegacyGuard` keeps because it names another project isn't asked about (its `context` guard doesn't stop a
+  link). What the keyword paths call unrelated is: a fix and its issue often name different things, and on the copy
+  that rule dropped 8 of 58 pairs, 6 of them real links ("Kickoff numbers", R4-2). On `resolves` the step writes a `source: pass` row inside the pass's `dream.consolidation` change set, and any other
   verdict writes nothing. No review row either way. Then it sets the fix fact's `resolutions_checked_at`; a fix fact
   with an unjudged candidate stays unchecked for the next pass. "No candidate" is concluded only from a real search:
   a fix with no embedding yet, one with an older issue that has none, and every fix while vector search is off stay
   unchecked, with no call. The links and the stamp of one fix are one short transaction, after the judge's calls: it
   re-reads the fix and the issues under a shared lock, writes a link only when both are active with the text the judge
   read, and leaves the fix unchecked when it or an active issue was edited meanwhile. The backlog and new facts take
-  the same path: a new
-  fact is labelled by the next idle pass, then checked. The step takes a project's fix facts once its fact pass has
+  the same path: a new fact is labelled by the next idle pass, then checked. The step takes a project's fix facts once its fact pass has
   nothing pending there, so the older issues have their kinds by then.
 - **The calls.** The step adds judge calls, which answers 40-43 didn't count: one per batch of up to 8 issue
   candidates of a fix fact. A fix fact with no issue candidate costs none and is checked at once. The calls count in
@@ -2034,7 +2032,12 @@ What else the run showed:
     no candidate today whatever its themes. Pending rows: 6 of 6 still pair. Dismissed ones: 2 of 5;
   - fix facts with an issue candidate at 35%, over every project of the copy: 41 of 344, 59 pairs, 41 judge calls (per
     project 17, 14, 6, 2, 1, 1). With the production pass's labels and kinds for this repository's own Project: 40 of
-    340, 58 pairs, 40 calls. So the whole backlog fits in one pass's 60 calls.
+    340, 58 pairs, 40 calls. So the whole backlog fits in one pass's 60 calls;
+  - the same with the step's own code, on the copy's labels: 40 fixes, 58 pairs, 40 calls; with the keyword rule kept,
+    35 fixes, 50 pairs, 35 calls. The judge (the production chain's first model) answered all 58: `resolves` for 48,
+    `still_valid` for 9 and `unrelated` for 1. Of the 8 pairs the keyword rule drops it resolved 6, all right on
+    reading, so the step doesn't apply that rule. The lead read all 48 links: none is plainly wrong; 4 come from 3 fixes
+    that a later fact says didn't last.
 - **State:** built, in review (2026-12-22). Settled on the way, each written where it belongs in items 7 and 8: the
   one class of the rule and whose limit applies; what the feature flag leaves as it was; when `resolves` is offered;
   the cloud rule on the judge's labels; the step's own loop after the labelling; when a fix stays unchecked; what one

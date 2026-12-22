@@ -496,7 +496,7 @@ calls use the `consolidation` chain (`llm_chain_consolidation`, default `ollama`
 
 **"Fixed by" links** (R4-2). A fix doesn't outdate the issue it solves: both facts stay active, and a row of
 `fact_resolutions` links them. For each `fix` fact not checked yet, the pass takes the project's active `issue` facts
-that are older, within the source fact similarity distance, and allowed by the keyword and theme rules; it asks the
+that are older, within the source fact similarity distance, and allowed by the theme rule (not the keyword one); it asks the
 judge (`llm_chain_judge`) 8 at a time, and on `resolves` writes the link with source `pass`. Any other verdict writes
 nothing, and there is never a review row. A fix with no such issue costs no call.
 

@@ -59,9 +59,9 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
     expect(MaintenanceReportRow.count).to eq(0)
     expect([ issue, fix ].map { |fact| fact.reload.status }).to all(eq("active"))
     expect(checked?(fix)).to be(true)
-    expect(report.data["summary"]).to end_with(", 1 fixes linked")
+    expect(report.data["summary"]).to end_with(", 1 fix linked")
     expect(report.data["projects"].sole).to include("links" => 1, "fixes_linked" => 1, "fixes_unchecked" => 0)
-    expect(KnowledgeConsolidationDigest.line[:summary]).to include("1 fixes linked").and exclude("still to check")
+    expect(KnowledgeConsolidationDigest.line[:summary]).to include("1 fix linked").and exclude("still to check")
   end
 
   it "writes nothing for any other verdict, and marks the fix checked" do
@@ -81,8 +81,8 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
       FactResolution.create!(issue_observation: linked, fix_observation: fix, source: "operator")
       fact!(importer, "The importer reads a file twice.", "issue", "parser", days: 8, distance: 0.15)
       fact!(importer, "The importer fails on an empty file.", "issue", "file import", days: 8, distance: 0.5)
-      # Held by an entity nothing joins to the fix's: the keyword paths call the two unrelated, as for any candidate.
-      fact!(fs_member!(app, "SynthLedger"), "The ledger drops a row.", "issue", "file import", days: 8)
+      # Held by an entity nothing joins to the fix's: the keyword paths call the two unrelated, and aren't asked here.
+      apart = fact!(fs_member!(app, "SynthLedger"), "The ledger drops a row.", "issue", "file import", days: 8)
       fact!(importer, "The importer drops the first row.", "issue", "file import", days: 0)
       fact!(importer, "The importer reads rows in order.", "how_it_works", "file import", days: 8)
       fact!(importer, "The importer dropped a row.", "issue", "file import", days: 8).mark_obsolete!
@@ -91,7 +91,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
 
       run_pass
 
-      expect(prompts.flat_map { |text| asked(text) }).to contain_exactly(issue.id, near.id, shared.id, source.id)
+      expect(prompts.flat_map { |text| asked(text) }).to contain_exactly(issue.id, near.id, shared.id, source.id, apart.id)
       expect(links).to include([ linked.id, fix.id, "operator" ])
     end
 
@@ -128,7 +128,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
     verdicts[other.id] = nil
     report = run_pass
     expect([ links.map(&:first), checked?(fix) ]).to eq([ [ issue.id ], false ])
-    expect(report.data["digest"]).to include("1 fixes still to check")
+    expect(report.data["digest"]).to include("1 fix still to check")
 
     verdicts[other.id] = "unrelated"
     run_pass
@@ -161,7 +161,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
     it "leaves a fix with no embedding unchecked" do
       fix.update_columns(embedded_at: nil)
 
-      expect(run_pass.data["digest"]).to include("1 fixes still to check")
+      expect(run_pass.data["digest"]).to include("1 fix still to check")
       expect([ prompts, checked?(fix) ]).to eq([ [], false ])
     end
 
@@ -290,7 +290,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
 
       expect([ prompts.size, links.size, report.data["stopped"] ]).to eq([ 1, 1, "stop requested" ])
       expect(progress).to eq([ { done: 1, total: 2, label: "Fixed-by links" } ])
-      expect(report.data["digest"]).to include("1 fixes still to check")
+      expect(report.data["digest"]).to include("1 fix still to check")
     end
 
     it "ends after 3 batches in a row with no answer, writing nothing" do
@@ -312,7 +312,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
 
       report = run_pass
       expect(report.data).to include("calls" => 0, "stopped" => nil)
-      expect(report.data["digest"]).to include("1 fixes still to check")
+      expect(report.data["digest"]).to include("1 fix still to check")
       expect(checked?(fix)).to be(false)
     end
 

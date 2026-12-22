@@ -22,8 +22,9 @@ module FactSupersede
   #   let the fact pair with (TopicLabels::Pairing) is `subject: :unrelated`, whatever the keywords say.
   #
   # The `resolutions` mode (R4-2) is the "fixed by" step's (KnowledgeConsolidation::Resolutions): the fact is any active
-  # fix of a project, the scope its active facts that read as an `issue` and are older, source facts included; the
-  # signals and the rules are the same.
+  # fix of a project, the scope its active facts that read as an `issue` and are older, source facts included. The
+  # theme rule holds there; what the keyword paths call unrelated doesn't: a fix and its issue often name different
+  # things, and the judge tells them apart.
   #
   #   result = FactSupersede::Candidates.call(fact, terms: ["fast-mcp"])
   #   result.candidates.first # => #<struct Candidate observation=…, score=0.6, term="fast-mcp", scoped=true, …>
@@ -112,8 +113,9 @@ module FactSupersede
     # The candidate's subject. Unrelated by entity mentions or, since 1.96.1, by LLM words
     # (Comparison#words_unrelated?, any one entity) is :unrelated, which Candidate#unrelated? skips
     # unless a search term matched; 1.83.0 to 1.96.0 read the words' answer as :unknown and judged it.
+    # Not asked in the `resolutions` mode (R4-2).
     def candidate_subject(comparison)
-      return nil unless comparison
+      return nil if comparison.nil? || @resolutions
       return :unrelated if comparison.words_unrelated?
 
       comparison.subject

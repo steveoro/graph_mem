@@ -174,7 +174,7 @@ module KnowledgeConsolidation
       text = "Consolidation: #{@counts['facts']} facts and #{@counts['entities']} entities labelled"
       text += " in #{names.to_sentence}" if names.any?
       text += ", #{@counts['new_labels']} new themes" if @counts["new_labels"].positive?
-      text += ", #{@counts['fixes_linked']} fixes linked" if @counts["fixes_linked"].positive?
+      text += ", #{@counts['fixes_linked']} #{'fix'.pluralize(@counts['fixes_linked'])} linked" if @counts["fixes_linked"].positive?
       text
     end
 
@@ -190,7 +190,7 @@ module KnowledgeConsolidation
     def digest
       parts = [ summary ]
       parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
-      parts << "#{@counts['fixes_unchecked']} fixes still to check" if @counts["fixes_unchecked"].positive?
+      parts << "#{@counts['fixes_unchecked']} #{'fix'.pluralize(@counts['fixes_unchecked'])} still to check" if @counts["fixes_unchecked"].positive?
       parts << growth_line if @growth && (@growth["adopted"].any? || @growth["folded"].any?)
       parts.concat(@skipped)
       parts.join("; ")
