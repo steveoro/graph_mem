@@ -164,7 +164,7 @@ Context is stored per MCP client in the `agent_contexts` table, keyed by the `X-
 #### `get_context`
 - **Description:** Read this MCP client's active project context (entity and scope fields, or status no_context); auto-clears if the project entity is gone. Use `set_context` with null to clear it.
 - **Parameters:** None
-- **Response:** `{ status, entity_id, entity_name, entity_type, description, context_set_at, scope_entity_count, scope_truncated, scope_max_entities }` or `{ status: "no_context" }`, plus `warning` and `next_move` when this client id appears to be shared (see [Shared client ids](#shared-client-ids))
+- **Response:** `{ status, entity_id, entity_name, entity_type, description, context_set_at, scope_entity_count, scope_truncated, scope_max_entities }` or `{ status: "no_context" }`, plus `topics` when the project has [topic labels](#topic-labels-on-read) (`{ aspects, themes }`, the ten of each on the most active facts, as `{ label, facts, entities }`), and `warning` and `next_move` when this client id appears to be shared (see [Shared client ids](#shared-client-ids))
 
 #### Shared client ids
 
@@ -275,9 +275,9 @@ observations only.
 ## Search & Query Tools (3 tools)
 
 #### `search`
-- **Description:** Select summary, projected subgraph, or catalog mode from the presence of `query` and `include`, always returning a hash with `mode`.
+- **Description:** Select the mode from the presence of `query`, `include`, the topic filters and `list_topics`, always returning a hash with `mode`.
 - **Parameters:**
-  - `query` (string, optional): Omit for catalog mode; provide for summary or subgraph mode.
+  - `query` (string, optional): Provide for summary or subgraph mode. Omit for catalog mode, or for topics mode with `topics`, `kinds` or `subtree_entity_id`.
   - `include` (array, optional): `observations` and/or `relations`; either selects subgraph mode.
   - `page` (integer, optional, default: 1): Page number.
   - `per_page` (integer, optional, default: 20, max: 100): Results per page.
@@ -285,6 +285,10 @@ observations only.
   - `search_in_name`, `search_in_type`, `search_in_aliases`, `search_in_observations` (boolean, optional, default: true): Which fields the query is matched against, in both summary and subgraph modes (summary mode used to ignore them). At least one must stay on. In summary mode, turning off name, type and aliases also skips the entity-vector channel (the entity embedding is built from those fields); turning off observations skips the observation-vector channel.
   - `project_id` (integer, optional): Only entities in this Project: the Project entity itself and its members. Must be the id of a Project root.
   - `entity_types` (array of strings, optional): Only entities of these types: 1-20, exact and case-insensitive; an unknown type matches nothing; `[]` is the same as omitting it.
+  - `topics` (array of strings, optional): Only what carries one of these [topic labels](#topic-labels-on-read), itself or through its entity (1-10 labels of up to 40 characters); `[]` is the same as omitting it.
+  - `kinds` (array of strings, optional): Only facts of these kinds (`rule`, `how_it_works`, `decision`, `location`, `fix`, `issue`, `work_log`), and only entities that hold one.
+  - `subtree_entity_id` (integer, optional; also accepts a name): Only this entity and its active `part_of` descendants, at most 1,000 (`retrieval.filters.subtree_truncated` past that).
+  - `list_topics` (boolean, optional, default: false): Return the labels in use instead of entities ([the label lookup](#the-label-lookup)). Takes only `query`, `project_id`, `page` and `per_page`.
   - `occurred_after` / `occurred_before` (string, optional): ISO 8601 bounds enabling the temporal recall channel (see [Temporal recall](#temporal-recall)).
   - `as_of` (string, optional): ISO 8601 point-in-time window; cannot be combined with `occurred_after`/`occurred_before`.
   - `perspective` (string, optional): Observation perspective hard filter — `world` surfaces only factual observations, `experience` only work-log entries; omitted returns both.
@@ -293,7 +297,9 @@ observations only.
   - Summary: `{ mode: "summary", results, pagination, retrieval }`
   - Subgraph: `{ mode: "subgraph", entities, pagination, retrieval, relations? }`; observations are included on entities only when requested.
   - Catalog: `{ mode: "catalog", entities, pagination }`
-- **Filters:** `project_id`, `entity_types` and `search_in_*` apply inside every channel before ranking (text, entity vectors, observation vectors, the temporal channel and its fallback, and subgraph candidates), so `page`/`per_page` page through the filtered ranking, `perspective` stays an independent observation filter, a temporal window ranks within the filtered entities and `max_tokens` packs the filtered page. They are hard filters, unlike the active context, which only boosts. When any of them narrows something, `retrieval.filters` echoes `{ project_id, entity_types, search_in }`; with all of them omitted the response is exactly as before. Errors (`category: "validation"`): `project_id must be the id of a Project entity.`, `entity_types must be a list of 1 to 20 non-blank entity types.`, `At least one search field (name, type, aliases, observations) must be enabled.`, and, in catalog mode (no `query`), `project_id and entity_types require a query.`
+  - Topics: `{ mode: "topics", results, pagination, retrieval, topics_unknown?, relations? }` (no `query`, with `topics`, `kinds` or `subtree_entity_id`): the entities that pass, those with the most matching facts first. Each row has `entity_id`, `name`, `entity_type`, `project_id`, `topics`, `topic_facts` (its matching active facts; every active one with a subtree only) and, once written, the `summary` of the first label asked for. `include` adds the matching `observations` to each row, and the active `relations` between the page's entities. `project_id`, `entity_types`, `perspective` and `max_tokens` apply; temporal bounds still need a `query`.
+  - Topic list: `{ mode: "topic_list", results, pagination, retrieval }` ([the label lookup](#the-label-lookup)).
+- **Filters:** `project_id`, `entity_types` and `search_in_*` apply inside every channel before ranking (text, entity vectors, observation vectors, the temporal channel and its fallback, and subgraph candidates), so `page`/`per_page` page through the filtered ranking, `perspective` stays an independent observation filter, a temporal window ranks within the filtered entities and `max_tokens` packs the filtered page. They are hard filters, unlike the active context, which only boosts. When any of them narrows something, `retrieval.filters` echoes `{ project_id, entity_types, search_in }`, with `topics`, `kinds` and `subtree_entity_id` when given; with all of them omitted the response is exactly as before. Errors (`category: "validation"`): `project_id must be the id of a Project entity.`, `entity_types must be a list of 1 to 20 non-blank entity types.`, `At least one search field (name, type, aliases, observations) must be enabled.`, and, in catalog mode (no `query`), `project_id and entity_types require a query.`
 - **Temporal diagnostics:** when a temporal window applies (explicit params or parsed from `query`), `retrieval.temporal` reports the resolved `occurred_after`/`occurred_before`/`as_of`; `retrieval.token_budget` reports `{ max_tokens, estimated_tokens, truncated }` when `max_tokens` is passed.
 
 #### `get_entities`
@@ -309,8 +315,10 @@ observations only.
   - `occurred_after` / `occurred_before` (string, optional): ISO 8601 bounds restricting returned observations to a temporal window (see [Temporal recall](#temporal-recall)).
   - `as_of` (string, optional): ISO 8601 instant observations must cover; cannot be combined with `occurred_after`/`occurred_before`.
   - `perspective` (string, optional): Observation perspective hard filter — `world` surfaces only factual observations, `experience` only work-log entries; omitted returns both.
+  - `topics` (array of strings, optional): Only facts with one of these [topic labels](#topic-labels-on-read), their own or their entity's (1-10). Applies before `query`, `observation_limit` and `max_tokens`.
+  - `kinds` (array of strings, optional): Only facts of these kinds, as in `search`.
   - `max_tokens` (integer, optional): Pack entities then relations under an estimated token budget (~4 chars/token); adds `token_budget` diagnostics to the response.
-- **Response:** `{ entities, relations, missing_entity_ids, relation_scope, token_budget? }`.
+- **Response:** `{ entities, relations, missing_entity_ids, relation_scope, topics_unknown?, token_budget? }`. An entity with labels also has `topics`, and one with more than 20 active facts `topic_outline` ([topic labels](#topic-labels-on-read)).
 - **Relation cap (R2-2):** at most 100 relations per requested entity, with or without `include_ended`
   (active ones first, then by id). An entity past the cap carries `relations_truncated: true` and
   `relations_total`, and the response's `next_move` points to `traverse_graph` with `from_entity_id` /
@@ -640,6 +648,65 @@ Empty states that are **not** errors:
 - `get_context` `{ status: "no_context" }` is a successful empty state
 - A missing `scan_project_status` scan **is** an error (`ResourceNotFound`), not `{ status: "not_found" }`
 
+## Topic labels on read
+
+When [knowledge consolidation](dream_state.md#knowledge-consolidation) has labelled a project, `get_entities`,
+`search` and `get_context` read its labels, on the three profiles (unreleased, Dream State R4-3a). They read what is
+stored, whether or not the setting is on. A graph with no labels, kinds and links answers as before.
+
+**Asking by label.** `topics` takes the label's name in any case, singular or plural, and a variant or a renamed
+label's old name reads as the label it stands for. A fact matches by its own labels or its entity's, those the entity
+inherits from its `part_of` ancestors included. `topics_unknown` lists the names that are no label, or an ignored one,
+and is `[]` when all are known; `next_move` then points to the lookup. When every name is unknown nothing matches.
+In `search`, `topics`, `kinds` and `subtree_entity_id` reach every project unless `project_id` is given, whatever
+the active context, so one call compares projects:
+
+```json
+{"tool": "search", "arguments": {"query": "User factory", "topics": ["factory"]}}
+{"tool": "get_entities", "arguments": {"entity_ids": [42, 57, 91], "topics": ["factory"]}}
+```
+
+**On an entity:** `topics`, each `{ label, group, from }`, where `from` is `"own"` or the id of the ancestor it is
+inherited from, and, with more than 20 active facts of which at least one is labelled, `topic_outline`:
+
+```json
+[{ "label": "testing", "group": "aspect", "facts": 41, "summary": "Specs use real records …", "themes": [{ "label": "fixture", "facts": 19 }] },
+ { "label": "release", "group": "aspect", "facts": 22 },
+ { "label": null, "facts": 6 }]
+```
+
+One row per label its active facts carry as their own, the 15 on the most facts, then the facts with none (`label:
+null`). A fact with two labels counts in both rows. An aspect on more than 40 facts is broken down by theme. The
+counts are of the whole entity, whatever the call's filters. `summary` appears once the idle pass wrote one.
+
+**Outline-first.** With `topic_outline_only_over` above 0 (off by default, [settings](app_settings_reference.md)), an
+entity with an outline and more active facts than that returns only its facts with no label of their own, unless the
+call has `topics`, `kinds`, `query` or `observation_limit`; `observations_truncated` is true and `next_move` says
+how to load the rest.
+
+**On a fact** (`get_entities`, `search` with `include: ["observations"]`):
+
+- `kind`, when known: an `experience` fact is a `work_log`, one on the fix side of an agent's or operator's "fixed by"
+  link a `fix`, any other what the pass answered, while its text is the same. A work log that no pass has seen and no
+  such link names shows its kind only when the call has `kinds`.
+- `fixed_by`, on an issue: its active fixes, the newest first, at most 5, each `{ id, entity, created_at }` (the fact's
+  id, its entity's name, a date). `fixes`, on a fix: the ids of the active issues it resolves.
+
+### The label lookup
+
+`search` with `list_topics: true` finds labels, not entities: use it for the name to pass in `topics`.
+
+- With no `query`: the most used labels, with `project_id` that project's by facts first.
+- With one: the labels its words match, in this order, as `match` says: `key` (the same words, in any case, singular
+  or plural), `name` (all words of one are in the other) and `near` (by meaning, within 0.25, at most 5, with
+  `distance`). `near` often holds unrelated labels after the first: read the names.
+- Rows: `{ label, group, uses, projects, variants?, match?, distance? }`, and with `project_id` its `facts` and
+  `entities`. A variant is listed on the label it reads as; an ignored label never is.
+- `retrieval.semantic` is false, with `near_skipped`, when the embedding service gave no vector. A query that finds
+  nothing returns an empty list with a `next_move`.
+- `topics`, `kinds`, `include`, `entity_types`, `subtree_entity_id`, `perspective`, `max_tokens` and temporal bounds
+  are refused with it (`category: "validation"`).
+
 ## Tool Overlap Guide
 
 Some tools overlap by design; pick by intent:
@@ -649,6 +716,8 @@ Some tools overlap by design; pick by intent:
 | Find entities by keyword/semantic match | `search` | `search` (when you also need observation text and relations in one payload) |
 | Page every entity with no query | `search` | `search` (when you have a query) |
 | Load known entities by ID | `get_entities` | `get_entities` (single entity with full detail) |
+| Load one topic of a long entity | `get_entities` with `topics` | `search` with `topics` and no `query` (which entities hold it, in every project) |
+| Find a topic label's name | `search` with `list_topics` | `get_context` (the active project's most used) |
 | Explore multi-hop neighborhoods | `traverse_graph` | `traverse_graph` (single-hop edges only) |
 | Find how two entities connect | `find_shortest_path` | `traverse_graph` (full neighborhood) |
 | Review duplicate entities (live scan) | `suggest_merges` | `list_maintenance_review` (dream-state queue rows) |

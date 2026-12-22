@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Agents can load a project's memory by topic** (Dream State R4-3a, [plan](docs/plans/knowledge-consolidation-plan.md)). Where knowledge consolidation has labelled a project, `get_entities` and `search` load only the facts about the topic at hand, in one project or across all of them, and a long fact list comes with an outline of its topics. A graph with no labels, kinds and links answers as before. The tool counts stay 12 / 9 / 22; `get_entities`' and `search`'s schemas and descriptions change in the `tools/list` snapshots.
+
+**Upgrade.** One migration, a new table (`topic_summaries`). With knowledge consolidation on, the passes write a summary per topic of each entity with more than 20 facts, one LLM call each inside the pass's 60 calls, so the first round can take several passes.
+
+### Added
+- **`get_entities`: `topics` and `kinds`** load only the facts with one of these labels (their own or their entity's) or of these kinds. An entity with labels lists them in `topics`; one with more than 20 active facts has a `topic_outline`: the facts per label, an aspect on more than 40 facts broken down by theme, and a summary once a pass wrote it. See [topic labels on read](docs/mcp_tools.md#topic-labels-on-read).
+- **`search`: `topics`, `kinds` and `subtree_entity_id`** filter before ranking, in every project unless `project_id` is given. With no `query` they list the entities with the most matching facts first (`mode: "topics"`).
+- **`search`: `list_topics`** finds the labels in use, by name or by meaning, or lists the most used (`mode: "topic_list"`).
+- **`get_context`: `topics`**, the active project's ten most used aspects and themes, with their facts and entities; absent when it has none.
+- **`kind`, `fixed_by` and `fixes` on returned facts**, when known: what kind of fact it is, which facts resolved an issue, and which issues a fix resolved.
+- **Topic summaries** (`KnowledgeConsolidation::Summarizer`, table `topic_summaries`): the pass's new step, after the "fixed by" links. A summary is written again when its facts change, and deleted when fewer than 5 are left.
+- **Setting "Load long entities outline-first over (facts)"** (`topic_outline_only_over`, 0 to 1000, default 0, off): above it, `get_entities` returns an entity's outline and only its unlabelled facts, until the agent asks for topics.
+
+### Changed
+- The pass's last step also embeds the vocabulary's labels that have no cached vector, for the lookup.
+- graph_mem-sql v2 and v3 scripts accept a target at the new schema version. Summaries don't travel: they are derived, and the target's passes write their own.
+
 ## [1.101.1] - 2026-12-22
 
 **Facts are compared when they share a theme, a fix is linked to the issue it resolves, and labels travel in exports** (Dream State R4-1c and R4-2, [plan](docs/plans/knowledge-consolidation-plan.md)). With knowledge consolidation on, "Outdated by a fact" and contradiction checks no longer compare two facts about different topics; the judge is told what kind of facts it compares; and the idle pass records that an issue was fixed, instead of calling it outdated. A transfer used to leave behind the labels the operator and the agents gave, and the pass's labels of a project the target doesn't label: graph_mem-sql format v3 carries them, with the "fixed by" links. With knowledge consolidation off, pairing, the judge and the review policies are as in 1.101.0. No migration, and no MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged).

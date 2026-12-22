@@ -2144,6 +2144,34 @@ What else the run showed:
     every project, 4 passes;
   - **rows over 40 facts:** 4 lists. Aspect rows: 70, 67, 58, 54 and 49 facts, broken down by theme as answer 36 says.
     Theme rows: 66 of 105 facts in one list and 48 of 104 in another, which nothing breaks down yet.
+- **State:** built (2026-12-22), not yet reviewed. Also new: `app/services/topic_labels/filter.rb` (the `topics`
+  parameter) and `app/services/entities_fetch_service/topics.rb`; step 4 is in `knowledge_consolidation/pass.rb`.
+  Settled on the way:
+  - **`kind` on a work log.** Item 2 reads every `experience` fact as a work log, labelled or not, so showing it always
+    would change today's output. It is left out while no pass has seen the fact and no agent's or operator's link names
+    it, unless the call has `kinds`.
+  - **The active context** kept `search`'s fact channels inside the context project, against answer 8's comparison and
+    the tool's own text ("boosts"). With `topics`, `kinds` or `subtree_entity_id` it now only boosts; a call without
+    them is unchanged, so `project_id` naming another project still gets no fact-channel hits while a context is active.
+  - **The listing** (mode `"topics"`) also serves `kinds` and `subtree_entity_id` alone. With `kinds` an entity passes only
+    when it holds such a fact; with a subtree only, `topic_facts` counts every active fact.
+  - **`topics_unknown`** is in every answer to a call with `topics`, empty when all are known; the `next_move` comes only
+    with an unknown one.
+  - **`subtree_entity_id` walks active edges:** `ProjectSubtree.resolve` followed ended ones too, so it gained
+    `active_only:`; its other callers are unchanged.
+  - **The lookup's vectors.** No pass embedded the aspects, and themes only when it compared them, so `near` could never
+    find an aspect. The count (step 5) now ends by caching the vector of every label that isn't ignored. `near` takes a
+    label's nearest form, a variant's included. `kinds` is refused with `list_topics` too.
+  - **The project map's `entities`** are those that carry the label or hold a fact with it, what `search` finds with the
+    label and the project.
+  - **The outline:** an aspect's breakdown has at most 15 rows too; a list with no labelled fact has no outline, so it
+    never loads outline-first; the row of unlabelled facts is left out at 0. A theme row's breakdown would be one more
+    pair in `Outline::SPLIT_BY`.
+  - **The summaries:** a big group's facts are cut shorter, so that each is in the prompt; the label is read under the
+    cloud rule of the project's prompts (item 4); an unusable answer leaves the summary written before in place.
+- **Known limits:** an answer's summary can lag its facts until a pass has calls left for it; a group whose summary
+  never gets a usable answer is asked again at every pass, and three in a row, the biggest groups first, end the step
+  before the smaller ones; a label no count has embedded yet is found by its words only.
 
 ### R4-3b: labels on write (1.102.0, merged)
 

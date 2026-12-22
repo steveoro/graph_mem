@@ -424,19 +424,21 @@ one). One row per (from, to, type), active or ended; no default scope.
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
-## Topic labels and knowledge consolidation (Dream State R4-1a to R4-2)
+## Topic labels and knowledge consolidation (Dream State R4-1a to R4-3a)
 
 Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
-[dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row or an MCP payload
-yet: R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
+[dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row:
+R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
 exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), R4-2 pairs facts by a shared
-theme and links fixes to issues, and the MCP read side comes with R4-3.
+theme and links fixes to issues, and R4-3a reads by topic over MCP and writes the summaries. Labels on write come with
+R4-3b.
 
 - **Tables** (outside the graph tables): `topic_labels` (the vocabulary:
   `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
   `topic_assignments` (one label on one fact or one entity, `source` `pass`, `agent` or `operator`),
-  `consolidation_facts` and `consolidation_entities` (the pass's state: kind, content digest, attempts), and
-  `fact_resolutions` (the "fixed by" link between an issue fact and its fix, written since R4-2). Foreign keys
+  `consolidation_facts` and `consolidation_entities` (the pass's state: kind, content digest, attempts),
+  `fact_resolutions` (the "fixed by" link between an issue fact and its fix, written since R4-2), and
+  `topic_summaries` (R4-3a: one text per entity and label, with its facts' digest; derived, not audited or exported). Foreign keys
   to facts and entities cascade on delete; a merge carries the merged entity's facts, so their labels follow.
 - **Models:** `TopicLabel` sets `key` from `label` (`FactKeywords::LlmWords.key`) on every validation;
   `TopicAssignment` and `FactResolution` are `Auditable` and never updated, and `ChangeSetUndo::AuditInverse`
@@ -453,10 +455,19 @@ theme and links fixes to issues, and the MCP read side comes with R4-3.
   `resolutions: true`, then `FactSupersede::Judge`), a `FactResolution` with source `pass` on `resolves`. The links
   and the stamp of one fix (`consolidation_facts.resolutions_checked_at`) are one short transaction that re-reads both
   facts. Because a pass asks both tasks, its job takes the cloud slot when either chain is cloud.
+- **Summaries** (R4-3a): `KnowledgeConsolidation::Summarizer`, the pass's step 4: one `:consolidation` call per label
+  on `SUMMARY_MIN_FACTS` (5) facts of an entity past `TopicLabels::Outline::OUTLINE_MIN_FACTS` (20). The labeller and the
+  summarizer ask through `KnowledgeConsolidation.ask`.
+- **Retrieval by topic** (R4-3a, [topic labels on read](mcp_tools.md#topic-labels-on-read)): `TopicLabels::Filter` maps
+  the `topics` parameter onto the vocabulary; `EntitiesFetchService::Topics` applies it to `get_entities`, with
+  `TopicLabels::Outline`; `SearchFilter` applies `topics`, `kinds` and `subtree_entity_id` inside every search channel,
+  and `GraphSearch::Topics` lists with no query; `GraphSearch::TopicList` is the label lookup, on the labels' cached
+  vectors; `TopicLabels::ProjectMap` counts a project's labels for `get_context`; `FactResolutions::Reader` loads the
+  kinds and links of a list of facts in three queries. None checks `knowledge_consolidation_enabled`, and none writes.
 - **Pairing** (R4-2): `TopicLabels::Pairing` answers whether two facts may be compared (a shared own theme that isn't
   too common in the source fact's project, or within 0.10; `pairs?`), one grouped count per project and instance.
   `KnowledgeConsolidation::Kinds` reads a fact's kind: experience first, then a stated link, then the pass's answer
-  while the text is the same. Both only with `knowledge_consolidation_enabled` on, which their callers check.
+  while the text is the same. For pairing, both only with `knowledge_consolidation_enabled` on, which the callers check.
 - **The count** (R4-1b): `TopicLabelCount`, the pass's last step, writes each label's uses, holders, projects and
   `own_project_ids` with `update_columns` (no audit row, no change set), adopts counting themes at
   `ADOPT_USES`/`ADOPT_HOLDERS`/`ADOPT_PROJECTS` (10/3/2) unless the anonymizer's dictionary masks them in an own
