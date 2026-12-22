@@ -58,6 +58,7 @@ RSpec.describe "Projects › Imports (graph_mem-sql)", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(html.at_css("[data-testid='sql-import-summary-memory_observations'] td").text).to eq("1")
+      expect(html.at_css("[data-testid='sql-import-summary-topic_assignments']")).to be_nil
       expect(html.at_css("[data-testid='sql-import-matches']").text).to include("Widget One: Component, matched by alias: SynthWidget")
       expect(html.at_css("[data-testid='sql-import-skipped-links']").text).to include("depends_on -> (missing) SynthOutside")
       expect(html.at_css("[data-testid='sql-import-backup'] a")["href"]).to eq(system_backups_path)
@@ -107,6 +108,39 @@ RSpec.describe "Projects › Imports (graph_mem-sql)", type: :request do
       expect(html.at_css("[data-testid='sql-import-dropped-links']").text).to include(note, reason)
       expect(html.css("[data-testid='sql-import-row']").map(&:text)).to include(include("link dropped", reason))
       expect(MemoryObservation.find_by!(content: "SynthWidget used the old renderer.")).to have_attributes(status: "obsolete", outdated_by_id: nil)
+    end
+
+    it "names the label and link tables and their actions, on the preview and the report, only when the run counted some" do
+      fact = fs_observe!(widget, "SynthWidget renders tiles.")
+      issue = fs_observe!(widget, "SynthWidget renders no tiles.")
+      kc_assign!(fact, "tile layout", source: "operator")
+      kc_assign!(issue, "tile layout", source: "pass")
+      kc_assign!(widget, "rendering", source: "pass")
+      FactResolution.create!(issue_observation: issue, fix_observation: fact, source: "agent")
+      script = sql_export(project)
+      TopicAssignment.delete_all
+      FactResolution.delete_all
+      kc_assign!(fact, "tile layout", source: "pass")
+      ConsolidationFact.create!(memory_observation: issue, content_sha: "0" * 64, classified_at: Time.current)
+
+      upload(script)
+      session_id = session_id_from_redirect
+      get projects_import_path(session_id)
+
+      summary = html.at_css("[data-testid='sql-import-summary']")
+      expect(summary.css("th[scope=row]").map(&:text)).to eq([ "Entities", "Observations", "Relations", "Label assignments", "Fixed-by links" ])
+      columns = summary.css("th[scope=col]").map(&:text)
+      expect(columns).to eq([ "Table", "new", "claimed", "updated", "replaced", "unchanged", "kept local", "skipped", "skipped (the pass here answered)" ])
+      counted = summary.css("[data-testid='sql-import-summary-topic_assignments'] td").map(&:text)
+      expect(columns.drop(1).zip(counted).to_h.reject { |_, count| count == "0" }).to eq("new" => "1", "replaced" => "1", "skipped (the pass here answered)" => "1")
+      expect(html.css("[data-testid='sql-import-row']").map(&:text)).to contain_exactly(include("Label assignments", "replaced", "tile layout, operator over pass", "source"))
+
+      post execute_projects_import_path(session_id)
+      follow_redirect!
+
+      expect(html.at_css("[data-testid='sql-import-summary-fact_resolutions'] td").text).to eq("1")
+      get projects_imports_path
+      expect(html.at_css("[data-testid^='import-row-']").text).to include("2 new, 1 updated, 0 kept local")
     end
 
     it "refuses a file the validator rejects, with its reason, writing and keeping nothing" do

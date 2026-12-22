@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Topic labels and "fixed by" links travel in exports and imports** (Dream State R4-1c, [plan](docs/plans/knowledge-consolidation-plan.md)): graph_mem-sql format v3. A transfer used to leave behind the labels the operator and the agents gave, and the pass's labels of a project the target doesn't label. No migration, no setting, and no MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged).
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. No migration, nothing to run.
+- graph_mem-sql: exports are now v3, and **a v3 script needs this version on the target**: upgrade the target machine first, since an older graph_mem refuses it ("graph_mem-sql v3 is not known to this graph_mem (it reads v1, v2)"). v2 scripts (1.97.0 to 1.101.0) still import here as before, with no labels.
+
 ### Added
+- **Format v3 carries topic labels** (`SqlExport::LabelRows`, staging tables `gm_stage_labels` and `gm_stage_label_assignments`): every label on an exported entity or fact, with its origin (`pass`, `operator`, `agent`) and time. A variant travels as its canonical label, an ignored label not at all, and a label given twice once, with its strongest origin. The labelling pass's state and the vocabulary's counts, statuses and decisions stay behind.
+- **The import maps them onto the vocabulary here** (`v3/06_labels.sql`), by key and group, through variants. An unknown theme is added as a `counting` label; an unknown aspect, a label ignored here, and a pass label on a fact or an entity the pass here has already answered are skipped, each counted with its reason. On a label that sits here already the stronger origin keeps it (operator, agent, pass): a replaced row is listed with both origins and has a `delete` and a `create` audit row. For a script with labels, the vocabulary's seed is written and the label keys recomputed before the merge; a [hand run](docs/data_exchange.md#hand-runs) skips both steps.
+- **"Fixed by" links** (`fact_resolutions`, staging table `gm_stage_fact_resolutions`) travel when both facts are in the export, and merge by the same rule.
+- **Guards** for the staged labels, assignments and links: group, form, key and origin, keys that name no staged row, a link from a fact to itself, a `created_at` more than a day ahead.
+- **Projects › Imports** names the new tables ("Topic labels", "Label assignments", "Fixed-by links") and their actions in the preview and the report when the script carries some; the script's `counts:` line gains `labels`, `label_assignments` and `fact_resolutions`.
 - **`bin/parallel_specs`** runs the whole suite in parallel parts, each `rspec` process with its own test database: about 3 minutes instead of 8 on 16 cores. It exits 1 when a part fails, drops its databases at the end, and balances the parts by the times of the last run. CI still runs `bundle exec rspec`. See [docs/development.md](docs/development.md#the-suite-in-parallel-parts).
+
+### Changed
+- A new graph_mem-sql format version now also comes when a script starts carrying another table; `max_schema` moves in every version that still imports (v2 and v3), and `template_spec` checks both, with a digest of the released v1 and v2 files.
+- `SqlImport::Validator` reads staging table names with underscores; a table must still be one of the script's own format version.
+
+### Documentation
+- [docs/data_exchange.md](docs/data_exchange.md) (format v3: what travels, the staging tables, the merge rules, the guards, the record, versions, hand runs, known limits), [docs/architecture.md](docs/architecture.md), [docs/guides/ui-guide.md](docs/guides/ui-guide.md) and [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## [1.101.0] - 2026-12-21
 

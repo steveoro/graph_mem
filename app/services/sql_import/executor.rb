@@ -8,10 +8,12 @@ module SqlImport
   # ProjectMembership.with_membership_lock, after asking a running compaction to pause. The template's
   # START TRANSACTION, COMMIT and GET_LOCK are a hand run's; here the lock is the app's own and the
   # script's lock guard reads it from @gm_lock. Between the staging INSERTs and the merge the staged
-  # relation types are canonicalized with this machine's mappings (SqlExport::Template.relation_type).
-  # The script stamps membership and checks it itself, and nothing here embeds: new and changed rows
-  # keep embedded_at NULL for the backfill. A dry run is the same run, rolled back. The session's
-  # sql_mode, time zone and character set are put back, and the gm_ tables dropped, on every exit.
+  # relation types are canonicalized with this machine's mappings (SqlExport::Template.relation_type) and,
+  # when the script stages topic labels (format v3), the vocabulary's seed is written and the labels' keys
+  # recomputed (#prepare_labels!). The script stamps membership and checks it itself, and nothing here
+  # embeds: new and changed rows keep embedded_at NULL for the backfill. A dry run is the same run, rolled
+  # back. The session's sql_mode, time zone and character set are put back, and the gm_ tables dropped, on
+  # every exit.
   #
   #   result = SqlImport::Executor.call(SqlImport::Validator.validate_file(path), dry_run: true)
   #   result.summary  # => [{ "table" => "memory_entities", "action" => "new", "rows" => 6 }, ...]
@@ -47,7 +49,8 @@ module SqlImport
     # @!attribute operation_id [String] the operation_progresses row of the run (rolled back on a dry run)
     # @!attribute summary [Array<Hash>] "table", "action", "rows" per table and action
     # @!attribute affected [Array<Hash>] "table", "action", "id", "project", "entity", "detail", "changed"
-    #   (a Hash of {field => {from, to}}, or {"reason"} for a skipped link; nil for a new row)
+    #   (a Hash of {field => {from, to}}, or {"reason"} for a skipped link; nil for a new row). New and
+    #   skipped label assignments and "fixed by" links are in the summary only
     # @!attribute dry_run [Boolean]
     Result = Data.define(:operation_id, :summary, :affected, :dry_run)
 
@@ -106,6 +109,7 @@ module SqlImport
       execute_all(@template.statements(:guards))
       refuse_ended_part_of!
       canonicalize_relation_types!
+      prepare_labels!
       summary, affected = execute_all(@template.statements(:merge)).last(2)
       affected = affected.to_a.map { |row| row.merge("changed" => row["changed"] && JSON.parse(row["changed"])) }
       Result.new(operation_id: operation_id, summary: summary.to_a, affected: affected, dry_run: dry_run)
@@ -147,6 +151,24 @@ module SqlImport
 
         @connection.execute("UPDATE IGNORE gm_stage_relations SET relation_type = #{@connection.quote(target)} " \
                             "WHERE BINARY relation_type = BINARY #{@connection.quote(stored)}")
+      end
+    end
+
+    # What SQL can't do for the staged labels (format v3): the vocabulary's seed, so that a target whose
+    # labelling pass never ran knows the aspects, and each label's key as TopicLabel sets it (the guards
+    # let a wrong last word through). In the run's transaction, so a dry run rolls both back.
+    def prepare_labels!
+      return unless @template.columns("gm_stage_labels")
+
+      labels = @connection.select_rows("SELECT sk, label, label_key FROM gm_stage_labels")
+      return if labels.empty?
+
+      TopicLabelSeed.ensure!
+      labels.each do |sk, label, key|
+        target = TopicLabel.key_for(label)
+        next if target == key
+
+        @connection.execute(TopicLabel.sanitize_sql([ "UPDATE gm_stage_labels SET label_key = ? WHERE sk = ?", target, sk ]))
       end
     end
 

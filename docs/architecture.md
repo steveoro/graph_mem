@@ -227,9 +227,9 @@ Knowledge entities and fresh paths (Dream State R3-1). The source files are the 
 
 graph_mem-sql is the export and import format (it replaced the JSON export and upload in 1.94.0): one self-contained SQL script that syncs a project between machines. The format, the merge rules and the operator recipe are in [data_exchange.md](data_exchange.md); this is where the parts live.
 
-- **Export.** `SqlExport::Scope` (root ids to entity, observation and relation sets plus the references across the boundary; it reuses `ProjectMembership.member_ids`) feeds `SqlExport::Writer`, which streams the header, the template's fixed part and the staging `INSERT`s (values through `connection.quote`). `ExportJob` calls it (one progress step per staging table; it writes no other format), `graph_mem:export_sql` and `GET /data_exchange/export` call it directly.
-- **The template.** The fixed sections are the numbered files in `lib/graph_mem/sql_exchange/v1/` (preamble and staging tables, guards, entities, observations, relations, checks, record, report). `SqlExport::Template` renders them, holds the pinned `sql_mode`, the staging columns and `MAX_SCHEMA`, and splits them with `GraphMem::SqlStatements` (the DELIMITER-aware splitter `ScanProfile::StructureLoader` also uses). A migration that touches the three graph tables adds a version directory.
-- **Import.** `SqlImport::Validator` refuses any file that is not this app's template around literal-only staging `INSERT`s. `SqlImport::Executor` runs the statements on one connection inside `ProjectMembership.with_membership_lock` and an `ActiveRecord::Base.transaction` (a dry run raises `ActiveRecord::Rollback`), after `CompactionValve.request_pause_if_running!`, and canonicalizes the staged relation types with the target's mappings (`SqlExport::Template.relation_type`) before the merge; it never embeds. `SqlImport::Flow` is the in-app path (upload, validate, dry run, preview, execute, `finish`), shared by Projects › Imports (`ImportFlow` detects a script by its first line) and `graph_mem:import_sql`.
+- **Export.** `SqlExport::Scope` (root ids to entity, observation and relation sets plus the references across the boundary; it reuses `ProjectMembership.member_ids`) feeds `SqlExport::Writer` (with `SqlExport::LabelRows` for the topic labels and "fixed by" links, format v3), which streams the header, the template's fixed part and the staging `INSERT`s (values through `connection.quote`). `ExportJob` calls it (one progress step per staging table; it writes no other format), `graph_mem:export_sql` and `GET /data_exchange/export` call it directly.
+- **The template.** The fixed sections are the numbered files in `lib/graph_mem/sql_exchange/v<N>/`, v3 being the one written (preamble and staging tables, guards, entities, observations, relations, labels, checks, record, report). `SqlExport::Template` renders them, holds the pinned `sql_mode`, the staging columns and `MAX_SCHEMA`, and splits them with `GraphMem::SqlStatements` (the DELIMITER-aware splitter `ScanProfile::StructureLoader` also uses). A migration that touches the three graph tables adds a version directory, and so does carrying another table; a released version's files never change.
+- **Import.** `SqlImport::Validator` refuses any file that is not this app's template around literal-only staging `INSERT`s. `SqlImport::Executor` runs the statements on one connection inside `ProjectMembership.with_membership_lock` and an `ActiveRecord::Base.transaction` (a dry run raises `ActiveRecord::Rollback`), after `CompactionValve.request_pause_if_running!`, and canonicalizes the staged relation types with the target's mappings (`SqlExport::Template.relation_type`) before the merge, as it writes the topic vocabulary's seed and recomputes the staged label keys for a script with labels; it never embeds. `SqlImport::Flow` is the in-app path (upload, validate, dry run, preview, execute, `finish`), shared by Projects › Imports (`ImportFlow` detects a script by its first line) and `graph_mem:import_sql`.
 - **Follow-up.** `SqlImportFollowUpJob` runs `SqlImport::FollowUp` after the commit: embedding backfill, trust scores (`ObservationTrustRecompute`), keyword paths and fact supersede, review rows (`SqlImport::ReviewSeeds`: entity merges, reworded duplicates), the contradiction hook (`SqlImport::FollowUp.contradiction_entity_ids`, read by `StaleMemoryScanner`), then compaction or, with full maintenance chosen, `ScheduledRunJob.start!(trigger: "sql_import")`. `SqlImport::Touched` reads the rows the import wrote from its `import` operation row.
 - **Record.** Every run writes `audit_logs` rows (actor `sql_import`) and one completed `import` `OperationProgress` row in the same transaction; no `ChangeSet`, so there is no one-click undo.
 - **`ObservationTrustRecompute`** is the one bulk trust-score recompute: the headless JSON import (`ImportExecutionStrategy`), the SQL import's follow-up and the `MemoryRelation` hook call it instead of each keeping a copy. It writes with `update_column`, so `updated_at` stays the content timestamp the import's newer-wins rule compares.
@@ -424,14 +424,15 @@ one). One row per (from, to, type), active or ended; no default scope.
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
-## Topic labels and knowledge consolidation (Dream State R4-1a, R4-1b)
+## Topic labels and knowledge consolidation (Dream State R4-1a to R4-1c)
 
 Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
-[dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row, an export or an MCP
-payload yet: R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, and the MCP read
-side comes with R4-3.
+[dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row or an MCP payload
+yet: R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
+exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), and the MCP read side comes
+with R4-3.
 
-- **Tables** (outside the graph tables, so no graph_mem-sql format change): `topic_labels` (the vocabulary:
+- **Tables** (outside the graph tables): `topic_labels` (the vocabulary:
   `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
   `topic_assignments` (one label on one fact or one entity, `source` `pass`, `agent` or `operator`),
   `consolidation_facts` and `consolidation_entities` (the pass's state: kind, content digest, attempts), and

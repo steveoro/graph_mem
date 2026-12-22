@@ -15,9 +15,9 @@ module SqlImport
   # break, an executable comment (/*! /*M!) or a comment of any kind outside a string is refused.
   #
   #   script = SqlImport::Validator.validate_file("tmp/exports/synth_prj.sql")
-  #   script.version         # => 2
+  #   script.version         # => 3
   #   script.header["roots"] # => "SynthPrj (Project)"
-  #   script.data_statements # => ["INSERT INTO gm_stage_meta (k, v) VALUES\n('format', '2'),...", ...]
+  #   script.data_statements # => ["INSERT INTO gm_stage_meta (k, v) VALUES\n('format', '3'),...", ...]
   class Validator
     # Refused before reading (a constant, not a setting).
     MAX_BYTES = 50 * 1024 * 1024
@@ -116,7 +116,7 @@ module SqlImport
       statements = []
       until scanner.eos?
         start = scanner.pos
-        table = scanner.scan(/INSERT INTO (gm_stage_[a-z]+) \(/) && scanner[1]
+        table = scanner.scan(/INSERT INTO (gm_stage_[a-z_]+) \(/) && scanner[1]
         columns = table && template.columns(table)
         refuse(scanner, "an INSERT INTO a staging table") unless columns
         refuse(scanner, "the column list of #{table}") unless scanner.skip("#{columns.join(', ')}) VALUES\n")

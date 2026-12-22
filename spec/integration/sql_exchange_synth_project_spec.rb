@@ -231,7 +231,7 @@ RSpec.describe "graph_mem-sql: restore an older export over an edited graph" do
       expected_app = graph_by_names(@app)
       expected_lib = graph_by_names(@lib)
       script = sql_export(@app)
-      expect(script).to include("-- roots: SynthApp (Project)\n", "-- counts: entities=4 observations=3 relations=3 refs=0\n")
+      expect(script).to include("-- roots: SynthApp (Project)\n", "-- counts: entities=4 observations=3 relations=3 refs=0 labels=0 label_assignments=0 fact_resolutions=0\n")
       sql_delete_tree!(@app)
       sql_delete_tree!(@lib)
 
@@ -275,7 +275,7 @@ RSpec.describe "graph_mem-sql: restore an older export over an edited graph" do
 
       script = sql_export(@lib)
 
-      expect(script).to include("-- roots: SynthLib (Gem)\n", "-- counts: entities=2 observations=2 relations=2 refs=1\n")
+      expect(script).to include("-- roots: SynthLib (Gem)\n", "-- counts: entities=2 observations=2 relations=2 refs=1 labels=0 label_assignments=0 fact_resolutions=0\n")
       expect(script).to match(/INSERT INTO gm_stage_refs \(sk, project_name, name, entity_type\) VALUES\n\(3, NULL, 'SynthApp', 'Project'\);/)
       expect(script).not_to include("SynthWidget", "SynthApp uses SynthLib")
     end

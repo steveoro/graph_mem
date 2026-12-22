@@ -5,7 +5,8 @@ module SqlImport
   # affected list the script records in details["affected"] (kept_local and skipped_link entries
   # changed nothing and are left out). The script caps that list at 5,000 entries; past the cap the
   # rows come from the run's audit rows (reason "sql_import:<operation id>"), which name every row it
-  # created or updated.
+  # created or updated. The labels and "fixed by" links it wrote (format v3) aren't among them: no
+  # follow-up step reads them.
   #
   #   touched = SqlImport::Touched.for(operation)
   #   touched.entity_ids        # => [ 12, 14 ] the entities written, the owners of the facts written and the ends of the edges written
@@ -73,7 +74,7 @@ module SqlImport
     # operation row; the created_at bound lets the query use its index).
     def from_audit_log
       AuditLog.where(actor: "sql_import", reason: "sql_import:#{@operation.operation_id}")
-              .where(created_at: (@operation.created_at - 1.day)..)
+              .where(created_at: (@operation.created_at - 1.day).., auditable_type: MODELS.values)
               .pluck(:auditable_type, :auditable_id, :action, :changed_fields)
               .map { |model, id, action, fields| [ model, id, action, action == "update" ? fields.to_h.keys : [] ] }
     end
