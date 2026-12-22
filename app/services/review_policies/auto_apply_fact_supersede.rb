@@ -21,6 +21,7 @@ module ReviewPolicies
     def eligible
       threshold = AppSettings.review_number(:auto_apply_fact_supersede_min_confidence)
       facts = {}
+      pairing = TopicLabels::Pairing.build
       ids = MaintenanceReportRow.active.where(kind: KIND, confidence: threshold..).select do |row|
         payload = row.effective_payload
         next false unless confident_unguarded_scoped?(payload, threshold)
@@ -28,6 +29,8 @@ module ReviewPolicies
         next false if payload["origin"] == FactSupersede::ContradictionFallback::ORIGIN
         # Never a pair the keyword paths call unrelated (1.80.0), even with no_shared_subject off.
         next false if AppSettings.fact_keywords_enabled? && SubjectCheck.status(row) == :dismiss
+        # Nor one whose facts share no theme (R4-2).
+        next false if ThemeCheck.status(row, pairing: pairing) == :dismiss
 
         fact_id = payload["fact_observation_id"].to_i
         facts.fetch(fact_id) { facts[fact_id] = MemoryObservation.find_by(id: fact_id)&.operator_confirmed_fact? || false }
