@@ -22,6 +22,9 @@ class GraphWriteTool < ApplicationTool
     "Aspects: #{TopicLabelSeed::ASPECTS.join(', ')}. Any other name is a theme: prefer one `get_context` lists; `search` with " \
     "`list_topics: true` finds others. Near forms are stored as the existing label (`topics_mapped`); dropped ones are listed in " \
     "`topics_dropped`, and the fact is written anyway."
+  FIXES_DESCRIPTION = "create_observation only. Up to #{FactResolutions::AgentLink::MAX_FIXES} ids of the facts this one resolves, when it " \
+    "reports the fix of a stored issue: the same project's or global ones, still active. They then read as fixed by it; a wrong id refuses " \
+    "the whole call."
 
   description "Persist a durable lesson. Call when the user corrects you or states a preference, when you learn " \
     "where something lives, or when a fix or procedure is verified. Write each observation as one general, " \
@@ -71,6 +74,7 @@ class GraphWriteTool < ApplicationTool
       tags: { type: "array", items: { type: "string" } },
       perspective: { type: "string", enum: MemoryObservation::PERSPECTIVES },
       topics: { type: "array", items: { type: "string" }, description: TOPICS_DESCRIPTION },
+      fixes: { type: "array", items: { type: "integer" }, description: FIXES_DESCRIPTION },
       weight: { type: "number", minimum: 0, description: "create_relation only." },
       properties: { type: "object", description: "create_relation only." }
     }
@@ -94,7 +98,7 @@ class GraphWriteTool < ApplicationTool
       properties: {
         entity_id: operation_properties[:entity_id],
         text_content: operation_properties[:text_content]
-      }.merge(operation_properties.slice(:source, :confidence, :valid_from, :valid_until, :tags, :perspective, :topics))
+      }.merge(operation_properties.slice(:source, :confidence, :valid_from, :valid_until, :tags, :perspective, :topics, :fixes))
     }
     schema[:properties][:relations][:items] = {
       type: "object",

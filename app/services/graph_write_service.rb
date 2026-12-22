@@ -83,7 +83,7 @@ class GraphWriteService
 
   def write_batch
     GraphMutationBatch.validate_operations!(@operations, allowed_types: TYPES, tool_name: "graph_write")
-    prepare_topics
+    prepare_topics_and_fixes
     semantic = skip_mode? ? semantic_candidates : semantic_duplicate_response
     return semantic if semantic.is_a?(Hash) && semantic[:status] == "possible_duplicate"
 
@@ -105,7 +105,7 @@ class GraphWriteService
           additional_counts.each { |key, count| counts[key] += count }
           results << GraphMutationBatch.result(operation, payload)
         end
-        add_topics!(results)
+        add_topics_and_fixes!(results)
       end
     end
 
@@ -157,47 +157,49 @@ class GraphWriteService
     add_next_move(result, moves.to_a)
   end
 
-  # `topics` of the facts written (Dream State R4-3b): checked, and their vectors made, before the
-  # membership lock; nil when no operation gives them, and nothing is read.
-  def prepare_topics
+  # `topics` and `fixes` of the facts written (Dream State R4-3b): checked, and the topics' vectors
+  # made, before the membership lock; nil each when no operation gives them, and nothing is read.
+  def prepare_topics_and_fixes
     @topics = TopicLabels::AgentWrite.prepare(@operations)
+    @fixes = FactResolutions::AgentLink.prepare(@operations)
   end
 
-  # The call's one transaction. A fact's labels touch rows that the idle count and passes write too,
-  # and MariaDB refuses the write of a row changed since the transaction began (TransientDbError): a
-  # call with `topics` then runs again and sees the change. Any other call runs once.
+  # The call's one transaction. A fact's labels and links touch rows that others write too (the idle
+  # count updates every label), and MariaDB refuses the write of a row changed since the transaction
+  # began (TransientDbError): a call with `topics` or `fixes` then runs again and sees the change.
+  # Any other call runs once.
   def write_transaction(&)
-    return ActiveRecord::Base.transaction(&) unless @topics
+    return ActiveRecord::Base.transaction(&) unless @topics || @fixes
 
     TransientDbError.with_fresh_transaction do
-      @topics.restart!
+      @topics&.restart!
       ActiveRecord::Base.transaction(&)
     end
   rescue ActiveRecord::StatementInvalid => e
-    raise unless @topics && TransientDbError.busy?(e)
+    raise unless (@topics || @fixes) && TransientDbError.busy?(e)
 
     raise McpGraphMemErrors::OperationFailed.new(
-      "Another write changed the same topic labels at the same time; nothing was written.",
+      "Another write changed the same labels or facts at the same time; nothing was written.",
       category: "concurrency", retriable: true, code: "concurrent_write", next_move: "Retry the same `graph_write` shortly."
     )
   end
 
   # In the transaction, after every operation: a relation of the same call may have put the fact's
-  # entity in a project. The answer joins each fact's result.
+  # entity in a project. Their answers join each fact's result.
   #
   # @param results [Array<Hash>] the call's results (GraphMutationBatch.result)
-  def add_topics!(results)
-    return unless @topics
+  def add_topics_and_fixes!(results)
+    return unless @topics || @fixes
 
     operations = @operations.index_by { |operation| operation[:index] }
     results.each do |entry|
       next unless entry[:type] == "create_observation"
 
       GraphMutationBatch.execute(operations.fetch(entry[:index])) do |attributes|
-        next if attributes[:topics].blank?
+        next if attributes[:topics].blank? && attributes[:fixes].blank?
 
         fact = MemoryObservation.includes(:memory_entity).find(entry[:result][:observation_id])
-        entry[:result].merge!(@topics.label!(fact, attributes[:topics]))
+        entry[:result].merge!(@fixes&.link!(fact, attributes[:fixes]).to_h, @topics&.label!(fact, attributes[:topics]).to_h)
       end
     end
   end
@@ -206,7 +208,7 @@ class GraphWriteService
   # @param moves [Array<String>] what the call already has to say
   # @return [Hash] the result, its `next_move` set when there is anything to say (else the tool's own hint stays)
   def add_next_move(result, moves = [])
-    moves += [ @topics&.next_move ].compact
+    moves += [ @topics&.next_move, @fixes&.next_move ].compact
     result[:next_move] = moves.join(" ") if moves.any?
     result
   end
@@ -246,7 +248,7 @@ class GraphWriteService
   end
 
   def write_one
-    prepare_topics
+    prepare_topics_and_fixes
     duplicate = semantic_duplicate_response
     return duplicate if duplicate
 
@@ -257,7 +259,7 @@ class GraphWriteService
 
       write_transaction do
         payload = dispatch(operation[:type], operation[:attributes])
-        add_topics!([ GraphMutationBatch.result(operation, payload) ])
+        add_topics_and_fixes!([ GraphMutationBatch.result(operation, payload) ])
         add_next_move(payload)
       end
     end

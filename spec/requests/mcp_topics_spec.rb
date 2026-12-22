@@ -5,7 +5,7 @@ require "json-schema"
 
 # Dream State R4-3a and R4-3b (docs/plans/knowledge-consolidation-plan.md item 5) over HTTP, on the three profiles:
 # retrieval by topic, the label lookup, the answers against the output schemas, what an unlabelled graph still answers,
-# and an agent's labels on the facts it writes.
+# and an agent's labels and fixes on the facts it writes.
 RSpec.describe "MCP retrieval by topic", type: :request do
   let(:paths) { %w[/mcp /mcp/readonly /mcp/maintenance] }
   let(:synth_app) { fs_project!("SynthApp") }
@@ -120,7 +120,7 @@ RSpec.describe "MCP retrieval by topic", type: :request do
         tool = rpc(path, "tools/list", {}, session: session(path))["tools"].find { |row| row["name"] == "graph_write" }
         [ path, tool && %w[operations observations].map { |key| tool.dig("inputSchema", "properties", key, "items", "properties").keys & %w[topics fixes] } ]
       end
-      expect(offered).to eq("/mcp" => [ %w[topics], %w[topics] ], "/mcp/readonly" => nil, "/mcp/maintenance" => [ %w[topics], %w[topics] ])
+      expect(offered).to eq("/mcp" => [ %w[topics fixes] ] * 2, "/mcp/readonly" => nil, "/mcp/maintenance" => [ %w[topics fixes] ] * 2)
     end
 
     it "maps an aspect, a seed's plural and a near form, drops an entity's name, and the fact is found by its label", :with_test_embeddings do
@@ -146,6 +146,24 @@ RSpec.describe "MCP retrieval by topic", type: :request do
         expect(read.pluck("observation_id")).to include(written["observation_id"]).and exclude(near["observation_id"])
       end
       expect(TopicLabel.where(source: "agent")).to be_empty
+    end
+
+    it "links a fix to the issue it resolves, reads it back, and refuses a wrong id with nothing written" do
+      booking = fs_member!(synth_app, "SynthBooking")
+      issue = fs_observe!(booking, "The SynthBooking clash check ignores the assessor.")
+
+      %w[/mcp /mcp/maintenance].each do |path|
+        FactResolution.delete_all
+        written = write_fact(path, "The SynthBooking clash check now tests the assessor (#{path}).", fixes: [ issue.id ])
+        expect(written).to include("fixes_linked" => [ issue.id ])
+        expect(FactResolution.sole).to have_attributes(issue_observation_id: issue.id, fix_observation_id: written["observation_id"], source: "agent")
+        read = call_tool(path, "get_entities", { entity_ids: [ booking.id ] })["entities"].sole["observations"].sole
+        expect(read["fixed_by"].to_s).to include(written["observation_id"].to_s)
+
+        answer = call_tool(path, "graph_write", { operations: [ { type: "create_observation", entity_id: hub.id, text_content: "Synthetic fix.", fixes: [ 0 ] } ] })
+        expect(answer).to include("category" => "validation", "retriable" => false, "message" => match(/0 \(no such fact\)/), "next_move" => match(/\ANothing was written/))
+      end
+      expect(hub.memory_observations.count).to eq(2)
     end
 
     it "refuses topics of a wrong type with a validation error, and writes nothing" do

@@ -1421,6 +1421,13 @@
                     },
                     "description": "create_observation only. Up to 2 aspects and 3 themes. Aspects: architecture, implementation, testing, deployment, convention, data model, security, performance, configuration, documentation, release, ci, dependency, monitoring, user interface, api. Any other name is a theme: prefer one `get_context` lists; `search` with `list_topics: true` finds others. Near forms are stored as the existing label (`topics_mapped`); dropped ones are listed in `topics_dropped`, and the fact is written anyway."
                   },
+                  "fixes": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "description": "create_observation only. Up to 5 ids of the facts this one resolves, when it reports the fix of a stored issue: the same project's or global ones, still active. They then read as fixed by it; a wrong id refuses the whole call."
+                  },
                   "weight": {
                     "type": "number",
                     "minimum": 0,
@@ -1558,6 +1565,13 @@
                       "type": "string"
                     },
                     "description": "create_observation only. Up to 2 aspects and 3 themes. Aspects: architecture, implementation, testing, deployment, convention, data model, security, performance, configuration, documentation, release, ci, dependency, monitoring, user interface, api. Any other name is a theme: prefer one `get_context` lists; `search` with `list_topics: true` finds others. Near forms are stored as the existing label (`topics_mapped`); dropped ones are listed in `topics_dropped`, and the fact is written anyway."
+                  },
+                  "fixes": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "description": "create_observation only. Up to 5 ids of the facts this one resolves, when it reports the fix of a stored issue: the same project's or global ones, still active. They then read as fixed by it; a wrong id refuses the whole call."
                   }
                 }
               },
