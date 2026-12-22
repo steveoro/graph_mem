@@ -48,7 +48,7 @@ RSpec.describe "graph_mem-sql v2: the relation lifecycle" do
 
   it "carries the status, the end, the validity and the replacement link, and a second run changes nothing" do
     expected = lifecycle_of("SynthApp")
-    expect(script.lines.first).to eq("-- graph_mem-sql v2\n")
+    expect(script.lines.first).to eq("-- graph_mem-sql v#{SqlExport::Template::CURRENT_VERSION}\n")
     fresh_target!
 
     result = sql_import(script)

@@ -1,10 +1,14 @@
 -- Guards: each one stops the script before anything is written (SIGNAL rolls the transaction back).
 -- After the structure, the staged values: this path skips the validations of the models, so a value that
--- MemoryEntity, MemoryObservation or MemoryRelation would refuse is refused here, the message naming the
--- field and the row (blank as Rails reads it: empty or only whitespace, Unicode spaces included), tags or
--- properties that are not JSON at all included (the merge would otherwise fail in JSON_EXTRACT, naming no row).
--- The lifecycle links are mapped by the merge and checked after it (06). Last, a created_at or updated_at
--- more than a day ahead of the clock here is refused.
+-- MemoryEntity, MemoryObservation, MemoryRelation, TopicLabel, TopicAssignment or FactResolution would
+-- refuse is refused here, the message naming the field and the row (blank as Rails reads it: empty or only
+-- whitespace, Unicode spaces included), tags or properties that are not JSON at all included (the merge would
+-- otherwise fail in JSON_EXTRACT, naming no row). The lifecycle links are mapped by the merge and checked after
+-- it (07). Last, a created_at or updated_at more than a day ahead of the clock here is refused.
+-- Before them, the staged labels are trimmed and squeezed: the guards measure that form (as TopicLabel.clean
+-- does) and the merge writes it.
+UPDATE gm_stage_labels SET label = TRIM(REGEXP_REPLACE(label,
+  '[[:space:]\\x{85}\\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}]+', ' '));
 DELIMITER //
 BEGIN NOT ATOMIC
   DECLARE here VARCHAR(255) DEFAULT NULL;
@@ -92,6 +96,52 @@ BEGIN NOT ATOMIC
                       LEFT JOIN gm_stage_entities te ON te.sk = r.to_sk LEFT JOIN gm_stage_refs tr ON tr.sk = r.to_sk) v
                     WHERE problem IS NOT NULL ORDER BY sk LIMIT 1), 512);
   END IF;
+  -- TopicLabel: label_group one of GROUPS, the form rules (1-40 characters with a letter and no | , or ;), and
+  -- a key that is its label's: lowercase with "_" and "-" dropped, as FactKeywords::LlmWords.key makes it. Its
+  -- last word isn't compared, since the key has it in the singular, which SQL can't compute.
+  IF msg IS NULL THEN
+    SET msg = LEFT((SELECT CONCAT('graph_mem-sql: topic_labels.', problem, ' (staged label ', sk, ')') FROM (
+                      SELECT sk, CASE WHEN BINARY label_group NOT IN ('aspect', 'theme')
+                                        THEN CONCAT('label_group "', label_group, '" of "', label, '" is not aspect or theme')
+                                      WHEN CHAR_LENGTH(label) NOT BETWEEN 1 AND 40 OR label NOT REGEXP '\\p{L}' OR label REGEXP '[|,;]'
+                                        THEN CONCAT('label "', label, '" is not 1-40 characters with a letter and no | , or ;')
+                                      WHEN label_key = '' OR BINARY REGEXP_REPLACE(label_key, '[^ ]*$', '')
+                                             <> BINARY REGEXP_REPLACE(REPLACE(REPLACE(LOWER(label), '_', ''), '-', ''), '[^ ]*$', '')
+                                        THEN CONCAT('key "', label_key, '" is not the key of "', label, '"')
+                                 END AS problem
+                      FROM gm_stage_labels) v
+                    WHERE problem IS NOT NULL ORDER BY sk LIMIT 1), 512);
+  END IF;
+  -- TopicAssignment: a staged label, exactly one of a staged entity (not a reference) and a staged
+  -- observation, source one of SOURCES. FactResolution: two staged observations, not the same one, and source.
+  IF msg IS NULL THEN
+    SET msg = LEFT((SELECT CONCAT('graph_mem-sql: topic_assignments.', problem, ' (staged label assignment ', n, IF(label IS NULL, '', CONCAT(' of "', label, '"')), ')') FROM (
+                      SELECT a.n, l.label,
+                             CASE WHEN l.sk IS NULL THEN CONCAT('topic_label_id names ', a.label_sk, ', which is no staged label')
+                                  WHEN a.entity_sk IS NULL AND a.observation_sk IS NULL THEN 'memory_entity_id and memory_observation_id are both missing'
+                                  WHEN a.entity_sk IS NOT NULL AND a.observation_sk IS NOT NULL THEN 'memory_entity_id and memory_observation_id are both set'
+                                  WHEN a.entity_sk IS NOT NULL AND e.sk IS NULL THEN CONCAT('memory_entity_id names ', a.entity_sk, ', which is no staged entity')
+                                  WHEN a.observation_sk IS NOT NULL AND o.sk IS NULL
+                                    THEN CONCAT('memory_observation_id names ', a.observation_sk, ', which is no staged observation')
+                                  WHEN BINARY a.source NOT IN ('pass', 'operator', 'agent') THEN CONCAT('source "', a.source, '" is not pass, operator or agent')
+                             END AS problem
+                      FROM gm_stage_label_assignments a LEFT JOIN gm_stage_labels l ON l.sk = a.label_sk
+                      LEFT JOIN gm_stage_entities e ON e.sk = a.entity_sk LEFT JOIN gm_stage_observations o ON o.sk = a.observation_sk) v
+                    WHERE problem IS NOT NULL ORDER BY n LIMIT 1), 512);
+  END IF;
+  IF msg IS NULL THEN
+    SET msg = LEFT((SELECT CONCAT('graph_mem-sql: fact_resolutions.', problem, ' (staged fact resolution ', n, ')') FROM (
+                      SELECT r.n, CASE WHEN r.issue_observation_sk IS NULL THEN 'issue_observation_id is missing'
+                                       WHEN r.fix_observation_sk IS NULL THEN 'fix_observation_id is missing'
+                                       WHEN i.sk IS NULL THEN CONCAT('issue_observation_id names ', r.issue_observation_sk, ', which is no staged observation')
+                                       WHEN f.sk IS NULL THEN CONCAT('fix_observation_id names ', r.fix_observation_sk, ', which is no staged observation')
+                                       WHEN i.sk = f.sk THEN CONCAT('fix_observation_id names ', f.sk, ', the issue itself')
+                                       WHEN BINARY r.source NOT IN ('pass', 'operator', 'agent') THEN CONCAT('source "', r.source, '" is not pass, operator or agent')
+                                  END AS problem
+                      FROM gm_stage_fact_resolutions r LEFT JOIN gm_stage_observations i ON i.sk = r.issue_observation_sk
+                      LEFT JOIN gm_stage_observations f ON f.sk = r.fix_observation_sk) v
+                    WHERE problem IS NOT NULL ORDER BY n LIMIT 1), 512);
+  END IF;
   -- Timestamps are UTC (as Rails stores them and the writer exports them). One more than a day ahead of
   -- the UTC clock here (the allowance is for clock skew) would win every newer-wins compare until then.
   IF msg IS NULL THEN
@@ -108,7 +158,12 @@ BEGIN NOT ATOMIC
                                  CONCAT('staged relation ', r.sk, ' from "', COALESCE(fe.name, fr.name), '" to "', COALESCE(te.name, tr.name), '"')
                             FROM gm_stage_relations r
                             LEFT JOIN gm_stage_entities fe ON fe.sk = r.from_sk LEFT JOIN gm_stage_refs fr ON fr.sk = r.from_sk
-                            LEFT JOIN gm_stage_entities te ON te.sk = r.to_sk LEFT JOIN gm_stage_refs tr ON tr.sk = r.to_sk) t
+                            LEFT JOIN gm_stage_entities te ON te.sk = r.to_sk LEFT JOIN gm_stage_refs tr ON tr.sk = r.to_sk
+                          UNION ALL
+                          SELECT 4, a.n, 'topic_assignments', a.created_at, NULL, CONCAT('staged label assignment ', a.n, ' of "', l.label, '"')
+                            FROM gm_stage_label_assignments a JOIN gm_stage_labels l ON l.sk = a.label_sk
+                          UNION ALL
+                          SELECT 5, r.n, 'fact_resolutions', r.created_at, NULL, CONCAT('staged fact resolution ', r.n) FROM gm_stage_fact_resolutions r) t
                     WHERE created_at > latest OR updated_at > latest ORDER BY pos, sk LIMIT 1), 512);
   END IF;
   IF msg IS NOT NULL THEN

@@ -2,7 +2,8 @@
 -- parents, a part_of cycle, an entity whose project_id is not the one its part_of parent gives (the
 -- rule ProjectMembership applies; reference_stub edges don't own), an ended part_of (a backstop: the
 -- guards refuse a staged one), an observation whose lifecycle columns disagree, or a written observation
--- that breaks a source-fact rule of MemoryObservation.
+-- that breaks a source-fact rule of MemoryObservation. The labels and links need none: the guards and the merge
+-- (06) leave nothing their tables would refuse.
 INSERT INTO gm_check_ids (id)
   SELECT target_id FROM gm_map_entities WHERE is_ref = 0 AND action = 'new'
   UNION SELECT from_id FROM gm_map_relations WHERE part_of = 1 AND action IN ('new', 'moved')

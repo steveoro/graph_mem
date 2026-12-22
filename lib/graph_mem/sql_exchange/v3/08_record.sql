@@ -3,7 +3,10 @@
 -- {from, to} fields for an update; actor sql_import), and one completed `import` operation_progresses
 -- row whose operation_id the app sets in @gm_operation_id (a hand run generates its own). A written
 -- observation whose staged outdated_by link was dropped, or a written relation whose staged superseded_by
--- link was, is listed once more, as a dropped_link note.
+-- link was, is listed once more, as a dropped_link note. A label assignment or a "fixed by" link is created or
+-- deleted, never updated: a new one has a create row, and a replaced one the delete of the row it replaces and
+-- its own create. The list names each new label, and each replaced assignment and link with both origins; new and
+-- skipped assignments and links are only counted.
 SET @gm_op = COALESCE(@gm_operation_id, UUID());
 INSERT INTO gm_touched (tbl, action, target_id, project, entity, detail, changed)
   SELECT 'memory_entities', m.action, e.id, pr.name, e.name,
@@ -56,11 +59,32 @@ INSERT INTO gm_touched (tbl, action, target_id, project, entity, detail, changed
   LEFT JOIN memory_entities pr ON pr.id = COALESCE(fe.project_id, te.project_id)
   LEFT JOIN gm_map_relations sup ON sup.sk = r.superseded_by_sk
   WHERE g.link_note IS NOT NULL AND g.action IN ('new', 'updated');
+INSERT INTO gm_touched (tbl, action, target_id, project, entity, detail, changed)
+  SELECT 'topic_labels', 'new', target_id, NULL, NULL, label, NULL FROM gm_map_labels l JOIN gm_stage_labels s ON s.sk = l.sk WHERE l.action = 'new';
+INSERT INTO gm_touched (tbl, action, target_id, project, entity, detail, changed)
+  SELECT 'topic_assignments', 'replaced', g.target_id, pr.name, e.name,
+         CONCAT(CONVERT(t.label USING utf8mb4) COLLATE utf8mb4_general_ci, ', ', g.source, ' over ', g.local_source,
+                IF(o.id IS NULL, '', CONCAT(': ', LEFT(o.content, 80)))),
+         JSON_OBJECT('source', JSON_OBJECT('from', g.local_source, 'to', g.source))
+  FROM gm_map_assignments g JOIN gm_map_labels l ON l.sk = g.label_sk JOIN topic_labels t ON t.id = l.target_id
+  LEFT JOIN memory_observations o ON o.id = g.observation_id JOIN memory_entities e ON e.id = COALESCE(g.entity_id, o.memory_entity_id)
+  LEFT JOIN memory_entities pr ON pr.id = e.project_id
+  WHERE g.action = 'replaced';
+INSERT INTO gm_touched (tbl, action, target_id, project, entity, detail, changed)
+  SELECT 'fact_resolutions', 'replaced', g.target_id, pr.name, e.name,
+         CONCAT(g.source, ' over ', g.local_source, ': ', LEFT(i.content, 80), ' (fixed by #', f.id, ' ', LEFT(f.content, 80), ')'),
+         JSON_OBJECT('source', JSON_OBJECT('from', g.local_source, 'to', g.source))
+  FROM gm_map_resolutions g JOIN memory_observations i ON i.id = g.issue_id JOIN memory_observations f ON f.id = g.fix_id
+  JOIN memory_entities e ON e.id = i.memory_entity_id LEFT JOIN memory_entities pr ON pr.id = e.project_id
+  WHERE g.action = 'replaced';
 INSERT INTO gm_report (tbl, action, n)
   SELECT 'memory_entities', action, COUNT(*) FROM gm_touched WHERE tbl = 'memory_entities' AND action = 'claimed' GROUP BY action
   UNION ALL SELECT 'memory_entities', action, COUNT(*) FROM gm_map_entities WHERE is_ref = 0 AND action <> 'claimed' GROUP BY action
   UNION ALL SELECT 'memory_observations', action, COUNT(*) FROM gm_map_observations GROUP BY action
-  UNION ALL SELECT 'memory_relations', IF(action = 'moved', 'updated', action), COUNT(*) FROM gm_map_relations GROUP BY IF(action = 'moved', 'updated', action);
+  UNION ALL SELECT 'memory_relations', IF(action = 'moved', 'updated', action), COUNT(*) FROM gm_map_relations GROUP BY IF(action = 'moved', 'updated', action)
+  UNION ALL SELECT 'topic_labels', action, COUNT(*) FROM gm_map_labels WHERE action = 'new' GROUP BY action
+  UNION ALL SELECT 'topic_assignments', action, COUNT(*) FROM gm_map_assignments GROUP BY action
+  UNION ALL SELECT 'fact_resolutions', action, COUNT(*) FROM gm_map_resolutions GROUP BY action;
 INSERT INTO audit_logs (auditable_type, auditable_id, action, actor, changed_fields, reason, created_at)
   SELECT 'MemoryEntity', e.id, 'create', 'sql_import',
          JSON_OBJECT('id', e.id, 'name', e.name, 'entity_type', e.entity_type, 'created_at', e.created_at, 'updated_at', e.updated_at,
@@ -92,6 +116,20 @@ INSERT INTO audit_logs (auditable_type, auditable_id, action, actor, changed_fie
   SELECT CASE tbl WHEN 'memory_entities' THEN 'MemoryEntity' WHEN 'memory_observations' THEN 'MemoryObservation' ELSE 'MemoryRelation' END,
          target_id, 'update', 'sql_import', changed, CONCAT('sql_import:', @gm_op), UTC_TIMESTAMP(6)
   FROM gm_touched WHERE action IN ('updated', 'claimed');
+INSERT INTO audit_logs (auditable_type, auditable_id, action, actor, changed_fields, reason, created_at)
+  SELECT auditable_type, auditable_id, 'delete', 'sql_import', snapshot, CONCAT('sql_import:', @gm_op), UTC_TIMESTAMP(6) FROM gm_removed;
+INSERT INTO audit_logs (auditable_type, auditable_id, action, actor, changed_fields, reason, created_at)
+  SELECT 'TopicAssignment', t.id, 'create', 'sql_import',
+         JSON_OBJECT('id', t.id, 'topic_label_id', t.topic_label_id, 'memory_observation_id', t.memory_observation_id,
+                     'memory_entity_id', t.memory_entity_id, 'source', t.source, 'created_at', t.created_at),
+         CONCAT('sql_import:', @gm_op), UTC_TIMESTAMP(6)
+  FROM gm_map_assignments g JOIN topic_assignments t ON t.id = g.target_id WHERE g.action IN ('new', 'replaced')
+  UNION ALL
+  SELECT 'FactResolution', t.id, 'create', 'sql_import',
+         JSON_OBJECT('id', t.id, 'issue_observation_id', t.issue_observation_id, 'fix_observation_id', t.fix_observation_id,
+                     'source', t.source, 'created_at', t.created_at),
+         CONCAT('sql_import:', @gm_op), UTC_TIMESTAMP(6)
+  FROM gm_map_resolutions g JOIN fact_resolutions t ON t.id = g.target_id WHERE g.action IN ('new', 'replaced');
 INSERT INTO operation_progresses (operation_id, operation_type, status, phase, message, current_count, total_count, percentage,
                                   counters, details, started_at, finished_at, created_at, updated_at)
   SELECT @gm_op, 'import', 'completed', 'completed', 'graph_mem-sql v{{format}} import', n, n, 100,
