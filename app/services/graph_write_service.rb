@@ -67,9 +67,10 @@ class GraphWriteService
 
   # Runs the duplicate checks, then executes the batch in one transaction.
   #
-  # Semantic duplicates are probed before the write lock (that may call the embedding service);
-  # exact duplicates are re-checked under the lock, right before the transaction, so two
-  # concurrent writers of the same name get one entity and one structured response (§2.7).
+  # Semantic duplicates are probed, and the facts' new `topics` embedded, before the write lock (both
+  # may call the embedding service); exact duplicates are re-checked under the lock, right before
+  # the transaction, so two concurrent writers of the same name get one entity and one structured
+  # response (§2.7).
   # Entity operations run before observations and relations so later operations may reference
   # newly created entities by name. Results are returned in the caller's original order.
   #
@@ -82,6 +83,7 @@ class GraphWriteService
 
   def write_batch
     GraphMutationBatch.validate_operations!(@operations, allowed_types: TYPES, tool_name: "graph_write")
+    prepare_topics
     semantic = skip_mode? ? semantic_candidates : semantic_duplicate_response
     return semantic if semantic.is_a?(Hash) && semantic[:status] == "possible_duplicate"
 
@@ -102,6 +104,7 @@ class GraphWriteService
           additional_counts.each { |key, count| counts[key] += count }
           results << GraphMutationBatch.result(operation, payload)
         end
+        add_topics!(results)
       end
     end
 
@@ -145,11 +148,46 @@ class GraphWriteService
         relations_reactivated: counts[:reactivated]
       }
     }
-    return result unless skip_mode?
+    if skip_mode?
+      result[:summary][:skipped] = @skipped.size
+      result[:skipped] = @skipped.sort_by { |entry| entry[:index] }
+      moves = [ "Skipped #{@skipped.size} duplicate(s) or dependent operation(s); use `graph_edit` to change the existing records." ] if @skipped.any?
+    end
+    add_next_move(result, moves.to_a)
+  end
 
-    result[:summary][:skipped] = @skipped.size
-    result[:skipped] = @skipped.sort_by { |entry| entry[:index] }
-    result[:next_move] = "Skipped #{@skipped.size} duplicate(s) or dependent operation(s); use `graph_edit` to change the existing records." if @skipped.any?
+  # `topics` of the facts written (Dream State R4-3b): checked, and their vectors made, before the
+  # membership lock; nil when no operation gives them, and nothing is read.
+  def prepare_topics
+    @topics = TopicLabels::AgentWrite.prepare(@operations)
+  end
+
+  # In the transaction, after every operation: a relation of the same call may have put the fact's
+  # entity in a project. The answer joins each fact's result.
+  #
+  # @param results [Array<Hash>] the call's results (GraphMutationBatch.result)
+  def add_topics!(results)
+    return unless @topics
+
+    operations = @operations.index_by { |operation| operation[:index] }
+    results.each do |entry|
+      next unless entry[:type] == "create_observation"
+
+      GraphMutationBatch.execute(operations.fetch(entry[:index])) do |attributes|
+        next if attributes[:topics].blank?
+
+        fact = MemoryObservation.includes(:memory_entity).find(entry[:result][:observation_id])
+        entry[:result].merge!(@topics.label!(fact, attributes[:topics]))
+      end
+    end
+  end
+
+  # @param result [Hash]
+  # @param moves [Array<String>] what the call already has to say
+  # @return [Hash] the result, its `next_move` set when there is anything to say (else the tool's own hint stays)
+  def add_next_move(result, moves = [])
+    moves += [ @topics&.next_move ].compact
+    result[:next_move] = moves.join(" ") if moves.any?
     result
   end
 
@@ -188,6 +226,7 @@ class GraphWriteService
   end
 
   def write_one
+    prepare_topics
     duplicate = semantic_duplicate_response
     return duplicate if duplicate
 
@@ -196,7 +235,11 @@ class GraphWriteService
       exact = exact_duplicate_response
       return exact if exact
 
-      ActiveRecord::Base.transaction { dispatch(operation[:type], operation[:attributes]) }
+      ActiveRecord::Base.transaction do
+        payload = dispatch(operation[:type], operation[:attributes])
+        add_topics!([ GraphMutationBatch.result(operation, payload) ])
+        add_next_move(payload)
+      end
     end
   rescue Duplicates::ConcurrentDuplicate => e
     concurrent_duplicate_response(e)
