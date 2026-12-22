@@ -67,6 +67,21 @@ RSpec.describe EntitiesFetchService::Topics do
       expect(loaded(fetch(topics: [ "never used" ]))).to eq([])
     end
 
+    it "reads the labels of a call's entities and facts in one query each, for ten entities as for one" do
+      entities = Array.new(10) { |index| fs_member!(hub, "SynthLayout #{index}") }
+      entities.each { |entity| fact!("The title of #{entity.name} is centred.", "release", entity: entity) }
+      count = lambda do |ids|
+        queries = 0
+        counter = ->(*, payload) { queries += 1 if payload[:sql].include?("FROM `topic_assignments`") && !payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+          expect(EntitiesFetchService.call(entity_ids: ids, topics: [ "release" ])[:entities].flat_map { |row| row[:observations] }.size).to eq(ids.size)
+        end
+        queries
+      end
+
+      expect([ count.call(entities.map(&:id)), count.call(entities.first(1).map(&:id)) ]).to eq([ 2, 2 ])
+    end
+
     it "combines with a query, a limit, a perspective and a token budget" do
       facts = [ "Tag the release after CI.", "Bump the version file in the release.", "Write the changelog entry." ].map { |text| fact!(text, "release") }
       log = fact!("Tagged the first release.", "release", perspective: "experience")

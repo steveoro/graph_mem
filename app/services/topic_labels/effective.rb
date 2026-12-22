@@ -8,7 +8,8 @@ module TopicLabels
   # Project root (active edges only, a visited set against a cycle); a fact's own labels plus its entity's. Own and
   # inherited add up; each label says where it comes from, "own" or the id of the nearest entity that carries it.
   # A variant reads as its canonical label and an ignored one not at all (TopicLabelMatch#read, no cloud rule: this
-  # is the operator's and the tools' read). One instance caches the vocabulary and the walk for one request.
+  # is the operator's and the tools' read). One instance caches the vocabulary, the walk and the entities' own
+  # labels for one request.
   #
   #   effective = TopicLabels::Effective.new
   #   effective.entities([ layout.id ])[layout.id]
@@ -31,6 +32,7 @@ module TopicLabels
     def initialize
       @match = TopicLabelMatch.new(project_id: nil, cloud_capable: false)
       @parents = {}
+      @entity_labels = {}
     end
 
     # @param labels [Hash{Integer => TopicLabel}] the label each row's id reads as
@@ -80,11 +82,11 @@ module TopicLabels
     #   nearest first, each label once
     def entities(ids)
       chains = chains(ids)
-      own = own_labels(:memory_entity_id, chains.values.flatten.uniq)
+      own = entity_labels(chains.values.flatten.uniq)
       chains.transform_values do |chain|
         found = {}
         chain.each_with_index do |carrier, depth|
-          own.fetch(carrier, []).each { |label, source| found[label.id] ||= Entry.new(label, depth.zero? ? "own" : carrier, source) }
+          own.fetch(carrier).each { |label, source| found[label.id] ||= Entry.new(label, depth.zero? ? "own" : carrier, source) }
         end
         found.values
       end
@@ -175,6 +177,14 @@ module TopicLabels
         frontier.each { |id| @parents[id] = found[id] }
         frontier = found.values.uniq - @parents.keys
       end
+    end
+
+    # One query for the entities not seen yet.
+    #
+    # @return [Hash{Integer => Array<Array(TopicLabel, String)>}] #own_labels of at least these entities
+    def entity_labels(ids)
+      missing = ids - @entity_labels.keys
+      @entity_labels.merge!(missing.index_with([]), own_labels(:memory_entity_id, missing))
     end
 
     # @return [Hash{Integer => Array<Array(TopicLabel, String)>}] per target id, each label as read with its
