@@ -31,8 +31,8 @@
 > facts an answer leaves out are asked again 5 at a time). Steve agreed to the thresholds listed there on 2026-12-18.
 > **Answer 46** (2026-12-22, after the first pass in production) adds a setting to R4-2: a theme on more than 35% of a
 > project's facts doesn't count for pairing. **Answers 47-48** (same day, on R4-3a's pull request) complete the outline
-> agents receive: every label is in it, and a long theme row is broken down too. Nothing is open. R4-1c is merged (#258); R4-2 is built, with its kickoff
-> numbers and the points it settled in "R4-2" below.
+> agents receive: every label is in it, and a long theme row is broken down too. Nothing is open. R4-1c (#258), R4-2 (#259) and R4-3a (#260) are merged; R4-3b is
+> next.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -2154,7 +2154,7 @@ What else the run showed:
   facts, were all usable, at 8 to 46 seconds each. With answers 47-48 the 186-fact list's outline has 54
   rows, "release" and "versioning" among them, in 4 KB of the entity's 157; the two long theme rows split into aspects
   of at most 31 and 43 facts.
-- **State:** built, in review (2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
+- **State:** merged (#260, 2026-12-22). Also new: `app/services/topic_labels/filter.rb` (the `topics`
   parameter) and `app/services/entities_fetch_service/topics.rb`; step 4 is in `knowledge_consolidation/pass.rb`.
   Settled on the way:
   - **`kind` on a work log.** Item 2 reads every `experience` fact as a work log, labelled or not, so showing it always
@@ -2232,6 +2232,20 @@ What else the run showed:
   a near form of a seed theme (a stubbed vector within the distance) reads that seed, listed in `topics_mapped`; a
   third, "The SynthBooking clash check now tests the assessor", with `fixes` naming an issue fact of that project,
   answers `fixes_linked` and leaves one `agent` row.
+- **Also here, two small fixes** found while R4-2 and R4-3a were checked:
+  - **pending rows about work logs.** Since R4-2 the generators make no "Outdated by a fact" row for a work log and no
+    contradiction with one, but a row queued before its facts had a kind stays pending. The policy that dismisses rows
+    whose facts share no theme (`ReviewPolicies::NoSharedSubject`) dismisses these too, by the generators' own rule;
+  - **the token budget's reserve.** `TokenBudget::WRAPPER_RESERVE` holds 96 characters for the closing `next_move`, and
+    `search`'s hint has 153, so an answer can pass `max_tokens` by a few tokens (6 of 320 cases, at most 4). The
+    reserve is taken from the longest hint in `ToolSuccessResponse::DEFAULT_HINTS`.
+- **Kickoff numbers** (on the copy, 2026-12-22; 129 labels, 36 of them adopted themes):
+  - of 24 names an agent might choose, 4 match a label by key and none folds: the nearest adopted theme is 0.083 to
+    0.248 away, against `LABEL_SHARE_DISTANCE` 0.05 ("jobs" 0.083 from "background job", "caching" 0.101 from "cache",
+    "auth" 0.106 from "authentication"). The fold compares themes only, so "docs" and "ui" don't reach the aspects
+    "documentation" and "user interface" either;
+  - under the lock: the vocabulary is read in 20 ms, and a project's dictionary is built in 6 to 48 ms (133 members at
+    most). Embedding one name takes about 15 ms, before the lock.
 
 ### R4-3c: the wording and the adoption-eval check (1.102.0)
 
