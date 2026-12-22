@@ -374,6 +374,9 @@ en:
         knowledge_consolidation_timeout:
           label: "Knowledge consolidation: seconds per LLM call"
           description: "The most one batch of the pass may take, on Ollama and on the host bridge (30 to 600). A batch of 20 facts took one to six and a half minutes on a cloud model; a call cut off leaves its facts pending."
+        topic_outline_only_over:
+          label: "Load long entities outline-first over (facts)"
+          description: "An entity with more active facts than this (0 to 1000), loaded over MCP by get_entities with no topics, kinds, query or observation_limit, returns its topic outline and only the facts with no label of their own; an agent then asks for the topics it needs. It takes effect from 21 labelled facts up, since a shorter list has no outline. 0 (the default) is off: every fact is returned, with the outline beside them."
         review_backlog_ceiling:
           label: "Backlog ceiling per kind"
           description: "Active suggestions per kind before new ones must beat the lowest priority to be queued (a soft limit)."

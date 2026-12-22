@@ -381,6 +381,17 @@ RSpec.describe AppSettings, type: :model do
       described_class.where(var: "pairing_theme_max_percent").delete_all
     end
 
+    # Dream State R4-3a (plan item 5): the outline-first load of a long entity.
+    it "keeps the outline-first load off by default, refuses a value outside 0 to 1000 and clamps one written past it" do
+      expect(described_class.topic_outline_only_over_facts).to eq(0)
+      [ -1, 1001 ].each { |value| expect { described_class.topic_outline_only_over = value }.to raise_error(ActiveRecord::RecordInvalid) }
+
+      write_past_validation("topic_outline_only_over", 5000)
+      expect(described_class.topic_outline_only_over_facts).to eq(1000)
+    ensure
+      described_class.where(var: "topic_outline_only_over").delete_all
+    end
+
     # Dream State R3-2 (answers 14 and 28): the verb candidate bar, clamped like every review number.
     it "defaults the verb candidate bar to 3 uses, 3 holders and 70%, clamped to its ranges" do
       expect(described_class::REVIEW_NUMBERS.slice("relation_verb_min_count", "relation_verb_min_holders", "relation_verb_min_consistency"))

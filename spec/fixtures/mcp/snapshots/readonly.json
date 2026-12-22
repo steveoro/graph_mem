@@ -1190,7 +1190,7 @@
       {
         "name": "get_entities",
         "title": "Get Entities",
-        "description": "Load one or more known entities with observations and a relation projection. Pass required `entity_ids` (array of IDs or resolvable names); optional `relations` (all or internal), `include_ended`, `include_obsolete`, `include_ranked`, `query`, `observation_limit`, `perspective`, `occurred_after`/`occurred_before`/`as_of` (ISO 8601) to restrict observations to a temporal window, and `max_tokens` to pack the response under an estimated token budget. One unique ID defaults relations to all incident edges; multiple IDs default to internal edges only. Returns entities in input order plus missing_entity_ids. Do not use for keyword discovery or catalog paging; use `search` instead. Do not use for multi-hop neighbor expansion; use `traverse_graph` instead. Do not use for synthesized prose; use `summarize` instead.",
+        "description": "Load one or more known entities with observations and a relation projection. Pass required `entity_ids` (array of IDs or resolvable names); optional `relations` (all or internal), `include_ended`, `include_obsolete`, `include_ranked`, `query`, `observation_limit`, `perspective`, `occurred_after`/`occurred_before`/`as_of` (ISO 8601) to restrict observations to a temporal window, and `max_tokens` to pack the response under an estimated token budget. An entity with topic labels lists them in `topics`, and one with a long fact list a `topic_outline` with the facts per label: pass `topics` to load only those facts, `kinds` for only the rules, issues or fixes. One unique ID defaults relations to all incident edges; multiple IDs default to internal edges only. Returns entities in input order plus missing_entity_ids. Do not use for keyword discovery or catalog paging; use `search` instead. Do not use for multi-hop neighbor expansion; use `traverse_graph` instead. Do not use for synthesized prose; use `summarize` instead.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1266,6 +1266,20 @@
               "type": "string",
               "minLength": 1,
               "description": "Observation perspective hard filter: world or experience."
+            },
+            "topics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only facts with one of these topic labels, their own or their entity's (1-10, e.g. from `topic_outline`); `search` with `list_topics: true` finds others."
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only facts of these kinds: rule, how_it_works, decision, location, fix, issue, work_log."
             },
             "max_tokens": {
               "type": "integer",

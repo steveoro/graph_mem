@@ -121,7 +121,7 @@ class SettingsSchema
                                         fact_supersede_enabled fact_keywords_enabled llm_keywords_enabled
                                         scheduled_run_catch_up_enabled scheduled_run_idle_minutes scheduled_run_min_gap_hours
                                         mcp_apps_enabled mcp_skills_enabled knowledge_consolidation_enabled knowledge_consolidation_projects
-                                        knowledge_consolidation_local_llm knowledge_consolidation_timeout]),
+                                        knowledge_consolidation_local_llm knowledge_consolidation_timeout topic_outline_only_over]),
         define_group(:embeddings, [
           define_field("embedding_url", validator: :http_url_embedding, fallback: :embedding_settings_fallback_hint, hint: :url),
           define_field("embedding_model", fallback: :embedding_settings_fallback_hint, hint: :model),
