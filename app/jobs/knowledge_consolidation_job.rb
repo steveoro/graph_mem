@@ -7,7 +7,8 @@
 # prompt. One pass at a time: a database advisory lock (GET_LOCK, as FactKeywordsJob's), since the scheduled run
 # performs it inline and perform_now skips limits_concurrency. No pass starts while a compaction run is running,
 # so it reads a graph no merge is changing. Since R4-2 a pass also asks the judge (the "fixed by" links), so it takes
-# the one cloud slot while either task's chain names a cloud provider.
+# the one cloud slot while either task's chain names a cloud provider; since R4-3a it also writes the topic summaries
+# of long fact lists (KnowledgeConsolidation::Summarizer), with the labels' own task.
 class KnowledgeConsolidationJob < ApplicationJob
   queue_as :low_priority
   limits_concurrency to: 1, duration: 2.hours,

@@ -76,18 +76,8 @@ module KnowledgeConsolidation
     # One LLM call. Never inside a transaction.
     #
     # @param batch [Batch]
-    # @return [String, Symbol] the answer's text; :refused when nothing was sent (the cloud gate); :failed when
-    #   no provider answered
-    def ask(batch)
-      options = { num_predict: NUM_PREDICT, format: "json", timeout: AppSettings.knowledge_consolidation_timeout_seconds }
-      result = Llm::Router.generate(:consolidation, prompt(batch), style: "concise", options: options)
-      return :refused if result.is_a?(Hash) && Llm::CloudCall.refusal?(result)
-
-      result.is_a?(Hash) && result[:ok] ? result[:text].to_s : :failed
-    rescue StandardError => e
-      Rails.logger.warn("[KnowledgeConsolidation::Labeller] #{e.class}: #{e.message}")
-      :failed
-    end
+    # @return [String, Symbol] the answer's text, :refused or :failed (KnowledgeConsolidation.ask)
+    def ask(batch) = KnowledgeConsolidation.ask(num_predict: NUM_PREDICT) { prompt(batch) }
 
     # @return [Set<String>] the name rule's keys: every name and alias of the project's entities, the root's included
     def name_keys

@@ -4,8 +4,9 @@ module KnowledgeConsolidation
   # One knowledge consolidation pass (docs/plans/knowledge-consolidation-plan.md item 8): the seed, then one
   # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches;
   # then (R4-2, step 3), over the same projects, so that the labelling spends the calls first, the "fixed by" links
-  # (Resolutions), one judge call per batch of a fix's issues; last (R4-1b, step 5, no LLM call) the vocabulary's
-  # count, adoptions and folds (TopicLabelCount), unless a stop was requested.
+  # (Resolutions), one judge call per batch of a fix's issues; then (R4-3a, step 4) the summaries of the long lists'
+  # labels (Summarizer), one call each; last (R4-1b, step 5, no LLM call) the vocabulary's count, adoptions and folds
+  # (TopicLabelCount), unless a stop was requested.
   # One `dream.consolidation` change set for the whole pass, actor `knowledge_consolidation:<report id>`; its
   # counts go to an internal MaintenanceReport (`knowledge_consolidation_run`). Between LLM calls it checks
   # CooperativeStop and reports StepProgress; it stops after CALLS_PER_RUN calls, and after EMPTY_BATCHES batches
@@ -17,6 +18,7 @@ module KnowledgeConsolidation
   class Pass
     PROGRESS_LABEL = "Topic labels"
     LINKS_LABEL = "Fixed-by links"
+    SUMMARIES_LABEL = "Topic summaries"
 
     # @param calls [Integer] the most LLM calls (CALLS_PER_RUN)
     def initialize(calls: CALLS_PER_RUN)
@@ -43,6 +45,7 @@ module KnowledgeConsolidation
             label_project(root)
           end
           link_fixes
+          summarize
           context.id && ChangeSet.find(context.id).update_columns(summary: summary.truncate(255))
         end
       end
@@ -110,6 +113,37 @@ module KnowledgeConsolidation
       verdicts
     end
 
+    # Step 4 (R4-3a). What the calls left don't reach waits for the next pass.
+    def summarize
+      @labelled.each do |root, match|
+        break if @stopped
+
+        step = Summarizer.new(root, match)
+        step.prune!
+        groups = step.pending
+        written = 0
+        groups.each_with_index do |group, index|
+          break if stop?
+
+          written += 1 if write_summary(step, group)
+          StepProgress.report(done: index + 1, total: groups.size, label: SUMMARIES_LABEL)
+        end
+        record_summaries(root, written, groups.size) if groups.any?
+      end
+    end
+
+    # @return [Boolean] whether the group has a new summary
+    def write_summary(step, group)
+      text = step.ask(group)
+      return false.tap { @counts["refused"] += 1 } if text == :refused
+
+      @calls += 1
+      return false.tap { empty_batch! } unless text != :failed && step.write!(group, text)
+
+      @empty = 0
+      true
+    end
+
     def run_batches(labeller, writer, match, batches)
       total = batches.sum { |batch| batch.items.size }
       done = 0
@@ -169,12 +203,19 @@ module KnowledgeConsolidation
       counts.each { |key, value| @counts[key] += value }
     end
 
+    def record_summaries(root, written, total)
+      counts = { "summaries" => written, "summaries_pending" => total - written }
+      @projects.find { |project| project["id"] == root.id }.merge!(counts)
+      counts.each { |key, value| @counts[key] += value }
+    end
+
     def summary
       names = @projects.map { |project| project["name"] }
       text = "Consolidation: #{@counts['facts']} facts and #{@counts['entities']} entities labelled"
       text += " in #{names.to_sentence}" if names.any?
       text += ", #{@counts['new_labels']} new themes" if @counts["new_labels"].positive?
       text += ", #{@counts['fixes_linked']} #{'fix'.pluralize(@counts['fixes_linked'])} linked" if @counts["fixes_linked"].positive?
+      text += ", #{@counts['summaries']} #{'summary'.pluralize(@counts['summaries'])}" if @counts["summaries"].positive?
       text
     end
 
@@ -191,6 +232,7 @@ module KnowledgeConsolidation
       parts = [ summary ]
       parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
       parts << "#{@counts['fixes_unchecked']} #{'fix'.pluralize(@counts['fixes_unchecked'])} still to check" if @counts["fixes_unchecked"].positive?
+      parts << "#{@counts['summaries_pending']} #{'summary'.pluralize(@counts['summaries_pending'])} still to write" if @counts["summaries_pending"].positive?
       parts << growth_line if @growth && (@growth["adopted"].any? || @growth["folded"].any?)
       parts.concat(@skipped)
       parts.join("; ")
