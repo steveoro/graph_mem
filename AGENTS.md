@@ -24,7 +24,9 @@ Ruby is pinned to its own RVM gemset (see "Ruby commands (RVM)" below), so every
 command runs as `source "$HOME/.rvm/scripts/rvm" && rvm use ruby-3.4.13@graph_mem && bundle exec <command>`.
 
 - Lint: `bundle exec rubocop` (autofix: `-a`)
-- All tests: `bundle exec rspec` (needs a real MariaDB 11.8+; specs use real instances, not doubles)
+- All tests: `bin/parallel_specs`, the whole suite in parallel parts, about 3 minutes instead of 8; exits 1 when
+  a part fails, logs in `tmp/parallel_specs/` (`bundle exec rspec` runs the same specs one by one). Needs a real
+  MariaDB 11.8+; specs use real instances, not doubles. While you work, run only the related files.
 - Single spec: `bundle exec rspec spec/services/graph_write_service_spec.rb[:LINE]`
 - Dev stack: `bin/dev` (Procfile.dev: rails server, tailwind watcher, `bin/jobs` for Solid Queue)
 - MCP over HTTP on port 3030: `bin/mcp`; over stdio: `bin/mcp_stdio_runner.rb`

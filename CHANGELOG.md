@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`bin/parallel_specs`** runs the whole suite in parallel parts, each `rspec` process with its own test database: about 3 minutes instead of 8 on 16 cores. It exits 1 when a part fails, drops its databases at the end, and balances the parts by the times of the last run. CI still runs `bundle exec rspec`. See [docs/development.md](docs/development.md#the-suite-in-parallel-parts).
+
 ## [1.101.0] - 2026-12-21
 
 **Topic labels on facts and entities, switched off** (Dream State R4-1a and R4-1b, [plan](docs/plans/knowledge-consolidation-plan.md)). A new scheduled step, `KnowledgeConsolidationJob`, gives each fact of a project a kind and topic labels (aspects from a closed list of 16, themes from one shared vocabulary) and each member entity its aspects, through a new LLM task, `consolidation`. Labels sit in tables of their own beside the graph. The vocabulary grows by count (a theme used often enough across projects is adopted, a near spelling folded into it), the operator curates it on the new Topic vocabulary page, and Explore shows each entity's own and inherited labels, lets the operator add and remove them, and highlights or filters the graph by a label. Off until `knowledge_consolidation_enabled` is turned on. No MCP parameter, output or tool count changes (12 / 9 / 22, the `tools/list` snapshots unchanged): agents read labels from R4-3. One migration, four settings, a chain and its two budgets.

@@ -1,0 +1,190 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Runs the whole RSpec suite in parts, all at once, each part an rspec process with its own test database:
+# about 3 minutes where `bundle exec rspec` takes 8 (16 cores). Same specs, same result; exits 1 when a part
+# fails. A single file, or a few, is faster with plain `bundle exec rspec <files>`.
+#
+#   bin/parallel_specs            # 6 parts, fewer on a machine with less than 12 cores
+#   bin/parallel_specs --parts 4
+#   bin/parallel_specs --list     # which file runs in which part; runs nothing
+#
+# - **Databases:** graph_mem_test_p1 to pN, created from db/structure.sql and dropped at the end (after a Ctrl-C
+#   too), reached through DATABASE_URL with config/database.yml's own socket, host and user. graph_mem_test isn't
+#   used, so a plain rspec can run meanwhile.
+# - **Parts:** every *_spec.rb is in exactly one, balanced by the time each file took in this checkout's last
+#   run (tmp/parallel_specs/times.json), by its size when there is none yet. The specs of TOGETHER share a
+#   folder on disk and stay in one part.
+# - **Logs:** tmp/parallel_specs/part_N.log, rspec's whole output, and part_N.json, with each example's time.
+# - **One run at a time** on a machine, whichever checkout starts it: a second one waits.
+#
+# Plain Ruby (stdlib only), no Rails; the processes it starts run through `bundle exec`, so select the
+# project's gemset first (AGENTS.md, "Ruby commands (RVM)").
+require "etc"
+require "fileutils"
+require "json"
+require "optparse"
+require "tmpdir"
+require "uri"
+
+# One run of the suite in parts.
+class ParallelSpecs
+  ROOT = File.expand_path("..", __dir__)
+  LOG_DIR = File.join(ROOT, "tmp/parallel_specs")
+  TIMES = File.join(LOG_DIR, "times.json")
+  LOCK = File.join(Dir.tmpdir, "graph_mem_parallel_specs.lock")
+  DATABASE = "graph_mem_test_p%d"
+  MAX_DEFAULT_PARTS = 6
+  # Seconds per byte of a file no run has timed yet: the slow folders', then the others'.
+  SLOW = %r{\Aspec/(system|integration|tasks|db)/}
+  SLOW_RATE = 0.0013
+  RATE = 0.00016
+  # The import specs compare what is in tmp/imports before and after, so no two of them may run at once.
+  TOGETHER = /import/
+  # rspec's JSON summary: the counts added up over the parts.
+  COUNTS = { "example_count" => "examples", "failure_count" => "failures", "pending_count" => "pending",
+             "errors_outside_of_examples_count" => "errors outside of examples" }.freeze
+
+  # @return [Integer] half the cores, 1 to MAX_DEFAULT_PARTS
+  def self.default_parts = (Etc.nprocessors / 2).clamp(1, MAX_DEFAULT_PARTS)
+
+  # @param count [Integer] how many parts
+  def initialize(count)
+    @count = count
+    @running = {}
+  end
+
+  # The slowest file (or the TOGETHER group) first, each into the part with the least to do so far.
+  #
+  # @return [Array<Array<String>>] the spec files of each part, relative to the root
+  def parts
+    files = Dir.glob("spec/**/*_spec.rb", base: ROOT).sort
+    together, single = files.partition { |file| file.match?(TOGETHER) }
+    groups = ([ together ] + single.map { |file| [ file ] }).reject(&:empty?).sort_by { |group| [ -seconds(group), group.first ] }
+    groups.each_with_object(Array.new(@count) { [] }) { |group, parts| parts.min_by { |part| seconds(part) }.concat(group) }
+          .map(&:sort).reject(&:empty?)
+  end
+
+  # @return [void]
+  def list
+    parts.each.with_index(1) { |files, number| puts "part #{number}: #{files.size} files", files.map { |file| "  #{file}" } }
+  end
+
+  # @return [Boolean] whether every part passed
+  def run
+    File.open(LOCK, File::RDWR | File::CREAT, 0o666) do |lock|
+      lock.flock(File::LOCK_EX | File::LOCK_NB) || (puts("Another bin/parallel_specs is running: waiting for it.") || lock.flock(File::LOCK_EX))
+      FileUtils.mkdir_p(LOG_DIR)
+      FileUtils.rm_f(Dir.glob(File.join(LOG_DIR, "*_*.{log,json}")))
+      run_parts(parts)
+    end
+  end
+
+  private
+
+  # @return [Float] how long the files should take
+  def seconds(files)
+    files.sum { |file| times[file] || (File.size(File.join(ROOT, file)) * (file.match?(SLOW) ? SLOW_RATE : RATE)) }
+  end
+
+  # @return [Hash{String => Float}] each file's time in the last run that finished; empty before the first
+  def times
+    @times ||= File.exist?(TIMES) ? JSON.parse(File.read(TIMES)) : {}
+  rescue JSON::ParserError
+    @times = {}
+  end
+
+  def run_parts(parts)
+    numbers = (1..parts.size).to_a
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    puts "Running #{parts.sum(&:size)} spec files in #{parts.size} parts (logs: tmp/parallel_specs/)."
+    unless all(numbers, "database") { %w[rails db:create db:schema:load] }.values.all?
+      warn "A test database could not be prepared: see tmp/parallel_specs/database_*.log."
+      return false
+    end
+
+    passed = all(numbers, "part") { |number| [ "rspec", "--format", "progress", "--format", "json", "--out", result_path(number), *parts[number - 1] ] }
+    report(passed, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+  ensure
+    stop_running
+    all(numbers, "drop") { %w[rails db:drop] } if numbers
+  end
+
+  # Runs one command per part, all at once, and waits for them.
+  #
+  # @yieldparam number [Integer] the part
+  # @yieldreturn [Array<String>] the command, run through `bundle exec`
+  # @return [Hash{Integer => Boolean}] per part, whether its command exited 0
+  def all(numbers, log)
+    numbers.each do |number|
+      pid = Process.spawn(environment(number), "bundle", "exec", *yield(number),
+                          chdir: ROOT, in: File::NULL, %i[out err] => File.join(LOG_DIR, "#{log}_#{number}.log"))
+      @running[pid] = number
+    end
+    numbers.to_h do
+      pid, status = Process.wait2
+      [ @running.delete(pid), status.success? ]
+    end
+  end
+
+  def stop_running
+    @running.each_key { |pid| Process.kill("TERM", pid) rescue nil }
+    @running.each_key { |pid| Process.wait(pid) rescue nil }
+    @running.clear
+  end
+
+  # A URL with a database name only: Rails merges it into config/database.yml's test entry. A DATABASE_URL the
+  # caller set keeps its host and user, and gets the part's database.
+  def environment(number)
+    url = URI.parse(ENV["DATABASE_URL"].to_s.empty? ? "mysql2:///" : ENV["DATABASE_URL"])
+    url.path = "/#{format(DATABASE, number)}"
+    { "RAILS_ENV" => "test", "DATABASE_URL" => url.to_s }
+  end
+
+  def result_path(number) = File.join(LOG_DIR, "part_#{number}.json")
+
+  # @return [Hash, nil] the part's JSON report; nil when it stopped before writing it
+  def result(number)
+    JSON.parse(File.read(result_path(number)))
+  rescue Errno::ENOENT, JSON::ParserError
+    nil
+  end
+
+  def report(passed, seconds)
+    reports = passed.keys.sort.to_h { |number| [ number, result(number) ] }
+    save_times(reports.values) if reports.values.all?
+    results = reports.transform_values { |report| report&.fetch("summary") }
+    results.each_key { |number| puts File.foreach(File.join(LOG_DIR, "part_#{number}.log")).grep(/^rspec /) }
+    results.each { |number, result| puts "part #{number}: #{passed[number] ? 'passed' : 'FAILED'}, #{result ? sentence(result) : 'no result (it stopped early)'}" }
+    puts "Total: #{sentence(results.values.compact.reduce({}) { |sum, result| sum.merge(result.slice(*COUNTS.keys)) { |_key, a, b| a + b } })} in #{seconds.round} s"
+    passed.values.all? && results.values.all?
+  end
+
+  def save_times(reports)
+    examples = reports.flat_map { |report| report.fetch("examples") }
+    files = examples.group_by { |example| example["file_path"].delete_prefix("./") }
+    File.write(TIMES, JSON.generate(files.transform_values { |list| list.sum { |example| example["run_time"].to_f }.round(3) }))
+  end
+
+  def sentence(result)
+    COUNTS.filter_map { |key, name| "#{result.fetch(key, 0)} #{name}" unless key.start_with?("errors") && result.fetch(key, 0).zero? }.join(", ")
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  options = { parts: ParallelSpecs.default_parts }
+  OptionParser.new do |parser|
+    parser.banner = "Usage: bin/parallel_specs [--parts N] [--list]"
+    parser.on("--parts N", Integer, "how many parts (default here: #{options[:parts]})") { |count| options[:parts] = count }
+    parser.on("--list", "print which file runs in which part, and run nothing") { options[:list] = true }
+  end.parse!
+  abort "--parts must be 1 or more" unless options[:parts].positive?
+
+  specs = ParallelSpecs.new(options[:parts])
+  Signal.trap("TERM") { raise Interrupt }
+  begin
+    options[:list] ? specs.list : exit(specs.run)
+  rescue Interrupt
+    abort "Interrupted: no result."
+  end
+end
