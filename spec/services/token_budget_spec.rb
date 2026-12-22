@@ -73,4 +73,19 @@ RSpec.describe TokenBudget do
       expect(result.truncated).to be(true)
     end
   end
+
+  # Dream State R4-3b: the reserve was a fixed 96 characters, and `search`'s hint had grown to 153.
+  describe ".wrapper_reserve" do
+    it "covers what ToolSuccessResponse adds around any tool's result, with and without a context" do
+      ToolSuccessResponse::DEFAULT_HINTS.each_key do |tool|
+        [ true, false ].each do |active|
+          added, = ToolSuccessResponse.call(tool_name: tool, result: {}, context: double(active?: active))
+          reserve = described_class.wrapper_reserve(context_active: active)
+
+          expect(reserve.keys).to match_array(added.keys)
+          added.each { |field, value| expect(JSON.generate(value).length).to be <= JSON.generate(reserve[field]).length, "#{tool}'s #{field}" }
+        end
+      end
+    end
+  end
 end

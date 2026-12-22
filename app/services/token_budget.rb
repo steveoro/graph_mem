@@ -26,14 +26,12 @@ class TokenBudget
 
   # Top-level fields ToolSuccessResponse appends around every tool payload
   # AFTER the services fit their items. With an active project context the
-  # wrapper is just version + a next_move hint (~26 tokens); inactive it also
-  # adds the `context` block (~54 total). Sized from the real fields — the
-  # longest DEFAULT_HINTS entry is 91 chars, the context block ~110 chars —
-  # with a small pad, so the reserve covers the wrapper without dropping
-  # items that would fit.
+  # wrapper is just version + a next_move hint; inactive it also adds the
+  # `context` block. The hint is the longest of DEFAULT_HINTS itself, so the
+  # reserve can't fall behind a hint that grows.
   WRAPPER_RESERVE = {
     version: "9.9.9.9",
-    next_move: "x" * 96
+    next_move: ToolSuccessResponse::DEFAULT_HINTS.values.max_by { |hint| JSON.generate(hint).length }
   }.freeze
   WRAPPER_RESERVE_WITH_CONTEXT = WRAPPER_RESERVE.merge(
     context: { status: "none", next_move: "x" * 76 }

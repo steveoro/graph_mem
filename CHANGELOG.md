@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Pending review rows about work logs are dismissed.** Since 1.101.1 no "Outdated by a fact" or contradiction row is made about a work log, but one queued before its facts had a kind stayed pending. With knowledge consolidation on, the no-shared-subject policy dismisses it too ("a work log is never outdated or contradicted"; `ReviewPolicies::WorkLogCheck`).
+- **An answer packed under `max_tokens` could pass it by a few tokens:** the room kept for the closing `next_move` was a fixed 96 characters, and `search`'s hint had grown to 153. It is now the longest hint itself (`TokenBudget::WRAPPER_RESERVE`).
 
 ## [1.101.1] - 2026-12-22
 
