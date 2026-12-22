@@ -966,7 +966,8 @@ its own, which no other use shares:
   R4-3a's kickoff measures it) of the query's, in item 4's frame, with `distance`. A match on a variant answers with
   its canonical row, whose `variants` lists the variant's form; `match` has no `"variant"` value. "release dates" finds
   "release" by name and "versioning" and "changelog" by meaning. `name` stays its own channel after the Rename rule:
-  `key` needs the whole key, while `name` finds a label from part of its words, or from words around it.
+  `key` needs the whole key, while `name` finds a label from part of its words, or from words around it. At most
+  `LOOKUP_NEAR` (5) rows come from `near`: the kickoff found the right label first or third, and noise after it.
 - **nothing found:** a query no label matches (no key, name or `near` match, or no `near` channel while the embedding
   service is down) returns an empty `results` and the `next_move` "No label matches these words; try other words, or
   `list_topics: true` with no `query` for the labels most used." It names `search` only, which every profile has.
@@ -980,7 +981,7 @@ its own, which no other use shares:
   seed's lists from their constants, with no counts: `search` is a read-only tool and writes no row. The cloud rule
   (item 4) governs graph_mem's own LLM prompts, not tool output, so it doesn't narrow this list.
 - **cost:** one grouped query over `topic_labels` (the counts are its columns, item 4), and with `project_id` the
-  project map's cached counts. With a `query`, one embedding of the query, cached by text; the labels' vectors are the
+  project map's counts. With a `query`, one embedding of the query, cached by text; the labels' vectors are the
   ones the pass and the count cache (item 4), and a label with none cached yet is matched by key and name only. When
   the embedding service is down, the `"near"` channel is skipped and `retrieval` says so.
 - **profiles and snapshots:** `search` is in all three profiles, so all three snapshots change: the input `list_topics`
@@ -1015,8 +1016,8 @@ removed. `docs/mcp_tools.md` documents the parameters and fields.
 **Cost.** The labels of a call's entities take one query for their assignments and one walk up their `part_of`
 chains (depth at most 3 in production), cached per call. A `topics` filter on `search` resolves its entity ids once
 per request: the entities carrying the label, their descendants, and the holders of facts carrying it.
-`get_context`'s counts are one grouped query per project; R4-3a's kickoff times them on the copy and caches them per
-project if they pass 50 ms. The links of the facts a call returns take two queries, whatever their number: one for
+`get_context`'s counts are one grouped query per project, not cached: R4-3a's kickoff timed them at 4 to 24 ms.
+The links of the facts a call returns take two queries, whatever their number: one for
 `fixed_by` (on the issue ids, through the unique key; the active fixes with their entity names, the newest 5 per
 issue) and one for `fixes` (on the fix ids, through the index on `fix_observation_id`), so a long list adds no query
 per fact. The derived `fix` kind comes from the second query on read; the `kinds` filter on `search` reads it as one
@@ -1602,7 +1603,7 @@ The tree's `topic_links_enabled` goes.
 | `RETRY_BATCH` | 5 | facts or entities with an attempt behind them, asked this many at a time (item 2; answer 45) |
 | `HINT_NEIGHBOURS` | 5 | entities joined by a typed edge, shown to the entity pass as a hint (item 3) |
 | `FOLD_EMBEDS_PER_CALL` | 6 | names of one `graph_write` call embedded to fold onto a near label (item 5) |
-| `LOOKUP_DISTANCE` | 0.25 | the lookup's `"near"` channel; R4-3a's kickoff measures it on the copy (item 5) |
+| `LOOKUP_DISTANCE` / `LOOKUP_NEAR` | 0.25 / 5 | the lookup's `"near"` channel, and its rows at most; from R4-3a's kickoff (item 5) |
 
 The tree's `SPLIT_BAR`, `MIN_TOPIC_FACTS`, `MAX_TOPIC_DEPTH`, `MAX_TOPIC_NAME`, `TOPIC_REUSE_DISTANCE` and
 `REPARENT_PER_RUN` go.
@@ -2131,6 +2132,18 @@ What else the run showed:
   three synthetic projects plays the comparison; on the copy, a `topics` load of the two longest lists returns no more
   than R4-0's largest outline row, and a lookup for "release dates" returns "release" first; the kickoff sets
   `LOOKUP_DISTANCE` from 10 such queries on the copy.
+- **Kickoff numbers** (on the copy, 2026-12-22, every project labelled):
+  - **the lookup:** 12 queries against 129 labels. A right label came first for 10 of them, at 0.05 to 0.23
+    ("release dates" gives "release" at 0.09, "slow queries" gives "query optimization" at 0.23), third for "login
+    problems" ("authentication", 0.24), and was not among the first 8 for "translations" ("localization"). What
+    follows the right label is noise from 0.12 up, so no distance separates them: `LOOKUP_DISTANCE` stays 0.25, with at
+    most `LOOKUP_NEAR` (5) rows from `near`;
+  - **the project map:** the grouped query and the inheritance walk take 4 to 24 ms per project (134 entities in the
+    largest), under the 50 ms bar, so `get_context`'s counts aren't cached;
+  - **the summaries:** 19 entities over 20 facts, 236 rows of 5 facts or more, so 236 calls for the first round over
+    every project, 4 passes;
+  - **rows over 40 facts:** 4 lists. Aspect rows: 70, 67, 58, 54 and 49 facts, broken down by theme as answer 36 says.
+    Theme rows: 66 of 105 facts in one list and 48 of 104 in another, which nothing breaks down yet.
 
 ### R4-3b: labels on write (1.102.0, merged)
 
