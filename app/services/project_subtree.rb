@@ -15,15 +15,21 @@ class ProjectSubtree
   end
 
   class << self
-    def resolve(project_id, max_entities: DEFAULT_MAX_ENTITIES)
+    # @param project_id [Integer, nil] the subtree's root, a Project or any other entity
+    # @param max_entities [Integer] the most entities returned, the root included
+    # @param active_only [Boolean] true walks only active `part_of` relations, not ended ones (`search`'s
+    #   `subtree_entity_id`); false walks both
+    # @return [Result]
+    def resolve(project_id, max_entities: DEFAULT_MAX_ENTITIES, active_only: false)
       return Result.new(entity_ids: [], truncated: false, max_entities: max_entities) if project_id.blank?
 
       ids = [ project_id.to_i ]
       frontier = ids.dup
       truncated = false
+      relations = active_only ? MemoryRelation.active : MemoryRelation.all
 
       while frontier.any?
-        children = MemoryRelation
+        children = relations
           .where(relation_type: "part_of", to_entity_id: frontier)
           .order(:from_entity_id)
           .pluck(:from_entity_id)

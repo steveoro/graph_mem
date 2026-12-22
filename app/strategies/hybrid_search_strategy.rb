@@ -61,21 +61,21 @@ class HybridSearchStrategy
   # @param temporal_only [Boolean] When true (the query is nothing but a temporal phrase), the temporal
   #   channel IS the base result set and text/vector channels are skipped
   # @param text [Boolean] When false, skip the text channel and both FULLTEXT channels (semantic-only ranking)
-  # @param filter [SearchFilter, nil] project/type/field filter applied inside every channel
-  #   before fusion; nil is the unfiltered path
+  # @param filter [SearchFilter, nil] project/type/field/topic/kind/subtree filter applied inside every channel
+  #   before fusion; nil is the unfiltered path. With topics, kinds or a subtree the context keeps no fact channel to
+  #   its own entities: the filter says what may match, so a label's facts come back from every project
   # @return [Array<SearchResult>]
   def search(query, limit: 50, semantic: true, context_entity_ids: nil, scope_entity_ids: nil,
              temporal_window: nil, temporal_only: false, perspective: nil, text: true, filter: nil)
     @query = query.to_s.strip
     settings = AppSettings.search_settings
     weights = settings.weights_in_force
-    entity_scope = filter&.entity_scope
 
     channels = if temporal_only && temporal_window.present?
       NO_CHANNELS
     else
       run_channels(query, limit * 2, settings, semantic: semantic, text: text, filter: filter, perspective: perspective,
-                                               scoped_ids: scope_entity_ids || context_entity_ids)
+                                               scoped_ids: scope_entity_ids || (context_entity_ids unless filter&.selective?))
     end
 
     temporal_entity_ids =
@@ -83,12 +83,12 @@ class HybridSearchStrategy
         []
       elsif temporal_only
         @temporal_strategy.search(temporal_window, limit: limit * 2, entity_ids: scope_entity_ids,
-                                  perspective: perspective, **scope_option(entity_scope))
+                                  perspective: perspective, **fact_options(filter))
       else
         candidates = channels[:text].map { |result| result.entity.id } + channels[:fulltext] +
                      channels[:entity_vector].map { |result| result.entity.id } + channels[:observation_vector] +
                      channels[:observation_fulltext]
-        temporal_rerank(temporal_window, candidates, scope_entity_ids, perspective)
+        temporal_rerank(temporal_window, candidates, scope_entity_ids, perspective, filter)
       end
 
     scores, entities, matched = build_score_maps(
@@ -139,9 +139,9 @@ class HybridSearchStrategy
       text: text && entity_text ? text_channel(query, limit, filter) : [],
       fulltext: settings.fulltext && text ? fulltext_channel(query, limit, filter) : [],
       entity_vector: semantic && entity_text ? @vector_strategy.search(query, limit: limit, **scope_option(entity_scope)) : [],
-      observation_vector: semantic && observations ? observation_channel(query, limit, perspective, entity_scope, scoped_ids) : [],
+      observation_vector: semantic && observations ? observation_channel(query, limit, perspective, filter, scoped_ids) : [],
       observation_fulltext: if settings.observation_fulltext && text && observations
-                              observation_channel(query, limit, perspective, entity_scope, scoped_ids, strategy: @observation_fulltext_strategy)
+                              observation_channel(query, limit, perspective, filter, scoped_ids, strategy: @observation_fulltext_strategy)
                             else
                               []
                             end
@@ -159,12 +159,12 @@ class HybridSearchStrategy
   # arbitrary on large graphs (a text hit with one in-window observation
   # loses to hundreds of unsearched entities). Temporal-only queries keep
   # the full in-window listing: it IS the result set (see #search).
-  def temporal_rerank(temporal_window, candidates, scope_entity_ids, perspective)
+  def temporal_rerank(temporal_window, candidates, scope_entity_ids, perspective, filter)
     candidates = candidates.uniq
     candidates &= scope_entity_ids if scope_entity_ids.present?
     return [] if candidates.empty?
 
-    @temporal_strategy.search(temporal_window, limit: nil, entity_ids: candidates, perspective: perspective)
+    @temporal_strategy.search(temporal_window, limit: nil, entity_ids: candidates, perspective: perspective, **fact_options(filter).slice(:facts))
   end
 
   # The FULLTEXT index covers name and aliases together, so the channel runs only when the filter leaves
@@ -177,11 +177,11 @@ class HybridSearchStrategy
 
   # Entity ids ranked by their closest observation (by meaning, or by the facts' FULLTEXT match), kept to
   # `scoped_ids` when given.
-  def observation_channel(query, limit, perspective, entity_scope, scoped_ids, strategy: nil)
+  def observation_channel(query, limit, perspective, filter, scoped_ids, strategy: nil)
     ids = if strategy
-      strategy.search(query, limit: limit, perspective: perspective, **scope_option(entity_scope))
+      strategy.search(query, limit: limit, perspective: perspective, **fact_options(filter))
     else
-      @vector_strategy.search_observations(query, limit: limit, perspective: perspective, **scope_option(entity_scope))
+      @vector_strategy.search_observations(query, limit: limit, perspective: perspective, **fact_options(filter))
     end
     scoped_ids.present? ? ids & scoped_ids : ids
   end
@@ -190,6 +190,9 @@ class HybridSearchStrategy
   def scope_option(entity_scope)
     entity_scope ? { scope: entity_scope } : {}
   end
+
+  # The fact channels also get `facts:` when the filter has topics or kinds.
+  def fact_options(filter) = filter&.channel_options || {}
 
   # Build initial score maps from text and vector results using weighted RRF.
   # Text scores are preserved as weights on the RRF contribution so that

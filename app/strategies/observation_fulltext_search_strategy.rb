@@ -25,10 +25,11 @@ class ObservationFulltextSearchStrategy
   # @param perspective [String, nil] "world" or "experience": only facts of that perspective count
   # @param scope [ActiveRecord::Relation, nil] MemoryEntity relation the facts' entities must belong to
   #   (SearchFilter#entity_scope), joined into the query as the observation-vector channel does
+  # @param facts [ActiveRecord::Relation, nil] MemoryObservation relation the facts must be in (SearchFilter#fact_scope)
   # @param require_all [Boolean] true: one fact must hold every word (`+tok*`); false: any word (FulltextQuery)
   # @return [Array<Integer>] entity ids, the entity with the highest-relevance active fact first (then lowest
   #   id); [] when no token is left or the query fails
-  def search(query, limit:, perspective: nil, scope: nil, require_all: false)
+  def search(query, limit:, perspective: nil, scope: nil, facts: nil, require_all: false)
     against = FulltextQuery.boolean_query(query, require_all: require_all)
     return [] unless against
 
@@ -36,6 +37,7 @@ class ObservationFulltextSearchStrategy
     observations = MemoryObservation.active.where(relevance)
     observations = observations.where(perspective: perspective) if perspective.present?
     observations = observations.joins(:memory_entity).merge(scope) if scope
+    observations = observations.where(id: facts.select(:id)) if facts
     observations.group(:memory_entity_id)
                 .order(Arel::Nodes::Descending.new(Arel::Nodes::NamedFunction.new("MAX", [ relevance ])), :memory_entity_id)
                 .limit(limit)

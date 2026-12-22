@@ -719,7 +719,7 @@
       {
         "name": "search",
         "title": "Search Graph",
-        "description": "Recall what earlier sessions learned before you act. Call before choosing a convention (version bump, changelog, docs or test style, config location, release step) and before first editing a file or component named in the task; query by the task's project, file paths and component names, not only by topic. Search or page graph entities through one uniform response envelope. Omit `query` for catalog mode; pass `query` alone for ranked summary mode; add `include` values observations and/or relations for subgraph mode. Pass optional `page` (default 1), `per_page` (default 20, max 100), legacy alias `limit`, `search_in_name`, `search_in_type`, `search_in_aliases`, `search_in_observations` flags (which fields the query matches, both modes), `project_id` and `entity_types` filters (applied before ranking), and `max_tokens` (integer) to pack ranked results under an estimated token budget. Temporal recall: pass `occurred_after`, `occurred_before`, and/or `as_of` (ISO 8601) to weight and filter facts by occurred time; temporal phrases in the query itself (\"in October 2026\", \"during 2024\", \"last week\") are also understood. Active context boosts query matches rather than filtering them. Do not use to load known entity IDs; use `get_entities` instead. Do not use for multi-hop expansion; use `traverse_graph` instead. Do not use for synthesized prose; use `summarize` instead.",
+        "description": "Recall what earlier sessions learned before you act. Call before choosing a convention (version bump, changelog, docs or test style, config location, release step) and before first editing a file or component named in the task; query by the task's project, file paths and component names, not only by topic. Search or page graph entities through one uniform response envelope. Omit `query` for catalog mode; pass `query` alone for ranked summary mode; add `include` values observations and/or relations for subgraph mode. Pass optional `page` (default 1), `per_page` (default 20, max 100), legacy alias `limit`, `search_in_name`, `search_in_type`, `search_in_aliases`, `search_in_observations` flags (which fields the query matches, both modes), `project_id`, `entity_types`, `topics`, `kinds` and `subtree_entity_id` filters (applied before ranking; the last three also list with no `query`, the entities with the most matching facts first), and `max_tokens` (integer) to pack ranked results under an estimated token budget. Temporal recall: pass `occurred_after`, `occurred_before`, and/or `as_of` (ISO 8601) to weight and filter facts by occurred time; temporal phrases in the query itself (\"in October 2026\", \"during 2024\", \"last week\") are also understood. Active context boosts query matches rather than filtering them. Do not use to load known entity IDs; use `get_entities` instead. Do not use for multi-hop expansion; use `traverse_graph` instead. Do not use for synthesized prose; use `summarize` instead.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -780,6 +780,27 @@
                 "type": "string"
               },
               "description": "Only entities of these types (1-20, exact, case-insensitive)."
+            },
+            "topics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only what carries one of these topic labels, itself or through its entity (1-10), in every project unless `project_id` is given; `search` with `list_topics: true` finds others."
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only facts of these kinds, and the entities that hold one: rule, how_it_works, decision, location, fix, issue, work_log."
+            },
+            "subtree_entity_id": {
+              "type": "integer",
+              "not": {
+                "type": "null"
+              },
+              "description": "Only this entity and its part_of descendants. Also accepts a name."
             },
             "page": {
               "type": "integer",
@@ -860,7 +881,8 @@
               "enum": [
                 "catalog",
                 "summary",
-                "subgraph"
+                "subgraph",
+                "topics"
               ]
             },
             "entities": {
@@ -1028,6 +1050,18 @@
               },
               "required": [
                 "entities",
+                "pagination",
+                "retrieval"
+              ]
+            },
+            {
+              "properties": {
+                "mode": {
+                  "const": "topics"
+                }
+              },
+              "required": [
+                "results",
                 "pagination",
                 "retrieval"
               ]

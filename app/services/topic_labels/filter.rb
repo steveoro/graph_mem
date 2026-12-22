@@ -19,12 +19,14 @@ module TopicLabels
     attr_reader :labels
     # @return [Array<String>] the requested names that name no label, or an ignored one
     attr_reader :unknown
+    # @return [TopicLabels::Effective]
+    attr_reader :effective
 
     # @param names [Array<String>, nil]
-    # @param effective [TopicLabels::Effective] the call's labels
+    # @param effective [TopicLabels::Effective, nil] the call's labels; nil reads them, once a label is asked for
     # @return [TopicLabels::Filter, nil] nil when no label is asked for
     # @raise [GraphMem::InvalidArgumentsError] for more than MAX_TOPICS names, or one that isn't 1-40 characters
-    def self.build(names, effective: Effective.new)
+    def self.build(names, effective: nil)
       return nil if names.nil? || (names.respond_to?(:empty?) && names.empty?)
 
       forms = names.is_a?(Array) && names.all?(String) ? names.map(&:squish).uniq : []
@@ -32,7 +34,7 @@ module TopicLabels
         raise GraphMem::InvalidArgumentsError, "topics must be a list of 1 to #{MAX_TOPICS} labels of 1 to #{TopicLabel::MAX_LENGTH} characters."
       end
 
-      new(forms, effective)
+      new(forms, effective || Effective.new)
     end
 
     def initialize(names, effective)

@@ -113,4 +113,31 @@ RSpec.describe SearchFilter do
       expect(filter.diagnostic).to eq(project_id: alpha.id, entity_types: [ "Component" ], search_in: %w[name type observations])
     end
   end
+
+  # Dream State R4-3a: topics, kinds and a subtree.
+  describe "topics, kinds and subtree_entity_id" do
+    it "is still the default filter when they are omitted or empty, with no query for them" do
+      queries = []
+      counter = ->(*, payload) { queries << payload[:sql] unless payload[:name] == "SCHEMA" }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        expect(described_class.build(topics: [], kinds: [], subtree_entity_id: nil)).to be_default
+      end
+      expect(queries).to be_empty
+    end
+
+    it "leaves the entities that carry a label or hold a matching fact, within the project and the subtree" do
+      kc_assign!(router, "backup", source: "operator")
+      fact = fs_observe!(widget, "Copies are kept a week.").tap { |row| kc_assign!(row, "backup", source: "pass") }
+      kc_kind!(fact, "rule")
+      ids = ->(**options) { described_class.build(**options).entity_scope.pluck(:id) }
+
+      expect(ids.call(topics: [ "backups" ])).to contain_exactly(router.id, widget.id)
+      expect(ids.call(topics: [ "backups" ], project_id: alpha.id)).to eq([ widget.id ])
+      expect(ids.call(topics: [ "backups" ], subtree_entity_id: gadget.id)).to eq([ router.id ])
+      expect(ids.call(topics: [ "backups" ], kinds: [ "rule" ])).to eq([ widget.id ])
+      expect(ids.call(kinds: [ "issue" ])).to eq([])
+      expect(described_class.build(topics: [ "backups" ], kinds: [ "rule" ]).fact_scope.pluck(:id)).to eq([ fact.id ])
+      expect(described_class.build(subtree_entity_id: gadget.id).fact_scope).to be_nil
+    end
+  end
 end
