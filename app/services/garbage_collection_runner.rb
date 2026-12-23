@@ -19,12 +19,14 @@ class GarbageCollectionRunner
     cleanup_duplicates
     prune_audit_logs
     prune_tool_invocations
+    prune_operation_progresses
     complete_progress
 
     {
       reports: latest_reports,
       audit_logs_pruned: @audit_logs_pruned,
-      tool_invocations_pruned: @tool_invocations_pruned
+      tool_invocations_pruned: @tool_invocations_pruned,
+      operation_progresses_pruned: @operation_progresses_pruned
     }
   rescue StandardError => e
     @operation_progress&.fail!(e)
@@ -151,6 +153,12 @@ class GarbageCollectionRunner
     )
   end
 
+  def prune_operation_progresses
+    @operation_progresses_pruned = OperationProgress.prune!
+    update_progress([ @operation_progresses_pruned, 1 ].max, phase: "operation_progresses", message: "Pruned progress rows")
+    Rails.logger.info "[GC] Pruned #{@operation_progresses_pruned} progress rows"
+  end
+
   def progress_total
     orphan_total = MemoryEntity
       .left_joins(:memory_observations)
@@ -166,7 +174,8 @@ class GarbageCollectionRunner
       .size
     audit_total = AuditLog.where("created_at < ?", AuditLog::MAX_AGE_DAYS.days.ago).count
     telemetry_total = ToolInvocation.expired.count
-    orphan_total + duplicate_total + [ audit_total, 1 ].max + [ telemetry_total, 1 ].max
+    progress_rows_total = OperationProgress.expired.count
+    orphan_total + duplicate_total + [ audit_total, telemetry_total, progress_rows_total ].sum { |total| [ total, 1 ].max }
   end
 
   def update_progress(by, phase:, message:)
@@ -203,7 +212,8 @@ class GarbageCollectionRunner
   def progress_counters
     {
       audit_logs_pruned: @audit_logs_pruned.to_i,
-      tool_invocations_pruned: @tool_invocations_pruned.to_i
+      tool_invocations_pruned: @tool_invocations_pruned.to_i,
+      operation_progresses_pruned: @operation_progresses_pruned.to_i
     }
   end
 end

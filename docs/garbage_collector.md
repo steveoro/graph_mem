@@ -68,9 +68,24 @@ The counter cache on affected entities is repaired after deletion. This keeps th
 
 ### 3. Audit log pruning (`prune_audit_logs`)
 
-Calls `AuditLog.prune!`, which deletes rows older than `AuditLog::MAX_AGE_DAYS` (90 days). This is the only mutating action the garbage collector performs on the database.
+Calls `AuditLog.prune!`, which deletes rows older than `AuditLog::MAX_AGE_DAYS` (90 days).
 
 The runner returns `audit_logs_pruned` with the number of rows removed.
+
+### 4. Tool telemetry pruning (`prune_tool_invocations`)
+
+Calls `ToolInvocation.prune!`, which deletes rows older than `tool_invocation_retention_days` (90 days; `0` keeps them). The runner returns `tool_invocations_pruned`.
+
+### 5. Progress row pruning (`prune_operation_progresses`, 1.103.0)
+
+Calls `OperationProgress.prune!`, with `operation_progress_retention_days` (90 days; `0` keeps every row):
+
+- completed rows older than the setting, and failed ones older than twice the setting, are deleted;
+- pending, running and paused rows never are;
+- the newest row and the newest completed one of each operation type and project always stay: the Projects page, the scheduled run's idle trigger and the folder the Cloud switch records are read from them;
+- a compaction run whose row is deleted stays, without its reference.
+
+The runner returns `operation_progresses_pruned`.
 
 ## Scheduling and configuration
 

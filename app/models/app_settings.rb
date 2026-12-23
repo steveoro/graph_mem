@@ -299,6 +299,9 @@ class AppSettings < RailsSettings::Base
   # MCP tool invocation retention (zero disables automatic pruning)
   field :tool_invocation_retention_days, default: 90, type: :integer,
         validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 3650 } }
+  # 1.103.0: progress rows of finished operations (OperationProgress.expired; zero keeps them all)
+  field :operation_progress_retention_days, default: 90, type: :integer,
+        validates: { numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 3650 } }
 
   # Additive MCP allowlists (UI-2a); not secrets. ENV entries can't be removed here. Read uncached
   # through GraphMem::McpAccessLists and applied with OfficialMcp.refresh_access!.
