@@ -26,6 +26,15 @@ RSpec.describe GraphMem::McpInstructions do
     end
   end
 
+  it "sends every profile to the project's topics on read, and the write profiles on write" do
+    read = "If `get_context` lists `topics`, pass the ones this task needs to `get_entities` as `topics`."
+    write = "If `get_context` lists `topics`, give the rule the ones that fit as `topics`."
+
+    expect(GraphMem::McpProfile::NAMES.map { |profile| described_class.for(profile) }).to all(include(read))
+    expect(%i[default maintenance].map { |profile| described_class.for(profile) }).to all(include(write))
+    expect(described_class.for(:readonly)).not_to include(write)
+  end
+
   it "names only tools advertised on each profile" do
     GraphMem::McpToolRegistry.load_all!
     tool_names = GraphMem::McpToolRegistry.tool_classes.map(&:tool_name)

@@ -20,7 +20,7 @@ class RecallPrompt < ApplicationPrompt
           text: <<~TEXT.strip
             Recall GraphMem knowledge for: #{topic.inspect}
             1. Call search with the topic, then search again with this task's file paths, component names and decision types (for example "version bump", "changelog", "docs examples", "tests", "config").
-            2. Load the best ids with get_entities. If you haven't yet this session, also load the project's Conventions entity and the global User Preferences entity.
+            2. Load the best ids with get_entities. If you haven't yet this session, also load the project's Conventions entity and the global User Preferences entity. For an entity with a topic_outline, pass the topics this task needs.
             3. Turn each relevant rule into a checklist item for this task. If a rule depends on a value you don't have yet (a tier, a flag, a config key, a version), find that value in the repository or project metadata before acting.
             4. When rules conflict, follow the newest active observation and mention the conflict in your reply.
             5. Use traverse_graph or find_shortest_path only when structure matters, and summarize only for a source-backed overview.

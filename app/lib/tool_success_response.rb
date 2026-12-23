@@ -66,8 +66,8 @@ class ToolSuccessResponse
       if payload[:status] == "no_context"
         "Call `search` for a Project, then `set_context` with its entity id."
       else
-        "Load the project's Conventions entity with `get_entities`, then `search` by this task's file paths " \
-          "and decisions."
+        "Load the project's Conventions entity with `get_entities` (with this task's `topics` when the result " \
+          "lists them), then `search` by this task's file paths and decisions."
       end
     when "set_context"
       payload[:status] == "context_cleared" ?

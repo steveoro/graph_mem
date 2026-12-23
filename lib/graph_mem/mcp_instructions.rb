@@ -17,13 +17,14 @@ module GraphMem
               "in earlier sessions."
     ORIENT = "1. First tool calls of a session, before reading or editing code: `get_context`; if no project is " \
              "active, `search` for the repository name and `set_context` to its Project entity; then " \
-             "`get_entities` for \"<Project> Conventions\" and \"User Preferences\". Skip any that don't exist yet."
+             "`get_entities` for \"<Project> Conventions\" and \"User Preferences\". Skip any that don't exist yet. " \
+             "If `get_context` lists `topics`, pass the ones this task needs to `get_entities` as `topics`."
     RECALL = "2. Before choosing a convention (version bump, changelog, docs or test style, naming, config " \
              "location, release steps) or first editing a file or component: `search` with the file paths and " \
              "component names. Prefer a stored rule over your own default."
     PERSIST = "3. Before your final reply, if the user corrected you, stated a preference, or you verified a fix " \
               "or a location: save it as one general rule with `graph_write` (or `graph_edit` with supersede to " \
-              "replace an old rule)."
+              "replace an old rule). If `get_context` lists `topics`, give the rule the ones that fit as `topics`."
     SAFETY = "Prefer entity ids over names for edits and deletes. Maintenance tools are on /mcp/maintenance."
     PROMPTS = "The user can also type the `orient`, `recall` and `persist` prompts."
     READONLY_PROMPTS = "The user can also type the `orient` and `recall` prompts."
