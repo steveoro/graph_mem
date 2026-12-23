@@ -44,8 +44,9 @@ hold every column of the entity, its facts and its relations, so most of an undo
 - **What the audit rows miss:** topic labels, "fixed by" links and the pass's state rows go by `ON DELETE CASCADE`, with
   no audit row. The delete saves the labels and links in the set's `snapshot` (4 MB cap, as for merges). State rows and
   summaries aren't saved: the next pass writes them again.
-- **References from other facts:** `superseded_by_id` and `outdated_by_id` are set to NULL by the database when their
-  target goes. The snapshot keeps them, and the undo sets them back where they are still empty.
+- **References from other facts and relations:** the database sets `superseded_by_id` and `outdated_by_id` on facts, and
+  `superseded_by_id` on relations, to NULL when their target goes. The snapshot keeps all three, and the undo sets them
+  back where they are still empty.
 - **Refusals, with nothing changed:** the name is taken in its scope, the project or the parent is gone, a child was moved
   or deleted since, or a relation's other end is gone. Each is named, as in every other conflict.
 - **Vectors:** the restored rows are embedded again after the lock is released (`Effects#reembed`).
@@ -86,8 +87,14 @@ hold every column of the entity, its facts and its relations, so most of an undo
 ## 4. Retention for progress rows (P2; answer 3)
 
 - **Setting `operation_progress_retention_days`**, default 90, beside the telemetry one; 0 keeps everything.
-- The daily garbage collection deletes finished rows older than that, and failed ones older than twice that. Pending and
-  running rows are never deleted.
+- The daily garbage collection deletes completed rows older than that, and failed ones older than twice that. Active rows
+  (pending, running, paused: `OperationProgress.active`) are never deleted.
+- **Two rows always stay, whatever their age:** per operation type, and per project where the row names one, the newest row
+  and the newest completed one. Pages and jobs read them: a project's last scan and import (`ProjectsOverview`), the last
+  scheduled run (`ScheduledRunCatchUpJob`), and `MemoryEntity.last_scan_root`, from which the Cloud switch records a
+  project's folder. So a project not scanned for a year keeps its folder, and the cloud gate reads what it reads today.
+- **`compaction_runs.operation_progress_id`** has a foreign key that refuses the delete. The cleanup sets it to NULL for the
+  rows it is about to delete, in the same transaction; no migration. The run itself stays.
 - An export's or import's file has its own cleanup already; its page answers as it does today for an unknown id.
 
 ## 5. Clean `graph.css`, then dark mode (P5)
@@ -141,6 +148,8 @@ the ideas file asks.
 
 - Every PR: specs with synthetic data that fail on the old code, the full suite, rubocop, brakeman, the MCP snapshots.
 - P2: an undo spec for each delete path, with children, labels, links and a refused case each; undo, then redo.
+- P2, the cleanup: a spec with a compaction run on an expired row, one with a paused row, and one where a project's only
+  scan is a year old and `last_scan_root` still answers.
 - P4: a read tool's call answers the same with the write failing; the cost of the write measured, at most 5 ms.
 - P5 and P6: system specs with no CSP error in the console.
 - After each release: a read-only production check of what the release was for.
