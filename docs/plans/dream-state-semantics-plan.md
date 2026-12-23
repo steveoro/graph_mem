@@ -572,6 +572,9 @@ current rules sit near 25%).
 > long fact lists" idea below. The ranking ideas (relation weight and confidence, the newest fact first, GC
 > candidates) stay here. **2026-12-23:** that plan has shipped (1.101.0 to 1.102.0), so these ideas are what is left
 > of R4.
+>
+> **Their plan** (2026-12-23) is [`ranking-undo-and-ui-plan.md`](ranking-undo-and-ui-plan.md): the newest fact first,
+> and a record of what agents open. Weights and GC candidates wait for that record.
 
 - Maintain `weight` and `confidence` on relations: set on creation by source (operator, agent,
   policy, discovery), decayed when nothing uses the edge, and raised when sessions did. "Used" is
