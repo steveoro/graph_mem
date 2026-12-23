@@ -56,8 +56,10 @@ RSpec.describe "script/adoption_eval/summarize.rb" do
     lines = summarize(*logs).lines.map(&:rstrip)
 
     expect(lines.first.split).to eq(%w[arm task n adopted ctx_before_edit median_first_gm_turn mean_gm_calls skill_used
-                                       toolsearch_gm persist_attempts hook_fired median_turns median_tokens median_cost])
-    expect(lines[1].split).to eq(%w[B0 all 3 1/3 1/3 2 1.0 0/3 1/3 0 1/3 5 2000 0.1000])
+                                       toolsearch_gm persist_attempts hook_fired median_turns median_tokens median_cost
+                                       topic_loads topic_before_edit hub_before_edit topic_writes topic_lookups topic_folds fix_links])
+    # The topic counters come last, and a log from before them has none.
+    expect(lines[1].split).to eq(%w[B0 all 3 1/3 1/3 2 1.0 0/3 1/3 0 1/3 5 2000 0.1000 0 0/3 0/3 0 0 0 0])
     expect(lines.last).to eq("6 sessions, 1 malformed lines skipped, 1 files skipped (not <arm>-<task>-<run>.jsonl)")
   end
 
@@ -129,6 +131,60 @@ RSpec.describe "script/adoption_eval/summarize.rb" do
       expect(session([ write, { type: "system", subtype: "permission_denied", **denial }, done.merge(permission_denials: [ denial ]) ])
         .metrics[:persist_attempts]).to eq(1)
       expect(session([ read, done ]).metrics[:persist_attempts]).to eq(0)
+    end
+
+    describe "the topic counters (R4-3c)" do
+      let(:edit) { call("e1", "Edit", { file_path: "synth" }) }
+      let(:hub) { { entities: [ { entity_id: 2, name: "SynthApp Conventions" } ] } }
+
+      def call(id, name, input) = { type: "assistant", message: { id: "m-#{id}", content: [ { type: "tool_use", id: id, name: name, input: input } ] } }
+      def gm(id, name, input) = call(id, "mcp__graph_mem__#{name}", input)
+
+      # A tool's result as Claude Code logs it: the answer as text, and as an object beside the message.
+      def answer(id, payload, structured: true, content: payload.to_json)
+        event = { type: "user", message: { role: "user", content: [ { type: "tool_result", tool_use_id: id, content: content } ] } }
+        structured ? event.merge(tool_use_result: { content: content, _meta: {}, structuredContent: payload }) : event
+      end
+
+      def counts(*events) = session(events).metrics.slice(:topic_loads, :topic_before_edit, :hub_before_edit, :topic_writes, :topic_lookups, :topic_folds, :topic_drops, :fix_links)
+
+      it "counts a load by topic, and the hub's, only before the first edit" do
+        load = gm("g1", "get_entities", { entity_ids: [ 2 ], topics: [ "release" ] })
+        find = gm("g2", "search", { query: "synth", topics: [ "changelog" ] })
+
+        expect(counts(load, answer("g1", hub), find, edit)).to include(topic_loads: 2, topic_before_edit: true, hub_before_edit: true)
+        expect(counts(edit, load, answer("g1", hub), find)).to include(topic_loads: 0, topic_before_edit: false, hub_before_edit: false)
+        expect(counts(gm("g1", "get_entities", { entity_ids: [ 2 ], topics: [] }), answer("g1", hub), edit))
+          .to include(topic_loads: 0, topic_before_edit: false, hub_before_edit: true)
+        expect(counts(load, answer("g1", { entities: [ { entity_id: 3, name: "SynthApp release script" } ] }))).to include(topic_loads: 1, hub_before_edit: false)
+      end
+
+      it "counts labels, fixes and folds of graph_write in both of its forms, and the lookups" do
+        operations = [ { type: "create_observation", topics: [ "release" ], fixes: [ 38 ] }, { type: "create_observation", topics: [] },
+                       { type: "create_entity", topics: [ "synth" ] } ]
+        write = gm("w1", "graph_write", { operations: operations, observations: [ { entity_id: 2, topics: [ "docs", "synth" ] }, { entity_id: 2, fixes: [ 38 ] } ] })
+        written = { results: [ { index: 0, result: { topics_mapped: [ { given: "docs", used: "documentation" } ], topics_dropped: [ { topic: "synth" } ] } },
+                               { index: 1, result: { topics_mapped: [ {}, {} ] } }, { index: 2, result: nil } ] }
+        look = gm("l1", "search", { list_topics: true, query: "synth" })
+
+        expect(counts(look, write, answer("w1", written), gm("l2", "search", { list_topics: false })))
+          .to include(topic_writes: 2, fix_links: 2, topic_folds: 3, topic_drops: 1, topic_lookups: 1, topic_loads: 0)
+      end
+
+      it "falls back to the result's text, as a string or as blocks, and takes any other shape as no answer" do
+        load = gm("g1", "get_entities", { entity_ids: [ 2 ] })
+        shapes = { answer("g1", hub, structured: false) => true,
+                   answer("g1", hub, structured: false, content: [ { type: "text", text: hub.to_json } ]) => true,
+                   answer("g1", hub, content: "synth-saved elsewhere") => true,
+                   answer("g1", hub, structured: false, content: "synth-saved elsewhere, not JSON") => false,
+                   answer("g1", hub, structured: false, content: nil) => false,
+                   answer("g1", hub, structured: false).merge(tool_use_result: "synth-error") => true,
+                   { type: "user", message: "synth-text", tool_use_result: "synth-text" } => false,
+                   { type: "user", message: { content: "synth-text" }, tool_use_result: { structuredContent: "synth" } } => false,
+                   { type: "user" } => false }
+
+        shapes.each { |event, loaded| expect(counts(load, event)[:hub_before_edit]).to be(loaded), event.to_json }
+      end
     end
 
     it "builds from a file named <arm>-<task>-<run>.jsonl, and refuses other names" do

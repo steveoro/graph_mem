@@ -256,6 +256,8 @@ Plus the Claude Code version, the model alias, and the baseline-state yes/no lis
   `editToolCall` as an edit, `permissionDenied` / `rejected` as a denied call, camelCase `usage`, no `num_turns`.
 - `ruby script/adoption_eval/report.rb <run-dir>` writes a run's `report.md` (counts only) and `summary.csv`: the run's
   facts, the table, and the section 3 decision rules for the arms present, each one decided or naming what it needs.
+- The table's last seven columns count what sessions did with topic labels (`topic_loads` to `fix_links`); a run of T5
+  or T6 gets a "Topics" section with their bars (section 8).
 
 ---
 
@@ -277,6 +279,7 @@ script/adoption_eval/run_eval.sh --help
 | `cursor` | K0, K1, K2 × T1, T3 × 5, headless Cursor CLI | 30 |
 | `cursor-ide` | K0, K2 × T1 × 5, manual IDE chats to calibrate the CLI | 10 |
 | `q3` | the timed install test, one per host | 2 |
+| `topics` | ALL × T5, T6 × 5, 40 turns, on a scratch graph (section 8) | 10 |
 | `custom` | `--arms`, `--tasks`, `--n` | |
 
 On 1.91.0 the server always sends the new instructions, so **I** (rule off, the 1.89.0 skill, no hook) is the doc's B0
@@ -360,3 +363,53 @@ run with `script/adoption_eval/run_eval.sh`. Counts only.
 Limits of this result: one task (T1, which asks for a convention outright), one model, one machine. T2 and T3 were
 never run; at this cost per round they weren't worth it for a question that already had its answer. The scripts stay
 in `script/adoption_eval/` for a later re-check, for example after a change to the instructions.
+
+---
+
+## 8. The topic tasks, T5 and T6, on a scratch graph
+
+They check that sessions load a project's conventions by topic (T5), and label what they write and link a fix to its
+issue (T6). The bars are in `docs/plans/knowledge-consolidation-plan.md`, R4-3c. T6 writes, so both run only with
+`--server`: a development server of the checkout to test, on loopback, with a database of its own that
+`topic_fixture.rb` fills. Port 3031 and the database `graph_mem_adoption_eval` are examples; another name must end in
+`_eval` and goes to the runner as `ADOPTION_EVAL_DATABASE` too.
+
+**The server's shell**, in the checkout, with its gemset selected and the embedding service running:
+
+```bash
+export RAILS_ENV=development DATABASE_URL=mysql2:///graph_mem_adoption_eval
+bin/rails db:prepare                                            # creates the database; `git diff db/` stays empty
+bin/rails runner script/adoption_eval/topic_fixture.rb reset    # builds the graph: {"facts":38,"labels":37}
+(umask 077; echo "GRAPH_MEM_MCP_TOKEN=$(openssl rand -hex 24)" >~/adoption-eval/server.env)
+(set -a; . ~/adoption-eval/server.env; exec bin/rails server -b 127.0.0.1 -p 3031 -P tmp/pids/adoption-eval.pid)
+```
+
+Start the server alone, not `bin/dev` or `bin/jobs`: the checkout's job queue also serves its development database.
+
+**The runner's shell**, in the same checkout and gemset, without those two variables:
+
+```bash
+export ADOPTION_ENV_FILE=~/adoption-eval/server.env
+export ADOPTION_PROJECTS_DIR=<projects folder>                  # needed in a worktree: the default is its parent folder
+script/adoption_eval/run_eval.sh --suite topics --server http://127.0.0.1:3031 --dry-run
+script/adoption_eval/run_eval.sh --suite topics --server http://127.0.0.1:3031
+less ~/adoption-eval/reports/<run-id>-report.md                 # "Topics": each bar met, missed or not decided
+```
+
+- **Before anything changes** the runner refuses an address that isn't loopback, the port of your own graph_mem entry,
+  `--setting`, the Cursor arms and the repository's `.env`. Then it reads the Conventions entity through the server and
+  compares its id, name and creation time with the fixture's manifest (`~/adoption-eval/topic-fixture.json`).
+- **Before each session** it rebuilds the graph and resets `synthapp-eval`, a small repository it makes in the projects
+  folder. A folder of that name that it didn't make is refused. After each T6 session it keeps the fixture's counts in
+  the run's `topics/` folder; a T6 session without them runs again on `--resume`.
+- **The server sees a reset at once.** Only the labels' vectors live in its own memory, and without them no near form
+  folds, so the runner looks every label up once at the start of a run. After a server restart, use `--resume`.
+- **Only T6 may write**, with `graph_write` and `graph_edit`; `graph_delete` stays denied, and so do all three in every
+  other task. Claude Code's own memory is off in these sessions.
+
+**Clean up:** stop the server with Ctrl-C, then:
+
+```bash
+rm -rf <projects folder>/synthapp-eval ~/adoption-eval/server.env ~/adoption-eval/topic-fixture.json
+bin/rails runner 'ActiveRecord::Base.connection.execute("DROP DATABASE graph_mem_adoption_eval")'
+```

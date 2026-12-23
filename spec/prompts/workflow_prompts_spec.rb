@@ -39,6 +39,15 @@ RSpec.describe "GraphMem workflow prompts" do
     expect(PersistPrompt.new.messages.dig(0, :content, :text)).to include("supersede: true", "valid_until", "source")
   end
 
+  it "names the project's topics in every workflow prompt" do
+    texts = [ OrientPrompt.new.messages, RecallPrompt.new.messages(topic: "SynthWidget"), PersistPrompt.new.messages ].map { |messages| messages.dig(0, :content, :text) }
+
+    expect(texts[0]).to include("If get_context listed topics, pass the ones this task needs as topics.")
+    expect(texts[1]).to include("For an entity with a topic_outline, pass the topics this task needs.")
+    expect(texts[2]).to include("If get_context listed topics, add the ones that fit as topics (at most 2 aspects and 3 themes)",
+                                "never the name of a file, class, setting or project")
+  end
+
   it "gives every workflow prompt a situational description" do
     expect(OrientPrompt.metadata[:description]).to start_with("Run at the start of a task")
     expect(RecallPrompt.metadata[:description]).to start_with("Run before choosing a convention")

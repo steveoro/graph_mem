@@ -1536,9 +1536,14 @@ after the eval check:
   Conventions" and "User Preferences". Skip any that don't exist yet." Adds: "If `get_context` lists `topics`, pass
   the ones this task needs to `get_entities` as `topics`." (94 characters: the default and maintenance texts go from
   1,131 to 1,225 characters, the readonly one from 903 to 997, of the 2,048 the spec allows.)
+  *Changed by answer 52:* "If `get_context` lists `topics`, load Conventions with `get_entities` and the `topics` this
+  task needs: a `search` that includes observations returns every fact." (1,371 characters with A8's sentence, 1,065
+  in the readonly text.)
 - **Skill, Recall** (`SKILL.md:33-34`). Today: "… then load "<Project> Conventions" and the global "User Preferences"
   entity." Adds: "If `get_context` lists `topics`, load Conventions with the ones this task needs (`topics: [...]`);
-  its `topic_outline` names the others. `search` with `topics` lists everything with a label."
+  its `topic_outline` names the others. `search` with `topics` lists everything with a label." *Changed by answer 52:*
+  "…, load Conventions with `get_entities` and the ones this task needs (`topics: [...]`), not with a `search` that
+  includes observations, which returns every fact; …".
 - **`orient` prompt** (`orient_prompt.rb:22`), step 3. Adds: "If get_context listed topics, pass the ones this task
   needs as topics."
 - **`recall` prompt** (`recall_prompt.rb:23`), step 2. Adds: "For an entity with a topic_outline, pass the topics this
@@ -2436,6 +2441,45 @@ What else the run showed:
     brings the counts to Steve. T5's result also tells whether `topic_outline_only_over` should be set (answer 23).
   - **Where the result goes:** the run's `report.md` and `summary.csv` in the eval folder, counts only, with the bars'
     verdicts from `report.rb`; the counts in R4-3c's PR description, and in this plan when it moves to `done/`.
+- **State:** built, in review (2026-12-23). **The check ran twice**, 10 sessions each (Claude Code, `opus`):
+
+  | Bar | Approved wording | With answer 52's sentence |
+  |---|---|---|
+  | T5, loads by topic before the first edit (4 of 5) | 2 of 5, **missed** | 5 of 5, met |
+  | T6, the date rule written with `topics` (4 of 5) | 5 of 5 | 5 of 5 |
+  | T6, topics on labels the fixture uses (80%) | 25 of 25 | 25 of 25 |
+  | T6, new themes (at most 1) | 0 | 0 |
+  | T6, a fix linked to the issue (4 of 5) | 5 of 5 | 5 of 5 |
+
+  - **The miss was about cost, not about rules.** The three sessions used one `search` with observations, which returned
+    the whole hub: 37 facts, about 4,300 tokens, against 9 to 16 facts and 1,900 to 2,700 tokens by topic. Every session
+    of both runs saw the six rules of the task, and all five edits followed them. On the biggest real hub (188 facts)
+    it is about 38,000 tokens against 3,700.
+  - **No other hint is needed:** nothing was folded, no theme was made, and every session passed `fixes` without being
+    told, so neither the lookup hint nor the `fixes` hint comes back to Steve.
+  - **`topic_outline_only_over` stays 0** (answer 23): sessions load by topic on their own.
+  - **What it doesn't show:** one model, one small made-up project, 5 sessions per task, Claude Code's own memory off,
+    and a project already active.
+- **Settled at the kickoff** (2026-12-23):
+  - **The wording is as approved**, word for word, until the first run (answer 52).
+  - **`set_context` lists no topics**, so the sentences on `get_context`'s list don't reach a session that has to set
+    its project first. It is left as it is: of the 21 sessions of the last 30 days that called `get_context`, all 21
+    had a project active, and the 2 that called `set_context` asked `get_context` again. The hub's own answer lists its
+    labels anyway. The eval's client therefore starts with the project active. `topics` in `set_context`'s answer would
+    be a new approval item.
+  - **The eval's server** is a development server of this checkout on a loopback port of its own, with `DATABASE_URL`
+    naming a database that ends in `_eval` (created by `db:prepare`, which leaves the test database alone when
+    `DATABASE_URL` is set). The runner never starts or stops it.
+  - **Before any session** the runner proves that the server at `--server` serves the fixture's graph, and refuses an
+    address that isn't loopback or that is the user's own graph_mem entry. With `--server` it never falls back to the
+    repository's `.env` for a token.
+  - **Claude Code's own memory is off** in the `topics` suite (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`): T6 says "keep
+    that in mind", and the sessions run in the projects folder, whose memory is real. The check therefore measures
+    graph_mem without that competitor.
+  - **The fixture is rebuilt before every session**, T5's too, and its `report` is kept per T6 session, since the next
+    reset removes what it counts. "At most 1 new theme in all 5" therefore counts different themes: one that two
+    sessions make under the same name counts once, as in a graph that isn't rebuilt (settled before the first run).
+  - **`graph_delete` stays denied in T6 too**: labelling and linking don't need it.
 - **Done when:** the suite, rubocop and the snapshots pass, and the adoption-eval check passes its bars.
 
 ## Answers
@@ -2604,11 +2648,15 @@ Steve, 2026-12-22, on R4-3b's kickoff numbers (of 24 names an agent might choose
     production chain for this task names the cloud model only since the same day; the 6 facts are labelled again once
     1.102.0 is deployed.
 
+52. **One sentence of A2 changes after the first eval run** ("Use the new sentence"): the server instructions and the
+    skill say to load Conventions with `get_entities` and the task's `topics`, because a `search` that includes
+    observations returns every fact (item 9 and R4-3c hold the text and the counts).
+
 ## Questions for Steve
 
 None open: answers 34-45 close the questions the two full label runs raised, answer 46 the one the first production
-pass raised, answers 47-48 the two R4-3a's done-check raised, answers 49-51 the ones R4-3b's kickoff raised, and Steve
-agreed to the thresholds in "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by"
+pass raised, answers 47-48 the two R4-3a's done-check raised, answers 49-51 the ones R4-3b's kickoff raised, answer 52
+the one the first eval run raised, and Steve agreed to the thresholds in "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by"
 link settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
 the judge calls of R4-2's link step inside `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead

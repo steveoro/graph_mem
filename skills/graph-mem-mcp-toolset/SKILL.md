@@ -13,7 +13,7 @@ description: >-
 license: LGPL-3.0-or-later
 compatibility: Requires a reachable graph_mem MCP server (HTTP /mcp or stdio)
 metadata:
-  graph-mem-version: "1.101.1"
+  graph-mem-version: "1.102.0"
 ---
 
 # graph_mem: recall before you decide, persist what you learned
@@ -32,6 +32,10 @@ reading the repository, not instead of it.
 ## Recall: `search`, then `get_entities`
 - At task start: run the `orient` prompt (or `get_context` → `set_context`), then
   load "<Project> Conventions" and the global "User Preferences" entity.
+  If `get_context` lists `topics`, load Conventions with `get_entities` and the ones this
+  task needs (`topics: [...]`), not with a `search` that includes observations, which
+  returns every fact; its `topic_outline` names the others. `search` with `topics` lists
+  everything with a label.
 - Before choosing a convention: version bump, changelog, docs or test style,
   naming, config location, release steps.
 - Before first editing a file or component this session: search by its path and name.
@@ -49,6 +53,9 @@ reading the repository, not instead of it.
   "In <project>, when <situation>, do <action> because <reason>." No incidental literals.
 - Same point already stored → `graph_edit` update_observation with `supersede: true`.
   New → `graph_write` create_observation with `source`, plus `valid_until` if time-bound.
+- Give a new rule `topics` from `get_context`'s list when some fit (at most 2 aspects and 3
+  themes); a new theme only when none fits: 1-3 general words, never a file, class, setting
+  or project name.
 - Homes: "User Preferences" (Preference, global); "<Project> Conventions"
   (BestPractice, part_of the Project) for conventions. Put every other fact on the most
   specific existing entity it is about, not on the Project entity.

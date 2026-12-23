@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Agents can load a project's memory by topic, and label what they write** (Dream State R4-3a and R4-3b, [plan](docs/plans/knowledge-consolidation-plan.md)). Where knowledge consolidation has labelled a project, `get_entities` and `search` load only the facts about the topic at hand, in one project or across all of them, and a long fact list comes with an outline of its topics. `graph_write` stores an agent's labels with a new fact, and the issues it fixes. A graph with no labels, kinds and links answers as before. The tool counts stay 12 / 9 / 22; the schemas and descriptions of `get_entities` and `search`, and `graph_write`'s schema, change in the `tools/list` snapshots (the readonly profile has no `graph_write`).
+## [1.102.0] - 2026-12-23
 
-**Upgrade.** One migration, a new table (`topic_summaries`). With knowledge consolidation on, the passes write a summary per topic of each entity with more than 20 facts, one LLM call each inside the pass's 60 calls, so the first round can take several passes. The next pass, or an agent's first label, adds the 46 built-in aliases to the vocabulary: a theme the pass or an agent made with one of these names ("docker") becomes the alias, and its facts read as the label ("container"); one you decided on stays.
+**Agents load a project's memory by topic, and label what they write** (Dream State R4-3, [plan](docs/plans/knowledge-consolidation-plan.md)). Where knowledge consolidation has labelled a project, `get_entities` and `search` load only the facts about the topic at hand, in one project or across all of them, and a long fact list comes with an outline of its topics. `graph_write` stores an agent's labels with a new fact, and the issues it fixes. The server instructions, the workflow prompts and the skill now tell agents to do both. The idle pass finds other names of a label itself, and stores only a cloud model's answers. A graph with no labels, kinds and links answers as before. The tool counts stay 12 / 9 / 22; the schemas and descriptions of `get_entities` and `search`, and `graph_write`'s schema, change in the `tools/list` snapshots (the readonly profile has no `graph_write`).
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. There is one migration, a new table (`topic_summaries`), which the container runs at boot (`db:prepare`).
+- The skill's text changed: copy it again where it is installed ([docs/quick_setup.md](docs/quick_setup.md) §5; `bin/agent-install` prints the commands). Agents read the new server instructions at their next session.
+- With knowledge consolidation on, the passes write a summary per topic of each entity with more than 20 facts, one LLM call each inside the pass's 60 calls, so the first round can take several passes. They also ask once about each new theme, at most one call per project and pass.
+- The next pass, or an agent's first label, adds the 46 built-in aliases to the vocabulary: a theme the pass or an agent made with one of these names ("docker") becomes the alias, and its facts read as the label ("container"); one you decided on stays.
+- If the `judge` chain names only `ollama` and the `consolidation` chain a cloud provider, the pass makes no more "fixed by" links: add a cloud provider to `judge`, or turn on "Let Ollama answer the consolidation pass".
 
 ### Added
 - **`graph_write`: `topics`** on `create_observation` labels the fact, at most 2 aspects and 3 themes, by the pass's own rules: a known name, a variant or a near form is stored as the existing label (`topics_mapped`), any other name is a new theme, at most 2 per call. A topic that can't be stored is listed with its reason (`topics_dropped`) and the fact is written anyway. See [labels and fixes on write](docs/mcp_tools.md#labels-and-fixes-on-write).
@@ -24,7 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Topic summaries** (`KnowledgeConsolidation::Summarizer`, table `topic_summaries`): the pass's new step, after the "fixed by" links. A summary is written again when its facts change, and deleted when fewer than 5 are left.
 - **Setting "Load long entities outline-first over (facts)"** (`topic_outline_only_over`, 0 to 1000, default 0, off): above it, `get_entities` returns an entity's outline and only its unlabelled facts, until the agent asks for topics.
 
+- **Adoption eval: the `topics` suite** (`script/adoption_eval/run_eval.sh --suite topics --server URL`): whether sessions load by topic, label what they write and link a fix to its issue, on a scratch graph that `topic_fixture.rb` builds, never on your own server. See [the topic tasks](docs/plans/done/auto-adoption-tests.md#8-the-topic-tasks-t5-and-t6-on-a-scratch-graph).
+
 ### Changed
+- **The agent texts name topics.** The server instructions, the `orient`, `recall` and `persist` prompts, the skill and `get_context`'s `next_move` tell agents to load the topics a task needs, and to give a new rule the ones that fit. For a project with no labels nothing changes: the sentences apply only when topics are listed.
 - The pass's last step also embeds the vocabulary's labels that have no cached vector, for the lookup.
 - **A local model's answers aren't stored by the consolidation pass** unless "Let Ollama answer the consolidation pass" (`knowledge_consolidation_local_llm`, before "Label projects only Ollama may answer") is on. The pass skips `ollama` in the `consolidation` and `judge` chains, and what no cloud model answered waits for a later pass. A `judge` chain with no cloud provider leaves the "fixed by" links out, and the digest says so. A server with the setting on works as before.
 - **A theme can be merged into an aspect** on the Topic vocabulary page. A theme in a pass's answer that reads as an aspect takes one of the fact's 2 aspects, or is dropped when both are given.

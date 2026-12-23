@@ -8,6 +8,7 @@
 # (`claude -p --output-format stream-json --verbose`) or, best effort, the Cursor CLI stream.
 # Prints one row per arm (task "all") and per arm and task. Read-only: it writes nothing, makes no
 # network call and needs no Rails. It never prints prompts, tool inputs or results: only counts.
+# The last columns count what a session did with topic labels (TopicUse).
 # Plain Ruby (stdlib only).
 require "json"
 require "optparse"
@@ -22,9 +23,73 @@ module AdoptionEval
   # A result that ended on the account's usage or rate limit: the session didn't run its course.
   LIMIT_WORDS = /usage limit|rate limit|rate_limit|limit reached|hit your .{0,24}limit|too many requests|overloaded/i
   COLUMNS = %w[arm task n adopted ctx_before_edit median_first_gm_turn mean_gm_calls skill_used toolsearch_gm
-               persist_attempts hook_fired median_turns median_tokens median_cost].freeze
+               persist_attempts hook_fired median_turns median_tokens median_cost
+               topic_loads topic_before_edit hub_before_edit topic_writes topic_lookups topic_folds fix_links].freeze
 
   NAME = /\A(?<arm>.+)-(?<task>[^-]+)-(?<run>[^-]+)\.jsonl\z/
+
+  # What one Claude Code session did with topic labels (docs/plans/knowledge-consolidation-plan.md, R4-3c): the inputs and
+  # answers of its graph_mem calls, read only to count them. "Before the edit" is before the session's first one.
+  class TopicUse
+    # The topic tasks' Conventions entity (topic_fixture.rb).
+    HUB = "SynthApp Conventions"
+
+    def initialize
+      @names = {} # get_entities and graph_write calls still without an answer, by call id: [ name, before the edit ]
+      @edited = false
+      @hub = false
+      @counts = Hash.new(0)
+    end
+
+    # @return [void]
+    def edit = @edited = true
+
+    # @param name [String] a graph_mem tool, without its prefix
+    # @param input [Hash]
+    # @param id [String, nil] the call's id, which its result names
+    # @return [void]
+    def call(name, input, id)
+      @names[id] = [ name, !@edited ] if id
+      @counts[:topic_loads] += 1 if !@edited && %w[get_entities search].include?(name) && given?(input["topics"])
+      @counts[:topic_lookups] += 1 if name == "search" && input["list_topics"] == true
+      return unless name == "graph_write"
+
+      facts = new_facts(input)
+      @counts[:topic_writes] += facts.count { |fact| given?(fact["topics"]) }
+      @counts[:fix_links] += facts.count { |fact| given?(fact["fixes"]) }
+    end
+
+    # @param id [String] the call it answers
+    # @param answer [Hash] the tool's answer
+    # @return [void]
+    def result(id, answer)
+      name, before = @names.delete(id)
+      case name
+      when "get_entities" then @hub ||= before && hashes(answer["entities"]).any? { |entity| entity["name"] == HUB }
+      when "graph_write"
+        written = hashes(hashes(answer["results"]).map { |row| row["result"] })
+        @counts[:topic_folds] += written.sum { |fact| hashes(fact["topics_mapped"]).size }
+        @counts[:topic_drops] += written.sum { |fact| hashes(fact["topics_dropped"]).size }
+      end
+    end
+
+    # @return [Hash{Symbol=>Object}] counts, and for the two "before the edit" ones true or false
+    def metrics
+      %i[topic_loads topic_writes topic_lookups topic_folds topic_drops fix_links].to_h { |key| [ key, @counts[key] ] }
+        .merge(topic_before_edit: @counts[:topic_loads].positive?, hub_before_edit: @hub)
+    end
+
+    private
+
+    # The facts a graph_write call creates: its typed operations, and the compatibility array.
+    def new_facts(input)
+      hashes(input["operations"]).select { |operation| operation["type"].to_s.downcase.include?("observation") } + hashes(input["observations"])
+    end
+
+    def given?(value) = value.is_a?(Array) && value.any?
+
+    def hashes(value) = value.is_a?(Array) ? value.grep(Hash) : []
+  end
 
   # One session's metrics, from its JSONL events in order.
   class Session
@@ -49,6 +114,7 @@ module AdoptionEval
       @writes = {} # write-tool calls by call id, denied or not
       @flags = Hash.new(false)
       @cursor_calls = {}
+      @topics = TopicUse.new
       lines.each { |line| read(line) }
     end
 
@@ -65,7 +131,7 @@ module AdoptionEval
         persist_attempts: @writes.size,
         turns: @result&.dig("num_turns"), tokens: tokens, cost: @result&.dig("total_cost_usd"),
         write_search: @flags[:write_search], complete: !@result.nil?, limited: limited?,
-        capped: @result&.dig("subtype") == "error_max_turns" }
+        capped: @result&.dig("subtype") == "error_max_turns", **@topics.metrics }
     end
 
     private
@@ -84,6 +150,7 @@ module AdoptionEval
     def dispatch(event)
       case event["type"]
       when "assistant" then assistant(event)
+      when "user" then tool_results(event)
       when "tool_call" then event["subtype"] == "started" ? cursor_call(event) : cursor_done(event)
       when "result" then result(event)
       when "rate_limit_event" then @flags[:rejected] = event.dig("rate_limit_info", "status") == "rejected" # the last event wins
@@ -109,11 +176,35 @@ module AdoptionEval
     end
 
     def tool(index, name, input, id = nil)
-      if name.match?(GRAPH_MEM) then gm_call(index, name.sub(GRAPH_MEM, ""), id)
-      elsif EDIT_TOOLS.include?(name) then @calls << [ index, :edit ]
+      if name.match?(GRAPH_MEM)
+        gm_call(index, name.sub(GRAPH_MEM, ""), id)
+        @topics.call(name.sub(GRAPH_MEM, ""), input, id)
+      elsif EDIT_TOOLS.include?(name)
+        @calls << [ index, :edit ]
+        @topics.edit
       elsif name == "Skill" then @flags[:skill] ||= input.values.grep(String).any? { |value| value.include?("graph-mem-mcp-toolset") }
       elsif name == "ToolSearch" then toolsearch(input.values.grep(String))
       end
+    end
+
+    # A `user` event with a tool's result: the answer as an object in tool_use_result.structuredContent, else as JSON in
+    # the result's text (a long one may be cut, and then parses as nothing).
+    def tool_results(event)
+      message, whole = event.values_at("message", "tool_use_result")
+      content = message["content"] if message.is_a?(Hash)
+      results = content.is_a?(Array) ? content.select { |block| block.is_a?(Hash) && block["type"] == "tool_result" } : []
+      structured = whole["structuredContent"] if whole.is_a?(Hash) && results.one?
+      results.each do |block|
+        answer = structured.is_a?(Hash) ? structured : parsed(block["content"])
+        @topics.result(block["tool_use_id"], answer) if answer.is_a?(Hash)
+      end
+    end
+
+    def parsed(content)
+      content = content.grep(Hash).map { |block| block["text"] }.join if content.is_a?(Array)
+      JSON.parse(content.to_s)
+    rescue JSON::ParserError
+      nil
     end
 
     def toolsearch(queries)
@@ -236,10 +327,13 @@ module AdoptionEval
     def row(arm, task, metrics, csv)
       n = metrics.size
       rate = ->(key) { count = metrics.count { |m| m[key] }; csv ? count.to_s : "#{count}/#{n}" }
+      sum = ->(key) { metrics.sum { |m| m[key] }.to_s }
       [ arm, task, n.to_s, rate.(:adopted), rate.(:ctx_before_edit), median(metrics.map { |m| m[:first_gm_turn] }),
         format("%.1f", metrics.sum { |m| m[:gm_calls] }.fdiv(n)), rate.(:skill_used), rate.(:toolsearch_gm),
-        metrics.sum { |m| m[:persist_attempts] }.to_s, rate.(:hook_fired), median(metrics.map { |m| m[:turns] }),
-        median(metrics.map { |m| m[:tokens] }, "%.0f"), median(metrics.map { |m| m[:cost] }, "%.4f") ]
+        sum.(:persist_attempts), rate.(:hook_fired), median(metrics.map { |m| m[:turns] }),
+        median(metrics.map { |m| m[:tokens] }, "%.0f"), median(metrics.map { |m| m[:cost] }, "%.4f"),
+        sum.(:topic_loads), rate.(:topic_before_edit), rate.(:hub_before_edit), sum.(:topic_writes), sum.(:topic_lookups),
+        sum.(:topic_folds), sum.(:fix_links) ]
     end
 
     def median(values, pattern = "%g")
