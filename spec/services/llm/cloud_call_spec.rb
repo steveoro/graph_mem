@@ -97,6 +97,16 @@ RSpec.describe Llm::CloudCall do
     expect(lines.sole).to include("refused" => "anonymizer_refused", "refused_detail" => "collision")
   end
 
+  # Dream State R4-3d: the consolidation pass looks for the item a refused batch is refused for.
+  it "gives the anonymizer's verdict on a prompt alone, with nothing sent or logged" do
+    fake = echo
+    lines = llm_usage_lines do
+      with_llm_provider(fake) { expect([ prompt, prompt("see ⟦ENT_ab12⟧") ].map { |input| described_class.anonymizer_refuses?(input) }).to eq([ false, true ]) }
+    end
+
+    expect([ lines, fake.calls ]).to all(be_empty)
+  end
+
   it "moves on to the next provider after a refusal, and stops after a provider call" do
     stub_const("Llm::Router::CHAIN", %i[cloudy ollama])
     local = FakeProvider.new(name: "local", result: { ok: true, text: "local answer", error: nil, latency_ms: 1.0 })

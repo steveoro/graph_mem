@@ -289,6 +289,16 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
       expect(links.size).to eq(1)
     end
 
+    it "waits for a fact the anonymizer refuses only until its attempts are used up" do
+      app.update!(cloud_allowed: true)
+      fs_observe!(service, "The log shows ⟦ENT_3f9a⟧ twice.")
+
+      2.times { run_pass(with: answering(cloud: true)) }
+      expect([ prompts, links ]).to eq([ [], [] ])
+      run_pass(with: answering(cloud: true))
+      expect([ prompts.size, links.size ]).to eq([ 1, 1 ])
+    end
+
     it "spends the calls after every project's labelling, and none when that used them up" do
       kit = fs_project!("SynthKit")
       fs_observe!(fs_member!(kit, "SynthKitStore"), "The store keeps a ledger.")

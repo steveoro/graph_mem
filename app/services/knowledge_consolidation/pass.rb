@@ -138,7 +138,7 @@ module KnowledgeConsolidation
     # @return [Boolean] whether the group has a new summary
     def write_summary(step, group)
       text = step.ask(group)
-      return false.tap { @counts["refused"] += 1 } if text == :refused
+      return false.tap { @counts["refused"] += 1 } if REFUSALS.include?(text)
 
       @calls += 1
       return false.tap { empty_batch! } unless text != :failed && step.write!(group, text)
@@ -161,6 +161,7 @@ module KnowledgeConsolidation
 
     def run_batch(labeller, writer, match, batch)
       text = labeller.ask(batch)
+      return split_batch(labeller, writer, match, batch) if text == ANONYMIZER_REFUSED
       return @counts["refused"] += 1 if text == :refused
 
       @calls += 1
@@ -172,6 +173,20 @@ module KnowledgeConsolidation
       answer.counts.each { |key, value| @counts["answer_#{key}"] += value }
       writer.write!(batch, answer)
       match.reload!
+    end
+
+    # R4-3d: one item whose text the anonymizer refuses must not hold up its batch, and then its project's links. The
+    # batch is halved until that item is alone, and it gets an attempt. A refused prompt sent nothing: only a half that
+    # goes out is a call. A prompt refused without any item too is no item's fault: nothing is recorded. Asked for each
+    # part, since an answer in between may have added a label to the prompts.
+    def split_batch(labeller, writer, match, batch)
+      return @counts["refused"] += 1 if labeller.refused_without_items?(batch)
+
+      if batch.items.one?
+        @counts["refused"] += 1
+        return writer.attempt!(batch)
+      end
+      batch.halves.each { |half| run_batch(labeller, writer, match, half) unless stop? }
     end
 
     # A call no provider answered writes nothing (the LLM is down); an answer with nothing usable is an attempt.

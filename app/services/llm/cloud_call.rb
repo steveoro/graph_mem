@@ -34,6 +34,18 @@ module Llm
       !result[:ok] && REFUSALS.include?(result[:error])
     end
 
+    # The anonymizer's verdict on a prompt alone: nothing is sent or logged, and the masked text goes no further. For a
+    # caller whose prompt was refused, to find the part to blame (KnowledgeConsolidation::Labeller).
+    #
+    # @param prompt [Llm::Prompt] a scoped prompt
+    # @return [Boolean] whether a call with it would be refused as "anonymizer_refused"
+    def self.anonymizer_refuses?(prompt)
+      prompt.scope.session.mask(prompt)
+      false
+    rescue Anonymizer::Refused
+      true
+    end
+
     # @param task [Symbol]
     # @param provider [Llm::Provider] a provider with cloud? true
     # @param prompt [Llm::Prompt, String]

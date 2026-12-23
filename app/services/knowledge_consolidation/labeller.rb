@@ -12,7 +12,7 @@ module KnowledgeConsolidation
   #
   #   labeller = Labeller.new(root, match)
   #   labeller.fact_batches.first.items.size # => 20
-  #   labeller.ask(batch)                    # => "{\"7\": …}", :failed or :refused
+  #   labeller.ask(batch)                    # => "{\"7\": …}", :failed or one of REFUSALS
   class Labeller
     TEXT_LIMIT = 500
     DESCRIPTION_LIMIT = 300
@@ -30,6 +30,9 @@ module KnowledgeConsolidation
     Batch = Data.define(:facts, :items, :retried) do
       # @return [Array<Integer>] the ids asked
       def ids = items.map(&:id)
+
+      # @return [Array<Batch>] its items in two batches (one, for a single item)
+      def halves = items.each_slice(items.size.fdiv(2).ceil).map { |slice| with(items: slice) }
     end
     FactItem = Data.define(:id, :entity, :text, :sha, :perspective)
     EntityItem = Data.define(:id, :entity, :sha)
@@ -68,16 +71,19 @@ module KnowledgeConsolidation
 
     # @param batch [Batch]
     # @return [Llm::Prompt] scoped to the project's entities in it
-    def prompt(batch)
-      prompt = batch.facts ? fact_prompt(batch.items) : entity_prompt(batch.items)
-      prompt.scoped(Llm::Scope.for_entities(batch.items.map(&:entity).uniq))
-    end
+    def prompt(batch) = scoped_prompt(batch, batch.items)
 
     # One LLM call. Never inside a transaction.
     #
     # @param batch [Batch]
-    # @return [String, Symbol] the answer's text, :refused or :failed (KnowledgeConsolidation.ask)
+    # @return [String, Symbol] the answer's text, one of REFUSALS or :failed (KnowledgeConsolidation.ask)
     def ask(batch) = KnowledgeConsolidation.ask(num_predict: NUM_PREDICT) { prompt(batch) }
+
+    # For a batch the anonymizer refused: is it the prompt around the items (a label, the names it masks)? Nothing is sent.
+    #
+    # @param batch [Batch]
+    # @return [Boolean] whether the anonymizer refuses the prompt without any item too
+    def refused_without_items?(batch) = Llm::CloudCall.anonymizer_refuses?(scoped_prompt(batch, []))
 
     # @return [Set<String>] the name rule's keys: every name and alias of the project's entities, the root's included
     def name_keys
@@ -85,6 +91,12 @@ module KnowledgeConsolidation
     end
 
     private
+
+    # The batch's scope, whichever of its items the prompt lists.
+    def scoped_prompt(batch, items)
+      prompt = batch.facts ? fact_prompt(items) : entity_prompt(items)
+      prompt.scoped(Llm::Scope.for_entities(batch.items.map(&:entity).uniq))
+    end
 
     # @return [Array<Array>] [id, entity id, content, perspective] of the facts the pass labels
     def fact_rows

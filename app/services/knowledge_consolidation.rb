@@ -31,6 +31,9 @@ module KnowledgeConsolidation
   EMPTY_BATCHES = 3
   REPORT_TYPE = "knowledge_consolidation_run"
   CHANGE_SET_KIND = "dream.consolidation"
+  # What .ask answers when nothing was sent: the anonymizer refused the prompt's text, or anything else did.
+  ANONYMIZER_REFUSED = :anonymizer_refused
+  REFUSALS = [ ANONYMIZER_REFUSED, :refused ].freeze
   # Fact sources a scan rewrites by entity: never labelled, they read their entity's labels.
   SCAN_PREFIX = "project_scan"
 
@@ -80,12 +83,14 @@ module KnowledgeConsolidation
   #
   # @param num_predict [Integer] the answer's tokens at most
   # @yieldreturn [Llm::Prompt] scoped to the project's entities in it
-  # @return [String, Symbol] the answer's text; :refused when nothing was sent (the cloud gate); :failed when no
-  #   provider answered
+  # @return [String, Symbol] the answer's text; one of REFUSALS when nothing was sent (the anonymizer, or the cloud
+  #   gate or the budget); :failed when no provider answered
   def ask(num_predict:)
     options = { num_predict: num_predict, format: "json", timeout: AppSettings.knowledge_consolidation_timeout_seconds }
     result = Llm::Router.generate(:consolidation, yield, style: "concise", options: options, cloud_only: cloud_only?)
-    return :refused if result.is_a?(Hash) && Llm::CloudCall.refusal?(result)
+    if result.is_a?(Hash) && Llm::CloudCall.refusal?(result)
+      return result[:error] == ANONYMIZER_REFUSED.to_s ? ANONYMIZER_REFUSED : :refused
+    end
 
     result.is_a?(Hash) && result[:ok] ? result[:text].to_s : :failed
   rescue StandardError => e
