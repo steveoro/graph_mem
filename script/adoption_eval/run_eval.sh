@@ -864,7 +864,7 @@ for arm in $ARMS; do
     note "  $arm: rule $rule, skill $skill, hook $hook, MCP $mcp"
   fi
 done
-for clone in "${CLONES[@]}"; do [[ -d $PROJECTS_DIR/$clone/.git ]] || note "  $clone will be cloned."; done
+for clone in "${CLONES[@]}"; do [[ -d $PROJECTS_DIR/$clone/.git ]] || note "  $clone will be created."; done
 [[ ${#SETTING_KEYS[@]} -gt 0 ]] && note "  settings: ${SETTING_KEYS[*]} (the app container restarts twice)"
 if $DRY_RUN; then
   for arm in $ARMS; do for task in $TASKS; do for ((i = 1; i <= N; i++)); do echo "$arm $task $i"; done; done; done
