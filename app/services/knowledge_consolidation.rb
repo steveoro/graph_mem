@@ -2,7 +2,7 @@
 
 require "digest"
 
-# Knowledge consolidation (Dream State R4, docs/plans/knowledge-consolidation-plan.md): at idle time an LLM gives
+# Knowledge consolidation (Dream State R4, docs/plans/done/knowledge-consolidation-plan.md): at idle time an LLM gives
 # each fact of a project a kind and topic labels (aspects and themes), and each member entity its aspects, from
 # one shared vocabulary (TopicLabel). Nothing moves: labels are TopicAssignment rows beside the graph. The pass is
 # KnowledgeConsolidationJob, one undoable `dream.consolidation` change set per pass; it ships off

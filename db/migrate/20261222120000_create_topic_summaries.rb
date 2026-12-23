@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Dream State R4-3a (docs/plans/knowledge-consolidation-plan.md item 6; approval item A1): the summary of one label's
+# Dream State R4-3a (docs/plans/done/knowledge-consolidation-plan.md item 6; approval item A1): the summary of one label's
 # facts on one entity with a long fact list, shown on `get_entities`' topic outline. Not a graph table and never
 # exported: no graph_mem-sql format change (v2's and v3's max_schema move). A row goes with its entity (ON DELETE
 # CASCADE); a label row is never deleted.

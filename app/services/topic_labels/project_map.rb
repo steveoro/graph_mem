@@ -2,7 +2,7 @@
 
 module TopicLabels
   # A project's labels with how much of it each one covers (Dream State R4-3a,
-  # docs/plans/knowledge-consolidation-plan.md item 5): `get_context`'s `topics`, and the counts of `search`'s label
+  # docs/plans/done/knowledge-consolidation-plan.md item 5): `get_context`'s `topics`, and the counts of `search`'s label
   # lookup. A label's `facts` are the active facts that carry it, their own or their entity's (inherited ones
   # included), each once; its `entities`, those that carry it or hold such a fact, so what `search` finds with the
   # label and the project. One grouped query and Effective's walk; not cached.

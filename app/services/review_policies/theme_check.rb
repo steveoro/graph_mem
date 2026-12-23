@@ -2,7 +2,7 @@
 
 module ReviewPolicies
   # Whether a pending pair row is about two facts the theme rule no longer lets pair (Dream State R4-2,
-  # docs/plans/knowledge-consolidation-plan.md item 7; TopicLabels::Pairing, with the generators' own exceptions): both
+  # docs/plans/done/knowledge-consolidation-plan.md item 7; TopicLabels::Pairing, with the generators' own exceptions): both
   # have themes, none shared that counts, and the row's distance is past the near bypass. A pair row is often older
   # than its facts' labels, which the idle pass writes later. Beside SubjectCheck, whose subjects are keyword paths.
   #

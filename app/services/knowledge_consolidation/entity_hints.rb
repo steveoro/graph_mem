@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidation
-  # What the entity prompt shows beside an entity (docs/plans/knowledge-consolidation-plan.md item 3): its
+  # What the entity prompt shows beside an entity (docs/plans/done/knowledge-consolidation-plan.md item 3): its
   # `part_of` parent's name and, as a hint, up to HINT_NEIGHBOURS entities of the same project an active edge
   # other than `part_of` joins to it, each with the edge's type, its direction and the labels it has so far.
   # A hint only: the LLM decides, and nothing is inherited. Neighbours of another project are left out, so the

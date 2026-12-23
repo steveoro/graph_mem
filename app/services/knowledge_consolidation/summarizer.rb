@@ -3,7 +3,7 @@
 require "json"
 
 module KnowledgeConsolidation
-  # One project's topic summaries (Dream State R4-3a, docs/plans/knowledge-consolidation-plan.md item 6): for each of
+  # One project's topic summaries (Dream State R4-3a, docs/plans/done/knowledge-consolidation-plan.md item 6): for each of
   # its entities with more than TopicLabels::Outline::OUTLINE_MIN_FACTS active facts, each label that
   # SUMMARY_MIN_FACTS of them carry as their own gets 1-2 sentences, from one `:consolidation` call with the entity's
   # name, the label and those facts as data. TopicSummary keeps them; `get_entities`' outline shows them. A row is

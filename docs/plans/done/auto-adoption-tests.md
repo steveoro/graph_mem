@@ -369,7 +369,7 @@ in `script/adoption_eval/` for a later re-check, for example after a change to t
 ## 8. The topic tasks, T5 and T6, on a scratch graph
 
 They check that sessions load a project's conventions by topic (T5), and label what they write and link a fix to its
-issue (T6). The bars are in `docs/plans/knowledge-consolidation-plan.md`, R4-3c. T6 writes, so both run only with
+issue (T6). The bars are in `docs/plans/done/knowledge-consolidation-plan.md`, R4-3c. T6 writes, so both run only with
 `--server`: a development server of the checkout to test, on loopback, with a database of its own that
 `topic_fixture.rb` fills. Port 3031 and the database `graph_mem_adoption_eval` are examples; another name must end in
 `_eval` and goes to the runner as `ADOPTION_EVAL_DATABASE` too.

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module TopicLabels
-  # The topic outline of an entity with a long fact list (Dream State R4-3a, docs/plans/knowledge-consolidation-plan.md
+  # The topic outline of an entity with a long fact list (Dream State R4-3a, docs/plans/done/knowledge-consolidation-plan.md
   # item 5), shown by `get_entities`: one row per label its active facts carry as their own, the most facts first, with
   # the summary a pass wrote (TopicSummary), then one for the facts with no own label. A fact with two labels counts in
   # both rows. Past OUTLINE_ROWS a row is the label and its count only, so a small topic is still seen. One of the first

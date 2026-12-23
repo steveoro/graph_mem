@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidation
-  # The "fixed by" links of one project (Dream State R4-2, docs/plans/knowledge-consolidation-plan.md items 7 and 8,
+  # The "fixed by" links of one project (Dream State R4-2, docs/plans/done/knowledge-consolidation-plan.md items 7 and 8,
   # step 3): each `fix` fact not checked yet against the older `issue` facts it may pair with
   # (FactSupersede::Candidates' `resolutions` mode), through the judge. "resolves" writes one `pass` row
   # (FactResolution) in the pass's change set; any other verdict writes nothing, and there is never a review row.

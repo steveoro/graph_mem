@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The summary of one label's facts on one entity with a long fact list (Dream State R4-3a,
-# docs/plans/knowledge-consolidation-plan.md item 6), written by KnowledgeConsolidation::Summarizer and shown on
+# docs/plans/done/knowledge-consolidation-plan.md item 6), written by KnowledgeConsolidation::Summarizer and shown on
 # `get_entities`' topic outline and on `search`'s topic listing. One row per (entity, label), rewritten when
 # `facts_digest` changes. Not audited and never exported; an entity deleted takes its rows (ON DELETE CASCADE).
 #

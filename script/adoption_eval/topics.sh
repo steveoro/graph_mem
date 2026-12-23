@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034,SC2004
-# The topic tasks of run_eval.sh, T5 and T6, which sources this file (docs/plans/knowledge-consolidation-plan.md, R4-3c;
+# The topic tasks of run_eval.sh, T5 and T6, which sources this file (docs/plans/done/knowledge-consolidation-plan.md, R4-3c;
 # the commands are in docs/plans/done/auto-adoption-tests.md §8). With --server URL the sessions use a GraphMem that
 # serves the scratch graph of topic_fixture.rb, rebuilt before each session, and never the user's own graph_mem entry.
 # The operator starts and stops that server; nothing here does. (Checked alone, shellcheck can't see that run_eval.sh

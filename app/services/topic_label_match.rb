@@ -3,7 +3,7 @@
 require "digest"
 
 # Maps a theme onto the topic vocabulary with no LLM call, and says which labels a prompt may list, under the
-# cloud rule for labels (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 4). One per project
+# cloud rule for labels (Dream State R4-1a, docs/plans/done/knowledge-consolidation-plan.md item 4). One per project
 # and pass; #reload! re-reads the vocabulary after a batch wrote new labels.
 #
 # Mapping: 1. a label's key, a variant's included, read as its canonical label (the end of its chain); 2. else

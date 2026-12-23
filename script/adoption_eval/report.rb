@@ -13,7 +13,7 @@ require "json"
 require_relative "summarize"
 
 module AdoptionEval
-  # R4-3c's bars for one arm (docs/plans/knowledge-consolidation-plan.md, "The adoption-eval check"), each met, missed, or
+  # R4-3c's bars for one arm (docs/plans/done/knowledge-consolidation-plan.md, "The adoption-eval check"), each met, missed, or
   # not decided below MIN_SESSIONS finished sessions; then what goes with them: the folds, the lookups and the hints they
   # call for. In a bigger run the shares stay the same, and one new theme is allowed per MIN_SESSIONS sessions.
   class TopicVerdicts
@@ -179,7 +179,7 @@ module AdoptionEval
         writes = named.select { |_name, session| session.task == "T6" }.filter_map { |name, session| (counts = topic_counts(name)) && session.metrics.merge(counts) }
         "### #{arm}\n\n#{TopicVerdicts.new(loads, writes).lines.join("\n")}\n"
       end
-      "## Topics (docs/plans/knowledge-consolidation-plan.md, R4-3c)\n\n#{parts.join("\n")}"
+      "## Topics (docs/plans/done/knowledge-consolidation-plan.md, R4-3c)\n\n#{parts.join("\n")}"
     end
 
     # What topic_fixture.rb reported after a T6 session, before the next reset.

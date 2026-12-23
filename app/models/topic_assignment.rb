@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# One label on one fact or one entity (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 1).
+# One label on one fact or one entity (Dream State R4-1a, docs/plans/done/knowledge-consolidation-plan.md item 1).
 # Created or deleted, never updated; audited (Auditable), so each one a pass writes or removes has its audit row
 # in the pass's change set and its Undo. A fact or an entity deleted takes its assignments (ON DELETE CASCADE).
 # One row per (label, fact) and per (label, entity): a label given twice is the stronger origin's (RANK).

@@ -459,7 +459,7 @@ Configure under **System › Settings › Feature Flags**.
 
 ## Knowledge consolidation
 
-Dream State R4-1a to R4-3d (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
+Dream State R4-1a to R4-3d (`docs/plans/done/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
 of a project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary.
 Nothing in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. Since R4-1b the
 vocabulary grows by count, the operator curates it on its own page and labels entities on Explore. Since R4-2 facts

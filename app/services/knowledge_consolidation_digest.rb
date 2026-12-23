@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# What the newest knowledge consolidation pass did (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md
+# What the newest knowledge consolidation pass did (Dream State R4-1b, docs/plans/done/knowledge-consolidation-plan.md
 # item 8), for the Dream State card, as RelationLinkDigest.line does for the link pass: its report's digest (the
 # labels written, the fixes linked to their issues (R4-2), the aliases found (R4-3d), the themes adopted and folded,
 # what it couldn't do: projects skipped, words still to ask about, fixes still to check, the LLM down) and whether

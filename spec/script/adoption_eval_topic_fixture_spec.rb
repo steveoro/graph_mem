@@ -4,7 +4,7 @@ require "rails_helper"
 require "tmpdir"
 require Rails.root.join("script/adoption_eval/topic_fixture").to_s
 
-# script/adoption_eval/topic_fixture.rb (docs/plans/knowledge-consolidation-plan.md, R4-3c): the scratch graph of the
+# script/adoption_eval/topic_fixture.rb (docs/plans/done/knowledge-consolidation-plan.md, R4-3c): the scratch graph of the
 # adoption eval's T5 and T6. The guard runs against the test database as it is, whose name doesn't end in _eval; the
 # builder's examples give the guard a name that does (no option of the script can).
 RSpec.describe "script/adoption_eval/topic_fixture.rb" do

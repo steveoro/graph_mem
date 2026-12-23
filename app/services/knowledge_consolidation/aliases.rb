@@ -3,7 +3,7 @@
 require "json"
 
 module KnowledgeConsolidation
-  # The pass's alias question (Dream State R4-3d, answer 50; docs/plans/knowledge-consolidation-plan.md item 4,
+  # The pass's alias question (Dream State R4-3d, answer 50; docs/plans/done/knowledge-consolidation-plan.md item 4,
   # "Aliases"): does a new theme mean the SAME topic as a label the vocabulary has? One `:consolidation` call per project
   # and pass takes up to WORDS_PER_CALL words. A yes makes the word a `variant` of that label, as an alias the operator
   # adds; a none leaves it counting. Labels are listed as the project's prompts list them (TopicLabelMatch#listable?).

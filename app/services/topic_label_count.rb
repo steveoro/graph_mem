@@ -2,7 +2,7 @@
 
 require "set"
 
-# The topic vocabulary's growth (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md item 4): the last
+# The topic vocabulary's growth (Dream State R4-1b, docs/plans/done/knowledge-consolidation-plan.md item 4): the last
 # step of each knowledge consolidation pass, with no LLM call. It recounts every label from the assignments (on
 # entities and on active facts) and writes `uses`, `holders`, `projects` (all three with its variants' included) and
 # `own_project_ids` (the projects whose `pass` or `agent` rows carry the label itself) with update_columns: no

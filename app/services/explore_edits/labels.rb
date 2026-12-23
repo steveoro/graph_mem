@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ExploreEdits
-  # The entity panel's topic labels (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md item 5, Explore):
+  # The entity panel's topic labels (Dream State R4-1b, docs/plans/done/knowledge-consolidation-plan.md item 5, Explore):
   # the operator adds a label to an entity (a Project root or a global one included) or to one of its active facts,
   # from the vocabulary or as a new theme typed in (`source: operator`, adopted, so cloud-safe), removes an own label
   # from either, and asks the next pass again (Relabel). Each add or remove is an `explore.topic_label` change set,

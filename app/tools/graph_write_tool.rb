@@ -17,7 +17,7 @@ class GraphWriteTool < ApplicationTool
 
   title "Write Graph Data"
 
-  # Built from the closed list, so the schema and the code can't drift (docs/plans/knowledge-consolidation-plan.md, answer 32).
+  # Built from the closed list, so the schema and the code can't drift (docs/plans/done/knowledge-consolidation-plan.md, answer 32).
   TOPICS_DESCRIPTION = "create_observation only. Up to #{KnowledgeConsolidation::MAX_ASPECTS} aspects and #{KnowledgeConsolidation::MAX_THEMES} themes. " \
     "Aspects: #{TopicLabelSeed::ASPECTS.join(', ')}. Any other name is a theme: prefer one `get_context` lists; `search` with " \
     "`list_topics: true` finds others. Near forms are stored as the existing label (`topics_mapped`); dropped ones are listed in " \

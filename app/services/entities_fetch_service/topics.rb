@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class EntitiesFetchService
-  # The topic labels' part of one `get_entities` call (Dream State R4-3a, docs/plans/knowledge-consolidation-plan.md
+  # The topic labels' part of one `get_entities` call (Dream State R4-3a, docs/plans/done/knowledge-consolidation-plan.md
   # item 5): the `topics` and `kinds` filters, each entity's labels and outline, the outline-first load of a very long
   # list (`topic_outline_only_over`, off at 0), and each returned fact's `kind`, `fixed_by` and `fixes`. An entity with
   # no labels and facts with no kind or link read as before R4.

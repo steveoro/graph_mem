@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # R4-0, the measuring run for labels of the knowledge consolidation plan
-# (docs/plans/knowledge-consolidation-plan.md, "R4-0: the measuring run for labels"): Level 0 (labels
+# (docs/plans/done/knowledge-consolidation-plan.md, "R4-0: the measuring run for labels"): Level 0 (labels
 # and a kind per fact) and the entity labels as a dry run in memory, on a copy of production restored
 # into a scratch database whose name ends in `_r4copy`. It aborts in production and on any other
 # database, writes nothing to the database (writes refused, and a transaction always rolled back), and

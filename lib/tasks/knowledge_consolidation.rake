@@ -2,7 +2,7 @@
 
 namespace :graph_mem do
   namespace :knowledge_consolidation do
-    # Dream State R4-1a (docs/plans/knowledge-consolidation-plan.md item 8): the next pass asks again about an
+    # Dream State R4-1a (docs/plans/done/knowledge-consolidation-plan.md item 8): the next pass asks again about an
     # entity and its facts, or a whole project for a Project root. Deletes state rows only: no label assignment or
     # "fixed by" link; the next pass replaces its own labels and keeps the operator's and agents'.
     desc "Relabel an entity and its facts (a Project root: the whole project) at the next pass: ENTITY_ID=<id>"

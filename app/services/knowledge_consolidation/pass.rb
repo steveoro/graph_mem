@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidation
-  # One knowledge consolidation pass (docs/plans/knowledge-consolidation-plan.md item 8): the seed, then one
+  # One knowledge consolidation pass (docs/plans/done/knowledge-consolidation-plan.md item 8): the seed, then one
   # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches;
   # then, over the same projects, so that the labelling spends the calls first: whether a new theme means a label the
   # vocabulary has (R4-3d, Aliases), one call each; (R4-2, step 3) the "fixed by" links

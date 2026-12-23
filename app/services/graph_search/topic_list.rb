@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class GraphSearch
-  # `search` with `list_topics: true` (mode "topic_list"; Dream State R4-3a, docs/plans/knowledge-consolidation-plan.md
+  # `search` with `list_topics: true` (mode "topic_list"; Dream State R4-3a, docs/plans/done/knowledge-consolidation-plan.md
   # item 5): the labels in use, from every project, not the entities that carry them. With no query the most used
   # first, a project's own before the rest. With one, the labels its words match, by three channels in this order:
   # "key" (the query's key is one of the label's), "name" (every word of one key is a word of the other) and "near"

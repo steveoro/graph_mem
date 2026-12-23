@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module TopicLabels
-  # The `topics` parameter of `get_entities` and `search` (Dream State R4-3a, docs/plans/knowledge-consolidation-plan.md
+  # The `topics` parameter of `get_entities` and `search` (Dream State R4-3a, docs/plans/done/knowledge-consolidation-plan.md
   # item 5): each requested label goes by its key to the vocabulary, a variant's to its canonical label. An ignored
   # or unknown one matches nothing and is listed in `unknown`. A fact matches when its own or its entity's labels
   # (inherited ones included) hold one of them; an entity, when its own or inherited labels do.

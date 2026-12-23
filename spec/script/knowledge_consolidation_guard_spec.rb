@@ -5,7 +5,7 @@ require "open3"
 require "tmpdir"
 require Rails.root.join("script/knowledge_consolidation/cli").to_s
 
-# R4-0's guards (docs/plans/knowledge-consolidation-plan.md, "R4-0: the measuring run for labels"): checked before
+# R4-0's guards (docs/plans/done/knowledge-consolidation-plan.md, "R4-0: the measuring run for labels"): checked before
 # anything else. The run aborts in production and on any database whose name doesn't end in _r4copy,
 # refuses a MEASURE_DIR inside the repository, or one (or a cache file in it) that isn't the user's own
 # and private, and runs with writes refused inside a transaction that is always rolled back.

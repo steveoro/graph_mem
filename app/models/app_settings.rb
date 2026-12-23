@@ -31,7 +31,7 @@ class AppSettings < RailsSettings::Base
   # 1.91.0: Skills over MCP (the io.modelcontextprotocol/skills extension, skills/ served as skill://);
   # GraphMem::McpSkills.enabled?. Off by default: no host we use consumes it yet.
   field :mcp_skills_enabled, default: false, type: :boolean
-  # Dream State R4-1a (docs/plans/knowledge-consolidation-plan.md, items 2 and 8): the knowledge consolidation pass
+  # Dream State R4-1a (docs/plans/done/knowledge-consolidation-plan.md, items 2 and 8): the knowledge consolidation pass
   # (KnowledgeConsolidationJob), off by default; the Project roots it labels (names, comma-separated; blank: all);
   # whether it also labels projects only Ollama may answer; and the seconds one of its LLM calls may take (a batch
   # of 20 took one to six and a half minutes on the cloud chain in R4-0).

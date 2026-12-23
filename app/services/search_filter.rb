@@ -4,7 +4,7 @@
 # and its members), a list of entity types, and which fields the query is matched against. Built
 # and validated once per request by GraphSearch, the REST search endpoint and the Search page.
 #
-# Dream State R4-3a (docs/plans/knowledge-consolidation-plan.md item 5) adds the `search` tool's `topics`, `kinds` and
+# Dream State R4-3a (docs/plans/done/knowledge-consolidation-plan.md item 5) adds the `search` tool's `topics`, `kinds` and
 # `subtree_entity_id`. With `topics` an entity passes when its labels match or it holds a matching fact, and the fact
 # channels see the matching facts only (`fact_scope`); with `kinds` an entity passes when it holds a fact of one of them
 # (and of the topics, with both); with a subtree, when it is that entity or below it. Their entity ids are read once here.

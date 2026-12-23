@@ -2,7 +2,7 @@
 
 module ReviewPolicies
   # Whether a pending pair row is about a work log, which nothing outdates or contradicts (Dream State R4-3b,
-  # docs/plans/knowledge-consolidation-plan.md item 7), by the generators' own rule: FactSupersede::LegacyGuard#work_log?
+  # docs/plans/done/knowledge-consolidation-plan.md item 7), by the generators' own rule: FactSupersede::LegacyGuard#work_log?
   # for the older fact of a `fact_supersede` row (one a search term found too), ContradictionDetector.work_logs for
   # either fact of a `contradiction` row. The generators make no such row since R4-2; one queued before its facts had
   # a kind stays pending until this check. Beside ThemeCheck.

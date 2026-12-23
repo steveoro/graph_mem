@@ -3,7 +3,7 @@
 require "rails_helper"
 require "json-schema"
 
-# Dream State R4-3a and R4-3b (docs/plans/knowledge-consolidation-plan.md item 5) over HTTP, on the three profiles:
+# Dream State R4-3a and R4-3b (docs/plans/done/knowledge-consolidation-plan.md item 5) over HTTP, on the three profiles:
 # retrieval by topic, the label lookup, the answers against the output schemas, what an unlabelled graph still answers,
 # and an agent's labels and fixes on the facts it writes.
 RSpec.describe "MCP retrieval by topic", type: :request do
