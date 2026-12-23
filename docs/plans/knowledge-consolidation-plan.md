@@ -33,8 +33,8 @@
 > project's facts doesn't count for pairing. **Answers 47-48** (same day, on R4-3a's pull request) complete the outline
 > agents receive: every label is in it, and a long theme row is broken down too. **Answer 49** (same day, during R4-3b)
 > adds label aliases, and **answers 50-51** a small pull request after it, R4-3d: the pass finds aliases itself, and a
-> local model's answers are no longer stored. Nothing is open. R4-1c (#258), R4-2 (#259) and R4-3a (#260) are merged;
-> R4-3b is in review, then R4-3d and R4-3c.
+> local model's answers are no longer stored. Nothing is open. R4-1c (#258), R4-2 (#259), R4-3a (#260) and
+> R4-3b (#261) are merged; R4-3d is next, then R4-3c.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -2271,7 +2271,7 @@ What else the run showed:
     "documentation" and "user interface" either;
   - under the lock: the vocabulary is read in 20 ms, and a project's dictionary is built in 6 to 48 ms (133 members at
     most). Embedding one name takes about 15 ms, before the lock.
-- **State:** built, in review (2026-12-22). Settled on the way:
+- **State:** merged (#261, 2026-12-23). Settled on the way:
   - **After every operation.** `topics` and `fixes` are applied once all the call's operations have run, so a fact
     counts with the project a relation of the same call puts its entity in.
   - **A concurrent writer.** With MariaDB 11.8's snapshot isolation, a transaction that writes a row changed since it
@@ -2309,24 +2309,39 @@ What else the run showed:
   same topic as one of the labels listed, or none? The prompt asks for the same topic, not a related one, and "none"
   is the expected answer. A yes stores the word as that label's alias.
   - Item 4's cloud rule applies to the words sent and to the labels listed.
-  - The calls count toward `CALLS_PER_RUN`, and come after the labelling and before the count.
+  - One call per project takes up to 50 of its words, after the project's labelling and before the "fixed by" links, so
+    that the summaries can't use up the calls first. The calls count toward `CALLS_PER_RUN`.
   - Restore on the Topic vocabulary page takes an alias back, and the pass never asks about that word again, as with a
     near form the count folds. The digest names the aliases made.
   - An agent never writes an alias, and an entity's name never becomes one.
-  - How "asked once" is remembered is settled at the kickoff. If it needs a column, the migration comes to Steve first.
-- **No local answers** (answer 51). An answer Ollama gave writes nothing in any of the pass's steps, the link step's
-  `:judge` calls included (that chain still ends in Ollama), unless `knowledge_consolidation_local_llm` is on. It counts
-  as an unanswered call: no attempt is recorded and the fact stays pending.
+  - **"Asked once" needs no migration.** The pass writes its name in `topic_labels.decided_by` on every word it got an
+    answer for, a yes or a none, and leaves `decided_at` empty. A decision is read by `decided_at` everywhere, so the
+    word still counts, folds and is adopted as before. A word with no answer (no call left, a refusal, a failure) has
+    no mark and is asked again. The page shows which aliases the pass found.
+- **No local answers** (answer 51). Unless `knowledge_consolidation_local_llm` is on, the pass's calls skip the chain's
+  local entries, the link step's `:judge` calls included (that chain still ends in Ollama).
+  - The local model isn't asked at all, instead of asked and ignored: its time isn't wasted, and a refusal stays
+    visible. Today Ollama's answer after a refused cloud call hides it.
+  - A call no cloud provider answers is a failed one, as now: no attempt is recorded and the fact stays pending.
+  - A `:judge` chain with no cloud entry leaves the link step out, and the digest says so. No other caller of the
+    chains changes.
 - **A refused batch** (the fix). When the anonymizer refuses a batch because one fact's text looks like a mask, all its
   facts, up to 20, stay pending, and the project's link step waits for them at every pass. The batch is split until the
   refused fact is alone, which sends nothing, and that fact gets an attempt, so after `MAX_ATTEMPTS` it no longer holds
-  up the project. The other refusals (cloud off, budget spent) are not split.
+  up the project.
+  - The same for a batch of entities.
+  - A refusal that isn't about one item (the prompt is refused without any item too) records nothing: no fact pays for a
+    label or a name list the anonymizer refuses.
+  - The other refusals (cloud off, budget spent) are not split.
 - **Specs:** the prompt's list under the cloud rule; a yes, a "none", a label not in the list and an unusable answer; a
-  word asked about once; a decided, adopted or ignored label never asked about; Restore; the call cap; an answer from
-  Ollama in each step, with the setting off and on; a refused batch of several facts, of one, and the link step after it.
+  word asked about once; a decided, adopted or ignored label never asked about; a label decided while the call ran;
+  Restore; the call cap; each step with a chain that ends in Ollama, with the setting off and on; a judge chain of
+  Ollama alone; a refused batch of several facts, of one, of entities, and the link step after it; a refusal that isn't
+  about an item.
 - **Kickoff numbers** (2026-12-22): on 44 words with known answers the cloud model gave 28 right aliases and no wrong
   one, and left the rest alone; on the copy's 63 new themes it gave one, right ("permissions" is authorization). The
-  local model gave about 50 on the same 63, nearly all wrong. That is why the question needs a cloud answer.
+  local model gave about 50 on the same 63, nearly all wrong. That is why the question needs a cloud answer. In
+  production the first pass has 25 words to ask about, in at most 6 calls (2026-12-23).
 - **Done when:** the suite and rubocop pass, the MCP snapshots are byte-identical, and a pass on the copy stores no
   wrong alias among those it makes.
 
