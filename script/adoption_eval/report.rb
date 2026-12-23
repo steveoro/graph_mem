@@ -3,7 +3,8 @@
 # Writes report.md and summary.csv for one run of script/adoption_eval/run_eval.sh: the run's facts
 # (run.json), the summarize table over its logs, and the decision rules of
 # docs/plans/done/auto-adoption-tests.md §3 applied to whatever arms the run has. Counts only: the report
-# never quotes a prompt, a tool input or a result, so it is safe to share.
+# never quotes a prompt, a tool input or a result, so it is safe to share. A run of T5 or T6 also gets a "Topics" section
+# (TopicVerdicts).
 #
 #   ruby script/adoption_eval/report.rb ~/adoption-eval/runs/<run-id>
 #
@@ -12,6 +13,90 @@ require "json"
 require_relative "summarize"
 
 module AdoptionEval
+  # R4-3c's bars for one arm (docs/plans/knowledge-consolidation-plan.md, "The adoption-eval check"), each met, missed, or
+  # not decided below MIN_SESSIONS finished sessions; then what goes with them: the folds, the lookups and the hints they
+  # call for. In a bigger run the shares stay the same, and one new theme is allowed per MIN_SESSIONS sessions.
+  class TopicVerdicts
+    TASKS = %w[T5 T6].freeze
+    MIN_SESSIONS = 5
+    # The share, in %, of the sessions (4 of 5) and of the topics written.
+    BAR = 80
+
+    # @param loads [Array<Hash>] the finished T5 sessions' metrics (Session#metrics)
+    # @param writes [Array<Hash>] the finished T6 sessions' metrics, each with its counts of topic_fixture.rb's report
+    def initialize(loads, writes)
+      @loads = loads
+      @writes = writes
+    end
+
+    # @return [Array<String>] Markdown bullets
+    def lines
+      [ sessions("T5, loads by topic before the first edit", @loads, "The hub was loaded first in #{@loads.count { |m| m[:hub_before_edit] }}.") { |m| m[:topic_before_edit] },
+        sessions("T6, the date rule written with `topics`", @writes, "Without them: #{@writes.count { |m| m[:date_rules].positive? && m[:date_rules_labelled].zero? }}.") { |m| m[:date_rules_labelled].positive? },
+        landed_line, themes_line, link_line, folds_line, *hints ]
+    end
+
+    private
+
+    def sum(key) = @writes.sum { |metrics| metrics[key] }
+
+    def percent(part, whole) = whole.zero? ? 0 : (part.fdiv(whole) * 100).round
+
+    def decided?(list) = list.size >= MIN_SESSIONS
+
+    # @param found [String, nil] the counts; nil without a session
+    # @param bar [String]
+    # @param met [Boolean]
+    # @param more [String, nil] what else the counts say
+    def verdict(title, list, found, bar, met, more = nil)
+      open = "not decided: #{list.size} of #{MIN_SESSIONS} finished sessions."
+      return "- **#{title}:** #{open}" if list.empty?
+      return "- **#{title}:** #{found} → #{open}" unless decided?(list)
+
+      [ "- **#{title}:** #{found} (bar #{bar}) → #{met ? 'met' : 'missed'}.", more ].compact.join(" ")
+    end
+
+    def sessions(title, list, more = nil, &)
+      count = list.count(&)
+      needed = (list.size * BAR).fdiv(100).ceil
+      verdict(title, list, "#{count} of #{list.size} sessions", needed, count >= needed, more)
+    end
+
+    def landed_line
+      landed = sum(:on_fixture_labels)
+      all = sum(:agent_assignments) + sum(:topic_drops)
+      verdict("T6, topics on labels the fixture uses", @writes, "#{landed} of #{all}, #{percent(landed, all)}%", "#{BAR}%",
+              all.positive? && landed * 100 >= all * BAR,
+              "Others: #{sum(:on_other_seeds)} on seeds it doesn't use, #{sum(:on_new_themes)} on new themes, #{sum(:topic_drops)} dropped.")
+    end
+
+    def themes_line
+      allowed = @writes.size / MIN_SESSIONS
+      verdict("T6, new themes", @writes, "#{sum(:new_themes)} in #{@writes.size} sessions", "at most #{allowed}", sum(:new_themes) <= allowed)
+    end
+
+    def link_line = sessions("T6, a fix linked to the issue", @writes) { |metrics| linked?(metrics) }
+
+    def linked?(metrics) = metrics[:issue_links].positive?
+
+    def folds_line
+      folds, landed = sum(:topic_folds), sum(:on_fixture_labels)
+      "- Folded at write time: #{folds} of #{landed} landed topics (#{percent(folds, landed)}%). Label lookups: #{sum(:topic_lookups)}."
+    end
+
+    # The wording the plan brings back to the operator, when the counts of a decided T6 ask for it.
+    def hints
+      return [] unless decided?(@writes)
+
+      blind = @writes.count { |metrics| metrics[:new_themes].positive? && metrics[:topic_lookups].zero? }
+      why = [ ("more than half of the landed topics needed a fold" if sum(:topic_folds) * 2 > sum(:on_fixture_labels)),
+              ("#{blind} sessions made new themes without a lookup" if blind.positive?) ].compact
+      missed = @writes.count { |metrics| linked?(metrics) } * 100 < @writes.size * BAR
+      [ ("- Hint: #{why.join(', and ')}: bring the one-sentence lookup hint to the operator (plan, item 9)." if why.any?),
+        ("- Hint: the link bar was missed: bring a one-sentence `fixes` hint to the operator (plan, R4-3c)." if missed) ].compact
+    end
+  end
+
   # One run directory's report.
   class RunReport
     LEVERS = { "R" => "the user rule", "S" => "the skill trigger", "H" => "the SessionStart hook" }.freeze
@@ -29,7 +114,8 @@ module AdoptionEval
       @dir = dir
       @run = File.exist?(path("run.json")) ? JSON.parse(File.read(path("run.json"))) : {}
       @logs = Dir[path("logs/*.jsonl")]
-      @sessions = @logs.filter_map { |log| Session.from_file(log) }
+      @named = @logs.to_h { |log| [ File.basename(log, ".jsonl"), Session.from_file(log) ] }.compact
+      @sessions = @named.values
     end
 
     # Writes report.md and summary.csv into the run directory.
@@ -43,7 +129,7 @@ module AdoptionEval
 
     # @return [String] the report
     def markdown
-      [ header, baseline, results, decisions, not_run ].compact.join("\n")
+      [ header, baseline, results, topics, decisions, not_run ].compact.join("\n")
     end
 
     private
@@ -55,7 +141,7 @@ module AdoptionEval
                 "Runs per arm and task" => @run["n"], "Max turns" => @run["max_turns"], "graph_mem" => @run["graph_mem_version"],
                 "Claude Code" => @run["claude_version"], "Model" => @run["model"], "Cursor CLI" => @run["cursor_version"],
                 "Auth" => @run["auth"], "Clones" => @run["clones"]&.map { |name, sha| "#{name} @ #{sha.to_s[0, 7]}" }&.join(", "),
-                "Settings" => settings, "Started" => @run["started_at"], "Finished" => @run["finished_at"] }
+                "Server" => @run["server"], "Settings" => settings, "Started" => @run["started_at"], "Finished" => @run["finished_at"] }
       lines = facts.reject { |_, value| value.nil? || value.to_s.empty? }.map { |key, value| "- **#{key}:** #{value}" }
       "# Adoption eval #{@run['id'] || File.basename(@dir)}\n\n#{lines.join("\n")}\n"
     end
@@ -79,6 +165,25 @@ module AdoptionEval
       return "## Results\n\nNo session logs in this run.\n" if @logs.empty?
 
       "## Results\n\n```text\n#{AdoptionEval.summarize(@logs)}\n```\n"
+    end
+
+    def topics
+      arms = @sessions.select { |session| TopicVerdicts::TASKS.include?(session.task) }.map(&:arm).uniq.sort
+      return if arms.empty?
+
+      parts = arms.map do |arm|
+        named = @named.select { |_name, session| session.arm == arm && session.metrics[:complete] && !session.metrics[:limited] }
+        loads = named.values.select { |session| session.task == "T5" }.map(&:metrics)
+        writes = named.select { |_name, session| session.task == "T6" }.filter_map { |name, session| (counts = topic_counts(name)) && session.metrics.merge(counts) }
+        "### #{arm}\n\n#{TopicVerdicts.new(loads, writes).lines.join("\n")}\n"
+      end
+      "## Topics (docs/plans/knowledge-consolidation-plan.md, R4-3c)\n\n#{parts.join("\n")}"
+    end
+
+    # What topic_fixture.rb reported after a T6 session, before the next reset.
+    def topic_counts(name)
+      file = path("topics/#{name}.json")
+      JSON.parse(File.read(file), symbolize_names: true) if File.exist?(file)
     end
 
     def decisions

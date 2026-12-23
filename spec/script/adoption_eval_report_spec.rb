@@ -232,6 +232,84 @@ RSpec.describe "script/adoption_eval/report.rb" do
                             "Needs RO-full and RO-lite (suite q2).", "Needs K1 and K2 (suite cursor).")
   end
 
+  describe "Topics (R4-3c)" do
+    # One T5 session, which loads by topic or not, and one T6 session with what the fixture reported after it.
+    def topic_session(run, loads: true)
+      events = [ tool("mcp__graph_mem__get_entities", { entity_ids: [ 2 ], topics: loads ? [ "synth-release" ] : [] }), tool("Edit"), { type: "result", num_turns: 6 } ]
+      File.write(File.join(@dir, "logs", "ALL-T5-#{run}.jsonl"), events.map(&:to_json).join("\n"))
+    end
+
+    def write_session(run, folds: 0, drops: 0, lookup: false, result: true, **counts)
+      input = { operations: [ { type: "create_observation", topics: [ "synth-topic" ] } ] }
+      written = { results: [ { result: { topics_mapped: [ {} ] * folds, topics_dropped: [ {} ] * drops } } ] }
+      write = { type: "assistant", message: { id: "w", content: [ { type: "tool_use", id: "w1", name: "mcp__graph_mem__graph_write", input: input } ] } }
+      answer = { type: "user", message: { content: [ { type: "tool_result", tool_use_id: "w1", content: "" } ] }, tool_use_result: { structuredContent: written } }
+      events = [ (tool("mcp__graph_mem__search", { list_topics: true }) if lookup), tool("Edit"), write, answer, ({ type: "result", num_turns: 6 } if result) ].compact
+      File.write(File.join(@dir, "logs", "ALL-T6-#{run}.jsonl"), events.map(&:to_json).join("\n"))
+      FileUtils.mkdir_p(File.join(@dir, "topics"))
+      File.write(File.join(@dir, "topics", "ALL-T6-#{run}.json"), JSON.generate(
+        { facts_written: 2, facts_labelled: 2, date_rules: 1, date_rules_labelled: 1, agent_assignments: 2, on_fixture_labels: 2,
+          on_other_seeds: 0, on_new_themes: 0, new_themes: 0, issue_links: 1 }.merge(counts)
+      ))
+    end
+
+    it "meets every bar at its edge: 4 of 5 sessions, 80% landed, one new theme" do
+      write_run(suite: "topics", server: "http://127.0.0.1:3031")
+      (1..5).each { |run| topic_session(run, loads: run > 1) }
+      write_session(1, date_rules_labelled: 0, issue_links: 0, agent_assignments: 2, on_fixture_labels: 0, on_other_seeds: 1, on_new_themes: 1, new_themes: 1, lookup: true)
+      (2..5).each { |run| write_session(run, folds: 1) }
+      text = report
+
+      expect(text).to include("- **Server:** http://127.0.0.1:3031", "## Topics (docs/plans/knowledge-consolidation-plan.md, R4-3c)",
+                              "- **T5, loads by topic before the first edit:** 4 of 5 sessions (bar 4) → met. The hub was loaded first in 0.",
+                              "- **T6, the date rule written with `topics`:** 4 of 5 sessions (bar 4) → met. Without them: 1.",
+                              "- **T6, topics on labels the fixture uses:** 8 of 10, 80% (bar 80%) → met. Others: 1 on seeds it doesn't use, 1 on new themes, 0 dropped.",
+                              "- **T6, new themes:** 1 in 5 sessions (bar at most 1) → met.",
+                              "- **T6, a fix linked to the issue:** 4 of 5 sessions (bar 4) → met.",
+                              "- Folded at write time: 4 of 8 landed topics (50%). Label lookups: 1.")
+      expect(text).not_to match(/Hint|synth-/)
+    end
+
+    it "misses each bar just under it, and names the hint a miss calls for" do
+      write_run
+      (1..5).each { |run| topic_session(run, loads: run > 2) }
+      (1..2).each { |run| write_session(run, date_rules_labelled: 0, issue_links: 0, on_fixture_labels: 1, on_new_themes: 1, new_themes: 1, folds: 1) }
+      (3..5).each { |run| write_session(run, folds: 1, drops: 1) }
+
+      expect(report).to include("3 of 5 sessions (bar 4) → missed. The hub", "3 of 5 sessions (bar 4) → missed. Without them: 2.",
+                                "8 of 13, 62% (bar 80%) → missed. Others: 0 on seeds it doesn't use, 2 on new themes, 3 dropped.",
+                                "2 in 5 sessions (bar at most 1) → missed.", "5 of 8 landed topics (63%). Label lookups: 0.",
+                                "- Hint: more than half of the landed topics needed a fold, and 2 sessions made new themes without a lookup: " \
+                                "bring the one-sentence lookup hint to the operator (plan, item 9).",
+                                "- Hint: the link bar was missed: bring a one-sentence `fixes` hint to the operator (plan, R4-3c).")
+    end
+
+    it "decides nothing below 5 finished sessions, nor on a task that wasn't run" do
+      write_run
+      (1..5).each { |run| write_session(run, result: run < 5) }
+      text = report
+
+      expect(text).to include("- **T5, loads by topic before the first edit:** not decided: 0 of 5 finished sessions.",
+                              "- **T6, a fix linked to the issue:** 4 of 4 sessions → not decided: 4 of 5 finished sessions.")
+      expect(text).not_to match(/→ (met|missed)/)
+    end
+
+    it "doesn't count a T6 session whose report is missing, and calls a bar with no topics missed" do
+      write_run
+      (1..6).each { |run| write_session(run, date_rules_labelled: 0, agent_assignments: 0, on_fixture_labels: 0) }
+      FileUtils.rm(File.join(@dir, "topics", "ALL-T6-6.json"))
+
+      expect(report).to include("- **T6, topics on labels the fixture uses:** 0 of 0, 0% (bar 80%) → missed.", "0 in 5 sessions (bar at most 1) → met.")
+    end
+
+    it "is absent from a run without T5 and T6" do
+      write_run
+      sessions("ALL", "T1", n: 5, adopted: 5)
+
+      expect(report).not_to match(/Topics|Server/)
+    end
+  end
+
   it "is stdlib only" do
     source = File.readlines(script).grep_v(/^\s*#/).join
 
