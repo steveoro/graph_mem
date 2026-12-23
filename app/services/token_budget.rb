@@ -8,6 +8,8 @@
 class TokenBudget
   CHARS_PER_TOKEN = 4
   MAX_TOKENS = 100_000
+  # The comma between an item and the one before it. The brackets are in the envelope's empty lists.
+  SEPARATOR_CHARS = 1
 
   Result = Struct.new(:items, :estimated_tokens, :truncated, :items_before, :envelope_tokens, keyword_init: true) do
     def items_after
@@ -41,7 +43,7 @@ class TokenBudget
     # @param payload [Object] anything JSON-serializable
     # @return [Integer] estimated token count
     def estimate(payload)
-      (JSON.generate(payload).length.to_f / CHARS_PER_TOKEN).ceil
+      tokens(JSON.generate(payload).length)
     end
 
     # Greedily packs items (already ranked) until the next item would exceed
@@ -65,7 +67,7 @@ class TokenBudget
       truncated = false
 
       items.each do |item|
-        cost = estimate(item)
+        cost = tokens(JSON.generate(item).length + (kept.empty? ? 0 : SEPARATOR_CHARS))
         if used + cost > budget
           truncated = true
           break
@@ -135,5 +137,9 @@ class TokenBudget
         dropped_on_page: (PLACEHOLDER_NUMBER if dropped_on_page)
       )
     end
+
+    private
+
+    def tokens(chars) = (chars.to_f / CHARS_PER_TOKEN).ceil
   end
 end

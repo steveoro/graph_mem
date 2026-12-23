@@ -25,6 +25,15 @@ RSpec.describe TokenBudget do
       expect(result.truncated).to be(true)
     end
 
+    # Each item is exactly 4 characters of JSON, 1 token, so rounding up leaves no room for the commas.
+    it "counts the commas between the items" do
+      result = described_class.fit([ "aa" ] * 40, max_tokens: 40)
+
+      expect(result.truncated).to be(true)
+      expect(result.estimated_tokens).to be <= 40
+      expect(JSON.generate(result.items).delete_prefix("[").delete_suffix("]").length).to be <= 40 * described_class::CHARS_PER_TOKEN
+    end
+
     it "returns everything when the budget covers all items" do
       result = described_class.fit(items, max_tokens: 1_000_000)
       expect(result.items.size).to eq(3)
