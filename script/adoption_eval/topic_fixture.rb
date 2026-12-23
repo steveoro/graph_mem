@@ -22,7 +22,7 @@ require "json"
 module AdoptionEval
   # See the file comment.
   #
-  #   AdoptionEval::TopicFixture.reset!  # => { facts: 38, labels: 27 }
+  #   AdoptionEval::TopicFixture.reset!  # => { facts: 38, labels: 37 }
   #   AdoptionEval::TopicFixture.report  # => { facts_written: 2, facts_labelled: 2, date_rules: 1, … }
   module TopicFixture
     # The guard refused, or the graph couldn't be built.
