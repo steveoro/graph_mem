@@ -2,6 +2,13 @@
 
 Open and unscheduled. Planned work lives in the plans next to this file.
 
+## Parked idea tracks
+
+Low priority, for review and debate. Each note asks for a small measurement pass before any feature work.
+
+- Structural blast radius after an edit or a changed file list: [`codeflow-impact-brainstorm.md`](codeflow-impact-brainstorm.md).
+- A schema tree beside the Rails code map (what `db/structure.sql` or `db/schema.rb` enforces, beside what the models declare): [`sibling-schema-tree-brainstorm.md`](sibling-schema-tree-brainstorm.md).
+
 ## Core engine principles
 1. Keep always Ruby MCP SDK up-to-date as often as possible as top priority (this idea should always stay here as a reminder rule).
 2. Keep the rest of the app stack on the latest and compatible versions available, including Rails and the Ruby interpreter too: at the start of every PR, run a `bundle update removing as many versions pins as possible. Use a version pin only as last resort when it's the only way to keep the build green and stable.
