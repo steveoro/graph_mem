@@ -2344,6 +2344,23 @@ What else the run showed:
   production the first pass has 25 words to ask about, in at most 6 calls (2026-12-23).
 - **Done when:** the suite and rubocop pass, the MCP snapshots are byte-identical, and a pass on the copy stores no
   wrong alias among those it makes.
+- **State:** built, in review (2026-12-23); the pass on the copy is still to run. Settled on the way:
+  - **The alias question always needs a cloud answer,** also with `knowledge_consolidation_local_llm` on, for the reason
+    the kickoff numbers give. So a server whose chains are Ollama alone, with the setting on, works exactly as before, and
+    only projects whose prompts can go to the cloud ask about their words.
+  - **After every project's labelling,** in a loop of its own over the same projects as the links' (item 8), so that the
+    labelling spends the calls first. One call per project and pass: words past the 50th wait for the next pass, and the
+    digest counts them.
+  - **A fold by the count, or by the seed, clears the mark.** A word answered "none" that later folds into a near label
+    would otherwise read as an alias the pass found. `decided_by` alone on a variant is always such an alias.
+  - **An object that answers no word** (`{}`) isn't a failed batch: each word has no answer and is asked again. Counted as
+    failed, three such projects would end every pass before its links. Another shape, or a key given twice, is a failed one.
+  - **The aliases are in the digest and not in the change set's summary,** since the set's Undo leaves them.
+  - **"Refused without any item"** is checked at each step of the split, because an answer in between may add a label to
+    the prompts. In the report a split batch counts one refusal per item found, not one per prompt.
+- **Known limits:** a word the model never answers in a usable way is asked at every pass, one call at most per project. A
+  topic summary or an alias question the anonymizer refuses isn't split: it is tried again at every pass, and nothing is
+  sent.
 
 ### R4-3c: the wording and the adoption-eval check (1.102.0)
 
