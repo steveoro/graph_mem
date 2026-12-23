@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **One fact the anonymizer refuses no longer keeps a topic without its summary** (`KnowledgeConsolidation::Summarizer`). A summary's prompt holds all the topic's facts, so a fact that quotes one of the anonymizer's masks had the whole prompt refused at every pass, and the topic stayed under "still to write". The prompt is now asked again without such facts; the next pass writes the missing summaries.
+
 ## [1.102.0] - 2026-12-23
 
 **Agents load a project's memory by topic, and label what they write** (Dream State R4-3, [plan](docs/plans/knowledge-consolidation-plan.md)). Where knowledge consolidation has labelled a project, `get_entities` and `search` load only the facts about the topic at hand, in one project or across all of them, and a long fact list comes with an outline of its topics. `graph_write` stores an agent's labels with a new fact, and the issues it fixes. The server instructions, the workflow prompts and the skill now tell agents to do both. The idle pass finds other names of a label itself, and stores only a cloud model's answers. A graph with no labels, kinds and links answers as before. The tool counts stay 12 / 9 / 22; the schemas and descriptions of `get_entities` and `search`, and `graph_write`'s schema, change in the `tools/list` snapshots (the readonly profile has no `graph_write`).

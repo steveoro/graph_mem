@@ -51,23 +51,32 @@ module KnowledgeConsolidation
     def pending = groups.reject { |group| stored[group.key]&.last == group.digest }
 
     # @param group [Group]
-    # @return [Llm::Prompt] scoped to the entity's project
-    def prompt(group)
-      limit = [ Labeller::TEXT_LIMIT, FACTS_LIMIT / group.facts.size ].min
+    # @param scope [Llm::Scope] the entity's project
+    # @return [Llm::Prompt]
+    def prompt(group, scope = scope_of(group))
+      limit = [ Labeller::TEXT_LIMIT, FACTS_LIMIT / [ group.facts.size, 1 ].max ].min
       prompt = Llm::Prompt.new.trusted(<<~TEXT).trusted(Labeller::DATA_NOTE)
         You summarize what the notes on one part of a software project say about one topic, so that a reader knows whether to load them. Write 1 or 2 plain sentences, at most 300 characters, with the most important points and no introduction.
         Answer only with JSON: {"summary": "<1-2 sentences, at most 300 characters>"}
       TEXT
       prompt.trusted("Entity: ").data(group.entity.name.to_s).trusted("\nTopic: ").data(group.label.label).trusted("\n")
       group.facts.each { |_id, text| prompt.trusted("- ").data(text.to_s.squish.truncate(limit)).trusted("\n") }
-      prompt.scoped(Llm::Scope.for_entities([ group.entity ]))
+      prompt.scoped(scope)
     end
 
-    # One LLM call. Never inside a transaction.
+    # One LLM call. Never inside a transaction. A prompt the anonymizer refuses sends nothing, and is asked once more
+    # without the facts it refuses: one of them would keep the group from ever having a summary. #write! still takes
+    # the whole group, so its digest covers them and the group isn't pending again.
     #
     # @param group [Group]
     # @return [String, Symbol] the answer's text, one of REFUSALS or :failed (KnowledgeConsolidation.ask)
-    def ask(group) = KnowledgeConsolidation.ask(num_predict: NUM_PREDICT) { prompt(group) }
+    def ask(group)
+      text = send_prompt(group)
+      return text unless text == ANONYMIZER_REFUSED
+
+      rest = without_refused(group)
+      rest.facts.empty? ? text : send_prompt(rest)
+    end
 
     # @param group [Group]
     # @param text [String] the answer
@@ -85,6 +94,20 @@ module KnowledgeConsolidation
     end
 
     private
+
+    def scope_of(group) = Llm::Scope.for_entities([ group.entity ])
+
+    def send_prompt(group) = KnowledgeConsolidation.ask(num_predict: NUM_PREDICT) { prompt(group) }
+
+    # Each fact is read alone, so at its longest: the facts left are cut less than the whole group's were. No facts when
+    # the entity's name or the label is refused. Nothing is sent; one scope, so the names to mask are read once.
+    #
+    # @return [Group] the group with the facts the anonymizer takes
+    def without_refused(group)
+      scope = scope_of(group)
+      refused = ->(facts) { Llm::CloudCall.anonymizer_refuses?(prompt(group.with(facts: facts), scope)) }
+      group.with(facts: refused.call([]) ? [] : group.facts.reject { |fact| refused.call([ fact ]) })
+    end
 
     # @return [Hash{Array(Integer, Integer) => Array(Integer, String)}] each stored row's id and digest, by its key
     def stored

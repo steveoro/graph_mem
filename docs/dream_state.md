@@ -539,6 +539,8 @@ least 5 of them carry as their own gets 1-2 sentences, one `consolidation` call 
   facts or the entity to 20 or fewer.
 - An answer that isn't one summary of at most 450 characters is dropped: the summary written before stays, and the
   group waits for the next pass.
+- A fact the anonymizer refuses is left out of its groups' prompts, so the other facts still get their summary. The
+  outline still counts it. When every fact is refused, or the entity's name is, nothing is sent and the group waits.
 - The calls come out of the pass's 60, after the links, so a first round over many long lists takes several passes; the
   digest says how many are still to write. Stop and the 3 batches without an answer apply as above.
 - The prompt holds one entity's facts, its name and the label as data, scoped to its project, under the same cloud
