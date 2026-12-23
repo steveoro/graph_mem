@@ -69,12 +69,14 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
       run_pass(with: kc_provider(cloud: true, &rule))
 
-      expect(scopes).to contain_exactly([ app.id ], [ app.id ], [ kit.id ], [ kit.id ])
+      # Its facts, its entities and its new theme (R4-3d).
+      expect(scopes).to match_array([ [ app.id ], [ kit.id ] ] * 3)
     end
   end
 
   # R4-3d, answer 51: a chain that ends in Ollama, and a cloud call that fails or is refused.
   describe "a local model's answers" do
+    let(:rule) { ->(_id, _text) { { aspects: [ "implementation" ], themes: [ "factory" ], kind: "how_it_works" } } }
     let!(:fact) { fs_observe!(billing, "Invoices are numbered per year.") }
 
     before { app.update!(cloud_allowed: true) }
@@ -99,7 +101,7 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
       expect(run_pass.data).to include("calls" => 1, "counts" => include("refused" => 1, "facts" => 1))
       expect(provider.calls).to be_empty
-      expect(kc_labels(fact)).to eq([ "billing run", "implementation" ])
+      expect(kc_labels(fact)).to eq([ "factory", "implementation" ])
     end
 
     it "are stored as before with it on" do
@@ -107,7 +109,7 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
       expect(run_pass.data).to include("calls" => 2, "counts" => include("facts" => 1, "entities" => 1))
       expect(provider.calls.size).to eq(2)
-      expect(kc_labels(fact)).to eq([ "billing run", "implementation" ])
+      expect(kc_labels(fact)).to eq([ "factory", "implementation" ])
     end
   end
 
@@ -193,6 +195,7 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
   # R4-3d: a text that reads like one of the anonymizer's tokens refuses the whole prompt.
   describe "a batch the anonymizer refuses" do
+    let(:rule) { ->(_id, _text) { { aspects: [ "implementation" ], themes: [ "factory" ], kind: "how_it_works" } } }
     let(:provider) { kc_provider(cloud: true, &rule) }
     let(:masked) { "The log shows ⟦ENT_3f9a⟧ twice." }
 
@@ -210,7 +213,7 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
       report = run_pass
 
-      expect(others.map { |fact| kc_labels(fact) }).to all(eq([ "billing run", "implementation" ]))
+      expect(others.map { |fact| kc_labels(fact) }).to all(eq([ "factory", "implementation" ]))
       expect(state(refused)).to have_attributes(attempts: 1, classified_at: nil)
       # 8 facts: a half of 4, a quarter of 2 and the fact beside the refused one, then the entities.
       expect(report.data).to include("calls" => 4, "stopped" => nil, "counts" => include("facts" => 7, "refused" => 1, "pending" => 1))

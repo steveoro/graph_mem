@@ -75,7 +75,7 @@ class TopicLabelSeed
     def write(existing, label, **attributes)
       row = existing[TopicLabel.key_for(label)]
       return false if row && (row.seed? || row.decided_at || row.variant? || row.ignored?)
-      return row.update!(label: label, source: "seed", **attributes) if row
+      return row.update!(label: label, source: "seed", decided_by: nil, **attributes) if row
 
       TopicLabel.write_or_find!(label, source: "seed", **attributes).seed?
     end

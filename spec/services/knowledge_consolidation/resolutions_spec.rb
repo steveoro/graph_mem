@@ -240,6 +240,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
     before do
       app.update!(cloud_allowed: true)
       run_pass(calls: 1) # the entities' labels
+      TopicLabel.update_all(decided_by: "knowledge_consolidation:1") # and no new theme to ask about
     end
 
     it "isn't asked while local labelling is off, and the fix waits for a cloud answer" do

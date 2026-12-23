@@ -76,11 +76,13 @@ RSpec.describe TopicLabelCount do
     it "counts two near counting themes together under the more used one", :with_test_embeddings do
       use!("feature flag", [ billing, cart ], 6)
       use!("feature toggle", [ ledger ], 4)
+      # R4-3d: a pass that asked about them and found no alias changes nothing here.
+      TopicLabel.where(status: "counting").update_all(decided_by: "knowledge_consolidation:51")
       stub_vectors("feature flag" => 0.0, "feature toggle" => kc_angle(0.03))
 
       expect(described_class.call["adopted"]).to eq([ "feature flag" ])
       toggle = TopicLabel.find_by!(key: "feature toggle")
-      expect(toggle).to have_attributes(status: "variant", variant_of: TopicLabel.find_by!(key: "feature flag"))
+      expect(toggle).to have_attributes(status: "variant", variant_of: TopicLabel.find_by!(key: "feature flag"), found_by_pass?: false)
     end
 
     it "adopts a theme whose own uses fall short with the uses of its variants" do
@@ -102,6 +104,8 @@ RSpec.describe TopicLabelCount do
       near = use!("flag switch", [ billing ], 2).first
       use!("flag gate", [ billing ], 1)
       use!("far flag", [ billing ], 1)
+      # R4-3d: a pass asked about each, and found no alias. They fold as before, and don't read as an alias it found.
+      TopicLabel.where(status: "counting").update_all(decided_by: "knowledge_consolidation:51")
       stub_vectors("feature flag" => 0.0, "feature gate" => 2 * kc_angle(0.045), "flag switch" => -kc_angle(0.04),
                    "flag gate" => kc_angle(0.045), "far flag" => -kc_angle(0.08))
       assignments = TopicAssignment.order(:id).pluck(:id, :topic_label_id, :memory_observation_id)
@@ -109,7 +113,7 @@ RSpec.describe TopicLabelCount do
       expect(described_class.call["folded"]).to eq([ "flag switch" ])
 
       switch = TopicLabel.find_by!(key: "flag switch")
-      expect(switch).to have_attributes(status: "variant", variant_of_id: flag.id, decided_at: nil)
+      expect(switch).to have_attributes(status: "variant", variant_of_id: flag.id, decided_at: nil, found_by_pass?: false)
       expect(TopicLabel.where(key: [ "flag gate", "far flag" ]).pluck(:status)).to all(eq("counting"))
       expect(TopicAssignment.order(:id).pluck(:id, :topic_label_id, :memory_observation_id)).to eq(assignments)
       expect(TopicLabelMatch.new(project_id: app.id, cloud_capable: false).read(near.topic_label.reload)).to eq(flag)

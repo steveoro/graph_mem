@@ -16,7 +16,8 @@ require "set"
 #   projects is adopted, the others of its group become its variants, unless the anonymizer's dictionary for its
 #   own projects finds a name in it (a Project root's, a member's or a person's).
 #
-# A label the operator decided (decided_at) is never folded or grouped; only status and variant_of_id change.
+# A label the operator decided (decided_at) is never folded or grouped; only status and variant_of_id change, and a
+# variant's mark of the pass's alias question is cleared (TopicLabel#found_by_pass?).
 # Embeddings come from TopicLabelMatch's cache (Ollama); without them nothing folds or groups. It ends by caching
 # every label's vector, for `search`'s label lookup (GraphSearch::TopicList).
 #
@@ -114,7 +115,7 @@ class TopicLabelCount
       target = matches.fetch(cloud_used?(label)).nearest(label.label)
       next unless target && !target.equal?(label) && target.theme?
 
-      label.update_columns(status: "variant", variant_of_id: target.id)
+      label.update_columns(status: "variant", variant_of_id: target.id, decided_by: nil)
       label
     end
   end
@@ -127,7 +128,7 @@ class TopicLabelCount
       next unless bar?(total) && clean?(leader, total.own_words)
 
       leader.update_columns(status: "adopted")
-      (members - [ leader ]).each { |member| member.update_columns(status: "variant", variant_of_id: leader.id) }
+      (members - [ leader ]).each { |member| member.update_columns(status: "variant", variant_of_id: leader.id, decided_by: nil) }
       leader
     end
   end

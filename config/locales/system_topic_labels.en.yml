@@ -55,6 +55,7 @@ en:
           agent: "agent"
           operator: "yours"
         decided: "Decided %{time} by %{actor}."
+        found: "An alias the consolidation pass found."
         rename: "Rename…"
         rename_label: "New form of %{label}"
         rename_button: "Rename"

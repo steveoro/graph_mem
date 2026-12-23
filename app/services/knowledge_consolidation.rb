@@ -79,15 +79,16 @@ module KnowledgeConsolidation
   #   answers were wrong too often to store. knowledge_consolidation_local_llm lets them in
   def cloud_only? = !AppSettings.knowledge_consolidation_local_llm?
 
-  # One `:consolidation` LLM call of a pass (Labeller, Summarizer). Never inside a transaction.
+  # One `:consolidation` LLM call of a pass (Labeller, Aliases, Summarizer). Never inside a transaction.
   #
   # @param num_predict [Integer] the answer's tokens at most
+  # @param cloud_only [Boolean] leave out the chain's local entries (Aliases always does)
   # @yieldreturn [Llm::Prompt] scoped to the project's entities in it
   # @return [String, Symbol] the answer's text; one of REFUSALS when nothing was sent (the anonymizer, or the cloud
   #   gate or the budget); :failed when no provider answered
-  def ask(num_predict:)
+  def ask(num_predict:, cloud_only: cloud_only?)
     options = { num_predict: num_predict, format: "json", timeout: AppSettings.knowledge_consolidation_timeout_seconds }
-    result = Llm::Router.generate(:consolidation, yield, style: "concise", options: options, cloud_only: cloud_only?)
+    result = Llm::Router.generate(:consolidation, yield, style: "concise", options: options, cloud_only: cloud_only)
     if result.is_a?(Hash) && Llm::CloudCall.refusal?(result)
       return result[:error] == ANONYMIZER_REFUSED.to_s ? ANONYMIZER_REFUSED : :refused
     end
