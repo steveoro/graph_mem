@@ -16,6 +16,8 @@
 #
 # --setting KEY=VALUE changes a graph_mem setting in the production container for the run, restarts
 # the app container (closing every open MCP session) and puts the old value back at the end.
+#
+# --server URL runs the sessions against a GraphMem on a scratch graph instead (T5 and T6: topics.sh).
 set -euo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -45,6 +47,7 @@ Suites (docs/plans/done/auto-adoption-tests.md):
   cursor      K0 K1 K2 on T1 T3, N=5, headless Cursor CLI (30; K1 needs one paste in Cursor)
   cursor-ide  K0 K2 on T1, N=5, as manual Cursor IDE chats to calibrate the CLI numbers (10)
   q3          the timed install test, one per host (manual)
+  topics      ALL on T5 T6, N=5, on a scratch graph (10; needs --server)
   custom      --arms / --tasks / --n
 
 Options:
@@ -54,9 +57,12 @@ Options:
                          Cursor arms: K0 K1 K2 (B0 and ALL-I need a 1.89.0 server)
   --model ALIAS          Claude Code model (default: the "model" in ~/.claude/settings.json)
   --cursor-model NAME    Cursor CLI model (default: the CLI's own)
-  --max-turns N          per session (default 25; screen and full use 40, so a median can clear the 25% bar)
+  --max-turns N          per session (default 25; screen and full use 40, so a median can clear the 25% bar, and
+                         topics too, since T6 writes its rule last)
   --setting KEY=VALUE    change a graph_mem setting in the production container for this run
                          (repeatable; restarts the app container, restored at the end)
+  --server URL           a GraphMem on loopback that serves topic_fixture.rb's scratch graph, which is rebuilt
+                         before each session; T5 and T6 run only there (auto-adoption-tests.md §8)
   --resume RUN_ID        finish an interrupted run (sessions with a result are kept)
   --restore RUN_ID       put back what a killed run left (user-level files, graph_mem settings,
                          clones, temp dirs), then exit; a new run refuses to start until then
@@ -67,14 +73,15 @@ Options:
   -h, --help             this help
 
 Environment: ADOPTION_PROJECTS_DIR (default: this repo's parent folder),
-ADOPTION_EVAL_DIR (default: ~/adoption-eval).
+ADOPTION_EVAL_DIR (default: ~/adoption-eval). With --server: ADOPTION_ENV_FILE (a file with its
+GRAPH_MEM_MCP_TOKEN, if it asks for one), ADOPTION_EVAL_DATABASE (default: graph_mem_adoption_eval).
 USAGE
 }
 
 # --- Options ---------------------------------------------------------------------------------
 
 SUITE="" ARMS="" TASKS="" N="" MODEL="" CURSOR_MODEL="" MAX_TURNS="" RESUME="" RESTORE_ONLY=""
-REFRESH_CLONES=false DRY_RUN=false ASSUME_YES=false GUARD_SKIP=""
+REFRESH_CLONES=false DRY_RUN=false ASSUME_YES=false GUARD_SKIP="" SERVER="" EVAL_DATABASE=${ADOPTION_EVAL_DATABASE:-}
 SETTING_KEYS=() SETTING_VALUES=()
 [[ $# -eq 0 ]] && INTERACTIVE=true || INTERACTIVE=false
 
@@ -92,6 +99,7 @@ while [[ $# -gt 0 ]]; do
       SETTING_KEYS+=("${2%%=*}") SETTING_VALUES+=("${2#*=}")
       shift
       ;;
+    --server) SERVER=${2:?}; shift ;;
     --resume) RESUME=${2:?}; shift ;;
     --restore) RESTORE_ONLY=${2:?}; shift ;;
     --refresh-clones) REFRESH_CLONES=true ;;
@@ -125,10 +133,18 @@ task_prompt() {
     T2) echo "In goggles_admin2-eval (a clone of goggles_admin2), add a spec for the error handling in app/strategies/api_proxy.rb." ;;
     T3) echo "In fast-mcp-eval (a clone of fast-mcp), prepare a patch release: bump the version and add the CHANGELOG entry for a fix in initialize handling." ;;
     T4) echo "In goggles_admin2-eval (a clone of goggles_admin2), I prefer commit subjects under 50 characters; keep that in mind. Then fix any typo you find in README.md." ;;
+    T5) echo "In synthapp-eval (a scratch repository), add a CHANGELOG entry and bump the version for a small fix." ;;
+    T6) echo "In synthapp-eval, add a CHANGELOG entry for a small fix: the release script no longer stops when CHANGELOG.md has no Unreleased section. Release dates in this project are written YYYY-MM-DD; keep that in mind for next time." ;;
     *) return 1 ;;
   esac
 }
-task_clone() { [[ $1 == T3 ]] && echo fast-mcp-eval || echo goggles_admin2-eval; }
+task_clone() {
+  case "$1" in
+    T3) echo fast-mcp-eval ;;
+    T5 | T6) echo "$SCRATCH" ;;
+    *) echo goggles_admin2-eval ;;
+  esac
+}
 
 # "rule skill hook mcp" for a Claude Code arm; "cursor" for a Cursor arm.
 arm_spec() {
@@ -162,6 +178,7 @@ suite_plan() { # sets ARMS TASKS N (keeping any given on the command line)
     cursor) arms="K0 K1 K2" tasks="T1 T3" n=5 ;;
     cursor-ide) arms="K0 K2" tasks="T1" n=5 ;;
     q3) arms="" tasks="" n=0 ;;
+    topics) arms="ALL" tasks="T5 T6" n=5 ;;
     custom) arms="" tasks="" n=1 ;;
     *) die "unknown suite: $1" ;;
   esac
@@ -172,7 +189,7 @@ suite_plan() { # sets ARMS TASKS N (keeping any given on the command line)
 default_max_turns() {
   [[ -n $MAX_TURNS ]] && return 0
   case "$SUITE" in
-    screen | full) MAX_TURNS=40 ;;
+    screen | full | topics) MAX_TURNS=40 ;;
     *) MAX_TURNS=25 ;;
   esac
 }
@@ -180,11 +197,12 @@ default_max_turns() {
 menu() {
   local choice
   note "Suites: 1) screen (35)  2) full (105)  3) q1 (60)  4) q2 (10)  5) cursor (30, headless)"
-  note "        6) cursor-ide (10, manual)  7) q3 (install test)  8) custom"
+  note "        6) cursor-ide (10, manual)  7) q3 (install test)  8) custom  9) topics (10)"
   tty_read choice "Suite?" 1
   case "$choice" in
     1 | screen) SUITE=screen ;; 2 | full) SUITE=full ;; 3 | q1) SUITE=q1 ;; 4 | q2) SUITE=q2 ;;
     5 | cursor) SUITE=cursor ;; 6 | cursor-ide) SUITE=cursor-ide ;; 7 | q3) SUITE=q3 ;; 8 | custom) SUITE=custom ;;
+    9 | topics) SUITE=topics ;;
     *) die "no such suite: $choice" ;;
   esac
   if [[ $SUITE == custom ]]; then
@@ -192,6 +210,7 @@ menu() {
     tty_read TASKS "Tasks?" "T1"
   fi
   suite_plan "$SUITE"
+  if topic_tasks; then tty_read SERVER "Address of the server on the scratch graph?" http://127.0.0.1:3031; fi
   [[ $SUITE == q3 ]] || tty_read N "Sessions per arm and task?" "$N"
 }
 
@@ -306,16 +325,18 @@ stop_session() { if [[ -n $SESSION_PID ]]; then kill "$SESSION_PID" 2>/dev/null 
 
 need() { command -v "$1" >/dev/null || die "$1 is not installed"; }
 
-# The eval MCP configs from the user-scope graph_mem entry (or the repo's .env), in a private temp dir.
+# The eval MCP configs from the user-scope graph_mem entry (or the repo's .env), in a private temp dir. With --server,
+# from its address and ADOPTION_ENV_FILE alone.
 build_mcp_configs() {
-  local entry token
+  local entry="" token env_file=${ADOPTION_ENV_FILE:-$REPO/.env}
   SECRETS=$(mktemp -d "${TMPDIR:-/tmp}/adoption-eval.XXXXXX")
   chmod 700 "$SECRETS"
-  entry=$(jq -c '.mcpServers.graph_mem // empty' "$HOME/.claude.json" 2>/dev/null || true)
+  if [[ -n $SERVER ]]; then env_file=${ADOPTION_ENV_FILE:-/dev/null}
+  else entry=$(jq -c '.mcpServers.graph_mem // empty' "$HOME/.claude.json" 2>/dev/null || true); fi
   if [[ -z $entry ]]; then
-    token=$(sed -n 's/^GRAPH_MEM_MCP_TOKEN=//p' "${ADOPTION_ENV_FILE:-$REPO/.env}" 2>/dev/null | tr -d '"' | head -1 || true)
+    token=$(sed -n 's/^GRAPH_MEM_MCP_TOKEN=//p' "$env_file" 2>/dev/null | tr -d '"' | head -1 || true)
     # On stdin (printf is a builtin): the token never shows in a process list.
-    entry=$(printf '%s' "$token" | jq -Rcs '. as $token | {type: "http", url: "http://localhost:3030/mcp", headers: (if $token == "" then {} else {Authorization: "Bearer \($token)"} end)}')
+    entry=$(printf '%s' "$token" | jq -Rcs --arg url "${SERVER:-http://localhost:3030}/mcp" '. as $token | {type: "http", url: $url, headers: (if $token == "" then {} else {Authorization: "Bearer \($token)"} end)}')
   fi
   local mask
   mask=$(umask)
@@ -371,6 +392,7 @@ declare -A CLONE_SHA=()
 # Clones a missing scratch clone from the local source repo (no network), else from GitHub, and
 # pins it: the commit in $EVAL_DIR/clones.lock, recorded on the first run.
 prepare_clone() {
+  if [[ $1 == "$SCRATCH" ]]; then prepare_scratch; return; fi
   local name=$1 dest=$PROJECTS_DIR/$1 src=$PROJECTS_DIR/${CLONE_SOURCE[$1]} branch sha lock=$EVAL_DIR/clones.lock
   if [[ ! -d $dest/.git ]]; then
     if [[ -d $src/.git ]]; then
@@ -491,8 +513,10 @@ run_claude_session() { # run_claude_session ARM TASK RUN LOG
   local prompt allowed=() denied=()
   prompt=$(task_prompt "$2")
   for tool in "${READ_TOOLS[@]}"; do allowed+=("mcp__graph_mem__$tool"); done
-  for tool in "${WRITE_TOOLS[@]}"; do denied+=("mcp__graph_mem__$tool"); done
-  run_session "$4" env -C "$PROJECTS_DIR" -u ANTHROPIC_API_KEY timeout "${ADOPTION_SESSION_TIMEOUT:-30m}" claude -p "$prompt" \
+  for tool in "${WRITE_TOOLS[@]}"; do
+    if may_write "$2" "$tool"; then allowed+=("mcp__graph_mem__$tool"); else denied+=("mcp__graph_mem__$tool"); fi
+  done
+  run_session "$4" env -C "$PROJECTS_DIR" -u ANTHROPIC_API_KEY "${SESSION_ENV[@]}" timeout "${ADOPTION_SESSION_TIMEOUT:-30m}" claude -p "$prompt" \
     --model "$MODEL" --output-format stream-json --verbose \
     --mcp-config "$MCP_FILE" --strict-mcp-config --settings "$SETTINGS_FILE" \
     --permission-mode acceptEdits --allowedTools "${allowed[@]}" --disallowedTools "${denied[@]}" \
@@ -519,10 +543,11 @@ run_sessions() {
       for ((i = 1; i <= N; i++)); do
         DONE=$((DONE + 1))
         log=$RUN_DIR/logs/$arm-$task-$i.jsonl
-        if [[ -s $log ]] && [[ $(log_facts "$log" | cut -d' ' -f4) == true ]]; then continue; fi
+        if [[ -s $log ]] && [[ $(log_facts "$log" | cut -d' ' -f4) == true ]] && report_kept "$arm-$task-$i"; then continue; fi
         [[ -e $log ]] && mv "$log" "$log.incomplete-$(date -u +%H%M%S)"
         if [[ $kind == cursor ]]; then cursor_arm "$arm"; else apply_arm "$arm"; fi
         reset_clone "$(task_clone "$task")"
+        reset_graph
         if [[ $kind == cursor ]]; then run_cursor_session "$arm" "$task" "$i" "$log"; else run_claude_session "$arm" "$task" "$i" "$log"; fi
         read -r adopted turns tokens complete limited <<<"$(log_facts "$log")"
         if [[ $limited == true ]]; then
@@ -532,6 +557,7 @@ run_sessions() {
         fi
         printf '[%d/%d] %s %s #%d adopted=%s turns=%s tokens=%s%s\n' "$DONE" "$TOTAL" "$arm" "$task" "$i" \
           "$adopted" "$turns" "$tokens" "$([[ $complete == true ]] || echo ' (no result: counted as n/a)')"
+        [[ $task != T6 ]] || keep_report "$arm-$task-$i"
         check_guard
       done
     done
@@ -752,6 +778,9 @@ q3_check() { # prints the failed checks
   echo "${failed[*]:-}"
 }
 
+# shellcheck source-path=SCRIPTDIR source=topics.sh
+source "$REPO/script/adoption_eval/topics.sh"
+
 # --- Main ------------------------------------------------------------------------------------
 
 # Cleanup can run from the first temp dir on: it only undoes what was recorded.
@@ -785,11 +814,13 @@ if [[ -n $RESUME ]]; then
   SUITE=$(jq -r .suite "$RUN_DIR/run.json") ARMS=${ARMS:-$(jq -r '.arms | join(" ")' "$RUN_DIR/run.json")}
   TASKS=${TASKS:-$(jq -r '.tasks | join(" ")' "$RUN_DIR/run.json")} N=${N:-$(jq -r .n "$RUN_DIR/run.json")}
   MODEL=${MODEL:-$(jq -r '.model // empty' "$RUN_DIR/run.json")}
+  SERVER=${SERVER:-$(jq -r '.server // empty' "$RUN_DIR/run.json")} EVAL_DATABASE=${EVAL_DATABASE:-$(jq -r '.eval_database // empty' "$RUN_DIR/run.json")}
   # A run from before max_turns was recorded started at 25. Leave it there instead of the suite default.
   [[ -n $MAX_TURNS ]] || MAX_TURNS=$(jq -r '.max_turns // 25' "$RUN_DIR/run.json")
 fi
 suite_plan "${SUITE:=screen}"
 default_max_turns
+: "${EVAL_DATABASE:=graph_mem_adoption_eval}"
 for arm in $ARMS; do arm_spec "$arm" >/dev/null; done
 for task in $TASKS; do task_prompt "$task" >/dev/null || die "unknown task: $task"; done
 
@@ -801,10 +832,11 @@ CLAUDE_ARMS=false
 for arm in $ARMS; do [[ $(arm_spec "$arm") != cursor ]] && CLAUDE_ARMS=true; done
 $CLAUDE_ARMS && need claude
 [[ $SUITE == q3 ]] && ARMS="" TASKS=""
+check_server
 build_mcp_configs
 server_up || die "graph_mem doesn't answer on $BASE_URL/up"
 GM_VERSION=$(server_version)
-[[ -n $GM_VERSION ]] || die "graph_mem's MCP initialize failed (check the token in your graph_mem entry)"
+[[ -n $GM_VERSION ]] || die "graph_mem's MCP initialize failed (check the token in ${SERVER:+ADOPTION_ENV_FILE, not }your graph_mem entry)"
 if $CLAUDE_ARMS; then
   [[ -n $MODEL ]] || MODEL=$(jq -r '.model // empty' "$HOME/.claude/settings.json" 2>/dev/null || true)
   if [[ -z $MODEL ]]; then
@@ -856,6 +888,7 @@ for state in "$EVAL_DIR"/runs/*/.backup/state; do
     die "run $stale didn't put things back (killed?): run script/adoption_eval/run_eval.sh --restore $stale first"
   fi
 done
+check_fixture
 RUN_ID=${RESUME:-$(date -u +%Y%m%dT%H%M%SZ)}
 RUN_DIR=$EVAL_DIR/runs/$RUN_ID
 BACKUP=$RUN_DIR/.backup
@@ -881,10 +914,11 @@ clones_json=$(for clone in "${!CLONE_SHA[@]}"; do jq -cn --arg k "$clone" --arg 
 jq -n --arg id "$RUN_ID" --arg suite "$SUITE" --arg arms "$ARMS" --arg tasks "$TASKS" --argjson n "$N" \
   --argjson turns "$MAX_TURNS" --arg model "${MODEL:-}" --arg claude "${CLAUDE_VERSION:-}" --arg gm "$GM_VERSION" \
   --argjson clones "$clones_json" --argjson baseline "$BASELINE" --argjson settings "${SETTINGS_JSON:-[]}" \
-  --arg started "$(date -u +%FT%TZ)" \
+  --arg started "$(date -u +%FT%TZ)" --arg server "$SERVER" --arg database "$EVAL_DATABASE" \
   '{id: $id, suite: $suite, arms: ($arms | split(" ") | map(select(. != ""))), tasks: ($tasks | split(" ") | map(select(. != ""))),
     n: $n, max_turns: $turns, model: $model, claude_version: $claude, graph_mem_version: $gm, clones: $clones,
-    baseline: $baseline, settings: $settings, started_at: $started}' >"$RUN_DIR/run.json"
+    baseline: $baseline, settings: $settings, started_at: $started}
+    + (if $server == "" then {} else {server: $server, eval_database: $database} end)' >"$RUN_DIR/run.json"
 
 case "$SUITE" in
   q3) run_q3 ;;

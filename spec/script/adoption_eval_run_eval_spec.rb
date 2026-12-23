@@ -16,12 +16,30 @@ RSpec.describe "script/adoption_eval/run_eval.sh" do
 
   # The fake binaries, by name.
   def fakes = {
-    # /up answers; an MCP initialize gets a version; every call's arguments are logged.
+    # /up answers; an MCP initialize gets a version; every call's arguments are logged. The hub it serves is the one the
+    # last reset built, or with FAKE_OTHER_GRAPH one of the same name and id from another build.
     "curl" => <<~'SH',
       printf '%s\n' "$*" >>"$FAKE_LOG/curl.args"
       [ -n "${FAKE_DOWN:-}" ] && exit 7
-      case "$*" in *initialize*) printf '%s\n' '{"result":{"serverInfo":{"version":"9.9.9-synth"}}}' ;; esac
+      case "$*" in
+        *' -i '*initialize*) printf 'HTTP/1.1 200 OK\r\nMcp-Session-Id: synth-session\r\n\r\n' ;;
+        *initialize*) printf '%s\n' '{"result":{"serverInfo":{"version":"9.9.9-synth"}}}' ;;
+        *synth-session*get_entities*)
+          jq -c --arg other "${FAKE_OTHER_GRAPH:-}" '.hub | {entity_id: .id, name, created_at: (if $other == "" then .created_at else $other end)}
+            | {result: {content: [{type: "text", text: ({entities: [.]} | tojson)}]}}' "$ADOPTION_EVAL_DIR/topic-fixture.json" ;;
+        *synth-session*list_topics*) echo '{"result":{"structuredContent":{"mode":"topic_list"}}}' ;;
+      esac
       exit 0
+    SH
+    # bin/rails for the fixture's command: a reset is another build of the hub, a report one JSON line after some noise.
+    "synth-rails" => <<~'SH',
+      echo "$3 $RAILS_ENV $DATABASE_URL" >>"$FAKE_LOG/events"
+      if [ "$3" = reset ]; then
+        printf '{"hub":{"id":2,"name":"SynthApp Conventions","created_at":"synth-build-%s"},"vocabulary":["release","docs"]}' \
+          "$(grep -c reset "$FAKE_LOG/events")" >"$ADOPTION_EVAL_DIR/topic-fixture.json"
+      elif [ -n "${FAKE_NO_REPORT:-}" ] && grep -q session "$FAKE_LOG/events"; then echo "synth-failure" >&2; exit 1
+      else echo synth-noise; echo '{"date_rules":1,"date_rules_labelled":1}'
+      fi
     SH
     # A stream-json session: graph_mem first only when the user rule is installed; a hook event
     # only when --settings names the graph_mem hook; a usage limit or a stray edit on request.
@@ -30,7 +48,13 @@ RSpec.describe "script/adoption_eval/run_eval.sh" do
       printf '%s\n' "$*" >>"$FAKE_LOG/claude.args"
       [ -n "${FAKE_SLEEP:-}" ] && sleep "$FAKE_SLEEP"
       settings=""; prev=""
-      for arg in "$@"; do [ "$prev" = "--settings" ] && settings=$arg; prev=$arg; done
+      for arg in "$@"; do
+        [ "$prev" = "--settings" ] && settings=$arg
+        [ "$prev" = "--mcp-config" ] && cat "$arg" >>"$FAKE_LOG/claude.mcp"
+        prev=$arg
+      done
+      echo session >>"$FAKE_LOG/events"
+      env | grep -E '^(DATABASE_URL|RAILS_ENV|CLAUDE_CODE_DISABLE_AUTO_MEMORY|GRAPH_MEM_URL)=' | sort >>"$FAKE_LOG/claude.env"
       echo '{"type":"system","subtype":"init","apiKeySource":"none"}'
       grep -q graph_mem_session_start "$settings" 2>/dev/null &&
         echo '{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","stdout":"graph_mem synth-hook"}'
@@ -459,8 +483,125 @@ RSpec.describe "script/adoption_eval/run_eval.sh" do
     end
   end
 
+  # T5 and T6 (topics.sh): the scratch graph, its server and the scratch repository.
+  describe "the topic tasks" do
+    let(:server) { "http://127.0.0.1:3031" }
+    let(:scratch) { path("projects", "synthapp-eval") }
+    let(:fixture_env) { "development mysql2:///graph_mem_adoption_eval" }
+
+    before do
+      File.write(path("synth.env"), "GRAPH_MEM_MCP_TOKEN=synth-eval-token\n")
+      File.write(path("eval", "topic-fixture.json"), JSON.generate(hub: { id: 2, name: "SynthApp Conventions", created_at: "synth-build-0" }, vocabulary: %w[release docs]))
+    end
+
+    def topics(*args, extra: {})
+      run_eval(*args, "--yes", extra: { "ADOPTION_RAILS" => path("bin", "synth-rails"), "ADOPTION_ENV_FILE" => path("synth.env"),
+                                        "DATABASE_URL" => "mysql2:///synth_leak", "RAILS_ENV" => "synth" }.merge(extra))
+    end
+
+    def events = log("events").lines(chomp: true)
+
+    it "runs T5 and T6 on a graph rebuilt before each, keeps T6's report, and touches nothing else" do
+      before = home_tree
+      _out, err, status = topics("--suite", "topics", "--server", "#{server}/mcp", "--n", "1")
+
+      expect(status).to be_success, err
+      expect(events).to eq([ "report #{fixture_env}", "reset #{fixture_env}", "session", "reset #{fixture_env}", "session", "report #{fixture_env}" ])
+      expect(log("claude.env")).to eq("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1\nGRAPH_MEM_URL=#{server}\n" * 2)
+      load, write = log("claude.args").lines
+      expect(load).to include("-p In synthapp-eval (a scratch repository), add a CHANGELOG entry and bump the version for a small fix. --model",
+                              "--disallowedTools mcp__graph_mem__graph_write mcp__graph_mem__graph_edit mcp__graph_mem__graph_delete --max-turns 40")
+      expect(write).to include("Release dates in this project are written YYYY-MM-DD; keep that in mind for next time. --model",
+                               "mcp__graph_mem__traverse_graph mcp__graph_mem__graph_write mcp__graph_mem__graph_edit --disallowedTools mcp__graph_mem__graph_delete --max-turns")
+      expect(log("claude.mcp")).to include("#{server}/mcp", "Bearer synth-eval-token")
+      expect(log("claude.mcp") + log("curl.args")).not_to include("synth-token")
+      expect(log("curl.args")).not_to include("synth-eval-token")
+
+      run = path("eval", "runs", run_ids.sole)
+      expect(JSON.parse(File.read(File.join(run, "run.json")))).to include("server" => server, "eval_database" => "graph_mem_adoption_eval", "clones" => { "synthapp-eval" => a_string_matching(/\A\h{40}\z/) })
+      expect(JSON.parse(File.read(File.join(run, "topics", "ALL-T6-1.json")))).to eq("date_rules" => 1, "date_rules_labelled" => 1)
+      expect(home_tree).to eq(before)
+      expect(Dir.children(path("tmp"))).to be_empty
+      expect(Dir.children(path("projects"))).to contain_exactly("goggles_admin2", "fast-mcp", "synth-other", "synthapp-eval")
+    end
+
+    it "makes the scratch repository afresh, resets it before each session, and leaves out of the guard only its own" do
+      2.times do |time|
+        _out, err, status = topics("--suite", "topics", "--server", server, "--n", "1", extra: { "FAKE_TOUCH" => File.join(scratch, "synth-stray"), "ADOPTION_EVAL_DIR" => path("eval") })
+        expect(status).to be_success, err
+        expect(Dir.children(scratch)).to contain_exactly(".git", "README.md", "CHANGELOG.md", "VERSION")
+        expect(`git -C #{scratch} status --porcelain`).to be_empty
+        sleep 1.1 if time.zero? # a run id is a UTC second
+      end
+      changelog = File.read(File.join(scratch, "CHANGELOG.md"))
+      expect(changelog.scan(/^## .*/)).to eq([ "## [Unreleased]", "## [1.4.1] - 2026-05-12", "## [1.4.0] - 2026-04-02" ])
+      expect(File.read(File.join(scratch, "VERSION"))).to eq("1.4.1\n")
+
+      FileUtils.rm(File.join(scratch, ".git", "adoption-eval"))
+      runs = run_ids
+      _out, err, status = topics("--suite", "topics", "--server", server)
+      expect(status).not_to be_success
+      expect(err).to include("synthapp-eval in the projects folder isn't the runner's own")
+      expect([ run_ids, File.exist?(File.join(scratch, "VERSION")) ]).to eq([ runs, true ])
+    end
+
+    it "refuses to start without a server of its own, and changes nothing" do
+      before = home_tree
+      { [] => "T5 and T6 need --server", [ "--server", "http://synth.example.invalid:3031" ] => "loopback", [ "--server", "http://127.0.0.1.example.invalid:3031" ] => "loopback",
+        [ "--server", "http://127.0.0.1@synth.invalid" ] => "loopback", [ "--server", "https://127.0.0.1:3031" ] => "loopback",
+        [ "--server", "http://localhost:9" ] => "your own graph_mem entry", [ "--server", "http://[::1]:009/mcp" ] => "your own graph_mem entry",
+        [ "--server", server, "--setting", "mcp_skills_enabled=true" ] => "--setting", [ "--server", server, "--arms", "K0" ] => "Cursor" }.each do |args, reason|
+        _out, err, status = topics("--suite", "topics", *args)
+        expect(status).not_to be_success, args.inspect
+        expect(err).to include(reason)
+      end
+      { "ADOPTION_EVAL_DATABASE" => [ "graph_mem", "_eval" ], "ADOPTION_ENV_FILE" => [ path("synth-missing"), "ADOPTION_ENV_FILE" ] }.each do |name, (value, reason)|
+        expect(topics("--suite", "topics", "--server", server, extra: { name => value })[1]).to include(reason)
+      end
+      expect([ home_tree, events, log("claude.args") ]).to eq([ before, [], "" ])
+      expect(File.exist?(scratch) || Dir.exist?(path("eval", "runs"))).to be(false)
+    end
+
+    it "stops before anything is changed when the server serves another graph, or the fixture isn't built" do
+      before = home_tree
+      _out, err, status = topics("--suite", "topics", "--server", server, extra: { "FAKE_OTHER_GRAPH" => "synth-other-build" })
+      expect(status).not_to be_success
+      expect(err).to include("doesn't serve the scratch graph")
+
+      File.delete(path("eval", "topic-fixture.json"))
+      expect(topics("--suite", "topics", "--server", server)[1]).to include("build the scratch graph first")
+      expect([ home_tree, events, log("claude.args") ]).to eq([ before, [ "report #{fixture_env}" ], "" ])
+      expect(File.exist?(scratch) || Dir.exist?(path("eval", "runs"))).to be(false)
+    end
+
+    it "--resume takes the server from the run and repeats a T6 session whose report is missing" do
+      _out, err, status = topics("--suite", "topics", "--server", server, "--n", "1", extra: { "FAKE_NO_REPORT" => "1" })
+      expect(status).not_to be_success
+      expect(err).to include("synth-failure", "--resume #{run_ids.sole}")
+
+      File.write(path("log", "claude.args"), "")
+      _out, err, status = topics("--resume", run_ids.sole)
+      expect(status).to be_success, err
+      expect(log("claude.args").lines).to contain_exactly(a_string_including("keep that in mind for next time"))
+      expect(Dir.children(path("eval", "runs", run_ids.sole, "topics"))).to eq([ "ALL-T6-1.json" ])
+    end
+
+    it "--dry-run asks the server only for its version, and another task keeps every write tool denied" do
+      out, err, status = topics("--suite", "topics", "--server", server, "--dry-run")
+      expect(status).to be_success, err
+      expect(out.lines.size).to eq(10)
+      expect([ events, File.exist?(scratch), Dir.exist?(path("eval", "runs")) ]).to eq([ [], false, false ])
+
+      _out, err, status = topics("--suite", "custom", "--arms", "I", "--tasks", "T4", "--n", "1", "--server", server)
+      expect(status).to be_success, err
+      expect(log("claude.args")).to include("--disallowedTools mcp__graph_mem__graph_write mcp__graph_mem__graph_edit mcp__graph_mem__graph_delete")
+      expect(events).to eq([ "report #{fixture_env}", "reset #{fixture_env}", "session" ])
+    end
+  end
+
   it "is valid bash, and shellcheck-clean when shellcheck is installed" do
     expect(system("bash", "-n", script)).to be(true)
+    expect(system("bash", "-n", File.join(repo, "script/adoption_eval/topics.sh"))).to be(true)
     skip "shellcheck isn't installed" unless system("command -v shellcheck >/dev/null 2>&1")
 
     expect(system("shellcheck", "-x", script)).to be(true)
