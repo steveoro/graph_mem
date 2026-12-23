@@ -15,10 +15,12 @@ export const GRAPH_STYLES = [
     }
   },
   {
-    selector: 'node:hover',
+    // Cytoscape has no :hover (it drops it and matches every node): Explore and the MCP Apps view
+    // set this class. Before the focus rule, which wins on the opened node.
+    selector: 'node.hovered',
     style: {
       'border-width': 3,
-      'border-color': '#fff',
+      'border-color': '#64748b',
       'border-opacity': 0.8
     }
   },

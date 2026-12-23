@@ -273,9 +273,13 @@ export default class extends Controller {
 
   #bindEvents() {
     this.cy.on("mouseover", "node", (event) => {
+      event.target.addClass("hovered")
       this.tooltip.show(event.target, event.renderedPosition || event.position, this.canvasTarget.getBoundingClientRect())
     })
-    this.cy.on("mouseout", "node", () => this.tooltip.hide())
+    this.cy.on("mouseout", "node", (event) => {
+      event.target.removeClass("hovered")
+      this.tooltip.hide()
+    })
     this.cy.on("tap", "node", (event) => this.select(event.target.id()))
     this.cy.on("dbltap", "node", (event) => this.openNeighbourhood(event.target.id()))
     this.cy.on("cxttap", "node", (event) => this.contextMenu.showNodeMenu(event, this.cy))

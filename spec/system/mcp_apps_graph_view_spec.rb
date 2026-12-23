@@ -66,6 +66,8 @@ RSpec.describe "MCP Apps graph view", :mcp_apps_view, type: :system do
       border = ->(entity) { page.evaluate_script("document.getElementById('graph')._cyreg.cy.getElementById('#{entity.id}').style('border-color')") }
       expect(border.call(project)).to eq("rgb(255,255,0)") # GRAPH_STYLES' focus rule
       expect(border.call(members[0])).not_to eq("rgb(255,255,0)")
+      page.execute_script("document.getElementById('graph')._cyreg.cy.getElementById('#{members[0].id}').emit('mouseover')")
+      expect(border.call(members[0])).to eq("rgb(100,116,139)") # GRAPH_STYLES' hover rule
     end
     wait_until { host_log.any? { |m| m["method"] == "ui/update-model-context" } }
     update = host_log.find { |m| m["method"] == "ui/update-model-context" }["params"]
