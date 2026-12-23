@@ -27,7 +27,8 @@ RSpec.describe GraphMem::McpInstructions do
   end
 
   it "sends every profile to the project's topics on read, and the write profiles on write" do
-    read = "If `get_context` lists `topics`, pass the ones this task needs to `get_entities` as `topics`."
+    read = "If `get_context` lists `topics`, load Conventions with `get_entities` and the `topics` this task needs: " \
+           "a `search` that includes observations returns every fact."
     write = "If `get_context` lists `topics`, give the rule the ones that fit as `topics`."
 
     expect(GraphMem::McpProfile::NAMES.map { |profile| described_class.for(profile) }).to all(include(read))

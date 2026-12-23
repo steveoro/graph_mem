@@ -32,8 +32,9 @@ reading the repository, not instead of it.
 ## Recall: `search`, then `get_entities`
 - At task start: run the `orient` prompt (or `get_context` → `set_context`), then
   load "<Project> Conventions" and the global "User Preferences" entity.
-  If `get_context` lists `topics`, load Conventions with the ones this task needs
-  (`topics: [...]`); its `topic_outline` names the others. `search` with `topics` lists
+  If `get_context` lists `topics`, load Conventions with `get_entities` and the ones this
+  task needs (`topics: [...]`), not with a `search` that includes observations, which
+  returns every fact; its `topic_outline` names the others. `search` with `topics` lists
   everything with a label.
 - Before choosing a convention: version bump, changelog, docs or test style,
   naming, config location, release steps.

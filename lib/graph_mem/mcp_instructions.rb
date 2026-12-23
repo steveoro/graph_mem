@@ -18,7 +18,8 @@ module GraphMem
     ORIENT = "1. First tool calls of a session, before reading or editing code: `get_context`; if no project is " \
              "active, `search` for the repository name and `set_context` to its Project entity; then " \
              "`get_entities` for \"<Project> Conventions\" and \"User Preferences\". Skip any that don't exist yet. " \
-             "If `get_context` lists `topics`, pass the ones this task needs to `get_entities` as `topics`."
+             "If `get_context` lists `topics`, load Conventions with `get_entities` and the `topics` this task needs: " \
+             "a `search` that includes observations returns every fact."
     RECALL = "2. Before choosing a convention (version bump, changelog, docs or test style, naming, config " \
              "location, release steps) or first editing a file or component: `search` with the file paths and " \
              "component names. Prefer a stored rule over your own default."
