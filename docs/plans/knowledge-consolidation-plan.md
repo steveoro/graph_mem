@@ -2655,9 +2655,8 @@ Steve, 2026-12-22, on R4-3b's kickoff numbers (of 24 names an agent might choose
 ## Questions for Steve
 
 None open: answers 34-45 close the questions the two full label runs raised, answer 46 the one the first production
-pass raised, answers 47-48 the two R4-3a's done-check raised, answers 49-51 the ones R4-3b's kickoff raised, answer 52 the one the first
-eval run raised, and Steve
-agreed to the thresholds in "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by"
+pass raised, answers 47-48 the two R4-3a's done-check raised, answers 49-51 the ones R4-3b's kickoff raised, answer 52
+the one the first eval run raised, and Steve agreed to the thresholds in "Kickoff measurements" on 2026-12-18, which closes R4-0. Review round 1 of the "fixed by"
 link settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
 the judge calls of R4-2's link step inside `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead
