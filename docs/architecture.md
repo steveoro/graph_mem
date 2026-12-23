@@ -58,7 +58,7 @@ written in the `arguments do … end` dry-schema DSL of `GraphMem::McpSchema::To
 connection profile serves (`persist` declares only the default and maintenance profiles, so the
 readonly profile neither lists nor renders it).
 
-The protocol itself is served by the official MCP Ruby SDK (`mcp` gem, pinned to 1.13.1), through
+The protocol itself is served by the official MCP Ruby SDK (`mcp` gem, version in `Gemfile.lock`), through
 the adapter in `lib/graph_mem/official_mcp/`. The tool classes don't depend on the gem: the
 adapter wraps them.
 The decisions taken when moving from fast-mcp to the gem (D1–D14: session cap, allowed hosts and
@@ -67,7 +67,7 @@ with graph_mem's answers in [the migration guide](guides/migrating-fast-mcp-to-m
 
 #### Official MCP SDK feature map
 
-| Feature | `mcp` gem 1.13.1 | GraphMem |
+| Feature | `mcp` gem 1.14.0 | GraphMem |
 |---|---|---|
 | JSON-RPC dispatch, `initialize` negotiation (2024-11-05 … 2025-11-25), `server/discover` and the 2026-07-28 per-request lifecycle | `MCP::Server` | — |
 | Tool, prompt and resource-template classes | `MCP::Tool`, `MCP::Prompt`, `MCP::ResourceTemplate` | generated from `ApplicationTool` / `ApplicationPrompt` / `ApplicationResource` by `ToolWrapper` and `PromptWrapper`; resources come from providers (`TemplateResourceProvider` for the templates, `StaticResourceProvider` for the MCP Apps `ui://` views), which `ResourceCatalog` lists and reads |
@@ -653,8 +653,8 @@ and nothing acts across projects. Step list: `docs/plans/done/fact-supersede-pla
   then applies the key-value class unattended: the older fact is marked `superseded` by the newer
   one through `CompactionReviewService.apply(..., resolution: :supersede)`, a Ruby keyword the MCP
   tool and the UI can't reach (their apply still marks the other side obsolete). Different keys,
-  a changed unit, list-like values, a tie on which fact is newer and every other contradiction are
-  left for the operator. Each batch is one `policy.auto_apply_contradiction` change set, undoable
+  a changed unit, list-like values, a tie on which fact is newer, a work log on either side (with
+  knowledge consolidation on) and every other contradiction are left for the operator. Each batch is one `policy.auto_apply_contradiction` change set, undoable
   for 30 days. A revert sticks: a fact the policy superseded once (its audit row) that is active
   again is left for the operator on later runs. The contradiction card marks the tokens that differ (`ReviewHelper#review_diff_text`).
 - **Find & supersede** (`/review/supersede`, `Review::SupersedeController`, operator only): an

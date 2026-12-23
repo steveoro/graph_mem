@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **One fact the anonymizer refuses no longer keeps a topic without its summary** (`KnowledgeConsolidation::Summarizer`). A summary's prompt holds all the topic's facts, so a fact that quotes one of the anonymizer's masks had the whole prompt refused at every pass, and the topic stayed under "still to write". The prompt is now asked again without such facts; the next pass writes the missing summaries.
+- **A work log is never superseded by "Auto-resolve value changes"** (`ReviewPolicies::AutoApplyContradiction`), whichever side of the pair it is on. No new row pairs one since 1.101.1, but a row queued before its fact was known as a work log was still applied. Only with knowledge consolidation on, as in the other checks.
+- **`max_tokens` counts the commas between the items it packs** (`TokenBudget.fit`). A result of many short items could go slightly over the budget.
+- **Explore and the MCP graph view outline the node under the pointer.** The style used a selector Cytoscape doesn't have, so every node always had the border, in white, and hovering changed nothing.
+
+### Changed
+- `bundle update`: rack-mini-profiler 6.0.0 (development and tests only), sqlite3 2.11.0, puma 8.2.1, bootsnap 1.27.1, json 3.3.2, tailwindcss-rails 4.7.1, thruster 0.1.30, drb 2.3.2, rbs 4.4.0 and rdoc 8.2.0; no code change.
+- The docs name no fixed `mcp` version where the gem isn't pinned any more, and [docs/protocol_compat.md](docs/protocol_compat.md) says what `mcp` 1.14.0 changed.
 
 ## [1.102.0] - 2026-12-23
 

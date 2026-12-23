@@ -2,7 +2,7 @@
 
 ## Summary
 
-Since 1.55.0 graph_mem is served by the official MCP Ruby SDK (`mcp` gem, pinned to 1.13.1) over
+Since 1.55.0 graph_mem is served by the official MCP Ruby SDK (`mcp` gem, 1.14.0 since 1.100.2) over
 Streamable HTTP and stdio. It speaks MCP 2024-11-05 through 2025-11-25 through the `initialize`
 handshake, and 2026-07-28 natively: `server/discover` and the stateless per-request lifecycle. A
 supported `initialize` version is echoed; anything else (2026-07-28, a future date, garbage) gets
@@ -163,6 +163,21 @@ Browser origins: graph_mem accepts same-origin requests and the exact origins in
 preflight 200 (rack-cors) and leaves out the CORS headers for an unlisted origin, where Everything
 answers 403; the browser blocks the request either way. Everything listens only on 127.0.0.1 by
 default (2.0.x did not); the harness runs every server on loopback.
+
+## What mcp 1.14.0 changed
+
+The `mcp` 1.14.0 diff (from 1.13.1) adds the Tasks extension and touches the server, its session, the Streamable HTTP
+transport, the subscription bus and the client. `tools/list`, `prompts/list` and `resources/list` answer as on 1.13.1
+(tool counts 12 / 9 / 22). Since this version the Gemfile no longer pins the gem, so `bundle update` moves it.
+
+- Opt-in, not adopted: the Tasks extension (Beta, SEP-2663: #745, #781, #789, #805). graph_mem passes no
+  `task_augmentation:`, so no `tools/call` is answered with a task.
+- Not reached by graph_mem: tools and prompts need a name when they're registered (#784, #786; all of graph_mem's have
+  one), assigning `tools` or `prompts` after construction (#782; the lists are fixed at boot), the shared-cache marks
+  (#792, #806; graph_mem sets no `cache_scope`), an `Mcp-Session-Id` in stateless mode (#808; its transports keep
+  sessions), a cancellation that can't be delivered (#799; graph_mem sends no server-to-client requests), the empty
+  arguments of a prompt (#780; `PromptWrapper` already read none as empty), string keys in a resource's result (#773),
+  the OAuth `scp` claim (#778), and the client's media type fix (#771).
 
 ## What mcp 1.13.1 changed
 
