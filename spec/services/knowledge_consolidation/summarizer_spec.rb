@@ -20,7 +20,8 @@ RSpec.describe KnowledgeConsolidation::Summarizer do
     with_llm_provider(with) do
       current = step
       current.prune!
-      current.pending.map { |group| current.write!(group, current.ask(group)) }
+      # As the pass does: a refusal isn't an answer to write.
+      current.pending.map { |group| (text = current.ask(group)).is_a?(String) && current.write!(group, text) }
     end
   end
 
@@ -114,6 +115,55 @@ RSpec.describe KnowledgeConsolidation::Summarizer do
     expect(TopicSummary.texts([ hub.id ], TopicLabels::Effective.new)).to eq([ hub.id, own.id ] => "Each release bumps the minor version.")
   end
 
+  # A text that reads like one of the anonymizer's tokens refuses the whole prompt, at every pass.
+  describe "a group with a fact the anonymizer refuses" do
+    let(:provider) { FakeProvider.new(cloud: true, result: { ok: true, text: { summary: "Each release bumps the minor version." }.to_json, error: nil, latency_ms: 1.0 }) }
+    let(:masked) { "The release log shows ⟦ENT_3f9a⟧ twice." }
+
+    before do
+      kc_enable!(local_llm: false)
+      app.update!(cloud_allowed: true)
+    end
+
+    it "is summarized without it in one call, and asked again only once the group changes" do
+      facts = long_list!
+      refused = fact!(masked, "release")
+
+      expect(run_step).to eq([ true ])
+      expect(TopicSummary.sole).to have_attributes(topic_label: release, summary: "Each release bumps the minor version.")
+      sent = provider.calls.sole.prompt
+      expect(sent).to include(*facts.first(6).map(&:content))
+      expect(sent).not_to include("3f9a")
+
+      expect(run_step).to eq([])
+      refused.update!(content: "The release log shows a name twice.")
+      expect(run_step).to eq([ true ])
+      expect(provider.calls.last.prompt).to include("The release log shows a name twice.")
+    end
+
+    it "leaves out one whose token is past the cut of a big group too: fewer facts are cut less" do
+      40.times { |index| fact!("Rule #{index}: #{'a release step, ' * 40}", "release") }
+      # 42 facts are cut at 380 characters, 41 at 390: this one's token starts at 384.
+      fact!("#{'x' * 360} #{masked}", "release")
+      fact!(masked, "release")
+
+      expect(run_step).to eq([ true ])
+      expect(provider.calls.sole.prompt).not_to include("3f9a", "xxx")
+    end
+
+    it "sends nothing when every fact is refused, or the prompt is without any fact" do
+      long_list!(0)
+      6.times { |index| fact!("#{masked} Case #{index}.", "release") }
+      expect(run_step).to eq([ false ])
+
+      MemoryObservation.where("content LIKE ?", "%Case%").find_each { |fact| fact.update!(content: "Release case #{fact.id}.") }
+      hub.update!(name: "SynthApp ⟦ENT_3f9a⟧")
+      expect(Llm::CloudCall).to receive(:anonymizer_refuses?).once.and_call_original
+      expect(run_step).to eq([ false ])
+      expect([ provider.calls, TopicSummary.count ]).to eq([ [], 0 ])
+    end
+  end
+
   describe "the pass's step 4" do
     def run_pass(with: provider, calls: 60) = with_llm_provider(with) { KnowledgeConsolidation::Pass.new(calls: calls).call }
 
@@ -148,6 +198,15 @@ RSpec.describe KnowledgeConsolidation::Summarizer do
       kc_enable!
       run_pass
       expect(TopicSummary.count).to eq(2)
+    end
+
+    it "counts no refusal for a group summarized without the fact the anonymizer refuses" do
+      kc_enable!(local_llm: false)
+      app.update!(cloud_allowed: true)
+      fact!("The release log shows ⟦ENT_3f9a⟧ twice.", "release")
+
+      cloud = FakeProvider.new(cloud: true, result: { ok: true, text: { summary: "Short." }.to_json, error: nil, latency_ms: 1.0 })
+      expect(run_pass(with: cloud).data).to include("calls" => 2, "counts" => include("summaries" => 2, "summaries_pending" => 0).and(exclude("refused")))
     end
 
     it "counts an answer it can't use like an empty batch, and sends nothing the cloud gate refuses" do
