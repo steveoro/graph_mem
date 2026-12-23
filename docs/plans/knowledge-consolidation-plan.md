@@ -2436,6 +2436,25 @@ What else the run showed:
     brings the counts to Steve. T5's result also tells whether `topic_outline_only_over` should be set (answer 23).
   - **Where the result goes:** the run's `report.md` and `summary.csv` in the eval folder, counts only, with the bars'
     verdicts from `report.rb`; the counts in R4-3c's PR description, and in this plan when it moves to `done/`.
+- **Settled at the kickoff** (2026-12-23):
+  - **The wording is as approved**, word for word; the instructions are 1,303 characters (default and maintenance) and
+    997 (readonly), as item 9 says.
+  - **`set_context` lists no topics**, so the sentences on `get_context`'s list don't reach a session that has to set
+    its project first. It is left as it is: of the 21 sessions of the last 30 days that called `get_context`, all 21
+    had a project active, and the 2 that called `set_context` asked `get_context` again. The hub's own answer lists its
+    labels anyway. The eval's client therefore starts with the project active. `topics` in `set_context`'s answer would
+    be a new approval item.
+  - **The eval's server** is a development server of this checkout on a loopback port of its own, with `DATABASE_URL`
+    naming a database that ends in `_eval` (created by `db:prepare`, which leaves the test database alone when
+    `DATABASE_URL` is set). The runner never starts or stops it.
+  - **Before any session** the runner proves that the server at `--server` serves the fixture's graph, and refuses an
+    address that isn't loopback or that is the user's own graph_mem entry. With `--server` it never falls back to the
+    repository's `.env` for a token.
+  - **Claude Code's own memory is off** in the `topics` suite (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`): T6 says "keep
+    that in mind", and the sessions run in the projects folder, whose memory is real. The check therefore measures
+    graph_mem without that competitor.
+  - **The fixture is rebuilt before every session**, T5's too, and its `report` is kept per T6 session, since the next
+    reset removes what it counts.
 - **Done when:** the suite, rubocop and the snapshots pass, and the adoption-eval check passes its bars.
 
 ## Answers
