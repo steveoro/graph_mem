@@ -255,7 +255,7 @@ class MemoryEntityResource < ApplicationResource
         else
           entity.active_memory_observations
         end
-        observations = observations.sort_by { |obs| -obs.trust_score.to_f } if params[:include_ranked] == "true"
+        observations = ObservationRankingService.rank(observations, mode: "trust") if params[:include_ranked] == "true"
         entity_data["observations"] = observations.as_json if observations.any?
       end
 

@@ -3,7 +3,7 @@
 class GraphSearch
   # Up to two observation snippets per entity for one page of Search results, from ONE query
   # and with no embedding call: observations of the page's entities whose content contains any
-  # query token, best token overlap first, then trust.
+  # query token, best token overlap first, then trust, then the newest.
   #
   #   GraphSearch::Snippets.call([ 7, 9 ], query: "synth tiles")
   #   # => { 7 => [<MemoryObservation>, <MemoryObservation>], 9 => [...] }
@@ -26,8 +26,9 @@ class GraphSearch
       observations = observations.where(perspective: perspective) if perspective.present?
 
       observations.to_a.group_by(&:memory_entity_id).transform_values do |list|
-        list.sort_by { |observation| [ -QueryTokenizer.overlap_score(tokens, observation.content), -observation.trust_score.to_f, observation.id ] }
-            .first(PER_ENTITY)
+        list.sort_by do |observation|
+          [ -QueryTokenizer.overlap_score(tokens, observation.content), -observation.trust_score.to_f, *ObservationRecency.order_key(observation) ]
+        end.first(PER_ENTITY)
       end
     end
 

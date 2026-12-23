@@ -12,7 +12,7 @@ RSpec.describe EntityPanel do
   end
 
   describe "#page_of" do
-    it "finds the page in the panel's own ordering: trust, then confidence with NULLs last, then id" do
+    it "finds the page in the panel's own ordering: trust, then confidence with NULLs last, then the newest" do
       stub_const("#{described_class}::OBSERVATIONS_PER_PAGE", 2)
       high = observation("SynthWidget high.", trust: 0.9, confidence: nil)
       sure = observation("SynthWidget sure.", trust: 0.5, confidence: 0.8)
@@ -21,9 +21,9 @@ RSpec.describe EntityPanel do
       low = observation("SynthWidget low.", trust: 0.1, confidence: 0.9)
 
       panel = described_class.new(widget)
-      ordered = [ high, sure, unsure, tie, low ]
+      ordered = [ high, sure, tie, unsure, low ]
       expect(ordered.map { |record| panel.page_of(record) }).to eq([ 1, 1, 2, 2, 3 ])
-      expect(described_class.new(widget, page: 2).observations).to eq([ unsure, tie ])
+      expect(described_class.new(widget, page: 2).observations).to eq([ tie, unsure ])
     end
   end
 end

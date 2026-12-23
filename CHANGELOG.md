@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Explore and the MCP graph view outline the node under the pointer.** The style used a selector Cytoscape doesn't have, so every node always had the border, in white, and hovering changed nothing.
 
 ### Changed
+- **The newest fact first** (`ObservationRecency`), wherever facts are ranked: `get_entities` with a query, `include_ranked` or a limit, `traverse_graph`, `rank_observations`, `summarize`, Search's snippets, REST and the entity panel. Relevance, trust and confidence still decide first. Between equals the newer now comes first, where it was the older; and by relevance the newer of two facts about the same thing comes first when it matches almost as well. A read with a limit can therefore return the newer fact where it returned the older. `get_entities` with none of these lists facts by id, as before. See [the order of a fact list](docs/architecture.md#order-of-a-fact-list-appservicesobservation_ranking_servicerb-appservicesobservation_recencyrb).
 - `bundle update`: rack-mini-profiler 6.0.0 (development and tests only), sqlite3 2.11.0, puma 8.2.1, bootsnap 1.27.1, json 3.3.2, tailwindcss-rails 4.7.1, thruster 0.1.30, drb 2.3.2, rbs 4.4.0 and rdoc 8.2.0; no code change.
 - The docs name no fixed `mcp` version where the gem isn't pinned any more, and [docs/protocol_compat.md](docs/protocol_compat.md) says what `mcp` 1.14.0 changed.
 

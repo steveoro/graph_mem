@@ -1,6 +1,6 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-23):** agreed (answers 1-4 below). P1 is merged (#266); P2 is in review. It takes the ranking ideas left under
+> **Status (2026-12-23):** agreed (answers 1-4 below). P1 (#266) and P2 (#269) are merged; P3 is in review. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 
@@ -68,6 +68,17 @@ hold every column of the entity, its facts and its relations, so most of an undo
   production, each with a query made of the words its two facts share. **Bar:** ranked by trust, the newer comes first
   in the 45 pairs where its trust isn't lower (10 today); ranked by relevance, in at least three quarters of the 47.
   Every query of the set returns the same facts as before, only reordered.
+- **As built (2026-12-23):** 41 pairs are left in production, after that day's corrections. The older came first in 30 of
+  them by relevance, so the second rule is built, with two limits the measurement asked for: the newer may be at most 0.05
+  less relevant (the 41 pairs differ by 0.045 at most; with no limit, pairs the query isn't about passed matches 0.47
+  better), and it needs no less trust. Pairs written less than a day apart are left alone, as in the count above.
+
+  | The newer first | Before | After | Bar |
+  |---|---|---|---|
+  | By trust, the 40 pairs where its trust isn't lower | 8 | 40 | 40 |
+  | By relevance, all 41 | 11 | 40 | 31 |
+
+  On 115 other queries the first ten facts were the same ten, in another order for 2 of them.
 
 ## 3. Recording use (P4; answer 1; one migration)
 

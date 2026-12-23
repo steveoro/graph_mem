@@ -7,7 +7,8 @@ require "rails_helper"
 # what they gave before it existed: the same results, order, scores and matched fields. The golden
 # (spec/fixtures/search/fulltext_off_golden.json) was captured from the code before PR H, on the committed
 # synthetic set of spec/support/fulltext_identity_set.rb; its entries aimed at facts ("... fact ...") from the
-# code before PR I (step 6c), whose facts' FULLTEXT channel has its own switch, off here too.
+# code before PR I (step 6c), whose facts' FULLTEXT channel has its own switch, off here too. In three summarize
+# entries the facts that tie are in the order of 1.103.0, the newest first; nothing else in them changed.
 RSpec.describe "Search with the FULLTEXT switch off", :fulltext_identity do
   # InnoDB FULLTEXT sees committed rows only: no wrapping transaction, explicit cleanup.
   self.use_transactional_tests = false
