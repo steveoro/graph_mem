@@ -2344,7 +2344,7 @@ What else the run showed:
   production the first pass has 25 words to ask about, in at most 6 calls (2026-12-23).
 - **Done when:** the suite and rubocop pass, the MCP snapshots are byte-identical, and a pass on the copy stores no
   wrong alias among those it makes.
-- **State:** built, in review (2026-12-23); the pass on the copy is still to run. Settled on the way:
+- **State:** built, in review (2026-12-23). Settled on the way:
   - **The alias question always needs a cloud answer,** also with `knowledge_consolidation_local_llm` on, for the reason
     the kickoff numbers give. So a server whose chains are Ollama alone, with the setting on, works exactly as before, and
     only projects whose prompts can go to the cloud ask about their words.
@@ -2358,6 +2358,11 @@ What else the run showed:
   - **The aliases are in the digest and not in the change set's summary,** since the set's Undo leaves them.
   - **"Refused without any item"** is checked at each step of the split, because an answer in between may add a label to
     the prompts. In the report a split batch counts one refusal per item found, not one per prompt.
+- **Checked on the copy** (2026-12-23, a real pass of 15 calls, all answered by the cloud model): 62 new themes asked
+  about, no alias, and reading them none was missed; a batch of 3 facts with one that looks like a mask was split, the
+  other two were labelled and that one got its attempt. Then one more question with made-up words: 6 aliases ("merge
+  request" is pull request) and 4 related words left alone ("cron jobs", "db cache"), all 10 right; Restore took one
+  back, and it isn't asked about again.
 - **Known limits:** a word the model never answers in a usable way is asked at every pass, one call at most per project. A
   topic summary or an alias question the anonymizer refuses isn't split: it is tried again at every pass, and nothing is
   sent.
