@@ -6,9 +6,53 @@
 > counters a small follow-up PR should collect before any of them is built.
 >
 > An Apache Ossie YAML import is out of this track. So is any probe that connects to a development
-> database. The only schema sources in scope are the files a Rails app already commits
-> (`db/structure.sql`, `db/schema.rb`). A prototype, if we want one, reads a public repository's
-> schema file and prints counts.
+> database. Schema sources are the files a Rails app already commits. An application keeps them in
+> `db/`. An engine often keeps them under `spec/dummy/db/` or `test/dummy/db/`.
+> Claude's review of 2026-12-23 is recorded below. It is a position, not a decision.
+
+## Review, 2026-12-23 (Claude)
+
+Steve asked Claude to comment. The counts are from the committed dump of public `goggles_db` at
+`a7b51db`. Checked on that commit: there is no `db/structure.sql` and no `db/schema.rb`. `db/`
+holds `migrate`, `data`, and `views`. The dump is `spec/dummy/db/structure.sql` (115 tables, 12
+views, 39 foreign keys).
+
+The review would build Option C, smaller than this note:
+
+- One `DatabaseSchema` entity: which file was read, table and view counts, tables without a model,
+  and the two noisy counts (missing foreign keys, required `belongs_to` on a nullable column).
+- A fact on a model only for a rare mismatch.
+- No column, index, or foreign-key lists on the models. Those copy a file the agent can open, go
+  stale between scans, and add long similar facts to search and to embeddings. The graph should
+  hold what the file does not say. "44 tables have no model" (Rails and gem tables included) took
+  a join of the dump and the models.
+
+Options A and B stay parked. The review would let a size measurement rule out A on its own, and
+would consider B only once a second engine that shares the database is actually scanned.
+
+`DatabaseView` is not a vocabulary entry on day one. All 12 views in that dump already have a
+model, so a `kind: view` fact is enough. Option C needs neither `maps_to` nor `references`.
+
+The mismatch check has to follow associations declared on abstract superclasses.
+`meetings.season_id` looks like a column with no association, and `belongs_to :season` lives on
+`AbstractMeeting`. That was 9 of the 34 "`*_id` with no `belongs_to`" hits. Without the walk, the
+first run files false mismatches on central models.
+
+"Required `belongs_to` on a nullable column" is the normal state of this schema, not a signal.
+The review assumed Rails' default required association, as in the dummy app's `load_defaults 8.1`:
+
+| Check | Hits |
+|---|---|
+| `*_id` column without a foreign key, on tables with a model | 144 of 178 |
+| Required `belongs_to` on a nullable column | 105 of 117 |
+| Optional `belongs_to` on a `NOT NULL` column | 3 |
+| `belongs_to` whose column does not exist | 0 |
+| `*_id` column with no `belongs_to` | 34, of which 9 are the superclass case above |
+
+Write the noisy checks as one count on the schema summary. Keep a fact per hit for the rare
+cases: optional on `NOT NULL`, and a missing column. The three optional ones are the
+`parent_import_key` associations of `DataImportLap`, `DataImportMeetingRelaySwimmer`, and
+`DataImportRelayLap`. They may be deliberate, so a person still reads them.
 
 ## Core bet
 
@@ -139,10 +183,11 @@ Facts, compact, on the table entity, not on a column entity:
   `RailsCodeMap::Edges::MAX_ROUTES` bounds a routes fact (a stated cap, plus "and N more").
 - One observation for indexes.
 - One observation for foreign keys the dump actually contains.
-- A high-signal mismatch observation on the model, the table, or both: required `belongs_to`
-  versus nullable column, `*_id` with no FK, model with no table, table with no model. Ordinary
-  missing FKs on a polymorphic-shaped column stay out; the extractor already drops polymorphic
-  `belongs_to`.
+- Mismatch observations. The first draft called "required `belongs_to` versus a nullable column"
+  high-signal. The 2026-12-23 review measured that pair, and a bare missing foreign key, as the
+  common case on `goggles_db`, so both are counts on the summary. A per-entity fact is for a rare
+  mismatch (see the review section). Polymorphic `belongs_to` stays out; the extractor already
+  drops it. A column with no association is unmatched only after the superclass chain is walked.
 
 `Model -maps_to-> DatabaseTable` and `DatabaseTable -references-> DatabaseTable` are novel
 relation types unless we add them to `GraphVocabulary`. They should stay novel or be added
@@ -170,9 +215,14 @@ Cap tradeoff. These entities are members of the code `Project`, so they count to
 
 `structure.sql` versus `schema.rb`. This repo's schema format is SQL because a dump keeps
 constructs `schema.rb` drops (views, generated columns, `vector(768)`). A Rails app often has only
-`schema.rb`. Parser order: prefer `db/structure.sql` when it is present, else `db/schema.rb`, and
-record which file the `Defined at`-style fact names. When both exist and disagree, the SQL dump
+`schema.rb`. Parser order inside one directory: prefer `structure.sql` when it is present, else
+`schema.rb`, and record which file the fact names. When both exist and disagree, the SQL dump
 wins and the disagreement is one mismatch fact, not two trees.
+
+An engine does not keep that file in `db/`. On `goggles_db` at `a7b51db` the only dump is
+`spec/dummy/db/structure.sql`. Look in `db/`, then `spec/dummy/db/`, then `test/dummy/db/`, or
+take a path configured per project. A parser that only opens `db/structure.sql` reports an empty
+schema for that engine.
 
 ## Option B — a sibling `Data` Project
 
@@ -208,14 +258,17 @@ What it costs:
 
 No `DatabaseTable` entities. Parse the same files, then:
 
-- Attach the compact column, index, and FK facts to the existing `Model`. Matching needs a table
-  name the map does not store today: read `self.table_name` in the extractor, and otherwise use
-  the Rails default (`Order` → `orders`), including an engine `table_name_prefix`. Tag the facts
-  with a source the writer can obsolete on rescan.
-- Attach mismatch facts to that model: nullable required `belongs_to`, missing FK on a real
-  `*_id`, column the model does not reference.
-- One `DatabaseSchema` entity `part_of` the Project lists orphan tables, HABTM join tables, and
-  views in a single capped observation. That is the only new entity.
+- Matching a model to a table needs a name the map does not store today: read `self.table_name`
+  in the extractor, and otherwise use the Rails default (`Order` → `orders`), including an engine
+  `table_name_prefix`. Follow associations declared on an abstract superclass before calling a
+  column unmatched. Tag anything written with a source the writer can obsolete on rescan.
+- The 2026-12-23 review would not copy column, index, or foreign-key lists onto the model. It
+  would put one fact on the model only for a rare mismatch: an optional `belongs_to` on a
+  `NOT NULL` column, or a `belongs_to` whose column is absent. Required-on-nullable and a bare
+  missing foreign key were the common case on `goggles_db` (105 of 117, and 144 of 178).
+- One `DatabaseSchema` entity `part_of` the Project carries the file that was read, the table and
+  view counts, the tables without a model, and those noisy counts. Orphan tables, HABTM join
+  tables, and views stay in that summary. That is the only new entity.
 
 Smallest change: one writer, no new relation type, no second root, a handful of entities instead
 of one per table. `ProjectSubtree` and the name scope barely move.
@@ -226,9 +279,10 @@ paragraph on the summary entity, not entities of their own. Option C can later g
 by promoting those facts into entities; the reverse (having created hundreds of table entities)
 is a migration.
 
-For SynthApp, Option C puts the nullable-`order_id` mismatch on `LineItem`, where an agent
-editing the model will read it, and mentions `orders_coupons` and `invoice_totals` only on the
-summary. That matches the question agents actually ask more often than a table-to-table walk.
+For SynthApp, a nullable `order_id` behind a required `belongs_to` is a count on the summary
+unless that shape is rare in the project. `orders_coupons` and `invoice_totals` are named only on
+the summary. A per-model fact is for the rare case, such as an optional association on a
+`NOT NULL` column.
 
 ## Measure first
 
@@ -270,8 +324,10 @@ out from under itself.
 
 ### A read-only prototype against `goggles_db`
 
-Optional, and still not ingest. A script (rake or `script/`) clones or reads a checkout of the
-public `goggles_db` repository, parses the committed schema file only, and prints:
+Optional, and still not ingest. The 2026-12-23 review already ran a first pass; the table in the
+review section is that pass. A script (rake or `script/`), if we want one checked in, reads a
+checkout of public `goggles_db` and parses `spec/dummy/db/structure.sql` on that repository, not
+`db/structure.sql`, which is absent. It prints:
 
 - tables, views, and `*_id` columns that have no foreign key in the dump;
 - tables that no `app/models` file's table name matches;
@@ -284,19 +340,18 @@ C (or the table entities in A/B) has something to hold. The script should not be
 
 ## Open questions
 
-1. Which option is the one worth measuring toward? Option C is the only shape that fits in a
-   single small PR and still answers "this `belongs_to` does not match the column". Option B is
-   the one that fits a shared database. Option A is the one that makes table-to-table traversal
-   local to the code project. We should not build A and C.
-2. Do `maps_to` and `references` become vocabulary, or stay literal types? Literal is enough for
-   a prototype and invisible to canonicalization. Vocabulary is what `search` filters and the
-   relation-type tools suggest.
-3. Is `DatabaseView` worth a vocabulary entry on day one, or is a view just a `DatabaseTable`
-   with a fact `kind: view` until we care?
-4. How high-signal is "missing FK"? Many Rails apps omit FKs on purpose. A first cut that flags
-   every `*_id` without a FK will train everyone to dismiss the rows. Prefer the mismatches that
-   contradict the model (required association, nullable column; association, no column; column,
-   no association) and leave bare missing FKs as a count on the schema summary.
+1. Which option is the one worth measuring toward? The review picks the smaller Option C and
+   leaves A and B parked. Option C as first written copied column lists onto every model. The
+   smaller cut does not. Steve has not picked.
+2. Do `maps_to` and `references` become vocabulary, or stay literal types? The review says
+   Option C needs neither yet. They matter only if A or B is built. Literal is enough until then.
+3. Is `DatabaseView` worth a vocabulary entry on day one? The review says no: a `kind: view` fact
+   is enough, and all 12 views in the `goggles_db` dump already have a model.
+4. How high-signal is "missing FK", and how high-signal is "required `belongs_to` on a nullable
+   column"? On `goggles_db` both are the common case (144 of 178, and 105 of 117). The review
+   would store each as one count on the summary, and store a fact per hit only for optional on
+   `NOT NULL` and for a missing column. A column with no `belongs_to` has to survive the
+   superclass walk first (`AbstractMeeting`). Is that the cut?
 5. `structure.sql` and `schema.rb` both present and different: is "SQL wins, plus one conflict
    fact" acceptable, or do we refuse to parse until the operator picks a file?
 6. Where does the `"schema"` label go? On the `DatabaseSchema` entity only (descendants inherit
@@ -307,8 +362,9 @@ C (or the table entities in A/B) has something to hold. The script should not be
    class name" enough, including a table that really is named `Order`? The unique index will
    reject the second insert.
 8. Should a measurement of `subtree_truncated` and per-project counts be allowed to kill Option A
-   on its own? A project already over 1,000 code entities makes A expensive for the Apps drawing
-   even before tables arrive. Agree that bar now.
+   on its own? The review says yes. A project already over 1,000 code entities makes A expensive
+   for the Apps drawing even before tables arrive. The same review would not start Option B until
+   a second engine that shares the database is actually scanned. Agree that bar now.
 9. Shared-database engines (`goggles_db`): one Data project for the whole database, with several
    code projects linking in, or one schema branch per engine and duplicate table entities? Option
    B is what makes the first of those natural. Option A duplicates the tables into each engine's

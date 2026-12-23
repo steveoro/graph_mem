@@ -6,6 +6,50 @@
 > small follow-up PR should collect for a few months before anyone commits to a slice.
 >
 > Comment on the open questions. A measurement PR, if we want one, stays a separate change.
+> Claude's review of 2026-12-23 is recorded below. It is a position, not a decision.
+
+## Review, 2026-12-23 (Claude)
+
+Steve asked Claude to comment. The numbers below are that review's, from throwaway Prism scripts on
+`goggles_db` at `a7b51db` and on this repository. References are between files under `app/` only,
+matched by constant name. They are not a run of `RailsCodeMap`, and they did not read graph_mem's
+stored graph or `tool_invocations`. Read them as orders of magnitude.
+
+| Files reached from a model (median) | `goggles_db`, 162 files | this repo, 473 files |
+|---|---|---|
+| Today's edges, depth 1 / 2 / 3 | 2 / 11 / 34 | 0 / 0 / 0 |
+| Plus constant references, depth 1 / 2 / 3 | 2 / 12 / 45 | 14 / 63 / 169 |
+| Models with a direct dependent that is not a model, today | 0 of 93 | 0 of 28 |
+| The same, plus references | 27 of 93 | 26 of 28 |
+
+Depth 3 from a typical model in this repo reached 169 files, about a third of `app/`. The review's
+conclusion: the missing product is the edges, and adding them at the depth this note suggested
+stops being an answer. If a walk is ever built, depth 1 by default and 2 at most, with a count per
+role ("14 files: 9 services, 3 jobs, 2 controllers") before any list.
+
+| Slice | The review's view |
+|---|---|
+| A, the walk | Not as described. Over today's edges it stays inside the models. With reference edges, depth 3 is too wide. |
+| B, changed paths | The one worth building, and smaller than written: paths in, the notes on those entities out. It does not need the walk or new edges. |
+| C, layer checks | Drop it. A model referencing a controller had 0 hits in both repositories. Model → service (13 in this repo) is ordinary Rails, so the check is silent or wrong. A linter reads the live source and needs no review queue. |
+
+The review's preferred Slice B: a project and a list of changed paths in; the active facts on
+exactly those entities out, limited to perspective `experience` plus kinds `rule`, `issue`, and
+`fix`; the scan date; and the paths that matched nothing, as their own list. Include `rule`,
+because "never do X in this class" is what an edit needs. An agent can already find the callers of
+`Order` with a text search on the live worktree. It cannot find "charging an order with a voided
+invoice double-posts" that way.
+
+On measurement, the review would not wait months. Telemetry shows what agents ask of the tools
+they already have. An offline replay of the last 50 to 100 merged PRs can run in days: how many
+changed paths resolve to an entity; how many of those entities hold an active `rule`, `issue`,
+`fix`, or `experience` fact written before the PR; and, on a hand-read sample of 20, how often
+that fact would have helped. The third number is the go / no-go. A proposed bar is at least 5 of
+the 20. Steve has not agreed it. The share of `traverse_graph` calls is already in
+`tool_invocations` (90 days of `argument_keys` by default) and needs no new PR.
+
+Two corrections to the counters further down are adopted in the text, because they are facts about
+this codebase: novel relation types are free text, and `client_id` is not one agent.
 
 ## Core bet
 
@@ -238,8 +282,11 @@ blast radius.
 `project_id` on the call should be the Project root. Passing a member id would not match
 `SkeletonWriter`'s lookup, which stores `project_id` as the root.
 
-This slice is Slice A plus a path index. It is not useful while Slice A's edges still stop at
-associations.
+The full neighborhood, Slice A's walk over every changed file, needs edges the map does not store.
+A smaller cut does not. The `Defined at` facts already resolve a path to an entity, and that
+entity's active observations are already stored. The 2026-12-23 review treats that cut as the
+useful Slice B: the notes, the scan date, and the paths that resolved to nothing. The combined
+blast radius stays the larger idea, and it waits on the edges.
 
 ## Slice C — Rails layer-direction checks
 
@@ -257,19 +304,24 @@ role set (`GraphVocabulary::RAILS_ROLE_TYPES`) is a directory convention, not an
 document. A rule "nothing in `app/models` may reference `app/controllers`" is checkable only once
 reference edges exist, which is the same missing `calls` edge as Slice A.
 
-Whether this belongs in graph_mem at all is the real question. RuboCop and a Rails architecture
-gem already lint layers against source. graph_mem would be repeating that lint on a snapshot, then
-asking a person to dismiss it in Review & Fix. The memory server earns its keep when the finding
-is joined to an `experience` note or a topic ("this upward call is the one that double-posts").
-A bare layer violation with no graph context is a linter result stored in the wrong product.
+Whether this belongs in graph_mem at all is the real question. The 2026-12-23 review would drop
+the slice: a model referencing a controller had 0 hits in `goggles_db` and in this repo, and the
+pairs that do occur (model → service, 13 in this repo) are ordinary Rails. RuboCop and a Rails
+architecture gem already lint layers against the live source, in CI, with no review queue.
+graph_mem would be repeating that lint on a snapshot. The slice stays written here until Steve
+drops it.
 
 `MaintenanceReport::REPORT_TYPES` is the enum `get_maintenance_reports` publishes. A new report
 type changes that schema. Reusing `scan_review` with a new `kind` keeps the tool schema still.
 
 ## Measure first
 
-A follow-up PR should gather usage for a few months and stop there. No impact tool, no new edge
-type. The decision to build Slice A, B, or C waits on those numbers.
+The 2026-12-23 review would answer Slice B with an offline replay of merged PRs, not with months
+of new counters. That replay is described in the review section. What follows is the telemetry
+this note originally proposed, kept because it is cheap and because one part of it can be read
+today: the share of `traverse_graph` among `tool_invocations`, from `argument_keys`, inside the
+default 90-day window. A low count there does not prove the feature is unwanted. It proves agents
+rarely call a walk that, as the review measured, does not reach the files they would care about.
 
 ### What already records usage
 
@@ -297,9 +349,12 @@ window, or writing a small weekly aggregate so the raw rows can keep expiring. A
   `direction` means the default `both`. Absence of `max_depth` means 2. The values themselves,
   when someone does pass them, are invisible until the follow-up below.
 - How often `search` passes `topics`, `entity_types`, `subtree_entity_id`, `kinds`, `perspective`.
-- Pairs of calls: sort one `client_id` by `created_at` and count `search` followed by
-  `traverse_graph` inside a short window (a minute is enough to start). That count is "often
-  together". It is not yet "on the same entities".
+- Pairs of calls: `search` followed by `traverse_graph` inside a short window. `client_id` is the
+  wrong key. Parallel sessions share it; `ApplicationTool#shared_client_id_warning` exists because
+  of that (`concurrent_session?`, and a context overwritten moments ago). Key the pair by MCP
+  session (`ApplicationTool#current_session_id`, the `Mcp-Session-Id` on HTTP; absent over stdio),
+  or skip a client id the warning would flag. The count is "often together". It is not yet "on
+  the same entities".
 
 ### Counters worth adding in the tiny PR
 
@@ -310,17 +365,20 @@ For `traverse_graph` BFS calls:
 
 - `direction`: `both`, `outgoing`, `incoming` (the value after `normalize_direction`).
 - `depth`: the clamped integer, which is already in 1..5.
-- `relation_types_present`: boolean. Optionally the canonical type names, which are a closed
-  vocabulary (`GraphVocabulary::RELATION_TYPES` plus literals already stored), not free text.
+- `relation_types_present`: boolean. If a type name is stored, only names in
+  `GraphVocabulary::RELATION_TYPES`. Anything else is the bucket `other`. A novel relation type
+  is kept as the agent wrote it, so the literal can be a client or project name.
 - `part_of_share`: bucket of how many walked edges were `part_of` (`0`, `some`, `most`). This is
   the number that says whether today's default walk is mostly containment.
 - `source_mix`: counts of walked edges by `properties.source` bucket: `rails_code_map`,
   `relation_discovery`, `graphify`, `project_scan`, `blank`, `other`. This is the deterministic
   versus mention-rule ratio. It is not an LLM ratio; nothing tags relations `llm` today.
-- `same_ids_as_previous`: boolean. At record time, keep a short-lived digest (Rails cache, keyed
-  by `client_id`, TTL minutes) of the entity ids `search` or `get_entities` just returned, and of
-  the ids `traverse_graph` just walked. Store the boolean, then drop the ids. That answers "same
-  entities" without putting ids in `tool_invocations`.
+- `same_ids_as_previous`: boolean. At record time, keep a short-lived digest (Rails cache, TTL
+  minutes) of the entity ids `search` or `get_entities` just returned, and of the ids
+  `traverse_graph` just walked. Key the cache by MCP session, the same key as the pair count
+  above, and skip a client id known to be shared. Store the boolean, then drop the ids. That
+  answers "same entities" without putting ids in `tool_invocations`. A digest keyed only by
+  `client_id` would compare one session's `search` with another's `traverse_graph`.
 
 For `search` and `get_entities`:
 
@@ -349,31 +407,38 @@ Go / no-go, to agree before the measurement PR so the numbers have a job:
 1. Is the missing product the walk, or the edges? An impact BFS over today's
    `RailsCodeMap::Edges` with `part_of` excluded still does not reach `OrdersController` or
    `Billing::ChargeService` from `Order`. The default walk reaches them only as siblings of the
-   Project root. Do we want call and constant-reference edges (a much bigger extractor change,
-   with `AMBIGUOUS` noise), or only a cleaner walk over associations?
+   Project root. The 2026-12-23 review measured the other half: adding constant references and
+   walking depth 3 reached a median of 169 files in this repo. Its proposal, not adopted, is
+   depth 1 by default and 2 at most, with a count per role before the list. Do we want those
+   edges at all?
 2. Mode on `traverse_graph`, or a new `get_impact`? A mode keeps one tool and the graph view.
    A new tool keeps the general BFS stable and costs an MCP surface change plus a profile choice.
 3. Where do provenance tags live? `properties.source` is taken by `rails_code_map` and by the
    skeleton's diff. A second key (`provenance`) matches the extractor's in-memory graph and leaves
    the diff alone. Is `llm` even a bucket we have, or is the real split `rails_code_map` /
    `relation_discovery` / blank?
-4. What is "downstream" per relation type? Stored directions are declarer → target:
-   `belongs_to` / `has_many` / `has_one`, `inherits` (subclass → superclass), `mixes_in`
-   (class → concern), `routes_to` (routes file → controller), `relates_to` (controller or mailer →
-   view). Blast radius is a different table: incoming `belongs_to` and incoming `inherits`
-   (subclasses), outgoing `has_many` / `has_one`, incoming `mixes_in` when the start is a concern.
-   `part_of` stays out. Confirm that table before anyone codes a decay score. `routes_to` and
-   `relates_to` only matter once a call edge reaches the controller.
-5. Which observations count as gotchas? Every active `experience` row (kind `work_log`), or only
-   kind `issue` / `fix` on the visited entities? `experience` is a perspective, not a type.
+4. What is "downstream" per relation type? Stored directions are declarer → target for
+   `belongs_to`, `has_many`, `has_one`, `inherits` (subclass → superclass), and `mixes_in`.
+   The first draft of this question took incoming `belongs_to` and outgoing `has_many` /
+   `has_one` as the blast radius. That misses `Customer has_many :orders`: the edge points at
+   `Order`, and a walk from `Order` that only follows outgoing `has_many` never sees `Customer`.
+   The review splits two meanings. Code dependency ("whose source names me") is incoming for every
+   type, because the declarer is the dependent, so no per-type table is required. Data dependency
+   ("whose rows point at mine") is incoming `belongs_to` plus outgoing `has_many` / `has_one`.
+   A code edit wants the first. A migration or a delete wants the second. `part_of` stays out of
+   both. Which one is the walk, if there is a walk?
+5. Which observations count as gotchas? Every active `experience` row (kind `work_log` on read),
+   or only kind `issue` / `fix`? `experience` is a perspective, not a type. The review would also
+   include kind `rule` on the smaller Slice B, because "never do X in this class" is the note an
+   edit needs. Steve has not picked the set.
 6. Depth 3 and `1/depth`: presentation on top of an unweighted BFS, or a real rank that changes
    which entities are returned under `max_entities`? The current cap is 100 by default.
-7. Slice B against a stale scan: do we return "not in the last scan" as a first-class miss list,
-   and is the scan timestamp enough, or do agents need the scanned git SHA (we do not store one
-   today)?
-8. Slice C in graph_mem, or in a linter? If it stays here, is `scan_review` plus a new `kind`
-   acceptable, and who writes the layer matrix so it is not one person's taste about
-   `app/services`?
-9. What bar does the measurement have to clear? Pick the thresholds in question form now (share
-   of `traverse_graph`, rate of path-like searches, `part_of` share) so a later PR cannot move
-   the bar after seeing the numbers.
+7. Slice B against a stale scan: the review says yes, return paths that matched nothing as their
+   own list, with the scan timestamp. Is that timestamp enough, or do agents need the scanned git
+   SHA (we do not store one today)?
+8. Slice C in graph_mem, or in a linter? The review would drop it (see the review section). If it
+   stays, who writes the layer matrix?
+9. What bar does the measurement have to clear? The review proposes an offline replay, and a
+   hand-read bar of at least 5 helpful facts out of 20. That bar is not agreed. The telemetry
+   thresholds further up (share of `traverse_graph`, path-like searches, `part_of` share) are the
+   weaker signal, and they should not be moved after the numbers are in.
