@@ -54,6 +54,24 @@ RSpec.describe "Explore", type: :system do
       expect([ border.call(alpha.id), border.call(router.id) ]).to all(satisfy { |color| color != "rgb(255,255,0)" })
     end
 
+    # Cytoscape has no :hover selector: the rule in GRAPH_STYLES needs a class of its own.
+    it "outlines the node under the pointer, and keeps the focus border on the opened one" do
+      visit explore_path(entity_id: widget.id)
+      wait_for_nodes(3)
+
+      border = ->(id) { evaluate_script(explore_js("ctrl.cy.getElementById(#{id.to_s.to_json}).style('border-width')")) }
+      point = lambda do |id, event|
+        execute_script(explore_js("(() => { const n = ctrl.cy.getElementById(#{id.to_s.to_json}); n.emit({ type: #{event.to_json}, position: n.position() }); })()"))
+      end
+      expect(border.call(router.id)).to eq("0px")
+      point.call(router.id, "mouseover")
+      expect(border.call(router.id)).to eq("3px")
+      point.call(router.id, "mouseout")
+      expect(border.call(router.id)).to eq("0px")
+      point.call(widget.id, "mouseover")
+      expect(border.call(widget.id)).to eq("4px")
+    end
+
     # 1.100.2: a fact's "show in graph" link opens the neighbourhood with the panel at the fact, focused.
     it "opens at a fact: its entity's neighbourhood, the panel marking and focusing the fact" do
       fact = MemoryObservation.find_by!(memory_entity: widget)
