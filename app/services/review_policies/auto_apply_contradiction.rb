@@ -14,6 +14,9 @@ module ReviewPolicies
   # (a polarity pair that isn't a value change) stays for the operator. A tie on which fact is newer
   # skips the row. At most 100 per run.
   #
+  # A pair with a work log on either side is left alone, by the generators' own rule (WorkLogCheck, with knowledge
+  # consolidation on): they make no such row, but one queued before its facts had a kind is still pending.
+  #
   # A revert sticks: once this policy superseded a fact and the fact is active again (the run was
   # undone, or an operator re-activated it), the pair is left for the operator, for as long as the
   # audit row is kept (AuditLog::MAX_AGE_DAYS).
@@ -32,13 +35,14 @@ module ReviewPolicies
       kind == KIND || super
     end
 
-    # One query for every row's facts and one for the reverted ones, whatever the backlog.
+    # One query for every row's facts, one for the reverted ones and one read of the kinds, whatever the backlog.
     def eligible
       rows = MaintenanceReportRow.active.where(kind: KIND).to_a
       fact_ids = rows.flat_map { |row| pair_ids(row) }.uniq
       facts = MemoryObservation.where(id: fact_ids).index_by(&:id)
       reverted = reverted_ids(fact_ids)
-      ids = rows.select { |row| newer_side(row, facts: facts, reverted: reverted, count_ties: true) }.map(&:id)
+      logs = work_log_ids(facts.values)
+      ids = rows.select { |row| newer_side(row, facts: facts, reverted: reverted, logs: logs, count_ties: true) }.map(&:id)
       MaintenanceReportRow.where(id: ids)
     end
 
@@ -54,6 +58,12 @@ module ReviewPolicies
     def reverted_ids(fact_ids)
       AuditLog.where(auditable_type: "MemoryObservation", auditable_id: fact_ids, actor: "policy:#{policy_name}")
               .distinct.pluck(:auditable_id).to_set
+    end
+
+    # @param facts [Array<MemoryObservation>]
+    # @return [Set<Integer>] the ids of the work logs among them, none with knowledge consolidation off
+    def work_log_ids(facts)
+      KnowledgeConsolidation.enabled? ? ContradictionDetector.work_logs(facts) : Set.new
     end
 
     # Applies one row: the live facts are read again first (an operator action in between wins),
@@ -79,7 +89,8 @@ module ReviewPolicies
     # @return [MemoryObservation, nil] nil when the row isn't an applicable value change
     # @param facts [Hash{Integer => MemoryObservation}, nil] preloaded facts (nil reads them now)
     # @param reverted [Set<Integer>, nil] preloaded reverted_ids (nil reads them now)
-    def newer_side(row, facts: nil, reverted: nil, count_ties: false)
+    # @param logs [Set<Integer>, nil] preloaded work_log_ids (nil reads them now)
+    def newer_side(row, facts: nil, reverted: nil, logs: nil, count_ties: false)
       ids = pair_ids(row)
       pair = (facts || MemoryObservation.where(id: ids).index_by(&:id)).values_at(*ids)
       return nil unless ids.uniq.size == 2 && pair.all? { |fact| fact&.active? }
@@ -88,6 +99,7 @@ module ReviewPolicies
       change = ContradictionDetector.value_change(older || pair.first, newer || pair.last)
       return nil unless change && applicable_class?(change, pair)
       return nil if (reverted || reverted_ids(ids)).intersect?(ids.to_set)
+      return nil if (logs || work_log_ids(pair)).intersect?(ids.to_set)
       return newer if newer
 
       @stats["skipped"] += 1 if count_ties

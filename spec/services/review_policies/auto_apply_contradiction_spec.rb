@@ -259,4 +259,47 @@ RSpec.describe ReviewPolicies::AutoApplyContradiction do
       expect(queries.grep(/audit_logs/).size).to eq(1)
     end
   end
+
+  # A work log is true when written. The generators make no such pair since R4-2; this is the row queued before
+  # one of its facts had a kind.
+  describe "a work log on either side" do
+    let!(:pair) { facts("Port: 3000", "Port: 3001") }
+    let!(:row) { seed(*pair) }
+
+    [ "older", "newer" ].each_with_index do |side, index|
+      it "leaves the row when the #{side} fact is one" do
+        kc_enable!
+        kc_kind!(pair[index], "work_log")
+
+        expect(run["acted"]).to eq(0)
+        expect(pair.map { |fact| fact.reload.status }).to eq(%w[active active])
+        expect(row.reload.status).to eq("active")
+      end
+    end
+
+    it "leaves a row whose fact became one after the run read its rows" do
+      kc_enable!
+      policy = described_class.new
+      kc_kind!(pair.first, "work_log")
+
+      expect(policy.send(:newer_side, row)).to be_nil
+    end
+
+    it "still applies it with knowledge consolidation off, when nothing reads the kinds" do
+      kc_kind!(pair.first, "work_log")
+      AppSettings.knowledge_consolidation_enabled = false
+
+      expect(run["acted"]).to eq(1)
+    end
+
+    it "reads the kinds of every row's facts at once" do
+      kc_enable!
+      3.times { |i| seed(*facts("Depth#{i}: 1", "Depth#{i}: 2")) }
+      queries = []
+      counter = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?("FROM `consolidation_facts`") && payload[:name] != "SCHEMA" }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { described_class.new.send(:eligible).to_a }
+
+      expect(queries.size).to eq(1)
+    end
+  end
 end
