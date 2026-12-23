@@ -73,6 +73,44 @@ RSpec.describe KnowledgeConsolidation::Pass do
     end
   end
 
+  # R4-3d, answer 51: a chain that ends in Ollama, and a cloud call that fails or is refused.
+  describe "a local model's answers" do
+    let!(:fact) { fs_observe!(billing, "Invoices are numbered per year.") }
+
+    before { app.update!(cloud_allowed: true) }
+
+    it "are never asked for while local labelling is off: the call failed and its facts wait, with no attempt" do
+      kc_enable!(local_llm: false)
+      stub = kc_bridge!
+
+      report = run_pass
+
+      expect(provider.calls).to be_empty
+      expect(stub.requests.size).to eq(2)
+      expect(report.data).to include("calls" => 2, "counts" => include("failed_batches" => 2, "pending" => 2))
+      expect([ ConsolidationFact.count, TopicAssignment.count ]).to eq([ 0, 0 ])
+    end
+
+    it "don't hide a refused cloud call while it is off" do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new) # the budget's counters
+      kc_enable!(local_llm: false)
+      AppSettings.llm_budget_consolidation_calls = 1
+      kc_bridge! { |request| [ 200, { ok: true, text: kc_answer(request.json["prompt"], &rule).to_json, failure_class: nil } ] }
+
+      expect(run_pass.data).to include("calls" => 1, "counts" => include("refused" => 1, "facts" => 1))
+      expect(provider.calls).to be_empty
+      expect(kc_labels(fact)).to eq([ "billing run", "implementation" ])
+    end
+
+    it "are stored as before with it on" do
+      kc_bridge!
+
+      expect(run_pass.data).to include("calls" => 2, "counts" => include("facts" => 1, "entities" => 1))
+      expect(provider.calls.size).to eq(2)
+      expect(kc_labels(fact)).to eq([ "billing run", "implementation" ])
+    end
+  end
+
   it "labels only the projects the setting names" do
     fs_observe!(billing, "Invoices are numbered per year.")
     fs_observe!(fs_member!(fs_project!("SynthKit"), "SynthKitStore"), "The store keeps a ledger.")

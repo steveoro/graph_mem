@@ -72,6 +72,10 @@ module KnowledgeConsolidation
   # @return [Boolean] the pass labels it: cloud-capable, or knowledge_consolidation_local_llm is on (item 2)
   def labelled?(root) = cloud_capable?(root) || AppSettings.knowledge_consolidation_local_llm?
 
+  # @return [Boolean] a pass's calls run their chains without the local entries (R4-3d, answer 51): a local model's
+  #   answers were wrong too often to store. knowledge_consolidation_local_llm lets them in
+  def cloud_only? = !AppSettings.knowledge_consolidation_local_llm?
+
   # One `:consolidation` LLM call of a pass (Labeller, Summarizer). Never inside a transaction.
   #
   # @param num_predict [Integer] the answer's tokens at most
@@ -80,7 +84,7 @@ module KnowledgeConsolidation
   #   provider answered
   def ask(num_predict:)
     options = { num_predict: num_predict, format: "json", timeout: AppSettings.knowledge_consolidation_timeout_seconds }
-    result = Llm::Router.generate(:consolidation, yield, style: "concise", options: options)
+    result = Llm::Router.generate(:consolidation, yield, style: "concise", options: options, cloud_only: cloud_only?)
     return :refused if result.is_a?(Hash) && Llm::CloudCall.refusal?(result)
 
     result.is_a?(Hash) && result[:ok] ? result[:text].to_s : :failed

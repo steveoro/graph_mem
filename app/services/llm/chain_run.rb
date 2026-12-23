@@ -35,18 +35,21 @@ module Llm
     INLINE_TIMEOUTS = (5..60)
     LOCAL_OUTAGE = "provider_unavailable"
     INLINE_SKIPPED = "inline_skipped"
+    NO_CLOUD_PROVIDER = "no_cloud_provider"
 
     # @param task [Symbol] one of Router::TASKS
     # @param prompt [String, Llm::Prompt]
     # @param style [String]
     # @param options [Hash, nil]
     # @param inline [Boolean]
-    def initialize(task:, prompt:, style:, options:, inline:)
+    # @param cloud_only [Boolean] leaves the chain's local entries out (Router.chain)
+    def initialize(task:, prompt:, style:, options:, inline:, cloud_only: false)
       @task = task
       @prompt = prompt
       @style = style
       @options = options
       @inline = inline
+      @cloud_only = cloud_only
       @step = 0
       @result = nil
       @stop = false
@@ -54,9 +57,10 @@ module Llm
     end
 
     # @return [Hash] the answering provider's result plus `provider:`, else the last real failure;
-    #   `{ ok: false, error: "inline_skipped", … }` when the whole chain was skipped
+    #   `{ ok: false, error: "inline_skipped", … }` when the whole chain was skipped, and "no_cloud_provider"
+    #   when a `cloud_only` call had no entry to try
     def call
-      Router.chain(@task).each do |name|
+      Router.chain(@task, cloud_only: @cloud_only).each do |name|
         Chain.profile_entry?(name) ? run_profile(name) : run_named(name)
         break if @stop
       end
@@ -131,7 +135,10 @@ module Llm
       nil
     end
 
+    # No entry, no attempt: a call with nothing to try writes no UsageLog line.
     def skip_result
+      return { ok: false, text: nil, error: NO_CLOUD_PROVIDER, latency_ms: 0.0, provider: nil } unless @skipped
+
       result = { ok: false, text: nil, error: INLINE_SKIPPED, latency_ms: 0.0, provider: @skipped.name }
       UsageLog.record(task: @task, provider: @skipped, inline: @inline, prompt: "", result: result, cloud: { refused: INLINE_SKIPPED })
       result

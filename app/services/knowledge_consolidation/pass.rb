@@ -73,7 +73,10 @@ module KnowledgeConsolidation
     end
 
     # Step 3 (R4-2). A project with facts still pending waits for a later pass: an older issue may have no kind yet.
+    # Left out when only a local model could judge and its answers aren't wanted (R4-3d).
     def link_fixes
+      return @links_off = @labelled.any? if KnowledgeConsolidation.cloud_only? && !Llm::Router.cloud_chain?(:judge)
+
       pairing = nil
       @labelled.each do |root, match|
         break if @stopped
@@ -103,7 +106,7 @@ module KnowledgeConsolidation
 
     # @return [Array<FactSupersede::Judge::Verdict>] [] when the batch wasn't sent
     def judge(step, fix, batch)
-      return [] if stop? || !Llm::Router.usable?(:judge)
+      return [] if stop? || !Llm::Router.usable?(:judge, cloud_only: KnowledgeConsolidation.cloud_only?)
 
       verdicts = step.judge(fix, batch)
       return [].tap { @counts["refused"] += 1 } if verdicts == :refused
@@ -231,6 +234,7 @@ module KnowledgeConsolidation
     def digest
       parts = [ summary ]
       parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
+      parts << "fixes not linked (the judge chain names no cloud provider)" if @links_off
       parts << "#{@counts['fixes_unchecked']} #{'fix'.pluralize(@counts['fixes_unchecked'])} still to check" if @counts["fixes_unchecked"].positive?
       parts << "#{@counts['summaries_pending']} #{'summary'.pluralize(@counts['summaries_pending'])} still to write" if @counts["summaries_pending"].positive?
       parts << growth_line if @growth && (@growth["adopted"].any? || @growth["folded"].any?)

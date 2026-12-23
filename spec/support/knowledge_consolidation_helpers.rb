@@ -36,6 +36,20 @@ module KnowledgeConsolidationHelpers
     AppSettings.knowledge_consolidation_projects = projects
   end
 
+  # Both of a pass's chains, with a stub host bridge as the cloud provider; Ollama is `with_llm_provider`'s.
+  #
+  # @param chain [String] llm_chain_consolidation
+  # @param judge [String] llm_chain_judge
+  # @yieldparam request [BridgeStub::Request] see BridgeStub.start; none: every call fails, so the chain moves on
+  # @return [BridgeStub]
+  def kc_bridge!(chain: "agent_cli,ollama", judge: chain, &handler)
+    AppSettings.llm_chain_consolidation = chain
+    AppSettings.llm_chain_judge = judge
+    AppSettings.llm_agent_cli_profile = "claude"
+    AppSettings.llm_agent_cli_model = "zq7-model"
+    start_bridge_stub(&handler || ->(_request) { [ 500, {} ] })
+  end
+
   # @param target [MemoryObservation, MemoryEntity]
   # @return [Array<String>] the labels it carries itself, sorted
   def kc_labels(target)
