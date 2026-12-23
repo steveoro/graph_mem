@@ -3,7 +3,7 @@
 require "json"
 
 module KnowledgeConsolidation
-  # One batch's answer, parsed strictly (docs/plans/knowledge-consolidation-plan.md item 2, "Parsing is strict"),
+  # One batch's answer, parsed strictly (docs/plans/done/knowledge-consolidation-plan.md item 2, "Parsing is strict"),
   # then held to the name rule, mapped onto the vocabulary and capped (#resolve!). Nothing in an answer is run: it
   # is only matched against the batch's ids, the aspect list and the label rules.
   #

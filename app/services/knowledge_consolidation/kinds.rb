@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidation
-  # The kind each fact reads as (Dream State R4-2, docs/plans/knowledge-consolidation-plan.md item 2): a fact with
+  # The kind each fact reads as (Dream State R4-2, docs/plans/done/knowledge-consolidation-plan.md item 2): a fact with
   # `perspective: "experience"` is a work log; the fix side of an `agent` or `operator` "fixed by" link is a fix; else
   # the kind the pass stored, while the fact still has the text it was given for. Two queries, whatever the count.
   # It doesn't look at knowledge_consolidation_enabled: its callers do.

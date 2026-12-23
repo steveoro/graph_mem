@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# A "fixed by" link (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 7; approval item A9):
+# A "fixed by" link (Dream State R4-1a, docs/plans/done/knowledge-consolidation-plan.md item 7; approval item A9):
 # the fix fact resolves the problem the issue fact reports. One row per pair; created or deleted, never
 # updated; audited (Auditable), so its audit rows join the open change set. Either fact deleted takes the row
 # (ON DELETE CASCADE). R4-2's link step writes source `pass` (KnowledgeConsolidation::Resolutions), R4-3b's `fixes`

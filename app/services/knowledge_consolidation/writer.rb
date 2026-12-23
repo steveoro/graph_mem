@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module KnowledgeConsolidation
-  # Writes one batch's answer (docs/plans/knowledge-consolidation-plan.md items 1-3 and 8): in one short
+  # Writes one batch's answer (docs/plans/done/knowledge-consolidation-plan.md items 1-3 and 8): in one short
   # transaction, inside the pass's open change set. Each fact or entity is re-read and skipped when it is gone, no
   # longer active, or its text changed since the prompt; its `pass` assignments are replaced by the answer's (the
   # operator's and agents' stay, and a label they hold gets no second row); its state row is written. One the answer

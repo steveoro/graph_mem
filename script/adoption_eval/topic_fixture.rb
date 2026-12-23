@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The scratch graph of the adoption eval's topic tasks, T5 and T6 (docs/plans/knowledge-consolidation-plan.md, R4-3c;
+# The scratch graph of the adoption eval's topic tasks, T5 and T6 (docs/plans/done/knowledge-consolidation-plan.md, R4-3c;
 # the commands are in docs/plans/done/auto-adoption-tests.md §8): a Project "SynthApp" whose "SynthApp Conventions" hub
 # holds labelled facts, and a "SynthApp release script" entity with an open issue. It labels, sorts and summarizes them
 # itself, as a pass would, with no LLM call; only the embedding service is asked.

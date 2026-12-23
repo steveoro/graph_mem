@@ -2,7 +2,7 @@
 
 class GraphSearch
   # `search` with `topics`, `kinds` or `subtree_entity_id` and no query (mode "topics"; Dream State R4-3a,
-  # docs/plans/knowledge-consolidation-plan.md item 5): the entities the filter lets through, those with the most
+  # docs/plans/done/knowledge-consolidation-plan.md item 5): the entities the filter lets through, those with the most
   # matching facts first, then by name, paged. Each row has the entity's labels (own and inherited, as `get_entities`
   # shows them), `topic_facts` (its matching facts, or every active one with a subtree only) and, once a pass wrote
   # it, the summary of the first requested label there. `include` adds the matching facts to each row, and the

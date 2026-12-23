@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Dream State R4-1a (docs/plans/knowledge-consolidation-plan.md, items 1-4 and 7; approval items A1 and A9):
+# Dream State R4-1a (docs/plans/done/knowledge-consolidation-plan.md, items 1-4 and 7; approval items A1 and A9):
 # the topic vocabulary (`topic_labels`), the labels on facts and entities (`topic_assignments`), the pass's
 # state per fact and per entity (`consolidation_facts`, `consolidation_entities`) and the "fixed by" links
 # (`fact_resolutions`, empty until R4-2). None is a graph table: no graph_mem-sql format change (v2's

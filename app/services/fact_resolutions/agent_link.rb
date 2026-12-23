@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module FactResolutions
-  # The `fixes` of `graph_write`'s create_observation (Dream State R4-3b, docs/plans/knowledge-consolidation-plan.md
+  # The `fixes` of `graph_write`'s create_observation (Dream State R4-3b, docs/plans/done/knowledge-consolidation-plan.md
   # item 5, "Labels on write"; approval item A10): the ids of the facts a new fact resolves, one `fact_resolutions` row
   # each, `source: agent`, in the write's transaction and change set. Nothing else is stored: the new fact reads as a
   # `fix` from the link (KnowledgeConsolidation::Kinds). A fact in a project may fix active facts of that project (its

@@ -2,7 +2,7 @@
 
 module TopicLabels
   # Whether two facts may pair for "outdated" or "contradiction", by their themes (Dream State R4-2,
-  # docs/plans/knowledge-consolidation-plan.md item 7). The one place the rule lives: FactSupersede::Candidates (its
+  # docs/plans/done/knowledge-consolidation-plan.md item 7). The one place the rule lives: FactSupersede::Candidates (its
   # `resolutions` mode too), FactSupersede::ContradictionFallback, ContradictionDetector and ReviewPolicies::ThemeCheck
   # all ask it, only with knowledge consolidation on (.build).
   #

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Dream State R4-1a (docs/plans/knowledge-consolidation-plan.md item 8): labels facts and entities at idle time
+# Dream State R4-1a (docs/plans/done/knowledge-consolidation-plan.md item 8): labels facts and entities at idle time
 # with topic labels from one shared vocabulary (KnowledgeConsolidation::Pass). A step of the scheduled run, after
 # FactKeywordsJob and before StaleMemoryScanJob; not a dream-state phase, so its LLM calls never sit inside the
 # compaction run's lock. Off (knowledge_consolidation_enabled, default false), it does nothing and builds no

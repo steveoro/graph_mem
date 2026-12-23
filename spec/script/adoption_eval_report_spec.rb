@@ -260,7 +260,7 @@ RSpec.describe "script/adoption_eval/report.rb" do
       (2..5).each { |run| write_session(run, folds: 1) }
       text = report
 
-      expect(text).to include("- **Server:** http://127.0.0.1:3031", "## Topics (docs/plans/knowledge-consolidation-plan.md, R4-3c)",
+      expect(text).to include("- **Server:** http://127.0.0.1:3031", "## Topics (docs/plans/done/knowledge-consolidation-plan.md, R4-3c)",
                               "- **T5, loads by topic before the first edit:** 4 of 5 sessions (bar 4) → met. The hub was loaded first in 0.",
                               "- **T6, the date rule written with `topics`:** 4 of 5 sessions (bar 4) → met. Without them: 1.",
                               "- **T6, topics on labels the fixture uses:** 8 of 10, 80% (bar 80%) → met. Others: 1 on seeds it doesn't use, 1 on new themes, 0 dropped.",

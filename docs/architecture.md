@@ -426,7 +426,7 @@ one). One row per (from, to, type), active or ended; no default scope.
 
 ## Topic labels and knowledge consolidation (Dream State R4-1a to R4-3d)
 
-Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
+Facts and member entities carry topic labels beside the graph (`docs/plans/done/knowledge-consolidation-plan.md`,
 [dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row:
 R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
 exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), R4-2 pairs facts by a shared

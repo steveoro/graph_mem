@@ -2,7 +2,7 @@
 
 module FactResolutions
   # What `get_entities` and `search` add to each fact they return (Dream State R4-3a,
-  # docs/plans/knowledge-consolidation-plan.md item 5): its `kind`, and its "fixed by" links, `fixed_by` on an issue
+  # docs/plans/done/knowledge-consolidation-plan.md item 5): its `kind`, and its "fixed by" links, `fixed_by` on an issue
   # and `fixes` on a fix. A link whose other fact is no longer active is left out, and a field with nothing in it is
   # absent, so a fact with no kind and no link reads as before R4. The links take two queries, one per direction, and
   # the kinds one more, whatever the number of facts. It doesn't look at knowledge_consolidation_enabled: what was

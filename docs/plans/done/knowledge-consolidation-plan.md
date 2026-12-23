@@ -1,7 +1,13 @@
 # Plan: Dream State R4, knowledge consolidation (topic labels, summaries, retrieval)
 
+**✅ DONE:** shipped as **1.101.0**, **1.101.1** and **1.102.0** after the plan (#247): R4-0, the measuring runs, as
+#248 to #252; R4-1a as #255 and R4-1b as #256 (1.101.0); R4-1c as #258 and R4-2 as #259 (1.101.1); R4-3a as #260,
+R4-3b as #261, R4-3d as #262 and R4-3c as #263 (1.102.0). Each PR's section under "Order, size and version" holds what
+its kickoff settled, and "What stays out" what this plan leaves open. One check is left, about 2026-12-30: the labels
+agents chose in production (item 5, "Fragmentation, the risk").
+
 > Status: draft, 2026-12-16, on `main` at 1.100.2 (`fd2fd1f1`). It plans the Dream State plan's R4
-> ([`dream-state-semantics-plan.md`](dream-state-semantics-plan.md), "R4"). **Rewritten on 2026-12-17 as a label
+> ([`dream-state-semantics-plan.md`](../dream-state-semantics-plan.md), "R4"). **Rewritten on 2026-12-17 as a label
 > design (answer 22, 2026-12-16), then revised the same day with answers 23-33:** exports carry labels, agents can
 > label what they write and look labels up, and the open label group is called "theme". The first version, merged as
 > #247, built a topic tree: Topic entities under each long fact list, facts moved into them, the Project's direct
@@ -33,8 +39,8 @@
 > project's facts doesn't count for pairing. **Answers 47-48** (same day, on R4-3a's pull request) complete the outline
 > agents receive: every label is in it, and a long theme row is broken down too. **Answer 49** (same day, during R4-3b)
 > adds label aliases, and **answers 50-51** a small pull request after it, R4-3d: the pass finds aliases itself, and a
-> local model's answers are no longer stored. Nothing is open. R4-1c (#258), R4-2 (#259), R4-3a (#260) and
-> R4-3b (#261) are merged; R4-3d is next, then R4-3c.
+> local model's answers are no longer stored. **Answer 52** (2026-12-23, R4-3c's first eval run)
+> changes one sentence of the wording. Nothing is open, and every PR is merged.
 >
 > **Part 0, Steve's own steps, no code (unchanged):** on System › Background jobs › Relation vocabulary, **Ignore**
 > the "part of" verb (a Step being part of a Task is no dependency, and no verb may map to `part_of`). In System ›
@@ -44,7 +50,7 @@
 ## Context
 
 Review suggestions keep arriving, and some pair facts that have nothing to do with each other. Steve doesn't want to
-spend his time reviewing them or tuning auto-accept numbers. He wants dream state to build real structure: what each
+spend time reviewing them or tuning auto-accept numbers, and wants dream state to build real structure: what each
 fact is about, so that pairing compares like with like and an agent loads the part of a long list its task needs.
 
 With synthetic names: SynthApp's Project root holds the fact "SynthApp's nightly export keeps seven copies." An agent
@@ -110,7 +116,7 @@ loads it with `topics: ["release"]` and gets the 22 release facts and a one-line
    has `aliases` and `description` but no properties and no tags column. Aliases are names to their readers: `search`
    matches them (`search_in_aliases`, the FULLTEXT key on `(name, aliases)`), the anonymizer masks them
    (`Llm::Anonymizer::Dictionary.build`, `dictionary.rb:37`), and the SQL import matches an incoming name against a
-   same-type alias and seeds a merge row for two entities sharing one ([`data_exchange.md`](../data_exchange.md)).
+   same-type alias and seeds a merge row for two entities sharing one ([`data_exchange.md`](../../data_exchange.md)).
 6. **Facts' tags.** `MemoryObservation::EMBEDDING_FIELDS` is content, source and tags (`memory_observation.rb:8`): a
    new tag re-embeds the fact (`embedding_service.rb:278`). Tags are in every fact payload
    (`memory_observation_serializer.rb:16`), travel in exports (`gm_stage_observations`, `sql_export/template.rb:37`),
@@ -169,7 +175,7 @@ loads it with `topics: ["release"]` and gets the 22 release facts and a one-line
     `template.rb:57`). A migration on another table moves the newest version's `max_schema` (`template_spec.rb:10-16`),
     and from v2 on the ceiling an import checks is the importing app's (`CEILING_MASKED_FROM`, `template.rb:30`; the
     guard, `v2/02_guards.sql:20-23`). An SQL import writes `audit_logs` rows (`v2/07_record.sql:64`) and no change set,
-    and an imported Project starts with cloud access off ([`data_exchange.md`](../data_exchange.md), "Never written").
+    and an imported Project starts with cloud access off ([`data_exchange.md`](../../data_exchange.md), "Never written").
 16. **What agents are told.** The server instructions (`lib/graph_mem/mcp_instructions.rb:18-20`), the skill
     (`skills/graph-mem-mcp-toolset/SKILL.md:33-34`), the user rule (`docs/rules/graph_mem_user_rule.md:6`), the
     `orient` and `recall` prompts and `get_context`'s `next_move` (`app/lib/tool_success_response.rb:69`) all say:
@@ -311,7 +317,7 @@ Explore's Move) inherits from its new parent at once.
 - **The walk** reads active `part_of` edges only (an ended edge is history), keeps a visited set against a cycle, as
   `ProjectSubtree.ancestor_project_id` does, and is cached per call.
 
-Steve's example, with his synthetic names: SynthApp is made of SynthController, which governs SynthLayout, filled
+Steve's example, with synthetic names: SynthApp is made of SynthController, which governs SynthLayout, filled
 with data SynthModel retrieves. The operator labels SynthController with the aspect "implementation".
 
 - When SynthLayout and SynthModel are `part_of` SynthController, they inherit it. The pass gave SynthLayout the
@@ -355,16 +361,16 @@ labels go with it. A superseded fact keeps its labels as history, and its replac
 
 **Whose labels the pass touches.** Only its own: a pass replaces a fact's or an entity's `pass` assignments and never
 removes an operator's or an agent's. Relabel (item 8) clears state rows, never assignments, so it keeps those too. An
-agent's label is the agent's statement about its own fact, as an operator's is his.
+agent's label is the agent's statement about its own fact, as an operator's is the operator's.
 
 **A label given twice is one row, the stronger origin's.** The unique keys hold one assignment per (label, fact) and
 per (label, entity), and the origins rank operator, then agent, then pass. A stronger origin's label takes the row:
 its add deletes the weaker row and creates its own, both recorded together (an assignment is never updated), so an
 Undo puts the weaker row back. An equal or weaker origin's leaves the row as it is. So:
 
-- the operator adds on Explore a label the entity or the fact holds from the pass or an agent: the row becomes his,
-  in the add's `explore.topic_label` set. Left as a `pass` row, it would be replaced at the next Relabel and the
-  label he just gave lost. An add of a label he already gave writes nothing and says so;
+- the operator adds on Explore a label the entity or the fact holds from the pass or an agent: the row becomes the
+  operator's, in the add's `explore.topic_label` set. Left as a `pass` row, it would be replaced at the next Relabel and the
+  label just given lost. An add of a label the operator already gave writes nothing and says so;
 - the pass answers a label the operator or an agent already gave: it writes nothing for it, and its replacement of
   its own `pass` rows never reaches that row;
 - an agent gives a label the pass already gave: this can't happen, since `topics` go only on a fact the call creates
@@ -437,7 +443,7 @@ R4-1c's kickoff and its implementation settled the cases these steps leave open:
 
 Before the merge, `SqlImport::Executor` writes the seed (`TopicLabelSeed.ensure!`, next to the relation types' step
 at `executor.rb:108`), when the script stages a label, so a target whose pass never ran still knows the 16 aspects. A
-[hand run](../data_exchange.md#hand-runs) skips that step: on such a target it drops the aspects, and its report says
+[hand run](../../data_exchange.md#hand-runs) skips that step: on such a target it drops the aspects, and its report says
 how many.
 
 Nothing is deleted but a weaker assignment a staged one replaces (step 3): an assignment the target removed comes back
@@ -478,7 +484,7 @@ replaced row with both origins.
   a new version also comes when a script starts carrying another table.
 
 **Cloud.** No export path calls an LLM: the writer reads rows and writes a file, which holds the graph's text and is
-handled like a backup ([`data_exchange.md`](../data_exchange.md)), and labels add nothing more private than the facts
+handled like a backup ([`data_exchange.md`](../../data_exchange.md)), and labels add nothing more private than the facts
 they sit on. On the target an imported theme is one more `counting` label under the cloud rule (item 4): cloud-safe
 only once a project allowed to the cloud uses it, and an imported Project starts with cloud access off, so nothing
 imported reaches a cloud prompt before Steve allows the project; the prompt-time dictionary check then applies, as to
@@ -553,7 +559,7 @@ trusted  [9]      data  Specs build records with randomized factories.
 
 - The aspect list (`TopicLabelSeed::ASPECTS`, fixed in code, answer 32) and the seed's themes are graph_mem's own words,
   trusted text. The theme lists are read from the vocabulary's rows (only themes can be renamed, merged or ignored): a
-  seed theme the operator renamed shows his form, and an ignored or merged one isn't listed. Learned themes are data (an
+  seed theme the operator renamed shows the new form, and an ignored or merged one isn't listed. Learned themes are data (an
   LLM or an agent wrote them from some project's facts): at most `VOCABULARY_IN_PROMPT` (80) with the seeds, the most
   used first, under the cloud rule (item 4).
 - "This project's themes" lists the project's own labels, counting ones included, with their counts, biggest first,
@@ -610,7 +616,7 @@ doesn't redo what was undone (item 8). Relabel (item 8) clears state rows on pur
 
 **Cloud-off projects.** The first run measured the local model failing half its fact batches with near-empty
 answers, and the four projects not allowed to the cloud hold about 65% of the project facts. Steve, 2026-12-16: "I'm
-ok with sending anonymized data on the cloud"; the gate stays his own switch per project, on the Projects page, and
+ok with sending anonymized data on the cloud"; the gate stays Steve's own switch per project, on the Projects page, and
 no code changes it (answer 29). So:
 
 - a project is labelled only when its batches can reach a cloud entry: its root allows the cloud
@@ -691,8 +697,8 @@ factory"). The tree's `topics` column goes.
 **The seed.** `TopicLabelSeed.ensure!` writes it at the start of each pass, idempotent as `RelationVerbSeed.ensure!` (a
 schema load carries no data, so not a migration): 48 labels, `source: seed`, `status: adopted`, generic software-project
 words, lowercase and singular, each its own key. The seed finds its rows by key, a variant's included, and never touches
-one the operator renamed, merged or ignored. Only themes can be (aspects are fixed in code, answer 32), so a seed theme
-he renamed is found through its old form's variant row and isn't written again. The seed is also written before the
+one the operator renamed, merged or ignored. Only themes can be (aspects are fixed in code, answer 32), so a renamed seed
+theme is found through its old form's variant row and isn't written again. The seed is also written before the
 first agent label (R4-3b) and before an import's merge (item 1), since either can come before any pass. Steve may still
 edit the two lists before R4-1a:
 
@@ -745,7 +751,7 @@ and a Rename all go through the model. Merge, Ignore, Restore and the growth fol
 only, and the count's `update_columns` writes counts only. The import, the one writer in SQL, gets each staged
 `label_key` recomputed from its staged `label` by `SqlImport::Executor`'s Ruby step before the merge, next to the
 relation types' (`canonicalize_relation_types!`, `executor.rb:108`). That holds for an import through the app. A [hand
-run](../data_exchange.md#hand-runs) skips the executor's Ruby steps, this one with the seed's, and SQL can't compute the
+run](../../data_exchange.md#hand-runs) skips the executor's Ruby steps, this one with the seed's, and SQL can't compute the
 key (it singularizes the last word): it takes the file's keys, which the exporting app derived from the forms, as it
 takes the file's relation types. A small guard in the SQL covers both paths (R4-1c): a staged label whose key, all but
 its last word, isn't its form lowercased with "_" and "-" dropped, or whose word count differs, is refused. It catches a
@@ -761,7 +767,7 @@ call, so nothing for the gate to check. The margin keeps near pairs apart: "auth
 both seeds, and a learned "auth", near both, stays its own.
 
 **The cloud rule for labels** (kept from review round 1, without the Topic names). A label is cloud-safe when it is a
-seed, a label the operator typed (his own text), or a learned or agent label that a project allowed to the cloud used
+seed, a label the operator typed (their own text), or a learned or agent label that a project allowed to the cloud used
 in its own words (`own_project_ids`, read with the roots' `cloud_allowed` when the prompt is built; folded variants'
 uses don't count). A label that isn't adopted is one project's data. Plainly:
 
@@ -1051,7 +1057,7 @@ per fact. The derived `fix` kind comes from the second query on read; the `kinds
   (`source: operator`, adopted, cloud-safe), removes an own label from either, and presses **Relabel** to have the
   next pass ask again for the entity and its facts (item 8). A fact's add is how the operator moves a fact into an
   outline row, since the outline counts facts' own labels only. An add of a label the entity or the fact holds from
-  the pass or an agent replaces that row with his (item 1, "A label given twice"). Each add or remove is an
+  the pass or an agent replaces that row with the operator's (item 1, "A label given twice"). Each add or remove is an
   `explore.topic_label` change set, undoable as any Explore edit;
 - a guest sees the labels, read-only.
 
@@ -1185,7 +1191,7 @@ says: "Some `topics` were dropped (see `topics_dropped`); the facts are saved. U
 still asks the fact for its kind and its own labels, and a label both give is one row, the agent's: the agent's row
 comes first, since `topics` go only on a fact the call creates, and the pass writes nothing for a label a stronger
 origin holds (item 1, "A label given twice"). Relabel keeps it, as it keeps the operator's. The operator's add of the
-same label on Explore makes it his, and he removes it like any other.
+same label on Explore makes it the operator's, removed like any other.
 
 **Undo and audit.** The assignments are written inside the call's `graph.write` change set (code item 17).
 `TopicAssignment` is `Auditable` (R4-1a), so each has its audit row in that set, and the set's Undo removes them with
@@ -1644,18 +1650,18 @@ lines, as always.
 
 **Docs:**
 
-- [`dream_state.md`](../dream_state.md): a "Knowledge consolidation" section (what runs, when, the digest, Undo and
+- [`dream_state.md`](../../dream_state.md): a "Knowledge consolidation" section (what runs, when, the digest, Undo and
   Relabel, cloud-off projects, the vocabulary), and the "fixed by" step (R4-2);
-- [`architecture.md`](../architecture.md): labels, assignments, inheritance and the job;
-- [`app_settings_reference.md`](../app_settings_reference.md): the settings;
-- [`agent_cli_backends.md`](../agent_cli_backends.md) and `script/llm_bridge/README.md`: the fourth task;
-- [`contradiction_detection.md`](../contradiction_detection.md) (R4-2): pairing by a shared theme, and the judge's
+- [`architecture.md`](../../architecture.md): labels, assignments, inheritance and the job;
+- [`app_settings_reference.md`](../../app_settings_reference.md): the settings;
+- [`agent_cli_backends.md`](../../agent_cli_backends.md) and `script/llm_bridge/README.md`: the fourth task;
+- [`contradiction_detection.md`](../../contradiction_detection.md) (R4-2): pairing by a shared theme, and the judge's
   `resolves` verdict;
-- [`data_exchange.md`](../data_exchange.md): the moved `max_schema` (R4-1a); format v3, the labels and links it
+- [`data_exchange.md`](../../data_exchange.md): the moved `max_schema` (R4-1a); format v3, the labels and links it
   carries and how the import maps them, v2 kept importable (R4-1c);
-- [`guides/ui-guide.md`](../guides/ui-guide.md): the Topic vocabulary card and page, Explore's topic filter and the
+- [`guides/ui-guide.md`](../../guides/ui-guide.md): the Topic vocabulary card and page, Explore's topic filter and the
   panel's labels (R4-1b);
-- [`mcp_tools.md`](../mcp_tools.md) and the skill's tool reference (`skills/graph-mem-mcp-toolset/references/tools.md`):
+- [`mcp_tools.md`](../../mcp_tools.md) and the skill's tool reference (`skills/graph-mem-mcp-toolset/references/tools.md`):
   the read parameters and fields, `kinds`, `kind`, `fixed_by` and `fixes` included (R4-3a), and `graph_write`'s
   `topics` and `fixes` (R4-3b);
 - the CHANGELOG, per release.
@@ -2372,7 +2378,7 @@ What else the run showed:
   topic summary or an alias question the anonymizer refuses isn't split: it is tried again at every pass, and nothing is
   sent.
 
-### R4-3c: the wording and the adoption-eval check (1.102.0)
+### R4-3c: the wording and the adoption-eval check (1.102.0, merged)
 
 - **Scope:** item 9's wording, the read side (A2) and the write side (A8), and the adoption-eval check (answer 21,
   rewritten), with T5 for loading by topic and T6 for labelling and linking a fix on write. Carries the 1.102.0
@@ -2436,12 +2442,12 @@ What else the run showed:
     the folded share and the lookups apart: when more than half of the landed topics needed a fold, or the sessions
     made new themes without a lookup, the lead brings the one-sentence lookup hint of item 9 to Steve as a new item.
     A miss of the link bar changes the wording only through Steve: A8's approved text doesn't name `fixes`, so the
-    lead brings a one-sentence `fixes` hint to him as a new item, the same way.
+    lead brings a one-sentence `fixes` hint to Steve as a new item, the same way.
     A missed bar changes item 9's wording, and the check runs again before the release; after two misses, the lead
     brings the counts to Steve. T5's result also tells whether `topic_outline_only_over` should be set (answer 23).
   - **Where the result goes:** the run's `report.md` and `summary.csv` in the eval folder, counts only, with the bars'
     verdicts from `report.rb`; the counts in R4-3c's PR description, and in this plan when it moves to `done/`.
-- **State:** built, in review (2026-12-23). **The check ran twice**, 10 sessions each (Claude Code, `opus`):
+- **State:** merged as #263 (2026-12-23), which carried 1.102.0. **The check ran twice**, 10 sessions each (Claude Code, `opus`):
 
   | Bar | Approved wording | With answer 52's sentence |
   |---|---|---|
@@ -2490,7 +2496,7 @@ it: **stands**, **changed** or **superseded**. Answers 23-33 answer the label de
 Steve, 2026-12-16, the outline's decisions:
 
 1. **Topic nodes at once**, with no label-only stage. *Superseded by 22:* labels, and no nodes at all.
-2. **Tighten the distance to 0.20 now** (Part 0, his own change in Settings). *Stands.*
+2. **Tighten the distance to 0.20 now** (Part 0, Steve's own change in Settings). *Stands.*
 3. **The LLM is today's chain**, Devin first and local Ollama as the fallback, behind the anonymizer and the
    per-project cloud gate, with a budget setting for the task. *Stands:* the `:consolidation` task (item 8); item 2
    adds what a cloud-off project gets. *The fallback is dropped by 51.*
@@ -2543,7 +2549,7 @@ Steve, 2026-12-16, after the first measurements:
     labels". So: nothing moves; a label is a vocabulary row and an assignment links it to a fact or an entity, several
     per fact or entity; inheritance runs only down `part_of`, computed when read; aspects and themes are two groups;
     long lists are made light in retrieval; pairing needs a shared theme; and every pass can be undone. With it:
-    "I'm ok with sending anonymized data on the cloud" (the gate stays his switch per project).
+    "I'm ok with sending anonymized data on the cloud" (the gate stays Steve's switch per project).
 
 Steve, 2026-12-17, the label design's six questions (old Questions 1-6, all closed here):
 
@@ -2575,12 +2581,12 @@ Steve, 2026-12-17, the label design's six questions (old Questions 1-6, all clos
     stays Steve's own switch on the Projects page, with no code; for R4-0 the lead switches it on in the copy only
     (item 2, R4-0). Old Question 5 closes with this.
 
-Steve, 2026-12-17, the two questions those answers raised, and one of his own:
+Steve, 2026-12-17, the two questions those answers raised, and one of Steve's own:
 
 30. **A8, the write-side wording: approved as written** (item 9), shipped with A2's in R4-3c.
 31. **T6, the eval's labels-on-write task: approved.** Its sessions may write, only against a local GraphMem on an
     `_eval` scratch database; every other eval task keeps the write tools denied (R4-3c).
-32. **Agents get the labels they need, three ways** ("yes, add all three with the search lookup"). His question: "do
+32. **Agents get the labels they need, three ways** ("yes, add all three with the search lookup"). Steve's question: "do
     we have a way to give a list of existing topics to agents if they need one and, if not, would it be wise to
     provide one?" `get_context` showed only the ten most used of each group, so a theme outside them, one used only in
     other projects, and the whole vocabulary for a new project stayed out of sight. So: `graph_write`'s `topics`
@@ -2598,7 +2604,7 @@ Steve, 2026-12-18, on the first full label run's two missed bars:
 34. **Near pairs skip the theme check.** Two facts at 0.10 or nearer pair without a shared theme; farther pairs need
     one (item 7). On the 28-day rows that keeps all ten approved near pairs and leaves the example out.
 35. **A seventh kind, `issue`** ("Same, plus an 'issue' kind"), kept as a hint for the judge only ("keep the kind as a
-    judge hint only"). His intent: "to allow the agent to always have answers to questions like 'did we encounter this
+    judge hint only"). Steve's intent: "to allow the agent to always have answers to questions like 'did we encounter this
     before and where?'" (items 2 and 7).
 36. **An outline's big aspect row is broken down by theme** ("Break down by theme"): the 40-fact bar applies to theme
     rows, and an aspect row over it lists its themes (item 5, R4-0's bar).
@@ -2627,7 +2633,7 @@ Steve, 2026-12-18, on the second full run:
 
 Steve, 2026-12-22, on the first labelling pass in production:
 
-46. **A theme that is too common doesn't count for pairing**, with a setting for the limit, his idea: "a setting
+46. **A theme that is too common doesn't count for pairing**, with a setting for the limit, Steve's idea: "a setting
     parameter that ignores labels with a very high usage percentage", then "add the setting to the R4-2 plan, with the
     35% default" (items 7 and 10). The label itself stays everywhere else.
 
@@ -2660,16 +2666,13 @@ the one the first eval run raised, and Steve agreed to the thresholds in "Kickof
 link settled four points that go beyond what answers 40-43 approved, and Steve agreed to each on 2026-12-18 ("all three
 are fine", then "Ok with fixes_dropped as described"): the column `consolidation_facts.resolutions_checked_at` (A9),
 the judge calls of R4-2's link step inside `CALLS_PER_RUN` (A9), the `fix` kind an agent's link gives on read instead
-of a stored one (A10), and the `fixes_dropped` output while the flag is off (A10). One thing may still come back:
-
-- If R4-3c's T6 shows agents making new themes without looking them up, or recording a known issue's fix without
-  `fixes`, a one-sentence hint in the wording comes to Steve as a new approval item, with its exact text (item 9,
-  R4-3c).
+of a stored one (A10), and the `fixes_dropped` output while the flag is off (A10). The one-sentence hints on the lookup and on `fixes` (item 9)
+aren't needed: in R4-3c's check no session made a new theme, and every one linked its fix.
 
 ## What stays out
 
 - **The Dream State plan's R4 ranking ideas:** relation weight and confidence, the newest fact first among siblings,
-  GC candidates. They stay in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and come after this
+  GC candidates. They stay in [`dream-state-semantics-plan.md`](../dream-state-semantics-plan.md) and come after this
   plan. Its "summaries for long fact lists" is this plan's item 6.
 - **Global entities**, "User Preferences" and the libraries: never labelled by the pass. They have no project for the
   cloud gate's scope, and every agent loads "User Preferences" whole. The operator may label one on Explore.

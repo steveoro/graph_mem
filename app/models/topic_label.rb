@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# One label of the topic vocabulary (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 4):
+# One label of the topic vocabulary (Dream State R4-1a, docs/plans/done/knowledge-consolidation-plan.md item 4):
 # an aspect (one of TopicLabelSeed::ASPECTS, closed and fixed in code) or a theme (open). `key` is what every
 # lookup compares; it is set from `label` before every validation, so no path writes one without the other.
 # A variant (an alias, on the page) reads as the end of its `variant_of` chain; an ignored label is never read. A theme

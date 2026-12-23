@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module System
-  # The Topic vocabulary page (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md item 4), under
+  # The Topic vocabulary page (Dream State R4-1b, docs/plans/done/knowledge-consolidation-plan.md item 4), under
   # Background jobs next to the Relation vocabulary: every label by group and status, with its counts (the last
   # pass's TopicLabelCount), its aliases (the variants that read as it) and, for a variant, its canonical label. Themes
   # take Rename, Merge into, Add alias, Ignore and Restore (TopicLabelDecision); aspects are fixed in code and take an

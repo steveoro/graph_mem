@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module TopicLabels
-  # The `topics` of `graph_write`'s create_observation (Dream State R4-3b, docs/plans/knowledge-consolidation-plan.md
+  # The `topics` of `graph_write`'s create_observation (Dream State R4-3b, docs/plans/done/knowledge-consolidation-plan.md
   # item 5, "Labels on write"): an agent's labels on the facts it writes, `source: agent`, mapped onto the vocabulary
   # by the pass's own steps (TopicLabelMatch: key, variant, near form, else a new `counting` theme) under its caps,
   # name rule and cloud rule. A topic that can't be written is dropped and listed with its reason; it never fails the

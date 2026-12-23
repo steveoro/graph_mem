@@ -28,7 +28,7 @@ module AdoptionEval
 
   NAME = /\A(?<arm>.+)-(?<task>[^-]+)-(?<run>[^-]+)\.jsonl\z/
 
-  # What one Claude Code session did with topic labels (docs/plans/knowledge-consolidation-plan.md, R4-3c): the inputs and
+  # What one Claude Code session did with topic labels (docs/plans/done/knowledge-consolidation-plan.md, R4-3c): the inputs and
   # answers of its graph_mem calls, read only to count them. "Before the edit" is before the session's first one.
   class TopicUse
     # The topic tasks' Conventions entity (topic_fixture.rb).

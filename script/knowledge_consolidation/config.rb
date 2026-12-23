@@ -4,7 +4,7 @@ module KnowledgeConsolidationMeasure
   # The run won't start, or can't go on: the message is safe to print (no name, no text).
   class Refused < StandardError; end
 
-  # The plan's constants (docs/plans/knowledge-consolidation-plan.md, item 10, "Constants") as start
+  # The plan's constants (docs/plans/done/knowledge-consolidation-plan.md, item 10, "Constants") as start
   # values. R4-0 sets them, so each one can be set from the environment variable of the same name, or
   # with `--set NAME=VALUE`, which wins. LABEL_SHARE_DISTANCE starts at 0.05: the first run's one theme
   # folded by embedding, at 0.0999, was wrong. NEAR_BYPASS_DISTANCE is the pairing's near bypass: a pair

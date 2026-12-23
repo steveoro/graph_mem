@@ -3,7 +3,7 @@
 require "json"
 
 module KnowledgeConsolidation
-  # One project's batches and their prompts (docs/plans/knowledge-consolidation-plan.md items 2 and 3). Facts:
+  # One project's batches and their prompts (docs/plans/done/knowledge-consolidation-plan.md items 2 and 3). Facts:
   # every active fact of the root and the members but scan facts, pending when it has no state row, its text
   # changed, or it is unclassified; batches of BATCH_SIZE grouped by entity (most pending first), then those with
   # an attempt behind them RETRY_BATCH at a time. Entities: the members (never the root, never a global entity),

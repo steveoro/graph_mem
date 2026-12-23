@@ -2,7 +2,7 @@
 
 module FactSupersede
   # What the judge is told about a fact and its candidates besides their texts (Dream State R4-2,
-  # docs/plans/knowledge-consolidation-plan.md item 7): each one's kind (KnowledgeConsolidation::Kinds) and the topic
+  # docs/plans/done/knowledge-consolidation-plan.md item 7): each one's kind (KnowledgeConsolidation::Kinds) and the topic
   # labels each candidate shares with the fact, aspects and too common themes included. Own labels only. It is all
   # prompt data: a label is an LLM's, an agent's or the operator's word.
   #

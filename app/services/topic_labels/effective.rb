@@ -3,7 +3,7 @@
 require "set"
 
 module TopicLabels
-  # The labels an entity or a fact reads (Dream State R4-1b, docs/plans/knowledge-consolidation-plan.md item 1),
+  # The labels an entity or a fact reads (Dream State R4-1b, docs/plans/done/knowledge-consolidation-plan.md item 1),
   # computed on read, nothing stored: an entity's own labels plus those of every `part_of` ancestor up to its
   # Project root (active edges only, a visited set against a cycle); a fact's own labels plus its entity's. Own and
   # inherited add up; each label says where it comes from, "own" or the id of the nearest entity that carries it.

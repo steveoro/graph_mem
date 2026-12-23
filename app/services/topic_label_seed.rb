@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The topic vocabulary's seed (Dream State R4-1a, docs/plans/knowledge-consolidation-plan.md item 4): the 16
+# The topic vocabulary's seed (Dream State R4-1a, docs/plans/done/knowledge-consolidation-plan.md item 4): the 16
 # aspects (the closed list, fixed in code) and 32 themes, `source: seed`, `status: adopted`, each its own key, and since
 # R4-3b their 46 built-in aliases (answer 49), `variant` rows of the group "theme", an aspect's too.
 # Written by a service rather than a migration (a schema load carries no data), at the start of each pass and before
