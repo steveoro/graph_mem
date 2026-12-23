@@ -2454,7 +2454,9 @@ What else the run showed:
     that in mind", and the sessions run in the projects folder, whose memory is real. The check therefore measures
     graph_mem without that competitor.
   - **The fixture is rebuilt before every session**, T5's too, and its `report` is kept per T6 session, since the next
-    reset removes what it counts.
+    reset removes what it counts. "At most 1 new theme in all 5" therefore counts different themes: one that two
+    sessions make under the same name counts once, as in a graph that isn't rebuilt (settled before the first run).
+  - **`graph_delete` stays denied in T6 too**: labelling and linking don't need it.
 - **Done when:** the suite, rubocop and the snapshots pass, and the adoption-eval check passes its bars.
 
 ## Answers

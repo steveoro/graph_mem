@@ -114,7 +114,7 @@ RSpec.describe "script/adoption_eval/topic_fixture.rb" do
 
     it "reports counts only: the facts and labels sessions wrote, the date rule, and the links on the issue" do
       fixture.reset!
-      expect(fixture.report.values).to all(eq(0))
+      expect(fixture.report.values.uniq).to contain_exactly(0, [])
 
       hub, issue = manifest.values_at("hub", "issue").map { |row| row["id"] }
       GraphWriteService.call(project_id: manifest.dig("project", "id"), operations: [
@@ -124,7 +124,8 @@ RSpec.describe "script/adoption_eval/topic_fixture.rb" do
       ])
 
       expect(fixture.report).to eq(facts_written: 3, facts_labelled: 2, date_rules: 1, date_rules_labelled: 1, agent_assignments: 4,
-                                   on_fixture_labels: 2, on_other_seeds: 1, on_new_themes: 1, new_themes: 1, issue_links: 1)
+                                   on_fixture_labels: 2, on_other_seeds: 1, on_new_themes: 1, issue_links: 1,
+                                   new_themes: [ Digest::SHA256.hexdigest(TopicLabel.key_for("synthetic calendar")).first(12) ])
       expect { fixture.main([ "report" ]) }.to output(/\A\{"facts_written":3,.*\}\n\z/).to_stdout
     end
 

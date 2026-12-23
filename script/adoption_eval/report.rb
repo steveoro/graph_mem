@@ -72,7 +72,9 @@ module AdoptionEval
 
     def themes_line
       allowed = @writes.size / MIN_SESSIONS
-      verdict("T6, new themes", @writes, "#{sum(:new_themes)} in #{@writes.size} sessions", "at most #{allowed}", sum(:new_themes) <= allowed)
+      made = @writes.flat_map { |metrics| metrics[:new_themes] }
+      verdict("T6, new themes", @writes, "#{made.uniq.size} in #{@writes.size} sessions", "at most #{allowed}", made.uniq.size <= allowed,
+              ("The same one again: #{made.size - made.uniq.size}." if made.uniq.size < made.size))
     end
 
     def link_line = sessions("T6, a fix linked to the issue", @writes) { |metrics| linked?(metrics) }
@@ -88,7 +90,7 @@ module AdoptionEval
     def hints
       return [] unless decided?(@writes)
 
-      blind = @writes.count { |metrics| metrics[:new_themes].positive? && metrics[:topic_lookups].zero? }
+      blind = @writes.count { |metrics| metrics[:new_themes].any? && metrics[:topic_lookups].zero? }
       why = [ ("more than half of the landed topics needed a fold" if sum(:topic_folds) * 2 > sum(:on_fixture_labels)),
               ("#{blind} sessions made new themes without a lookup" if blind.positive?) ].compact
       missed = @writes.count { |metrics| linked?(metrics) } * 100 < @writes.size * BAR

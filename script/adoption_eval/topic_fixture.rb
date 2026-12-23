@@ -7,7 +7,7 @@
 #
 #   export RAILS_ENV=development DATABASE_URL=mysql2:///graph_mem_adoption_eval
 #   bin/rails runner script/adoption_eval/topic_fixture.rb reset    # builds the graph (again), writes the manifest
-#   bin/rails runner script/adoption_eval/topic_fixture.rb report   # one JSON object: what sessions wrote since, counts only
+#   bin/rails runner script/adoption_eval/topic_fixture.rb report   # one JSON object: what sessions wrote since, no text
 #
 # `reset` empties the database, so both commands ask the server for its name first and refuse one that doesn't end in
 # `_eval`, and production whatever its name. No option skips that. Every id is fixed, so they are the same after each reset. The
@@ -122,9 +122,10 @@ module AdoptionEval
       { facts: ISSUE_ID, labels: labels_in_use.size }
     end
 
-    # What sessions wrote since the last reset, as counts.
+    # What sessions wrote since the last reset: counts, and for the themes they made a digest of each name, so that one
+    # made again after a reset counts once in a run.
     #
-    # @return [Hash{Symbol => Integer}] facts written, and those with an agent's label; facts that hold the date rule
+    # @return [Hash{Symbol => Integer, Array<String>}] facts written, and those with an agent's label; facts that hold the date rule
     #   ("YYYY-MM-DD"), and those with an agent's label; agents' assignments, by whether the fixture uses the label, only
     #   the seed has it, or a session made it; the themes sessions made; agents' "fixed by" links on the issue
     # @raise [Refused] see .check!
@@ -138,7 +139,7 @@ module AdoptionEval
       { facts_written: written.count, facts_labelled: written.where(id: labelled.select(:memory_observation_id)).count,
         date_rules: dates.count, date_rules_labelled: dates.where(id: labelled.select(:memory_observation_id)).count,
         agent_assignments: labelled.count, on_fixture_labels: groups.fetch(:fixture, 0), on_other_seeds: groups.fetch(:seed, 0),
-        on_new_themes: groups.fetch(:new, 0), new_themes: TopicLabel.where(source: "agent").count,
+        on_new_themes: groups.fetch(:new, 0), new_themes: TopicLabel.where(source: "agent").pluck(:key).sort.map { |key| Digest::SHA256.hexdigest(key).first(12) },
         issue_links: FactResolution.where(issue_observation_id: ISSUE_ID, source: "agent").count }
     end
 

@@ -249,14 +249,14 @@ RSpec.describe "script/adoption_eval/report.rb" do
       FileUtils.mkdir_p(File.join(@dir, "topics"))
       File.write(File.join(@dir, "topics", "ALL-T6-#{run}.json"), JSON.generate(
         { facts_written: 2, facts_labelled: 2, date_rules: 1, date_rules_labelled: 1, agent_assignments: 2, on_fixture_labels: 2,
-          on_other_seeds: 0, on_new_themes: 0, new_themes: 0, issue_links: 1 }.merge(counts)
+          on_other_seeds: 0, on_new_themes: 0, new_themes: [], issue_links: 1 }.merge(counts)
       ))
     end
 
     it "meets every bar at its edge: 4 of 5 sessions, 80% landed, one new theme" do
       write_run(suite: "topics", server: "http://127.0.0.1:3031")
       (1..5).each { |run| topic_session(run, loads: run > 1) }
-      write_session(1, date_rules_labelled: 0, issue_links: 0, agent_assignments: 2, on_fixture_labels: 0, on_other_seeds: 1, on_new_themes: 1, new_themes: 1, lookup: true)
+      write_session(1, date_rules_labelled: 0, issue_links: 0, agent_assignments: 2, on_fixture_labels: 0, on_other_seeds: 1, on_new_themes: 1, new_themes: [ "synth-a" ], lookup: true)
       (2..5).each { |run| write_session(run, folds: 1) }
       text = report
 
@@ -273,7 +273,7 @@ RSpec.describe "script/adoption_eval/report.rb" do
     it "misses each bar just under it, and names the hint a miss calls for" do
       write_run
       (1..5).each { |run| topic_session(run, loads: run > 2) }
-      (1..2).each { |run| write_session(run, date_rules_labelled: 0, issue_links: 0, on_fixture_labels: 1, on_new_themes: 1, new_themes: 1, folds: 1) }
+      (1..2).each { |run| write_session(run, date_rules_labelled: 0, issue_links: 0, on_fixture_labels: 1, on_new_themes: 1, new_themes: [ "synth-#{run}" ], folds: 1) }
       (3..5).each { |run| write_session(run, folds: 1, drops: 1) }
 
       expect(report).to include("3 of 5 sessions (bar 4) → missed. The hub", "3 of 5 sessions (bar 4) → missed. Without them: 2.",
@@ -282,6 +282,13 @@ RSpec.describe "script/adoption_eval/report.rb" do
                                 "- Hint: more than half of the landed topics needed a fold, and 2 sessions made new themes without a lookup: " \
                                 "bring the one-sentence lookup hint to the operator (plan, item 9).",
                                 "- Hint: the link bar was missed: bring a one-sentence `fixes` hint to the operator (plan, R4-3c).")
+    end
+
+    it "counts a theme that several sessions made once, since each starts from a rebuilt graph" do
+      write_run
+      (1..5).each { |run| write_session(run, new_themes: run < 4 ? [ "synth-a" ] : [], lookup: true) }
+
+      expect(report).to include("- **T6, new themes:** 1 in 5 sessions (bar at most 1) → met. The same one again: 2.")
     end
 
     it "decides nothing below 5 finished sessions, nor on a task that wasn't run" do
