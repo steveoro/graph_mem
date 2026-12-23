@@ -15,6 +15,42 @@ class OperationProgress < ApplicationRecord
   scope :active, -> { where(status: %w[pending running paused]) }
   scope :recent, -> { order(created_at: :desc) }
 
+  # The rows the daily garbage collection may delete (1.103.0): completed ones older than
+  # `operation_progress_retention_days`, failed ones older than twice that; none when the setting is 0. Active rows
+  # and the .kept_ids are never among them.
+  #
+  # @return [ActiveRecord::Relation<OperationProgress>]
+  def self.expired
+    days = AppSettings.operation_progress_retention_days.to_i
+    return none unless days.positive?
+
+    where(status: "completed", created_at: ...days.days.ago)
+      .or(where(status: "failed", created_at: ...(2 * days).days.ago))
+      .where.not(id: kept_ids)
+  end
+
+  # The newest row and the newest completed one, per operation type and, where a row names one, project: pages and
+  # jobs read them whatever their age (ProjectsOverview, ScheduledRunCatchUpJob, and MemoryEntity.last_scan_root, the
+  # folder the Cloud switch records).
+  #
+  # @return [Array<Integer>]
+  def self.kept_ids
+    project = Arel.sql("COALESCE(#{ProjectsOverview::ENTITY_ID_SQL}, CONCAT('name:', #{ProjectsOverview::NAME_SQL}), '')")
+    [ all, where(status: "completed") ].flat_map { |rows| rows.group(:operation_type, project).maximum(:id).values }.uniq
+  end
+
+  # Deletes the .expired rows. A compaction run outlives its row: its reference is cleared first, which the foreign key
+  # asks for.
+  #
+  # @return [Integer] number of deleted rows
+  def self.prune!
+    transaction do
+      ids = expired.lock.ids
+      CompactionRun.where(operation_progress_id: ids).update_all(operation_progress_id: nil)
+      where(id: ids).delete_all
+    end
+  end
+
   def self.start!(operation_type:, total_count:, phase: nil, message: nil, counters: {}, details: {}, operation_id: SecureRandom.uuid)
     create!(
       operation_id: operation_id,

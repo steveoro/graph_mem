@@ -68,14 +68,15 @@ module SourceFact
 
   # Only operator-confirmed facts may be auto-applied: the latest audit row that added the tag
   # (on create or on an update) or changed the text in place has an `operator:` actor. An agent
-  # that marks a fact, or rewrites an operator's fact, makes it propose-only.
+  # that marks a fact, or rewrites an operator's fact, makes it propose-only. A fact an undo brought
+  # back (1.103.0) is whoever's it was: the operator who undid the delete didn't confirm its text.
   #
   # @return [Boolean]
   def operator_confirmed_fact?
     return false unless source_fact?
 
     latest = AuditLog.where(auditable_type: "MemoryObservation", auditable_id: id).order(id: :desc)
-                     .find { |log| added_fact_tag?(log) || changed_content?(log) }
+                     .find { |log| !restored?(log) && (added_fact_tag?(log) || changed_content?(log)) }
     latest&.actor.to_s.start_with?(OPERATOR_ACTOR_PREFIX)
   end
 
@@ -92,6 +93,10 @@ module SourceFact
     FactSupersedeJob.perform_later(id) if AppSettings.fact_supersede_enabled?
   rescue StandardError => e
     Rails.logger.warn "[SourceFact] FactSupersedeJob not queued for observation ##{id}: #{e.class}: #{e.message}"
+  end
+
+  def restored?(log)
+    log.action == "create" && log.change_set&.kind == "undo"
   end
 
   def changed_content?(log)

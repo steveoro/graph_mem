@@ -54,12 +54,25 @@ RSpec.describe "Review & Fix", type: :request do
     end
 
     it "says why when the action can't be undone" do
+      stub_const("ChangeSet::MAX_SNAPSHOT_BYTES", 10)
       row = seed({ kind: "delete_entity", entity_id: beta.id, reason: "synthetic" }).sole
 
       post review_row_apply_path(row.row_uuid), headers: turbo
 
-      expect(response.body).to include("can&#39;t be undone: entity deleted")
+      expect(response.body).to include("can&#39;t be undone: too large to snapshot")
       expect(response.body).not_to include("toast-undo")
+    end
+
+    it "offers Undo after an entity delete, and the entity comes back" do
+      row = seed({ kind: "delete_entity", entity_id: beta.id, reason: "synthetic" }).sole
+
+      post review_row_apply_path(row.row_uuid), headers: turbo
+      expect(response.body).to include('data-testid="toast-undo-button"')
+      expect(MemoryEntity.exists?(beta.id)).to be(false)
+
+      post undo_change_path(ChangeSet.find(row.reload.change_set_id).uuid), headers: { "HTTP_REFERER" => review_path }
+      expect(MemoryEntity.exists?(beta.id)).to be(true)
+      expect(row.reload.status).to eq("active")
     end
 
     it "dismisses, snoozes, restores and edits a row" do
@@ -400,10 +413,11 @@ RSpec.describe "Review & Fix", type: :request do
       CompactionReviewService.dismiss(undoable.row_uuid)
       gone = seed({ kind: "delete_entity", entity_id: beta.id }).sole
       CompactionReviewService.apply(gone.row_uuid)
+      ChangeSet.find(gone.reload.change_set_id).update!(undo_strategy: "none", not_undoable_reason: "hard_delete") # as before 1.103.0
 
       get review_path(view: "resolved")
 
-      expect(response.body).to include('data-testid="resolved-undo"', 'data-testid="resolved-not-undoable"', "can&#39;t be undone: entity deleted")
+      expect(response.body).to include('data-testid="resolved-undo"', 'data-testid="resolved-not-undoable"', "can&#39;t be undone: deleted for good")
     end
 
     it "lists scan_review rows under Scan review and filters By kind" do

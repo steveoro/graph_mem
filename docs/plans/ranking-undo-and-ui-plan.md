@@ -1,6 +1,6 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-23):** agreed in outline (answers 1-4 below), no code yet. It takes the ranking ideas left under
+> **Status (2026-12-23):** agreed (answers 1-4 below). P1 is merged (#266); P2 is in review. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 

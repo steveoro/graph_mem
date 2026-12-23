@@ -280,6 +280,9 @@ en:
         tool_invocation_retention_days:
           label: "Tool telemetry retention (days)"
           description: "Tool invocation rows older than this are deleted by daily garbage collection. Use 0 to disable automatic telemetry pruning."
+        operation_progress_retention_days:
+          label: "Progress rows retention (days)"
+          description: "What scans, imports, exports and scheduled runs reported is deleted by daily garbage collection once it's older than this; a failed one is kept twice as long. The last one of each kind, per project, always stays. Use 0 to keep them all."
         enable_review_policy_dangling:
           label: "Dismiss dangling suggestions"
         enable_review_policy_no_shared_subject:

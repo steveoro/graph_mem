@@ -11,7 +11,7 @@ RSpec.describe RelationMembershipWrite::EntityDelete do
 
   def refused?(outcome) = outcome.is_a?(ProjectMembership::Collision)
 
-  def undo_status = :none
+  def records_change_set? = false
 
   it_behaves_like "an entity delete that moves part_of children up"
 

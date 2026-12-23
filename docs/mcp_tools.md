@@ -221,7 +221,7 @@ The fix is always the same: give each agent its own `X-MCP-Client` header value.
 - **Operation types:** `delete_entity`, `delete_observation`, `delete_relation`, `end_relation`, `merge_entities`.
 - **`end_relation` (R2-2):** `relation_id` and `reason` (required), `valid_until` (optional, when it stopped holding: a date alone such as `2026-03-31`, read as midnight UTC, or an ISO 8601 date-time; any other value is invalid arguments). Ends a relation that was true and no longer is; `delete_relation` stays the operation for a wrong edge. A `part_of` is refused (a validation error whose `next_move` says how to move the entity); an ended relation answers "already ended" with nothing written. The summary counts `relations_ended`. See [Relation lifecycle](#relation-lifecycle).
 - **Busy membership lock:** answered as a `concurrency` error with `retriable: true` (since R2-2): retry shortly.
-- **`delete_entity` and the hierarchy (1.93.1):** the entity's `part_of` children move one level up, under the deleted entity's own parent, with their subtrees, and stay in the same project. When it had no parent they become global. The batch is refused with nothing changed (a validation error) when a name is already taken in the scope the children move to, which can only happen at global scope. A child parked under it by a `reference_stub` edge is not moved. The result keeps its keys; where the children went is not reported. An entity delete is still not undoable.
+- **`delete_entity` and the hierarchy (1.93.1):** the entity's `part_of` children move one level up, under the deleted entity's own parent, with their subtrees, and stay in the same project. When it had no parent they become global. The batch is refused with nothing changed (a validation error) when a name is already taken in the scope the children move to, which can only happen at global scope. A child parked under it by a `reference_stub` edge is not moved. The result keeps its keys; where the children went is not reported. The operator can undo it for 30 days (1.103.0).
 - **`merge_entities` and the hierarchy (1.93.1):** the target keeps its own relationships and its parent, and every `part_of` child of the source moves to the target. The source's own parent edge is dropped when the target already has a parent (or re-pointing it would make a cycle); when the target has none it takes the source's, and the target and its subtree move into that project. Undo restores both edges. A name already taken in a scope something moves to refuses the merge as a validation error, with nothing merged. The same rule applies to the dream-state auto-merge, REST `merge_into` and Explore.
 - **`summary.relations_deleted`:** rows actually removed, net of the edges the batch created. Deleting an entity that has `part_of` children removes its own edges and adds one edge per child under its parent, so the count is what the graph lost, not the number of edges the entity had.
 
@@ -229,8 +229,8 @@ All three tools accept at most 50 logical operations and return `{ mode: "batch"
 results, summary }`. Any failed operation rolls back the full batch.
 
 Every batch (and every merge) is recorded as a change set, so the operator can undo it from the web
-UI or the console for 30 days (merges: 7). Batches that hard-delete an entity or observation, or mix a
-merge with other writes, are recorded but can't be undone. Agents can't undo: there is no MCP tool for it.
+UI or the console for 30 days (merges: 7). That includes an entity delete since 1.103.0. Batches that mix a
+merge with other writes are recorded but can't be undone. Agents can't undo: there is no MCP tool for it.
 
 ### Relation lifecycle
 

@@ -161,7 +161,7 @@ class SettingsSchema
           "project_scan_chunk_output_tokens", "project_scan_max_chunks", "project_scan_bytes_per_token",
           "project_scan_fact_duplicate_max_distance"
         ], partial: "system/settings/project_scans_panel"),
-        define_group(:telemetry, %w[tool_invocation_retention_days compaction_review_row_retention_days]),
+        define_group(:telemetry, %w[tool_invocation_retention_days operation_progress_retention_days compaction_review_row_retention_days]),
         define_group(:review_policies, review_policy_fields, check: :check_review_policies, partial: "system/settings/review_policies_panel"),
         define_group(:backups, %w[backup_folder_path backup_keep_max backup_schedule_cron enable_scheduled_backups], page: :backups),
         define_group(:access, [ "enable_guest_access", *McpAccessSettings::KEYS.map { |key| define_field(key, partial: "system/access/mcp_field") } ],

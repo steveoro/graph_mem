@@ -51,6 +51,19 @@ RSpec.describe GarbageCollectionRunner do
       AppSettings.tool_invocation_retention_days = previous
     end
 
+    it "prunes old progress rows, never its own" do
+      old, last = [ 100.days, 1.day ].map do |age|
+        OperationProgress.create!(operation_id: SecureRandom.uuid, operation_type: "export", status: "completed", created_at: age.ago)
+      end
+
+      result = described_class.call
+
+      expect(result[:operation_progresses_pruned]).to eq(1)
+      expect(OperationProgress.where(id: [ old.id, last.id ]).ids).to eq([ last.id ])
+      expect(OperationProgress.where(operation_type: "garbage_collection").sole)
+        .to have_attributes(status: "completed", counters: include("operation_progresses_pruned" => 1))
+    end
+
     it "deletes duplicate observations and keeps the lowest id" do
       entity = MemoryEntity.create!(name: "DupEntity", entity_type: "Task")
       first = MemoryObservation.create!(memory_entity: entity, content: "dup note")

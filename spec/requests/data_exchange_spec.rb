@@ -358,7 +358,7 @@ RSpec.describe 'DataExchange', type: :request do
         outcome.status == 422 && JSON.parse(outcome.body)['error'].to_s.include?('already exists there')
       end
 
-      def undo_status = :none
+      def records_change_set? = true
 
       it_behaves_like 'an entity delete that moves part_of children up'
 

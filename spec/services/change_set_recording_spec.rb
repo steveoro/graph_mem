@@ -44,13 +44,14 @@ RSpec.describe "Change set recording" do
       expect(ChangeSet.count).to eq(2)
     end
 
-    it "records GraphDeleteService as graph.delete; a hard delete makes the set not undoable" do
+    it "records GraphDeleteService as graph.delete; an entity delete stays undoable, with its snapshot" do
       relation = MemoryRelation.create!(from_entity: widget, to_entity: alpha, relation_type: "depends_on")
       GraphDeleteService.call(operations: [ { type: "delete_relation", relation_id: relation.id } ])
       expect(latest_set).to have_attributes(kind: "graph.delete", subject_id: widget.id, undo_strategy: "audit")
 
       GraphDeleteService.execute_one("delete_entity", { entity_id: beta.id })
-      expect(latest_set).to have_attributes(kind: "graph.delete", undo_strategy: "none", not_undoable_reason: "hard_delete")
+      expect(latest_set).to have_attributes(kind: "graph.delete", undo_strategy: "audit", not_undoable_reason: nil)
+      expect(latest_set.section(:entity_deletes).sole).to include("entity_id" => beta.id, "labels" => [], "fixes" => [])
     end
 
     it "writes no set for a batch that fails" do

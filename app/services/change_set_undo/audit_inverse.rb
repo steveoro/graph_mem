@@ -2,8 +2,9 @@
 
 class ChangeSetUndo
   # Inverts a change set's audit rows, newest first: a create is destroyed, an update gets its
-  # `from` values back, a relation delete is re-inserted with its original id. Runs inside
-  # ChangeSetUndo's lock and transaction; every problem is collected and raised as one Conflict.
+  # `from` values back, a relation delete is re-inserted with its original id, and so is a deleted
+  # entity with its facts (EntityRestore, 1.103.0). Runs inside ChangeSetUndo's lock and transaction;
+  # every problem is collected and raised as one Conflict.
   class AuditInverse
     # Derived or bookkeeping columns: never written back. 1.84.0: a fact's keyword path and LLM words
     # too (FactKeywordsJob recomputes them; the restored text re-pends them).
@@ -20,10 +21,13 @@ class ChangeSetUndo
                   "FactResolution" => %w[issue_observation_id fix_observation_id] }.freeze
 
     # @param change_set [ChangeSet] the set being undone
+    # @param context [ChangeSet::Context] the undo set being recorded
     # @param effects [ChangeSetUndo::Effects]
-    def initialize(change_set, effects)
+    def initialize(change_set, context, effects)
       @change_set = change_set
+      @context = context
       @effects = effects
+      @restore = EntityRestore.new(change_set, effects)
       @conflicts = []
     end
 
@@ -32,6 +36,7 @@ class ChangeSetUndo
       rows = @change_set.audit_logs.order(id: :desc).to_a
       check_later_changes!(rows)
       rows.each { |row| invert(row) }
+      finish_entity_restore if @restore.any? && @conflicts.empty?
       note_skipped_removable
       sync_memberships
       recount_observations
@@ -41,7 +46,8 @@ class ChangeSetUndo
     private
 
     # All-or-nothing: refuse when any touched record has an audit row newer than this set's own,
-    # written by anything other than this set (or an earlier undo of it).
+    # written by anything other than this set (or an earlier undo of it). A later change that no longer
+    # stands doesn't count (ChangeSet#cancelled_out?): two deletes undone in reverse order both come back.
     def check_later_changes!(rows)
       return if rows.empty?
 
@@ -53,8 +59,9 @@ class ChangeSetUndo
         AuditLog.where(auditable_type: type, auditable_id: keys.map(&:last))
                 .where("id > ?", rows.map(&:id).min)
                 .where("change_set_id IS NULL OR change_set_id NOT IN (?)", own_ids)
-                .order(:id).each do |later|
+                .includes(:change_set).order(:id).each do |later|
           next unless later.id > newest[[ type, later.auditable_id ]]
+          next if later.change_set&.cancelled_out?
 
           @conflicts << "Can't undo: #{label(type, later.auditable_id, later)} changed since " \
                         "(by #{later.actor || 'unknown'} at #{later.created_at.in_time_zone(TIME_ZONE).strftime('%Y-%m-%d %H:%M %Z')})"
@@ -79,7 +86,7 @@ class ChangeSetUndo
 
     def invert_create(model, row)
       record = model.lock.find_by(id: row.auditable_id)
-      return skip_removable(row) if record.nil? && REMOVABLE.key?(row.auditable_type)
+      return skip_removable(row.auditable_type) if record.nil? && REMOVABLE.key?(row.auditable_type)
       return @conflicts << "#{label(row.auditable_type, row.auditable_id, row)} no longer exists" unless record
 
       note_touched(record)
@@ -117,22 +124,36 @@ class ChangeSetUndo
       note_touched(record)
     end
 
-    # Relation deletes reach here (and, since R4-1a, assignment and link deletes: restore_removable); entity and
-    # observation deletes make the set not undoable.
+    # Relation deletes reach here, assignment and link deletes (R4-1a, restore_removable), and since 1.103.0 an entity's
+    # with its facts' (EntityRestore); a fact deleted on its own makes the set not undoable.
     # The relation comes back with its stored type as it was (keep_stored_type): canonicalizing it
     # on the way back would turn the variant a relation_retype apply deleted into a second copy of
     # the edge that replaced it (R1a). Its replacement link comes back as it was, or NULL when that
     # relation is gone (restoring_link).
     def invert_delete(model, row)
-      return restore_removable(model, row) if REMOVABLE.key?(row.auditable_type)
-      return @conflicts << "Can't re-create a deleted #{row.auditable_type}" unless model == MemoryRelation
+      attrs = row.changed_fields.to_h
+      return restore_removable(model, attrs) if REMOVABLE.key?(row.auditable_type)
+      return @conflicts.concat(@restore.entity(attrs)) if model == MemoryEntity
+      return @conflicts.concat(@restore.fact(attrs)) if model == MemoryObservation
 
-      attrs = row.changed_fields.to_h.slice(*MemoryRelation.column_names)
+      restore_relation(attrs.slice(*MemoryRelation.column_names))
+    end
+
+    def restore_relation(attrs)
+      return if @restore.refused?(attrs["from_entity_id"], attrs["to_entity_id"])
+
       problem = relation_restore_problem(attrs)
-      return @conflicts << "Can't re-create relation ##{attrs['id']}: #{problem}" if problem
+      return @conflicts << "Can't re-create relation ##{attrs['id']} (#{attrs['relation_type']}): #{problem}" if problem
 
       relation = MemoryRelation.create!(attrs) { |record| record.keep_stored_type = record.restoring_link = true }
+      @restore.relation(attrs)
       note_touched(relation)
+    end
+
+    # The undo brought an entity back: undoing that would be a delete with nothing saved, so it isn't offered.
+    def finish_entity_restore
+      @restore.finish { |model, attrs| restore_removable(model, attrs) }
+      @context.not_undoable!("entity_restored")
     end
 
     # 1.86.0: the set applied (or undid, or redid) a lifecycle_corruption review row. Such a row is
@@ -147,19 +168,19 @@ class ChangeSetUndo
 
     # R4-1a: an assignment or a link comes back with its id, unless its fact or entity is gone or its pair is held
     # again (a later pass, the operator, an agent or an import gave it since): then it is skipped, never a conflict.
-    def restore_removable(model, row)
-      attrs = row.changed_fields.to_h.slice(*model.column_names)
-      pair = attrs.slice(*REMOVABLE.fetch(row.auditable_type))
+    def restore_removable(model, attrs)
+      attrs = attrs.slice(*model.column_names)
+      pair = attrs.slice(*REMOVABLE.fetch(model.name))
       present = pair.except("topic_label_id").compact.all? do |column, id|
         (column == "memory_entity_id" ? MemoryEntity : MemoryObservation).exists?(id: id)
       end
-      return skip_removable(row) if !present || model.exists?(id: attrs["id"]) || model.exists?(pair)
+      return skip_removable(model.name) if !present || model.exists?(id: attrs["id"]) || model.exists?(pair)
 
       model.create!(attrs)
     end
 
-    def skip_removable(row)
-      (@skipped_removable ||= Hash.new(0))[row.auditable_type] += 1
+    def skip_removable(type)
+      (@skipped_removable ||= Hash.new(0))[type] += 1
     end
 
     def note_skipped_removable
@@ -170,7 +191,9 @@ class ChangeSetUndo
 
     def relation_restore_problem(attrs)
       return "its id is taken" if MemoryRelation.exists?(id: attrs["id"])
-      return "an endpoint is gone" unless MemoryEntity.where(id: [ attrs["from_entity_id"], attrs["to_entity_id"] ]).count == 2
+      ends = attrs.values_at("from_entity_id", "to_entity_id")
+      gone = (ends - MemoryEntity.where(id: ends).ids).first
+      return gone_entity(gone) if gone
       if MemoryRelation.exists?(attrs.slice("from_entity_id", "to_entity_id", "relation_type"))
         return "the same relation exists again"
       end
@@ -178,6 +201,15 @@ class ChangeSetUndo
                                                   RelationSemantics.would_create_cycle?(attrs["from_entity_id"], attrs["to_entity_id"])
 
       nil
+    end
+
+    # @return [String] what became of an entity a relation needs, and which change to undo first when one can be
+    def gone_entity(id)
+      deletion = AuditLog.where(auditable_type: "MemoryEntity", auditable_id: id, action: "delete").order(:id).last
+      name = deletion&.changed_fields.to_h["name"]
+      gone = "entity #{"'#{name}' " if name}##{id} is gone"
+      later = deletion&.change_set
+      later&.undoable? ? "#{gone}, removed by change #{later.uuid} (#{later.kind}); undo #{later.uuid} first" : gone
     end
 
     def in_use?(entity)
@@ -195,7 +227,9 @@ class ChangeSetUndo
       when MemoryEntity then @effects.entity_ids << record.id
       when MemoryObservation then @effects.entity_ids.merge([ record.memory_entity_id, record.memory_entity_id_before_last_save ].compact)
       when MemoryRelation
-        @effects.part_of_entity_ids << record.from_entity_id if MemoryRelation.reads_as_part_of?(record.relation_type)
+        # A parked reference stub isn't owned by its parent (ProjectMembership::OWNED_EDGE_SQL): it stays global.
+        owned = MemoryRelation.reads_as_part_of?(record.relation_type) && record.properties.to_h["reference_stub"].to_s != "true"
+        @effects.part_of_entity_ids << record.from_entity_id if owned
       end
     end
 
@@ -220,9 +254,15 @@ class ChangeSetUndo
       name = case type
       when "MemoryEntity" then record&.name || fields["name"] || fields.dig("name", "from")
       when "MemoryObservation" then (record&.content || fields["content"]).to_s.truncate(40)
-      when "MemoryRelation" then record ? "#{record.from_entity_id} #{record.relation_type} #{record.to_entity_id}" : nil
+      when "MemoryRelation" then relation_name(record&.attributes || fields)
       end
       name.present? ? "#{type} '#{name}'" : "#{type} ##{id}"
+    end
+
+    # @return [String, nil] "12 part_of 4"; nil for a deleted relation whose row holds only a change
+    def relation_name(attrs)
+      parts = attrs.values_at("from_entity_id", "relation_type", "to_entity_id")
+      parts.join(" ") if parts.all? { |part| part.is_a?(String) || part.is_a?(Integer) }
     end
   end
 end

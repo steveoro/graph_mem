@@ -217,7 +217,7 @@ RSpec.describe KnowledgeConsolidation::Pass do
       expect(state(refused)).to have_attributes(attempts: 1, classified_at: nil)
       # 8 facts: a half of 4, a quarter of 2 and the fact beside the refused one, then the entities.
       expect(report.data).to include("calls" => 4, "stopped" => nil, "counts" => include("facts" => 7, "refused" => 1, "pending" => 1))
-      expect(provider.calls.map(&:prompt)).to all(exclude("3f9a"))
+      expect(provider.calls.map(&:prompt)).to all(exclude("The log shows")) # the refused text; a random mask may be 3f9a too
 
       expect(run_pass.data).to include("calls" => 0, "counts" => include("refused" => 1))
       run_pass

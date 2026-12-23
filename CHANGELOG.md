@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Undo for a deleted entity** (`ChangeSetUndo::EntityRestore`, `EntityDeleteSnapshot`), for 30 days, wherever Undo is offered: after a delete from an agent, REST, a review row or the data exchange. The entity comes back with its facts, relations, children, topic labels and "fixed by" links, all with their ids. If its name was taken since, a child was moved, or a relation's other end is gone, nothing changes and the message says why. A project comes back with Cloud off. Deletes from before this release still can't be undone, and neither can one fact deleted for good.
+- **Setting "Progress rows retention (days)"** (`operation_progress_retention_days`, default 90): the daily garbage collection deletes what finished scans, imports, exports and scheduled runs reported, failed ones after twice as long. The last row of each kind and project always stays; 0 keeps them all.
+- The data exchange's `delete_node` is recorded as a change set (`maintenance.delete_node`).
+
 ### Fixed
+- **Two changes that touch the same record can be undone one after the other**, the latest first. The undo of the earlier one was refused as "changed since", although the later one had been undone.
+- **Undoing a change with many relations takes seconds less:** trust scores are recomputed once per entity instead of once per relation (a synthetic entity with 210 facts and 121 relations: 1.6 seconds instead of 16.5).
+- **An operator who undoes a delete doesn't confirm the source facts that come back:** a fact an agent marked stays propose-only.
 - **One fact the anonymizer refuses no longer keeps a topic without its summary** (`KnowledgeConsolidation::Summarizer`). A summary's prompt holds all the topic's facts, so a fact that quotes one of the anonymizer's masks had the whole prompt refused at every pass, and the topic stayed under "still to write". The prompt is now asked again without such facts; the next pass writes the missing summaries.
 - **A work log is never superseded by "Auto-resolve value changes"** (`ReviewPolicies::AutoApplyContradiction`), whichever side of the pair it is on. No new row pairs one since 1.101.1, but a row queued before its fact was known as a work log was still applied. Only with knowledge consolidation on, as in the other checks.
 - **`max_tokens` counts the commas between the items it packs** (`TokenBudget.fit`). A result of many short items could go slightly over the budget.

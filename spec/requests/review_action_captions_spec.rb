@@ -186,7 +186,7 @@ RSpec.describe "Review & Fix › action captions", type: :request do
       "Cancel" => "Back to the suggestion; nothing is written."
     )
     get review_row_preview_path(rows.fetch("delete_entity").row_uuid)
-    expect(captions("review-preview-card", "delete").to_h).to include("Apply" => "Deletes the entity as listed above; this can't be undone.")
+    expect(captions("review-preview-card", "delete").to_h).to include("Apply" => "Deletes the entity as listed above; Undo brings it back, with its facts and relations, for 30 days.")
 
     get review_group_path(key: rows.fetch("stale_memory").group_key)
     apply = Nokogiri::HTML5(response.body).at_css("##{ActionView::RecordIdentifier.dom_id(rows.fetch('stale_memory'))} button[title]")

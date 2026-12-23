@@ -73,8 +73,7 @@ class ChangeSetUndo
       source = step["source"]
       conflicts = []
       conflicts << target_gone(step.dig("target", "id")) unless target
-      conflicts << "Can't undo: an entity with id #{source['id']} exists again" if MemoryEntity.exists?(id: source["id"])
-      conflicts.concat(scope_refusals(source))
+      conflicts.concat(EntityScope.refusals(source))
       # With the target gone, its observations and edges went with it; target_gone already says why.
       return conflicts unless target
 
@@ -94,16 +93,6 @@ class ChangeSetUndo
       end
 
       "Can't undo: the merge target ##{target_id} was removed by change #{later.uuid} (#{later.kind}); undo #{later.uuid} first"
-    end
-
-    def scope_refusals(source)
-      project_id = source["project_id"]
-      if project_id && !MemoryEntity.exists?(id: project_id, entity_type: NodeOperationsStrategy::PROJECT_ENTITY_TYPE)
-        return [ "Can't undo: the project ##{project_id} of '#{source['name']}' is gone" ]
-      end
-      return [] unless MemoryEntity.where(project_id: project_id, name: source["name"]).exists?
-
-      [ "Can't undo: an entity named '#{source['name']}' exists again in its scope" ]
     end
 
     def repointed_refusals(entries)

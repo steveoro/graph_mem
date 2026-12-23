@@ -243,11 +243,12 @@ Additive parts of the three MCP allowlists (UI-2a). Each adds to its ENV variabl
 
 ## Retention
 
-Both settings are on the **Telemetry & retention** tab.
+These settings are on the **Telemetry & retention** tab.
 
 | Setting | Default | Effect |
 |---|---|---|
 | `compaction_review_row_retention_days` | `30` | Range 0-365. `MaintenanceReportRowCleanupJob` (a step of the scheduled run, after compaction) deletes approved, dismissed and ignored review rows older than this; active rows are kept. `0` uses the default (30). |
+| `operation_progress_retention_days` | `90` | Range 0-3650 (1.103.0). The daily garbage collection deletes the progress rows of completed operations (scans, imports, exports, scheduled runs) older than this, and of failed ones older than twice this. The last row and the last completed one of each kind and project always stay. `0` keeps them all. |
 | `tool_invocation_retention_days` | `90` | See [operator tool telemetry](operator/telemetry.md#retention-and-pruning). |
 
 ## Mission Control Jobs

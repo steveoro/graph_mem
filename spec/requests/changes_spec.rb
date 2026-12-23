@@ -48,7 +48,7 @@ RSpec.describe "POST /changes/:uuid/undo", type: :request do
       expect(response.body).to include("The undo window passed")
 
       hard = ChangeSet.record(kind: "graph.delete") do |context|
-        GraphDeleteService.call(operations: [ { type: "delete_entity", entity_id: widget.id } ])
+        MemoryObservation.create!(memory_entity: widget, content: "synthetic").destroy!
         context.uuid
       end
       post undo_change_path(hard), headers: turbo
