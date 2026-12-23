@@ -129,7 +129,7 @@ RSpec.describe ChangeSetUndo::AuditInverse do
   end
 
   it "refuses a set with a hard delete, an undone set and a set past its window" do
-    hard = recorded("graph.delete") { GraphDeleteService.call(operations: [ { type: "delete_entity", entity_id: beta.id } ]) }
+    hard = recorded("graph.delete") { MemoryObservation.create!(memory_entity: beta, content: "synthetic").destroy! }
     expect(undo(hard)).to have_attributes(status: :not_undoable, message: "Not undoable: hard_delete")
 
     edit = recorded("graph.edit") { GraphEditService.call(operations: [ { type: "update_entity", entity_id: widget.id, description: "x" } ]) }

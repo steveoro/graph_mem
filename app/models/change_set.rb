@@ -15,13 +15,13 @@ class ChangeSet < ApplicationRecord
   KINDS = %w[
     merge compaction.auto_merge compaction.auto_parent graph.write graph.edit graph.delete
     review.apply review.bulk_apply review.dismiss review.bulk_dismiss review.restore review.ignore review.snooze review.group_apply review.group_dismiss review.group_snooze
-    api.write maintenance.merge_node maintenance.membership_repair project.cloud_access undo redo dream.relation_types
+    api.write maintenance.merge_node maintenance.delete_node maintenance.membership_repair project.cloud_access undo redo dream.relation_types
     dream.relation_links dream.consolidation
   ].freeze
   # Reserved for UI-5 policy runs and UI-4b Explore actions.
   KIND_PATTERNS = [ /\Apolicy\.[a-z_]+\z/, /\Aexplore\.[a-z_]+\z/ ].freeze
   STRATEGIES = %w[audit merge none].freeze
-  NOT_UNDOABLE_REASONS = %w[hard_delete mixed_merge audit_incomplete snapshot_too_large relation_canonicalization].freeze
+  NOT_UNDOABLE_REASONS = %w[hard_delete mixed_merge audit_incomplete snapshot_too_large relation_canonicalization entity_restored].freeze
   # Kinds that are never undoable through the generic undo, with the reason stored on the set.
   # `dream.relation_types` (RelationTypeSweep, R1a): a restored variant type would be canonicalized
   # again on save, and a merged variant row would collide with its canonical twin. The sweep's
@@ -29,6 +29,7 @@ class ChangeSet < ApplicationRecord
   NOT_UNDOABLE_KINDS = { "dream.relation_types" => "relation_canonicalization" }.freeze
   # What each not-undoable reason means, for refusals that need more than the reason code.
   NOT_UNDOABLE_EXPLANATIONS = {
+    "entity_restored" => "this undo brought a deleted entity back; to remove it again, delete it",
     "relation_canonicalization" => "relation types canonicalized by the sweep can't be restored (a variant would be " \
                                    "canonicalized again on save, a merged row would collide with its twin); " \
                                    "reverse a change by hand from the relation type sweep report, or, past the " \
@@ -143,6 +144,12 @@ class ChangeSet < ApplicationRecord
   # @return [Boolean] true while the set can still be undone
   def undoable?(now = Time.current)
     undo_strategy != "none" && undone_at.nil? && undoable_until.present? && undoable_until > now
+  end
+
+  # @return [Boolean] whether the set's writes no longer stand: it was undone, or it is an undo in force, which
+  #   together with the set it undid leaves things as they were. A redo stands.
+  def cancelled_out?
+    undone_at.present? || kind == "undo"
   end
 
   # @return [ActiveRecord::Base, nil] the anchor record, if it still exists

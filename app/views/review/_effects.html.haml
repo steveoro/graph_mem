@@ -6,4 +6,4 @@
   - preview[:warnings].each do |warning|
     %p.review-warning= warning
   - if preview[:undo]
-    %p.review-hint= preview[:undo].start_with?("not undoable") ? "Can't be undone." : "Undoable for #{preview[:undo]}."
+    %p.review-hint= "Undoable for #{preview[:undo]}."

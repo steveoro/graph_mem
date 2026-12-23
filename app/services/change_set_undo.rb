@@ -11,7 +11,8 @@
 #
 # Refusals are all-or-nothing: every conflict raises inside the transaction, which rolls back.
 # Lock order: the membership lock, then the transaction, then row locks (advisory-first rule).
-# Entities and observations whose text the undo changed are re-embedded after the lock is released.
+# Entities and observations whose text the undo changed are re-embedded after the lock is released, and trust
+# scores are recomputed once per entity whose relations it wrote.
 class ChangeSetUndo
   MAX_INLINE_EMBEDS = 50
   TIME_ZONE = "Europe/Rome"
@@ -65,10 +66,10 @@ class ChangeSetUndo
   # @return [Result]
   def call
     CompactionValve.request_pause_if_running!
-    result = Current.set(change_set: nil) do
-      ProjectMembership.with_membership_lock do
-        EmbeddingService.suppress_inline_embeddings do
-          ActiveRecord::Base.transaction { undo_locked }
+    result = MemoryRelation.batch_trust_recompute do
+      Current.set(change_set: nil) do
+        ProjectMembership.with_membership_lock do
+          EmbeddingService.suppress_inline_embeddings { ActiveRecord::Base.transaction { undo_locked } }
         end
       end
     end
@@ -111,7 +112,7 @@ class ChangeSetUndo
 
   def dispatch(original, context)
     case original.undo_strategy
-    when "audit" then AuditInverse.new(original, @effects).call
+    when "audit" then AuditInverse.new(original, context, @effects).call
     when "merge" then Merge.new(original, context, @effects).call
     end
     ReviewRows.new(original, context, @effects).call

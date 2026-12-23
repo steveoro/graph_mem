@@ -93,10 +93,10 @@ RSpec.describe CompactionReviewApplier, ".preview" do
       .to eq([ "Observation ##{kept.id} is no longer active (obsolete)" ])
   end
 
-  it "says a delete_entity can't be undone" do
+  it "says a delete_entity can be undone" do
     preview = described_class.preview(row("delete_entity", { "entity_id" => beta.id }))
 
-    expect(preview).to include(ok: true, undo: "not undoable: hard delete", warnings: [ "Can't be undone" ])
+    expect(preview).to include(ok: true, undo: "30 days", warnings: [])
   end
 
   it "says where a delete_entity's children go" do
@@ -121,7 +121,7 @@ RSpec.describe CompactionReviewApplier, ".preview" do
     preview = described_class.preview(row("delete_entity", { "entity_id" => widget.id }))
 
     expect(preview).to include(ok: false, effects: include("1 child entity becomes global"),
-                               warnings: [ "Refused: 'Beta Service' already exists in the global scope", "Can't be undone" ])
+                               warnings: [ "Refused: 'Beta Service' already exists in the global scope" ])
   end
 
   it "returns the preview from apply_maintenance_review dry_run" do

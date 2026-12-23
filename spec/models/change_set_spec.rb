@@ -148,6 +148,23 @@ RSpec.describe ChangeSet, type: :model do
       end
     end
 
+    it "keeps an entity delete undoable inside within_entity_delete, and only there" do
+      context = open_context(kind: "graph.delete")
+      context.within_entity_delete({ "entity_id" => entity.id }) { [ observation, entity ].each { |record| context.note_audit!(record, "delete") } }
+      expect(described_class.find(context.id)).to have_attributes(undo_strategy: "audit", snapshot: include("entity_deletes" => [ { "entity_id" => entity.id } ]))
+
+      context.note_audit!(observation, "delete")
+      expect(described_class.find(context.id).not_undoable_reason).to eq("hard_delete")
+    end
+
+    it "makes an entity delete not undoable when its snapshot is over the size cap" do
+      stub_const("ChangeSet::MAX_SNAPSHOT_BYTES", 200)
+      context = open_context(kind: "graph.delete")
+      context.within_entity_delete({ "entity_id" => entity.id, "labels" => [ "x" * 300 ] }) { context.note_audit!(entity, "delete") }
+
+      expect(described_class.find(context.id)).to have_attributes(not_undoable_reason: "snapshot_too_large", undoable?: false)
+    end
+
     it "keeps relation deletes undoable" do
       context = open_context(kind: "graph.delete")
       context.note_audit!(relation, "delete")
@@ -205,6 +222,12 @@ RSpec.describe ChangeSet, type: :model do
       none = described_class.create!(uuid: SecureRandom.uuid, kind: "graph.delete", undo_strategy: "none",
                                      not_undoable_reason: "hard_delete")
       expect(none.undoable?).to be(false)
+    end
+
+    it "is cancelled out once undone, or as an undo in force; a redo stands" do
+      expect(set.cancelled_out?).to be(false)
+      expect(set.tap { |undone| undone.undone_at = Time.current }.cancelled_out?).to be(true)
+      expect(%w[undo redo].map { |kind| described_class.new(kind: kind).cancelled_out? }).to eq([ true, false ])
     end
 
     it "validates the strategy and the reason" do

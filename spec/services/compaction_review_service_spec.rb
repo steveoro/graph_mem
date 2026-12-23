@@ -1238,7 +1238,7 @@ RSpec.describe CompactionReviewService, type: :service do
       !outcome[:success] && outcome[:row].status == "active" && outcome[:row].resolution_reason.to_s.include?("already exists there")
     end
 
-    def undo_status = :not_undoable
+    def records_change_set? = true
 
     it_behaves_like "an entity delete that moves part_of children up"
   end

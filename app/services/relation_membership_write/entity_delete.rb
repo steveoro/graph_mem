@@ -19,6 +19,8 @@ module RelationMembershipWrite
   # stub child stays where it is (global) and is not moved, and an entity whose only parent edge
   # is a stub counts as having no parent.
   #
+  # Inside an open change set the delete can be undone (1.103.0): the set keeps an EntityDeleteSnapshot.
+  #
   #   plan = RelationMembershipWrite::EntityDelete.new(entity).plan
   #   plan.summary # => "2 child entities move under 'Alpha Project' (#4)"
   #   RelationMembershipWrite::EntityDelete.new(entity).destroy!(reason: "obsolete")
@@ -81,7 +83,7 @@ module RelationMembershipWrite
         # rescues a refusal and records it, so only this delete may roll back.
         ActiveRecord::Base.transaction(requires_new: true) do
           moves = plan
-          Current.set(deletion_reason: reason) { @entity.destroy! }
+          recorded { Current.set(deletion_reason: reason) { @entity.destroy! } }
           MemoryEntity.where(id: moves.child_ids).order(:id).each { |child| reattach(child, moves.parent) }
           moves
         end
@@ -89,6 +91,11 @@ module RelationMembershipWrite
     end
 
     private
+
+    def recorded(&)
+      set = Current.change_set
+      set ? set.within_entity_delete(EntityDeleteSnapshot.build(@entity), &) : yield
+    end
 
     def owned_edges
       MemoryRelation.where(relation_type: "part_of").where(ProjectMembership::OWNED_EDGE_SQL)

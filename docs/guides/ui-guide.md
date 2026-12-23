@@ -186,7 +186,7 @@ Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool
 **The rail (left):**
 - **Needs attention** (default): at most 10 groups at or above the attention threshold (Settings › Review policies, default 40), each a decision: **Apply high-confidence** (relationship proposals and stale memory only), **Review**, **Dismiss all**, **Snooze 30 days**. Below the cards: how many more groups sit under the threshold. With nothing above it you get **Inbox zero**, the policies' count for the week and, once a scheduled run has finished, **Last maintenance run** with when the latest finished one finished and how many of its steps were done (a newer run that is still running, or paused because you came back, doesn't hide it) ("Last maintenance run 9 Dec 15:30, 9 of 10 steps done"; 1.99.0, which replaced the next compaction time: maintenance has no fixed time any more).
 - **By kind**, **By project**, **Errors**, **Scan review**: the same groups as lines; **Review** opens a group's rows.
-- **Resolved**: approved, dismissed and expired suggestions with who resolved them, **Undo** while the change can be undone, otherwise **Restore** and the reason ("can't be undone: entity deleted").
+- **Resolved**: approved, dismissed and expired suggestions with who resolved them, **Undo** while the change can be undone, otherwise **Restore** and the reason ("can't be undone: deleted for good").
 - **Policies**: the latest policy runs with one **Undo** per batch. **Run policies now** and **Import suggest-merges** sit under the rail.
 - The rail's counts refresh by themselves (every 30 s; every 3 s while a policy run is under way, 1.86.2). After **Run policies now** the counts, and on Policies the run list, update when the run finishes, without a reload.
 
@@ -225,7 +225,7 @@ Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool
 
 ### Undo (1.57.0)
 
-Every graph write, merge (including compaction auto-merges), review action and Explore edit is recorded as a change set. The operator can undo one within 7 days for merges, 30 days for everything else: from the toast (Explore's toasts offer it for 10 minutes), from **Review › Resolved** or **Policies**, from an entity panel's **Recent changes**, or with `POST /changes/:uuid/undo`. Sets that hard-delete an entity or observation, or mix a merge with other writes, are recorded but can't be undone. Guests can't undo (403).
+Every graph write, merge (including compaction auto-merges), review action and Explore edit is recorded as a change set. The operator can undo one within 7 days for merges, 30 days for everything else: from the toast (Explore's toasts offer it for 10 minutes), from **Review › Resolved** or **Policies**, from an entity panel's **Recent changes**, or with `POST /changes/:uuid/undo`. **A deleted entity comes back too (1.103.0)**, with its facts, relations, children, labels and "fixed by" links; if its name was taken since, a child was moved, or the other end of a relation is gone, nothing changes and the message says which. A deleted project comes back with Cloud off. Sets from before 1.103.0 that deleted an entity, and sets that mix a merge with other writes, can't be undone. Guests can't undo (403).
 
 ### Projects & Data (1.62.0)
 

@@ -5,8 +5,7 @@
 #
 #   delete_through_path(entity) # deletes `entity` the way the path does; returns its outcome
 #   refused?(outcome)           # true when that outcome is the path's refusal
-#   undo_status                 # :not_undoable when the path records a change set (entity deletes
-#                               # are hard deletes), :none when it records none
+#   records_change_set?         # whether the path records a change set, which makes the delete undoable (1.103.0)
 RSpec.shared_examples "an entity delete that moves part_of children up" do
   let(:alpha) { MemoryEntity.create!(name: "Alpha Project", entity_type: "Project") }
   let(:mid) { MemoryEntity.create!(name: "SynthWidget", entity_type: "Component") }
@@ -37,20 +36,16 @@ RSpec.shared_examples "an entity delete that moves part_of children up" do
       expect([ leaf.reload.project_id, leaf_child.reload.project_id ]).to eq([ alpha.id, alpha.id ])
     end
 
-    it "keeps the path's undoability: an entity delete is a hard delete" do
+    it "comes back with Undo when the path records a change set, its children under it again" do
+      fact = MemoryObservation.create!(memory_entity: mid, content: "SynthWidget is synthetic.")
       sets_before = ChangeSet.count
       delete_through_path(mid)
+      next expect(ChangeSet.count).to eq(sets_before) unless records_change_set?
 
-      if undo_status == :none
-        expect(ChangeSet.count).to eq(sets_before)
-      else
-        set = ChangeSet.order(:id).last
-        expect([ set.undo_strategy, set.not_undoable_reason ]).to eq([ "none", "hard_delete" ])
-        expect(ChangeSetUndo.call(set.uuid, actor: "operator:synth").status).to eq(:not_undoable)
-        expect(MemoryEntity.exists?(mid.id)).to be(false)
-        expect(parent_ids_of(leaf)).to eq([ alpha.id ])
-        expect(leaf.reload.project_id).to eq(alpha.id)
-      end
+      expect(ChangeSetUndo.call(ChangeSet.order(:id).last.uuid, actor: "operator:synth")).to be_ok
+      expect(MemoryEntity.find(mid.id)).to have_attributes(name: "SynthWidget", project_id: alpha.id, memory_observations_count: 1)
+      expect(MemoryObservation.find(fact.id).memory_entity_id).to eq(mid.id)
+      expect([ mid, leaf, leaf_child ].map { |entity| parent_ids_of(entity) }).to eq([ [ alpha.id ], [ mid.id ], [ leaf.id ] ])
     end
   end
 

@@ -153,6 +153,19 @@ class MemoryRelation < ApplicationRecord
     Thread.current[:gmem_trust_recompute_suppressed] == true
   end
 
+  # The after_commit recomputes of the block's edges, once per touched entity when it ends instead of once per edge:
+  # an undo that brings a hub back writes all its edges in one transaction (ChangeSetUndo, 1.103.0).
+  # @return [Object] the block's value
+  def self.batch_trust_recompute
+    previous = Thread.current[:gmem_trust_recompute_batch]
+    touched = Thread.current[:gmem_trust_recompute_batch] = Set.new
+    value = yield
+    recompute_trust_scores_for(touched)
+    value
+  ensure
+    Thread.current[:gmem_trust_recompute_batch] = previous
+  end
+
   # Recomputes the trust score of every active observation of the given entities (the structural
   # boost counts their relations): ObservationTrustRecompute. The after_commit hook runs it per
   # created or deleted edge; bulk writers that suppress the hook call it once per touched entity.
@@ -271,6 +284,8 @@ class MemoryRelation < ApplicationRecord
   def recompute_observation_trust_scores
     return if self.class.trust_recompute_suppressed?
 
-    self.class.recompute_trust_scores_for([ from_entity_id, to_entity_id ])
+    ends = [ from_entity_id, to_entity_id ]
+    batch = Thread.current[:gmem_trust_recompute_batch]
+    batch ? batch.merge(ends) : self.class.recompute_trust_scores_for(ends)
   end
 end

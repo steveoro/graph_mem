@@ -10,7 +10,6 @@ class CompactionReviewApplier
   module Preview
     UNDO_MERGE = "7 days"
     UNDO_AUDIT = "30 days"
-    UNDO_NONE = "not undoable: hard delete"
 
     module_function
 
@@ -99,9 +98,9 @@ class CompactionReviewApplier
       collision = moves.collision_name
       effects = [ "Deletes '#{entity.name}' (##{entity.id}) with #{entity.memory_observations.count} observation(s) and #{relations} relation(s)" ]
       effects << moves.summary if moves.summary
-      warnings = [ "Can't be undone" ]
-      warnings.unshift("Refused: '#{collision}' already exists in #{project_label(ProjectMembership.project_id_for_parent(moves.parent))}") if collision
-      result(collision.nil?, undo: UNDO_NONE, effects: effects, warnings: warnings)
+      warnings = []
+      warnings << "Refused: '#{collision}' already exists in #{project_label(ProjectMembership.project_id_for_parent(moves.parent))}" if collision
+      result(collision.nil?, effects: effects, warnings: warnings)
     end
 
     def preview_stale_memory(effective, _params)

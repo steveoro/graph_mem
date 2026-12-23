@@ -205,7 +205,7 @@ class DataExchangeController < ApplicationController
     end
 
     strategy = NodeOperationsStrategy.new
-    result = strategy.delete_node(node_id, reason: params[:reason])
+    result = ChangeSet.record(kind: "maintenance.delete_node") { strategy.delete_node(node_id, reason: params[:reason]) }
 
     if result[:success]
       render json: { success: true, message: result[:message] }

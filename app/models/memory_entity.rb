@@ -42,6 +42,8 @@ class MemoryEntity < ApplicationRecord
                 if: -> { (changes_to_save.keys & EMBEDDING_FIELDS).any? }
 
   EMBEDDING_FIELDS = %w[name entity_type aliases description].freeze
+  # The operator's Cloud switch: an undo that brings a Project back leaves it off (ChangeSetUndo::EntityRestore).
+  CLOUD_COLUMNS = %w[cloud_allowed cloud_root].freeze
 
   # `with_embedding`/`missing_embedding` track the `embedded_at` stamp
   # EmbeddingService#store_vector sets when a real vector is written —

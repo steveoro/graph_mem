@@ -131,7 +131,7 @@ en:
           confirm: "Ends the relation as listed above: it stays as history, hidden from default reads, with the fact as its reason; Undo makes it active again."
           dismiss: "The relation still holds: nothing changes, and this fact isn't flagged against it again (Restore brings it back)."
         delete_entity:
-          confirm: "Deletes the entity as listed above; this can't be undone."
+          confirm: "Deletes the entity as listed above; Undo brings it back, with its facts and relations, for 30 days."
         # The group cards (ReviewGroupActions): each opens a confirm card listing the rows it takes.
         group:
           apply_high: "Opens a confirm card for this group's relationship proposals and stale-memory rows at confidence %{confidence} or more (at most %{cap}); nothing is written yet."

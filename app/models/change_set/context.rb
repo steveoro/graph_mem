@@ -10,12 +10,13 @@ class ChangeSet
   #
   # Strategy (one-way): `audit` → `merge` (first merge step, if no other write came first) →
   # `none` with a reason: `mixed_merge`, `hard_delete` (an entity or observation deleted outside a
-  # merge), `audit_incomplete` (an audit row failed) or `snapshot_too_large`. A kind listed in
+  # merge and outside RelationMembershipWrite::EntityDelete, whose deletes are undoable since 1.103.0),
+  # `audit_incomplete` (an audit row failed), `snapshot_too_large` or `entity_restored`. A kind listed in
   # ChangeSet::NOT_UNDOABLE_KINDS starts as `none` with its reason (`relation_canonicalization`).
   class Context
     HARD_DELETE_TYPES = %w[MemoryEntity MemoryObservation].freeze
     # Sections dropped when the snapshot exceeds MAX_SNAPSHOT_BYTES; their sizes are kept.
-    LARGE_SECTIONS = %w[merges review_rows suppressions_created suppressions_deleted redo_merges].freeze
+    LARGE_SECTIONS = %w[merges entity_deletes review_rows suppressions_created suppressions_deleted redo_merges].freeze
 
     attr_reader :uuid, :kind, :actor, :summary, :id, :strategy, :not_undoable_reason
 
@@ -45,6 +46,7 @@ class ChangeSet
       @non_merge_write = false
       @merge_seen = false
       @merge_depth = 0
+      @entity_delete_depth = 0
       @version = 0
       @tracked = []
     end
@@ -70,7 +72,8 @@ class ChangeSet
 
         @non_merge_write = true
         downgrade!("mixed_merge") if @merge_seen
-        downgrade!("hard_delete") if action == "delete" && HARD_DELETE_TYPES.include?(record.class.name)
+        hard_delete = action == "delete" && HARD_DELETE_TYPES.include?(record.class.name)
+        downgrade!("hard_delete") if hard_delete && !@entity_delete_depth.positive?
       end
       persist_or_flush!(changed)
     end
@@ -102,6 +105,26 @@ class ChangeSet
       ensure
         @merge_depth -= 1
       end
+    end
+
+    # Runs one entity delete, which stays undoable: its audit rows plus `step` hold everything the undo needs.
+    # @param step [Hash] see EntityDeleteSnapshot
+    # @return [Object] the block's value
+    # @raise [ActiveRecord::ActiveRecordError] when the snapshot can't be written
+    def within_entity_delete(step)
+      append!("entity_deletes", step)
+      @entity_delete_depth += 1
+      begin
+        yield
+      ensure
+        @entity_delete_depth -= 1
+      end
+    end
+
+    # Marks the set as not undoable, for a reason only the writer knows.
+    # @param reason [String] one of ChangeSet::NOT_UNDOABLE_REASONS
+    def not_undoable!(reason)
+      persist_or_flush!(mutate! { downgrade!(reason) })
     end
 
     # @param step [Hash] see EntityMergeSnapshot
