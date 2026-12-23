@@ -137,6 +137,45 @@ RSpec.describe "Llm::Router chains" do
     expect(route(:judge)).to include(text: "bridge answer")
   end
 
+  # Dream State R4-3d: the consolidation pass's calls, unless a local model may answer them.
+  describe "a cloud_only call" do
+    def cloud_route(task = :judge) = with_llm_provider(local) { Llm::Router.client(task, cloud_only: true).generate(prompt) }
+
+    it "leaves out the chain's local entries, wherever they are, and no cloud one" do
+      { "ollama" => [], "agent_cli,ollama" => %i[agent_cli], "ollama,agent_cli" => %i[agent_cli], "claude,devin,ollama" => %i[claude devin] }.each do |value, names|
+        chain!(:judge, value)
+        expect(Llm::Router.chain(:judge, cloud_only: true)).to eq(names)
+        expect(Llm::Router.cloud_chain?(:judge)).to eq(names.any?)
+      end
+    end
+
+    it "returns the cloud provider's failure or refusal instead of asking Ollama" do
+      chain!(:judge, "agent_cli,ollama")
+      expect(cloud_route).to include(ok: true, text: "bridge answer", provider: "agent_cli")
+
+      answering(500, {})
+      expect(cloud_route).to include(ok: false, error: "bridge_error", provider: "agent_cli")
+      project.update!(cloud_allowed: false)
+      expect(cloud_route).to include(ok: false, error: "cloud_not_allowed", provider: "agent_cli")
+      expect(stub.requests.size).to eq(2)
+      expect(local.calls).to be_empty
+    end
+
+    it "fails without an attempt or a usage line on a chain of Ollama alone, which isn't usable for it" do
+      lines = llm_usage_lines { expect(cloud_route).to eq(ok: false, text: nil, error: "no_cloud_provider", latency_ms: 0.0, provider: nil) }
+
+      expect([ lines, local.calls, stub.requests ]).to all(be_empty)
+      with_llm_provider(local) do
+        expect(Llm::Router.usable?(:judge)).to be(true)
+        expect(Llm::Router.usable?(:judge, cloud_only: true)).to be(false)
+        chain!(:judge, "agent_cli,ollama")
+        expect(Llm::Router.usable?(:judge, cloud_only: true)).to be(true)
+        AppSettings.llm_agent_cli_model = ""
+        expect(Llm::Router.usable?(:judge, cloud_only: true)).to be(false)
+      end
+    end
+  end
+
   it "is usable when any provider in the chain is available" do
     unavailable = FakeProvider.new(available: false)
     with_llm_provider(unavailable) do

@@ -6,6 +6,11 @@
 # A variant (an alias, on the page) reads as the end of its `variant_of` chain; an ignored label is never read. A theme
 # row may be a variant of an aspect ("docs" of "documentation", answer 49), an aspect of nothing. Rows are never deleted.
 #
+# `decided_at` says the operator decided on the label, and `decided_by` who; every rule reads `decided_at`.
+# `decided_by` alone is the pass that asked whether the word means an existing label (KnowledgeConsolidation::Aliases):
+# on a variant it found that alias, on any other label the answer was none. Such a label isn't decided, and isn't asked
+# about again. A fold by the count or the seed clears it, so a variant with it is always an alias the pass found.
+#
 #   TopicLabel.clean(" Test  Factories ") # => "test factories"
 #   TopicLabel.key_for("User factories")  # => "user factory"
 #   TopicLabel.create!(label: "retry policy", label_group: "theme", status: "counting", source: "learned").key # => "retry policy"
@@ -80,6 +85,9 @@ class TopicLabel < ApplicationRecord
 
   # @return [Boolean]
   def variant? = status == "variant"
+
+  # @return [Boolean] an alias the pass found, which the operator hasn't decided on since
+  def found_by_pass? = variant? && decided_at.nil? && decided_by.present?
 
   # @return [Array<Integer>] the projects whose answers or agents used its own words
   def own_projects = Array(own_project_ids).map(&:to_i)

@@ -459,7 +459,7 @@ Configure under **System › Settings › Feature Flags**.
 
 ## Knowledge consolidation
 
-Dream State R4-1a to R4-3a (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
+Dream State R4-1a to R4-3d (`docs/plans/knowledge-consolidation-plan.md`). At idle time an LLM gives each fact
 of a project a **kind** and **topic labels**, and each member entity its aspects, from one shared vocabulary.
 Nothing in the graph moves: labels are rows of their own (`topic_assignments`), beside the facts. Since R4-1b the
 vocabulary grows by count, the operator curates it on its own page and labels entities on Explore. Since R4-2 facts
@@ -483,9 +483,10 @@ running. One pass, one project at a time:
    fact is a work log; the fix side of an agent's or operator's "fixed by" link is a fix.
 2. **Entities:** every member (never a root or a global entity), aspects only, with its parent and up to 5
    same-project neighbours and their labels as a hint (never inherited).
-3. **"Fixed by" links** (R4-2, `KnowledgeConsolidation::Resolutions`), once every project is labelled: see below.
-4. **Topic summaries** (R4-3a, `KnowledgeConsolidation::Summarizer`): see below.
-5. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
+3. **Aliases** (R4-3d, `KnowledgeConsolidation::Aliases`), once every project is labelled: see "Aliases" below.
+4. **"Fixed by" links** (R4-2, `KnowledgeConsolidation::Resolutions`): see below.
+5. **Topic summaries** (R4-3a, `KnowledgeConsolidation::Summarizer`): see below.
+6. **The count** (R4-1b, `TopicLabelCount`), last, and skipped after a Stop: see "The vocabulary" below.
 
 A theme on an entity comes from the operator (Explore) only: the pass gives entities aspects, and agents label
 facts.
@@ -501,14 +502,27 @@ and after 3 batches in a row with no usable answer ("LLM unavailable, N pending"
 calls use the `consolidation` chain (`llm_chain_consolidation`, default `ollama`) with
 `knowledge_consolidation_timeout` seconds each (420 by default).
 
+**Only a cloud model's answers** (R4-3d). A local model labelled too many facts wrongly, so unless
+`knowledge_consolidation_local_llm` is on the pass skips `ollama` in its chains, wherever it stands. A call no cloud
+model answers is a failed one: nothing is written, no attempt is counted, and its facts wait for the next pass. The
+judge's chain is read the same way for the "fixed by" links: when it names no cloud provider the step is left out, and
+the digest says "fixes not linked (the judge chain names no cloud provider)". Every other caller of these chains still
+falls back to Ollama.
+
+**A batch the anonymizer refuses** (R4-3d). A text that looks like one of its masks refuses the whole prompt. The batch,
+of facts or of entities, is then halved until that item is alone, and only that item gets an attempt: after 3 passes it
+is stamped, and its project's links no longer wait for it. A refused prompt sends nothing and costs no call. When the
+prompt is refused without any item too (a label in its lists, say), nothing is recorded. The other refusals (cloud off,
+budget spent) aren't split.
+
 **"Fixed by" links** (R4-2). A fix doesn't outdate the issue it solves: both facts stay active, and a row of
 `fact_resolutions` links them. For each `fix` fact not checked yet, the pass takes the project's active `issue` facts
 that are older, within the source fact similarity distance, and allowed by the theme rule (not the keyword one); it asks the
 judge (`llm_chain_judge`) 8 at a time, and on `resolves` writes the link with source `pass`. Any other verdict writes
 nothing, and there is never a review row. A fix with no such issue costs no call.
 
-- The calls count in the pass's 60, after every project's labelling, and a pass whose labelling used them up links
-  nothing. Stop and the 3 batches without an answer apply as above.
+- The calls count in the pass's 60, after every project's labelling and the alias questions, and a pass that has used
+  them up links nothing. Stop and the 3 batches without an answer apply as above.
 - A project with a fact still waiting for its labels is left for a later pass: an issue may not have its kind yet.
 - A fix is checked **once**, until its text changes or it is relabelled. It stays unchecked, and is tried again at the
   next pass, while the judge left an issue unanswered, or while no real search is possible: vector search is off, or
@@ -532,7 +546,7 @@ least 5 of them carry as their own gets 1-2 sentences, one `consolidation` call 
 
 **Cloud-off projects.** A project is labelled only when its prompts can reach a cloud entry: its Cloud switch is
 on and the chain names a cloud provider. The others are skipped and named in the pass's report ("SynthKit: not
-labelled (cloud off)"), unless `knowledge_consolidation_local_llm` is on. Each batch holds one project's data,
+labelled (cloud off)"), unless `knowledge_consolidation_local_llm` is on, which lets Ollama answer. Each batch holds one project's data,
 and a cloud send goes through the gate and the anonymizer as every cloud call does.
 
 **The vocabulary** (`topic_labels`): the 16 aspects, 32 seed themes and their 46 aliases (`TopicLabelSeed`, written at
@@ -547,6 +561,21 @@ import). An alias of an aspect is a theme's row that reads as the aspect, and it
 an answer that reads as an aspect takes one of the fact's 2 aspects, or is dropped when both are given. The 46 built-in
 ones are never written over a label the operator decided on or added; a counting or adopted theme of the pass or an agent
 with such a name becomes the alias. The operator adds others on the page below.
+
+The pass finds some itself (R4-3d). After the labelling it asks the LLM about the new counting themes of each project:
+does this word mean the same topic as one of the labels, or none? A yes makes the word that label's alias, for every
+project; a none, the usual answer, changes nothing.
+
+- One call per project and pass takes up to 50 words, out of the pass's 60 calls. The labels and the words listed follow
+  the cloud rule for prompts, and an answer counts only when it is a label of the list.
+- A word is asked about once. Either answer puts the pass's name in the label's `decided_by` and leaves `decided_at`
+  empty: the word isn't decided, so it still counts, folds and is adopted. A word with no answer (no call left, a refusal,
+  a failure) is asked again at the next pass.
+- The digest names the aliases ("2 aliases found (permissions: authorization, …)"), and the page marks them. **Restore**
+  takes one back, and the pass never asks about that word again. They aren't in the pass's change set: its Undo leaves
+  them.
+- The question always goes to a cloud model, also with `knowledge_consolidation_local_llm` on: a local one called nearly
+  every word an alias. A server whose chain is Ollama alone asks nothing.
 
 The last step also embeds the vocabulary's labels that have no cached vector, so the MCP label lookup can match by
 meaning without embedding them itself.
@@ -595,7 +624,7 @@ internal `knowledge_consolidation_run` report, and the Dream State card shows th
 pass <time>: …", with Activity for its Undo). An Undo removes the labels and links the pass wrote and restores the labels it
 replaced; one removed or given again since is skipped. The pass's state rows stay, so an undone pass isn't
 asked again, nor a fix checked again, until a text changes. The digest counts the fixes linked and those still to
-check, and the summaries written and those still to write. To ask again on purpose:
+check, the summaries written and those still to write, and the words still to ask about. To ask again on purpose:
 `bin/rails graph_mem:knowledge_consolidation:relabel ENTITY_ID=<id>` (an entity and its facts; a Project root,
 the whole project), or **Relabel** in the entity's panel on Explore. It deletes state rows only, never a label or a link.
 

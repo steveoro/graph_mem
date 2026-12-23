@@ -9,6 +9,8 @@
     = render "system/topic_labels/aliases", label: label, scope: scope
     - if label.decided_at
       %div.system-hint= t("#{scope}.decided", time: l(label.decided_at, format: :short), actor: label.decided_by.presence || "—")
+    - elsif label.found_by_pass?
+      %div.system-hint{ data: { testid: "topic-label-found" } }= t("#{scope}.found")
   %td.system-nowrap= label_counts(label)
   %td{ data: { testid: "topic-label-canonical" } }
     - if canonical

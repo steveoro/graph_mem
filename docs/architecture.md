@@ -424,14 +424,14 @@ one). One row per (from, to, type), active or ended; no default scope.
   `superseded_by_id`) to an ended relation, `valid_from` / `valid_until` when set; an active undated
   relation reads as before. `get_entities` returns at most 100 relations per requested entity.
 
-## Topic labels and knowledge consolidation (Dream State R4-1a to R4-3a)
+## Topic labels and knowledge consolidation (Dream State R4-1a to R4-3d)
 
 Facts and member entities carry topic labels beside the graph (`docs/plans/knowledge-consolidation-plan.md`,
 [dream state](dream_state.md#knowledge-consolidation)). Nothing here changes a graph row:
 R4-1a writes labels, R4-1b grows the vocabulary and reads labels on the operator UI, R4-1c carries them in
 exports and imports (graph_mem-sql v3, [data exchange](data_exchange.md#merge-rules)), R4-2 pairs facts by a shared
-theme and links fixes to issues, R4-3a reads by topic over MCP and writes the summaries, and R4-3b takes labels and
-"fixed by" links on write.
+theme and links fixes to issues, R4-3a reads by topic over MCP and writes the summaries, R4-3b takes labels and
+"fixed by" links on write, and R4-3d has the pass find aliases and leaves local answers out.
 
 - **Tables** (outside the graph tables): `topic_labels` (the vocabulary:
   `key`, `label`, group `aspect` or `theme`, `status`, `source`, `variant_of_id`, counts, `own_project_ids`),
@@ -450,15 +450,22 @@ theme and links fixes to issues, R4-3a reads by topic over MCP and writes the su
 - **The pass:** `KnowledgeConsolidationJob`, a step of the scheduled run (`ScheduledRun::ORDER`, after
   `FactKeywordsJob`), runs `KnowledgeConsolidation::Pass`: per project, `Labeller` builds the batches and
   prompts, `Llm::Router` task `:consolidation` answers, `Answer` parses strictly, `Writer` replaces the pass's
-  own assignments in one short transaction per batch. One `dream.consolidation` change set per pass.
+  own assignments in one short transaction per batch. One `dream.consolidation` change set per pass. A batch the
+  anonymizer refuses is halved down to the refused item (`Pass#split_batch`), which gets an attempt.
+- **Cloud answers only** (R4-3d): unless `knowledge_consolidation_local_llm` is on, the pass's calls, the judge's
+  included, are `cloud_only:` calls of `Llm::Router`: the chain without its local entries. The option only leaves entries
+  out; the gate, the budget and the anonymizer work as for any call.
+- **Aliases** (R4-3d): `KnowledgeConsolidation::Aliases`, after every project's labelling: one `:consolidation` call per
+  project asks which new themes mean an adopted label, always `cloud_only:`. A yes sets `status: variant`; every word
+  answered gets the pass's actor in `decided_by` with no `decided_at` (`TopicLabel#found_by_pass?` reads it on a variant).
 - **"Fixed by" links** (R4-2): `KnowledgeConsolidation::Resolutions`, the pass's step after every project's
   labelling: each unchecked `fix` against its older `issue` facts (`FactSupersede::Candidates` with
   `resolutions: true`, then `FactSupersede::Judge`), a `FactResolution` with source `pass` on `resolves`. The links
   and the stamp of one fix (`consolidation_facts.resolutions_checked_at`) are one short transaction that re-reads both
   facts. Because a pass asks both tasks, its job takes the cloud slot when either chain is cloud.
 - **Summaries** (R4-3a): `KnowledgeConsolidation::Summarizer`, the pass's step 4: one `:consolidation` call per label
-  on `SUMMARY_MIN_FACTS` (5) facts of an entity past `TopicLabels::Outline::OUTLINE_MIN_FACTS` (20). The labeller and the
-  summarizer ask through `KnowledgeConsolidation.ask`.
+  on `SUMMARY_MIN_FACTS` (5) facts of an entity past `TopicLabels::Outline::OUTLINE_MIN_FACTS` (20). The labeller, the
+  alias step and the summarizer ask through `KnowledgeConsolidation.ask`.
 - **Retrieval by topic** (R4-3a, [topic labels on read](mcp_tools.md#topic-labels-on-read)): `TopicLabels::Filter` maps
   the `topics` parameter onto the vocabulary; `EntitiesFetchService::Topics` applies it to `get_entities`, with
   `TopicLabels::Outline`; `SearchFilter` applies `topics`, `kinds` and `subtree_entity_id` inside every search channel,
@@ -487,7 +494,7 @@ theme and links fixes to issues, R4-3a reads by topic over MCP and writes the su
   visited set. `#matches` tells own, inherited and fact-only holders apart for `GET /api/v1/graph_data`'s
   `topic` (Explore's Topic select).
 - **Curation** (R4-1b): `TopicLabelDecision` (Rename, Merge, Add alias, Ignore, Restore on themes; aspects take an alias only) behind
-  `System::TopicLabelsController`; the decisions stamp `decided_by`/`decided_at` on the label row and touch no
+  `System::TopicLabelsController`; the decisions stamp `decided_by`/`decided_at` on the label row (`decided_at` is what says "decided") and touch no
   assignment. The operator's own labels on Explore go through `ExploreEdits::Labels` (`explore.topic_label`
   change sets).
 

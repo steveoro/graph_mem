@@ -64,7 +64,7 @@ module KnowledgeConsolidation
     # @param batch [Array<FactSupersede::Candidate>] at most FactSupersede::Judge::BATCH_SIZE
     # @return [Array<FactSupersede::Judge::Verdict>, Symbol] :refused when nothing was sent (the cloud gate)
     def judge(fix, batch)
-      client = JudgeClient.new(Llm::Router.client(:judge))
+      client = JudgeClient.new(Llm::Router.client(:judge, cloud_only: KnowledgeConsolidation.cloud_only?))
       verdicts = FactSupersede::Judge.call(fix, batch, client: client)
       client.result.is_a?(Hash) && Llm::CloudCall.refusal?(client.result) ? :refused : verdicts
     end

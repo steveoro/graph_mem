@@ -79,14 +79,15 @@ RSpec.describe TopicLabelSeed do
 
     it "take an undecided row with their name, and no row the operator wrote, decided, merged or ignored" do
       flag = TopicLabel.create!(label: "feature flag", label_group: "theme", status: "adopted", source: "learned")
-      counting = TopicLabel.create!(label: "Unit tests", label_group: "theme", status: "counting", source: "agent", own_project_ids: [ 7 ])
+      counting = TopicLabel.create!(label: "Unit tests", label_group: "theme", status: "counting", source: "agent", own_project_ids: [ 7 ],
+                                    decided_by: "knowledge_consolidation:51") # R4-3d: asked about, no alias found
       adopted = TopicLabel.create!(label: "docker", label_group: "theme", status: "adopted", source: "learned")
       kept = { "job" => { status: "adopted", source: "operator" }, "cron" => { status: "counting", source: "learned", decided_at: Time.current },
                "login" => { status: "ignored", source: "learned" }, "lint" => { status: "variant", source: "learned", variant_of: flag } }
       kept.each { |form, attributes| TopicLabel.create!(label: form, label_group: "theme", **attributes) }
 
       expect { described_class.ensure! }.not_to(change { kept.keys.map { |form| label(form).attributes } })
-      expect(counting.reload).to have_attributes(label: "unit test", status: "variant", source: "seed", variant_of: label("testing"))
+      expect(counting.reload).to have_attributes(label: "unit test", status: "variant", source: "seed", variant_of: label("testing"), found_by_pass?: false)
       expect(adopted.reload).to have_attributes(status: "variant", variant_of: label("container"))
     end
 

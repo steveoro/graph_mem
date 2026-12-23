@@ -137,6 +137,19 @@ RSpec.describe KnowledgeConsolidation::Summarizer do
       expect(ChangeSet.where(kind: "dream.consolidation")).to be_empty
     end
 
+    # R4-3d, answer 51.
+    it "asks no local model after a failed cloud call, unless local labelling is on" do
+      app.update!(cloud_allowed: true)
+      kc_bridge!
+      kc_enable!(local_llm: false)
+      expect(run_pass.data).to include("calls" => 2, "counts" => include("failed_batches" => 2, "summaries_pending" => 2))
+      expect([ provider.calls, TopicSummary.count ]).to eq([ [], 0 ])
+
+      kc_enable!
+      run_pass
+      expect(TopicSummary.count).to eq(2)
+    end
+
     it "counts an answer it can't use like an empty batch, and sends nothing the cloud gate refuses" do
       expect(run_pass(with: answer("no JSON")).data["counts"]).to include("failed_batches" => 2, "summaries" => 0, "summaries_pending" => 2)
 

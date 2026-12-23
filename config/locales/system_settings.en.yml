@@ -204,7 +204,7 @@ en:
           description: "The providers fact-supersede judging tries, in order. ollama (the default) changes nothing; agent_cli, claude and devin go to the host bridge. Inline checks (detect_contradictions) never wait on it."
         llm_chain_consolidation:
           label: "Knowledge consolidation providers"
-          description: "The providers the knowledge consolidation pass (topic labels) tries, in order. ollama (the default) changes nothing; agent_cli, claude and devin go to the host bridge, used only for projects that allow cloud access. A project is labelled only when this chain names a cloud provider and the project allows cloud access, unless Label projects only Ollama may answer is on."
+          description: "The providers the knowledge consolidation pass (topic labels) tries, in order. ollama (the default) changes nothing; agent_cli, claude and devin go to the host bridge, used only for projects that allow cloud access. A project is labelled only when this chain names a cloud provider and the project allows cloud access, unless Let Ollama answer the consolidation pass is on: while that is off, the pass skips ollama in this chain and in the judge's."
         llm_profile_claude_model:
           label: "claude: model"
           description: "The model a claude chain entry tries first (one its lockdown gate passed). Blank: claude is not configured."
@@ -369,8 +369,8 @@ en:
           label: "Knowledge consolidation: projects"
           description: "The Project roots the pass labels, by name, comma-separated (case doesn't matter). Blank: every project the cloud rule allows."
         knowledge_consolidation_local_llm:
-          label: "Label projects only Ollama may answer"
-          description: "Off (the default): a project is labelled only when its prompts can reach a cloud entry (the project allows cloud access and the knowledge consolidation chain names a cloud provider). On: every project is labelled, by Ollama when the cloud isn't allowed. Turn it on only once a local model labels well enough."
+          label: "Let Ollama answer the consolidation pass"
+          description: "Off (the default): the pass uses a cloud model's answers only. A project is labelled only when its prompts can reach a cloud entry (the project allows cloud access and the knowledge consolidation chain names a cloud provider), and a call no cloud model answers waits for a later pass instead of going to Ollama; the links from fixes to issues need a cloud entry in the judge chain. On: every project is labelled, and Ollama answers where a chain names it and the cloud isn't allowed or doesn't answer. Turn it on only once a local model labels well enough. The question that finds aliases goes to a cloud model either way."
         knowledge_consolidation_timeout:
           label: "Knowledge consolidation: seconds per LLM call"
           description: "The most one batch of the pass may take, on Ollama and on the host bridge (30 to 600). A batch of 20 facts took one to six and a half minutes on a cloud model; a call cut off leaves its facts pending."

@@ -3,7 +3,8 @@
 module KnowledgeConsolidation
   # One knowledge consolidation pass (docs/plans/knowledge-consolidation-plan.md item 8): the seed, then one
   # project at a time (the projects setting, under the cloud rule), its fact batches, then its entity batches;
-  # then (R4-2, step 3), over the same projects, so that the labelling spends the calls first, the "fixed by" links
+  # then, over the same projects, so that the labelling spends the calls first: whether a new theme means a label the
+  # vocabulary has (R4-3d, Aliases), one call each; (R4-2, step 3) the "fixed by" links
   # (Resolutions), one judge call per batch of a fix's issues; then (R4-3a, step 4) the summaries of the long lists'
   # labels (Summarizer), one call each; last (R4-1b, step 5, no LLM call) the vocabulary's count, adoptions and folds
   # (TopicLabelCount), unless a stop was requested.
@@ -17,8 +18,11 @@ module KnowledgeConsolidation
   #   report.data["skipped"] # => ["SynthKit: not labelled (cloud off)"]
   class Pass
     PROGRESS_LABEL = "Topic labels"
+    ALIASES_LABEL = "Label aliases"
     LINKS_LABEL = "Fixed-by links"
     SUMMARIES_LABEL = "Topic summaries"
+    # Aliases the digest names; it counts the others.
+    NAMED_ALIASES = 3
 
     # @param calls [Integer] the most LLM calls (CALLS_PER_RUN)
     def initialize(calls: CALLS_PER_RUN)
@@ -29,6 +33,7 @@ module KnowledgeConsolidation
       @projects = []
       @skipped = []
       @labelled = []
+      @aliases = []
       @stopped = nil
     end
 
@@ -44,6 +49,7 @@ module KnowledgeConsolidation
 
             label_project(root)
           end
+          find_aliases
           link_fixes
           summarize
           context.id && ChangeSet.find(context.id).update_columns(summary: summary.truncate(255))
@@ -72,8 +78,33 @@ module KnowledgeConsolidation
       @labelled << [ root, match ]
     end
 
+    # R4-3d, after every project's labelling: one call per project with new words; the others wait for the next pass.
+    def find_aliases
+      @labelled.each_with_index do |(root, match), index|
+        break if @stopped
+
+        # Read again: an earlier project's answer may have settled a word they share.
+        step = Aliases.new(root, match.reload!, actor: Current.actor)
+        words = step.pending
+        next if words.empty?
+
+        unless stop?
+          asked = words.first(Aliases::WORDS_PER_CALL)
+          usable_call?(step.ask(asked)) { |text| step.write!(asked, text) }
+          StepProgress.report(done: index + 1, total: @labelled.size, label: ALIASES_LABEL)
+        end
+        @aliases.concat(step.made)
+        record(root, "aliases" => step.made.size, "words_pending" => words.size - step.answered)
+      end
+      # The summaries' groups read the aliases just made.
+      @labelled.each { |_root, match| match.reload! } if @aliases.any?
+    end
+
     # Step 3 (R4-2). A project with facts still pending waits for a later pass: an older issue may have no kind yet.
+    # Left out when only a local model could judge and its answers aren't wanted (R4-3d).
     def link_fixes
+      return @links_off = @labelled.any? if KnowledgeConsolidation.cloud_only? && !Llm::Router.cloud_chain?(:judge)
+
       pairing = nil
       @labelled.each do |root, match|
         break if @stopped
@@ -103,7 +134,7 @@ module KnowledgeConsolidation
 
     # @return [Array<FactSupersede::Judge::Verdict>] [] when the batch wasn't sent
     def judge(step, fix, batch)
-      return [] if stop? || !Llm::Router.usable?(:judge)
+      return [] if stop? || !Llm::Router.usable?(:judge, cloud_only: KnowledgeConsolidation.cloud_only?)
 
       verdicts = step.judge(fix, batch)
       return [].tap { @counts["refused"] += 1 } if verdicts == :refused
@@ -125,20 +156,24 @@ module KnowledgeConsolidation
         groups.each_with_index do |group, index|
           break if stop?
 
-          written += 1 if write_summary(step, group)
+          written += 1 if usable_call?(step.ask(group)) { |text| step.write!(group, text) }
           StepProgress.report(done: index + 1, total: groups.size, label: SUMMARIES_LABEL)
         end
-        record_summaries(root, written, groups.size) if groups.any?
+        record(root, "summaries" => written, "summaries_pending" => groups.size - written) if groups.any?
       end
     end
 
-    # @return [Boolean] whether the group has a new summary
-    def write_summary(step, group)
-      text = step.ask(group)
-      return false.tap { @counts["refused"] += 1 } if text == :refused
+    # Counts one call of a step that writes its answer whole.
+    #
+    # @param text [String, Symbol] what KnowledgeConsolidation.ask answered
+    # @yieldparam text [String] the answer
+    # @yieldreturn [Boolean] whether it was usable, and written
+    # @return [Boolean]
+    def usable_call?(text)
+      return false.tap { @counts["refused"] += 1 } if REFUSALS.include?(text)
 
       @calls += 1
-      return false.tap { empty_batch! } unless text != :failed && step.write!(group, text)
+      return false.tap { empty_batch! } unless text != :failed && yield(text)
 
       @empty = 0
       true
@@ -158,6 +193,7 @@ module KnowledgeConsolidation
 
     def run_batch(labeller, writer, match, batch)
       text = labeller.ask(batch)
+      return split_batch(labeller, writer, match, batch) if text == ANONYMIZER_REFUSED
       return @counts["refused"] += 1 if text == :refused
 
       @calls += 1
@@ -169,6 +205,20 @@ module KnowledgeConsolidation
       answer.counts.each { |key, value| @counts["answer_#{key}"] += value }
       writer.write!(batch, answer)
       match.reload!
+    end
+
+    # R4-3d: one item whose text the anonymizer refuses must not hold up its batch, and then its project's links. The
+    # batch is halved until that item is alone, and it gets an attempt. A refused prompt sent nothing: only a half that
+    # goes out is a call. A prompt refused without any item too is no item's fault: nothing is recorded. Asked for each
+    # part, since an answer in between may have added a label to the prompts.
+    def split_batch(labeller, writer, match, batch)
+      return @counts["refused"] += 1 if labeller.refused_without_items?(batch)
+
+      if batch.items.one?
+        @counts["refused"] += 1
+        return writer.attempt!(batch)
+      end
+      batch.halves.each { |half| run_batch(labeller, writer, match, half) unless stop? }
     end
 
     # A call no provider answered writes nothing (the LLM is down); an answer with nothing usable is an attempt.
@@ -197,14 +247,12 @@ module KnowledgeConsolidation
     end
 
     def record_links(root, step, fixes)
-      counts = { "links" => 0, "fixes_linked" => 0 }.merge(step.counts.slice("links", "fixes_linked"),
-                                                           "fixes_unchecked" => fixes - step.counts["fixes_checked"])
-      @projects.find { |project| project["id"] == root.id }.merge!(counts)
-      counts.each { |key, value| @counts[key] += value }
+      record(root, { "links" => 0, "fixes_linked" => 0 }.merge(step.counts.slice("links", "fixes_linked"),
+                                                               "fixes_unchecked" => fixes - step.counts["fixes_checked"]))
     end
 
-    def record_summaries(root, written, total)
-      counts = { "summaries" => written, "summaries_pending" => total - written }
+    # A later step's counts, in the project's row and the pass's.
+    def record(root, counts)
       @projects.find { |project| project["id"] == root.id }.merge!(counts)
       counts.each { |key, value| @counts[key] += value }
     end
@@ -231,11 +279,21 @@ module KnowledgeConsolidation
     def digest
       parts = [ summary ]
       parts << "LLM unavailable, #{@counts['pending']} pending" if @stopped == "LLM unavailable"
+      parts << aliases_line if @aliases.any?
+      parts << "#{@counts['words_pending']} new #{'word'.pluralize(@counts['words_pending'])} still to ask about" if @counts["words_pending"].positive?
+      parts << "fixes not linked (the judge chain names no cloud provider)" if @links_off
       parts << "#{@counts['fixes_unchecked']} #{'fix'.pluralize(@counts['fixes_unchecked'])} still to check" if @counts["fixes_unchecked"].positive?
       parts << "#{@counts['summaries_pending']} #{'summary'.pluralize(@counts['summaries_pending'])} still to write" if @counts["summaries_pending"].positive?
       parts << growth_line if @growth && (@growth["adopted"].any? || @growth["folded"].any?)
       parts.concat(@skipped)
       parts.join("; ")
+    end
+
+    # Not in the summary, which is the change set's: its Undo leaves the aliases, and Restore takes one back.
+    def aliases_line
+      named = @aliases.first(NAMED_ALIASES).join(", ")
+      named += " and #{@aliases.size - NAMED_ALIASES} more" if @aliases.size > NAMED_ALIASES
+      "#{@aliases.size} #{'alias'.pluralize(@aliases.size)} found (#{named})"
     end
 
     def growth_line

@@ -225,13 +225,55 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
     it "calls the judge outside any transaction of its own" do
       depth = ActiveRecord::Base.connection.open_transactions
       seen = []
-      allow(Llm::Router).to receive(:client).and_wrap_original do |original, *args|
+      allow(Llm::Router).to receive(:client).and_wrap_original do |original, *args, **options|
         seen << ActiveRecord::Base.connection.open_transactions
-        original.call(*args)
+        original.call(*args, **options)
       end
       run_pass
 
       expect(seen).to eq([ depth ])
+    end
+  end
+
+  # R4-3d, answer 51: the judge's chain ends in Ollama.
+  describe "a local judge" do
+    before do
+      app.update!(cloud_allowed: true)
+      run_pass(calls: 1) # the entities' labels
+      TopicLabel.update_all(decided_by: "knowledge_consolidation:1") # and no new theme to ask about
+    end
+
+    it "isn't asked while local labelling is off, and the fix waits for a cloud answer" do
+      kc_enable!(local_llm: false)
+      stub = kc_bridge!
+
+      report = run_pass
+
+      expect(stub.requests.map { |request| judge?(request.json["prompt"]) }).to eq([ true ])
+      expect([ prompts, links, checked?(fix) ]).to eq([ [], [], false ])
+      expect(report.data["digest"]).to include("1 fix still to check").and exclude("not linked")
+    end
+
+    it "is asked with it on" do
+      kc_bridge!
+      run_pass
+
+      expect([ prompts.size, links.size, checked?(fix) ]).to eq([ 1, 1, true ])
+    end
+
+    it "leaves the step out when it is alone in the chain, and the digest says so, unless local labelling is on" do
+      kc_enable!(local_llm: false)
+      stub = kc_bridge!(judge: "ollama")
+
+      report = run_pass
+
+      expect([ stub.requests, prompts, links, checked?(fix) ]).to eq([ [], [], [], false ])
+      expect(report.data).to include("calls" => 0, "stopped" => nil)
+      expect(report.data["digest"]).to include("fixes not linked (the judge chain names no cloud provider)")
+
+      kc_enable!
+      expect(run_pass.data["digest"]).to exclude("not linked")
+      expect(links.size).to eq(1)
     end
   end
 
@@ -246,6 +288,16 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
       kc_kind!(pending, "rule")
       run_pass
       expect(links.size).to eq(1)
+    end
+
+    it "waits for a fact the anonymizer refuses only until its attempts are used up" do
+      app.update!(cloud_allowed: true)
+      fs_observe!(service, "The log shows ⟦ENT_3f9a⟧ twice.")
+
+      2.times { run_pass(with: answering(cloud: true)) }
+      expect([ prompts, links ]).to eq([ [], [] ])
+      run_pass(with: answering(cloud: true))
+      expect([ prompts.size, links.size ]).to eq([ 1, 1 ])
     end
 
     it "spends the calls after every project's labelling, and none when that used them up" do
@@ -308,7 +360,7 @@ RSpec.describe KnowledgeConsolidation::Resolutions, :with_test_embeddings do
 
     it "makes no call while the judge has no provider, and says what waits" do
       run_pass(calls: 1)
-      allow(Llm::Router).to receive(:usable?).with(:judge).and_return(false)
+      allow(Llm::Router).to receive(:usable?).with(:judge, cloud_only: false).and_return(false)
 
       report = run_pass
       expect(report.data).to include("calls" => 0, "stopped" => nil)

@@ -69,7 +69,47 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
       run_pass(with: kc_provider(cloud: true, &rule))
 
-      expect(scopes).to contain_exactly([ app.id ], [ app.id ], [ kit.id ], [ kit.id ])
+      # Its facts, its entities and its new theme (R4-3d).
+      expect(scopes).to match_array([ [ app.id ], [ kit.id ] ] * 3)
+    end
+  end
+
+  # R4-3d, answer 51: a chain that ends in Ollama, and a cloud call that fails or is refused.
+  describe "a local model's answers" do
+    let(:rule) { ->(_id, _text) { { aspects: [ "implementation" ], themes: [ "factory" ], kind: "how_it_works" } } }
+    let!(:fact) { fs_observe!(billing, "Invoices are numbered per year.") }
+
+    before { app.update!(cloud_allowed: true) }
+
+    it "are never asked for while local labelling is off: the call failed and its facts wait, with no attempt" do
+      kc_enable!(local_llm: false)
+      stub = kc_bridge!
+
+      report = run_pass
+
+      expect(provider.calls).to be_empty
+      expect(stub.requests.size).to eq(2)
+      expect(report.data).to include("calls" => 2, "counts" => include("failed_batches" => 2, "pending" => 2))
+      expect([ ConsolidationFact.count, TopicAssignment.count ]).to eq([ 0, 0 ])
+    end
+
+    it "don't hide a refused cloud call while it is off" do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new) # the budget's counters
+      kc_enable!(local_llm: false)
+      AppSettings.llm_budget_consolidation_calls = 1
+      kc_bridge! { |request| [ 200, { ok: true, text: kc_answer(request.json["prompt"], &rule).to_json, failure_class: nil } ] }
+
+      expect(run_pass.data).to include("calls" => 1, "counts" => include("refused" => 1, "facts" => 1))
+      expect(provider.calls).to be_empty
+      expect(kc_labels(fact)).to eq([ "factory", "implementation" ])
+    end
+
+    it "are stored as before with it on" do
+      kc_bridge!
+
+      expect(run_pass.data).to include("calls" => 2, "counts" => include("facts" => 1, "entities" => 1))
+      expect(provider.calls.size).to eq(2)
+      expect(kc_labels(fact)).to eq([ "factory", "implementation" ])
     end
   end
 
@@ -151,6 +191,78 @@ RSpec.describe KnowledgeConsolidation::Pass do
 
     expect(ConsolidationFact.pluck(:attempts)).to eq([ 1, 1, 1 ])
     expect(ConsolidationEntity.pluck(:attempts)).to eq([ 1 ])
+  end
+
+  # R4-3d: a text that reads like one of the anonymizer's tokens refuses the whole prompt.
+  describe "a batch the anonymizer refuses" do
+    let(:rule) { ->(_id, _text) { { aspects: [ "implementation" ], themes: [ "factory" ], kind: "how_it_works" } } }
+    let(:provider) { kc_provider(cloud: true, &rule) }
+    let(:masked) { "The log shows ⟦ENT_3f9a⟧ twice." }
+
+    before do
+      kc_enable!(local_llm: false)
+      app.update!(cloud_allowed: true)
+    end
+
+    def state(fact) = ConsolidationFact.find_by(memory_observation_id: fact.id)
+
+    it "is halved until the refused fact is alone: the others are labelled, it gets an attempt, and three stamp it" do
+      others = facts!(billing, 4)
+      refused = fs_observe!(billing, masked)
+      others += facts!(billing, 3)
+
+      report = run_pass
+
+      expect(others.map { |fact| kc_labels(fact) }).to all(eq([ "factory", "implementation" ]))
+      expect(state(refused)).to have_attributes(attempts: 1, classified_at: nil)
+      # 8 facts: a half of 4, a quarter of 2 and the fact beside the refused one, then the entities.
+      expect(report.data).to include("calls" => 4, "stopped" => nil, "counts" => include("facts" => 7, "refused" => 1, "pending" => 1))
+      expect(provider.calls.map(&:prompt)).to all(exclude("3f9a"))
+
+      expect(run_pass.data).to include("calls" => 0, "counts" => include("refused" => 1))
+      run_pass
+      expect(state(refused)).to have_attributes(attempts: 3, classified_at: be_present, kind: nil)
+      expect(run_pass.data["counts"]).to include("pending" => 0).and exclude("refused")
+    end
+
+    it "of one fact, or of entities, costs no call and gives the refused one its attempt" do
+      refused = fs_observe!(billing, masked)
+      ledger = fs_member!(app, "SynthLedger").tap { |entity| entity.update!(description: masked) }
+
+      expect(run_pass.data).to include("calls" => 1, "counts" => include("refused" => 2, "entities" => 1))
+      expect(state(refused)).to have_attributes(attempts: 1, classified_at: nil)
+      expect(ConsolidationEntity.find_by!(memory_entity: ledger)).to have_attributes(attempts: 1, classified_at: nil)
+      expect(kc_labels(billing)).to eq([ "implementation" ])
+    end
+
+    it "records nothing when the prompt is refused without any item too" do
+      facts!(billing, 3)
+      TopicLabel.create!(label: "⟦sync⟧ window", label_group: "theme", status: "adopted", source: "learned", own_project_ids: [ app.id ])
+
+      expect(run_pass.data).to include("calls" => 1, "counts" => include("refused" => 1, "entities" => 1, "pending" => 3))
+      expect(ConsolidationFact.count).to eq(0)
+    end
+
+    it "stops between its halves at the call cap, or when a stop is requested" do
+      facts!(billing, 3)
+      fs_observe!(billing, masked)
+
+      expect(run_pass(calls: 1).data).to include("calls" => 1, "stopped" => "call cap")
+      expect(ConsolidationFact.pluck(:attempts)).to eq([ 0, 0 ])
+
+      allow(CooperativeStop).to receive(:requested?) { provider.calls.size > 1 }
+      expect(run_pass.data).to include("calls" => 1, "stopped" => "stop requested")
+      expect(ConsolidationFact.pluck(:attempts)).to eq([ 0, 0, 0 ])
+    end
+
+    it "isn't split when the cloud gate refuses it" do
+      kc_enable!
+      app.update!(cloud_allowed: false)
+      facts!(billing, 3)
+
+      expect(run_pass.data).to include("calls" => 0, "counts" => include("refused" => 2, "pending" => 4))
+      expect(ConsolidationFact.count).to eq(0)
+    end
   end
 
   describe "the change set and its Undo" do

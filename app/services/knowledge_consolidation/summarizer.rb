@@ -66,7 +66,7 @@ module KnowledgeConsolidation
     # One LLM call. Never inside a transaction.
     #
     # @param group [Group]
-    # @return [String, Symbol] the answer's text, :refused or :failed (KnowledgeConsolidation.ask)
+    # @return [String, Symbol] the answer's text, one of REFUSALS or :failed (KnowledgeConsolidation.ask)
     def ask(group) = KnowledgeConsolidation.ask(num_predict: NUM_PREDICT) { prompt(group) }
 
     # @param group [Group]

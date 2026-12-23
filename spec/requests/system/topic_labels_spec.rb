@@ -217,6 +217,24 @@ RSpec.describe "System › Background jobs › Topic vocabulary", type: :request
     expect(reads(fact)).to eq([ "feature toggle" ])
   end
 
+  # R4-3d (KnowledgeConsolidation::Aliases): `decided_by` with no `decided_at` is the pass's mark, not a decision.
+  it "says which aliases the pass found, and nothing on a word it only asked about; Restore takes one back" do
+    mark = { decided_by: "knowledge_consolidation:51", decided_at: nil }
+    TopicLabel.create!(label: "feature switch", label_group: "theme", status: "variant", source: "learned", variant_of: toggle, **mark)
+    toggle.update!(**mark)
+
+    get system_topic_labels_path
+    expect(html.css("[data-testid='topic-label-found']").map { |hint| hint.text.squish }).to eq([ "An alias the consolidation pass found." ])
+    expect(row("feature switch").at_css("[data-testid='topic-label-found']")).to be_present
+    expect(html.text).not_to include("Decided")
+
+    post system_restore_topic_label_path(theme("feature switch"))
+    follow_redirect!
+    expect(theme("feature switch")).to have_attributes(status: "counting", decided_by: start_with("operator:"), decided_at: be_present)
+    expect(html.at_css("[data-testid='topic-label-found']")).to be_nil
+    expect(row("feature switch").text.squish).to include("Decided")
+  end
+
   it "refuses every action on an aspect but an alias" do
     testing = theme("testing")
 

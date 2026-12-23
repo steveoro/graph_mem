@@ -123,7 +123,8 @@ cloud) runs at a time; the others wait their turn. A chain change applies to job
 
 The fourth task, **consolidation** (Dream State R4-1a, off until `knowledge_consolidation_enabled`), labels a
 project only when its prompts can reach a cloud entry: the project's Cloud switch is on and
-`llm_chain_consolidation` names a cloud provider (unless `knowledge_consolidation_local_llm` is on). One batch
+`llm_chain_consolidation` names a cloud provider (unless `knowledge_consolidation_local_llm` is on). While that setting
+is off, a pass also never falls back to Ollama, in this chain or in the judge's (since 1.102.0). One batch
 can take minutes on a cloud model, so its calls wait up to `knowledge_consolidation_timeout` seconds (420 by
 default). The bridge's task list includes `consolidation` from the same release: restart the bridge service
 after upgrading.

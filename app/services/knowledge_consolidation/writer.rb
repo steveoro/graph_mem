@@ -12,7 +12,7 @@ module KnowledgeConsolidation
   #
   #   writer = Writer.new(project_id: root.id, match: match)
   #   writer.write!(batch, answer)  # => { "facts" => 18, "attempted" => 2, "stamped" => 0, "changed" => 0, … }
-  #   writer.attempt!(batch)        # an answer with nothing usable: every item gets an attempt
+  #   writer.attempt!(batch)        # an answer with nothing usable, or an item refused alone: every item gets an attempt
   class Writer
     TARGET = { true => :memory_observation_id, false => :memory_entity_id }.freeze
     # Re-read rows are held until the batch commits, so no edit lands between the check and the write.
@@ -52,7 +52,7 @@ module KnowledgeConsolidation
       @counts
     end
 
-    # @param batch [Labeller::Batch] a batch whose answer had nothing usable
+    # @param batch [Labeller::Batch] a batch whose answer had nothing usable, or the one item the anonymizer refuses
     # @return [Hash{String => Integer}] #counts
     def attempt!(batch)
       ActiveRecord::Base.transaction { current_items(batch).each_value { |item| attempt(batch, item) } }
