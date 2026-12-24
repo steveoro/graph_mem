@@ -30,11 +30,11 @@ export default class extends Controller {
   filter() {
     this.#stopSearch()
     this.entities = []
+    const searching = this.#query().length >= ENTITY_MIN_LENGTH
+    // What the status says about the entity search, whichever list is drawn meanwhile.
+    this.note = searching ? this.textValue.searching : null
     this.#render({ keepActive: false })
-    if (this.#query().length >= ENTITY_MIN_LENGTH) {
-      this.#setStatus(this.textValue.searching)
-      this.timer = setTimeout(() => this.#searchEntities(), ENTITY_DELAY_MS)
-    }
+    if (searching) this.timer = setTimeout(() => this.#searchEntities(), ENTITY_DELAY_MS)
   }
 
   key(event) {
@@ -99,11 +99,11 @@ export default class extends Controller {
     const found = await this.#fetchJson(url, request.signal)
     if (request !== this.request) return // typed on, or closed, since
 
+    this.note = found ? null : this.textValue.failed
     this.entities = (found?.results || []).map(({ name, type, project, path }) => ({
       label: name, detail: [type, project].filter(Boolean).join(" · "), path
     }))
     this.#render({ keepActive: true })
-    if (!found) this.#setStatus(this.textValue.failed)
   }
 
   // @returns {Promise<Object|null>} null when the answer isn't the JSON asked for (signed out, too many searches)
@@ -120,6 +120,7 @@ export default class extends Controller {
     clearTimeout(this.timer)
     this.request?.abort()
     this.request = null
+    this.note = null
   }
 
   #render({ keepActive }) {
@@ -133,7 +134,7 @@ export default class extends Controller {
     this.listTarget.replaceChildren(...groups.filter(([, items]) => items.length > 0).map(([name, items]) => this.#group(name, items)))
     const options = this.#options()
     options.forEach((option, index) => { option.id = `palette-option-${index}` })
-    this.#setStatus(options.length > 0 ? "" : this.textValue.empty)
+    this.statusTarget.textContent = this.note ?? (options.length > 0 ? "" : this.textValue.empty)
     this.#activate(Math.max(options.findIndex((option) => option.getAttribute("href") === before), 0))
   }
 
@@ -164,9 +165,5 @@ export default class extends Controller {
 
   #query() {
     return this.inputTarget.value.trim()
-  }
-
-  #setStatus(text) {
-    this.statusTarget.textContent = text
   }
 }

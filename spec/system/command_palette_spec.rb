@@ -91,6 +91,53 @@ RSpec.describe "Command palette", type: :system do
       expect(page).to have_no_css("[data-testid='palette-option']")
     end
 
+    # Each answer waits until the test lets it through, with the status given.
+    def hold_answers
+      execute_script(<<~JS)
+        const real = window.fetch
+        window.release = {}
+        window.fetch = (url, options) => {
+          const name = ["/saved_searches", "/search.json"].find((path) => String(url).includes(path))
+          if (!name) return real(url, options)
+          return new Promise((resolve) => {
+            window.release[name] = (status) => resolve(status === 200 ? real(url, options) : new Response("", { status }))
+          })
+        }
+      JS
+    end
+
+    def release(path, status: 200)
+      page.document.synchronize { raise Capybara::ElementNotFound, path unless evaluate_script("arguments[0] in window.release", path) }
+      execute_script("window.release[arguments[0]](arguments[1])", path, status)
+    end
+
+    it "keeps saying that it searches when the saved searches arrive during a search" do
+      hold_answers
+      open_palette
+      find("[data-testid='palette-input']").send_keys("synth")
+      expect(page).to have_css("[data-testid='palette-status']", text: "Searching entities…")
+
+      release("/saved_searches")
+      expect(page).to have_css("[data-testid='palette-option']", text: "Synth components")
+      expect(find("[data-testid='palette-status']").text).to eq("Searching entities…")
+
+      release("/search.json")
+      expect(page).to have_css("[data-testid='palette-option']", text: "SynthWidget")
+      expect(page).to have_no_css("[data-testid='palette-status']", text: /./)
+    end
+
+    it "says that the entities couldn't be searched, also once the saved searches arrive" do
+      hold_answers
+      open_palette
+      find("[data-testid='palette-input']").send_keys("synth")
+      release("/search.json", status: 429)
+      expect(page).to have_css("[data-testid='palette-status']", text: "Entities couldn't be searched.")
+
+      release("/saved_searches")
+      expect(page).to have_css("[data-testid='palette-option']", text: "Synth components")
+      expect(find("[data-testid='palette-status']").text).to start_with("Entities couldn't be searched.")
+    end
+
     it "shows an entity's name as text" do
       MemoryEntity.create!(name: "Synth<img src=x onerror=alert(1)>", entity_type: "Component")
       open_palette
