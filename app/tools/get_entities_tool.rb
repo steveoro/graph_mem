@@ -79,6 +79,9 @@ class GetEntitiesTool < ApplicationTool
     raise McpGraphMemErrors::InternalServerError, "An unexpected error occurred."
   end
 
+  # @see ApplicationTool#entity_reads
+  def entity_reads(arguments, _result) = { opened: arguments[:entity_ids] }
+
   private
 
   def temporal_window_for(occurred_after, occurred_before, as_of)

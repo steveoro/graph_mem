@@ -27,8 +27,9 @@ module SqlExport
     # 20261208120100 in R3-2 (relation_verbs and the mappings' description, no graph table), then to
     # 20261209120000 in R3-3b (activity_marks, the idle trigger's stamps, no graph table), then to 20261221120000 in
     # R4-1a (the topic labels' five tables, no graph table). v3 (R4-1c) starts there: it needed no migration. Both
-    # moved to 20261222120000 in R4-3a (topic_summaries, no graph table; summaries never travel).
-    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261222120000", 3 => "20261222120000" }.freeze
+    # moved to 20261222120000 in R4-3a (topic_summaries, no graph table; summaries never travel), then to 20261224120000
+    # in 1.103.0 (entity_reads, no graph table; read counts never travel).
+    MAX_SCHEMA = { 1 => "20261124120000", 2 => "20261224120000", 3 => "20261224120000" }.freeze
     CURRENT_VERSION = MAX_SCHEMA.keys.max
     # From this version on the validator doesn't compare the ceiling a script carries (#after_data?): the
     # import runs this app's template, so moving max_schema doesn't invalidate the scripts made before.

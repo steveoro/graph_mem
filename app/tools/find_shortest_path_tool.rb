@@ -66,4 +66,7 @@ class FindShortestPathTool < ApplicationTool
       raise McpGraphMemErrors::InternalServerError, "An unexpected error occurred."
     end
   end
+
+  # @see ApplicationTool#entity_reads
+  def entity_reads(arguments, _result) = { opened: arguments.values_at(:from_entity_id, :to_entity_id) }
 end

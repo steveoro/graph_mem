@@ -68,6 +68,9 @@ en:
     project_root: "Project"
     aliases: "Aliases:"
     open_review: "Open in Review"
+    opened:
+      one: "Opened by agents: once in %{days} days"
+      other: "Opened by agents: %{count} times in %{days} days"
     observations: "Observations"
     no_observations: "No observations."
     trust: "trust %{trust}"

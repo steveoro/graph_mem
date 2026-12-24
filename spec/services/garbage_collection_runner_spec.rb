@@ -64,6 +64,14 @@ RSpec.describe GarbageCollectionRunner do
         .to have_attributes(status: "completed", counters: include("operation_progresses_pruned" => 1))
     end
 
+    it "prunes the counts of what agents read after 400 days" do
+      [ 401, 1 ].each { |days| EntityRead.create!(memory_entity: project, read_on: days.days.ago.to_date, opened: 1) }
+
+      expect(described_class.call[:entity_reads_pruned]).to eq(1)
+      expect(EntityRead.sole.read_on).to eq(1.day.ago.to_date)
+      expect(OperationProgress.where(operation_type: "garbage_collection").sole.counters).to include("entity_reads_pruned" => 1)
+    end
+
     it "deletes duplicate observations and keeps the lowest id" do
       entity = MemoryEntity.create!(name: "DupEntity", entity_type: "Task")
       first = MemoryObservation.create!(memory_entity: entity, content: "dup note")
