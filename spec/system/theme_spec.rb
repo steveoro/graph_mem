@@ -75,6 +75,49 @@ RSpec.describe "Theme", type: :system do
     expect(csp_console_errors).to be_empty
   end
 
+  # The sign-in page has no switch, so it doesn't follow another tab; Turbo then keeps <html> as it was.
+  it "shows a theme another tab chose while this one was on the sign-in page, once signed in" do
+    sign_in_through_form
+    expect(page).to have_current_path(root_path, wait: 5)
+    wait_for_stimulus
+    find("[data-testid='btn-operator-logout']").click
+    expect(page).to have_css(CspConsoleHelpers::LOGIN_FORM)
+    execute_script("localStorage.setItem('graph_mem.theme', 'dark')")
+
+    fill_in "username", with: OperatorAuthHelpers::TEST_OPERATOR_USERNAME
+    fill_in "password", with: OperatorAuthHelpers::TEST_OPERATOR_PASSWORD
+    click_button "Sign in"
+    expect(page).to have_css("[data-testid='theme-switch']")
+
+    expect_theme(:dark)
+    expect(find("[data-testid='theme-dark']", visible: :all)).to be_checked
+  end
+
+  it "draws the logo for the page's theme, not the system's" do
+    sign_in_through_form
+    expect(page).to have_current_path(root_path, wait: 5)
+    # logo.svg has its own prefers-color-scheme rule, and the browser hands it the page's color-scheme.
+    # On a fixed background, only the logo's own colors can change the picture.
+    execute_script("document.querySelector('.ui-sidebar').style.background = '#888'")
+    box = evaluate_script("document.querySelector('[data-testid=brand-logo]').getBoundingClientRect().toJSON()").slice("x", "y", "width", "height")
+    picture = lambda do
+      execute_script("document.querySelector('.ui-sidebar').scrollTop = 0") # using the switch scrolls to it
+      page.driver.browser.execute_cdp("Page.captureScreenshot", format: "png", clip: { **box.symbolize_keys, scale: 1 })["data"]
+    end
+    light = picture.call
+    expect(picture.call).to eq(light)
+
+    choose_theme("dark")
+    expect_theme(:dark)
+    dark = picture.call
+    expect(dark).not_to eq(light)
+
+    system_theme("dark")
+    choose_theme("light")
+    expect_theme(:light)
+    expect(picture.call).to eq(light)
+  end
+
   it "changes the other open tabs too" do
     sign_in_through_form
     expect(page).to have_current_path(root_path, wait: 5)

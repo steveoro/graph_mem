@@ -16,9 +16,12 @@ export function storedTheme() {
   }
 }
 
-// Shows a theme in this page. @param {string} theme "system", "light" or "dark"
+// Shows a theme in this page; does nothing when the page shows it already.
+// @param {string} theme "system", "light" or "dark"
 export function showTheme(theme) {
-  if (CHOICES.includes(theme)) document.documentElement.dataset.theme = theme
+  const next = CHOICES.includes(theme) ? theme : undefined
+  if (document.documentElement.dataset.theme === next) return
+  if (next) document.documentElement.dataset.theme = next
   else delete document.documentElement.dataset.theme
   window.dispatchEvent(new CustomEvent(CHANGED))
 }
@@ -29,7 +32,7 @@ export function chooseTheme(theme) {
     if (CHOICES.includes(theme)) localStorage.setItem(THEME_KEY, theme)
     else localStorage.removeItem(THEME_KEY)
   } catch {
-    // No storage: the choice lasts until the page is reloaded.
+    // No storage: the choice lasts until the next page.
   }
   showTheme(theme)
 }
