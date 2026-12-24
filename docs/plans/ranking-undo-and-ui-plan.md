@@ -1,6 +1,6 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-23):** agreed (answers 1-4 below). P1 (#266) and P2 (#269) are merged; P3 is in review. It takes the ranking ideas left under
+> **Status (2026-12-23):** agreed (answers 1-4 below). P1 (#266), P2 (#269) and P3 (#270) are merged; P4 is in review. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 
@@ -92,6 +92,9 @@ hold every column of the entity, its facts and its relations, so most of an undo
   answer 1 changes that rule for this one table.
 - **Kept 400 days**, removed by the daily cleanup, so a year can be compared with the one before.
 - **Shown** as "Opened by agents: 12 times in 90 days" in the entity panel, and nowhere else yet.
+- **As built (2026-12-24):** the write takes 0.6 ms for one entity and 1.6 ms for 100 (median; the telemetry row beside it
+  0.9 ms). It never waits for a lock, so a read can't hang on an import or a merge; the entity goes uncounted then. A
+  search counts the page it returned. `rank_observations`, not in the list above, doesn't count (9 calls in 60 days).
 - **What it is for:** about three months after the release, a read-only look decides whether relation weights or an
   unused-entity list are worth a plan. Nothing ranks by these counts before that.
 

@@ -38,6 +38,11 @@ RSpec.describe StructureDumpCleaner do
     expect(described_class.call(dirty)).to eq("#{trigger_line} */;;\n")
   end
 
+  it "puts a terminator the MariaDB client wrote on its own line back on the trigger's" do
+    expect(described_class.call("#{trigger_line} \n*/;;\nDELIMITER ;\n")).to eq("#{trigger_line} */;;\nDELIMITER ;\n")
+    expect(described_class.call("#{trigger_line}\n*/;;\n")).to eq("#{trigger_line} */;;\n")
+  end
+
   it "leaves clean trigger lines untouched" do
     clean = "#{trigger_line} */;;\n"
     expect(described_class.call(clean)).to eq(clean)

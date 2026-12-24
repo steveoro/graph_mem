@@ -149,6 +149,7 @@ class ApplicationTool
       scope: normalized&.[](:scope),
       argument_keys: argument_keys
     )
+    record_entity_reads(normalized, raw_result) if result
     Current.actor = nil
     Current.actor_claim = nil
     Current.tool_name = nil
@@ -243,6 +244,13 @@ class ApplicationTool
     self.class.tool_name
   end
 
+  # The entities this call read, for EntityRead's daily totals (1.103.0): none, unless a read tool overrides it.
+  #
+  # @param _arguments [Hash{Symbol => Object}] the normalized arguments
+  # @param _result [Object] what #call returned
+  # @return [Hash{Symbol => Array<Integer>}] entity ids under `:returned` (listed) or `:opened` (asked for by id)
+  def entity_reads(_arguments, _result) = {}
+
   def description
     if self.class.respond_to?(:description)
       self.class.description
@@ -252,6 +260,13 @@ class ApplicationTool
   end
 
   private
+
+  # Like ToolTelemetry.record, never able to fail a call.
+  def record_entity_reads(arguments, result)
+    EntityRead.record(**entity_reads(arguments, result))
+  rescue StandardError => e
+    logger.warn "[EntityRead] not counted for tool=#{tool_name}: #{e.class}: #{e.message}"
+  end
 
   def elapsed_ms_since(started_at)
     ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at) * 1000).round

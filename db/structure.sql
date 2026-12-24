@@ -158,6 +158,20 @@ CREATE TABLE `consolidation_facts` (
   CONSTRAINT `fk_rails_ebbcfd83b6` FOREIGN KEY (`memory_observation_id`) REFERENCES `memory_observations` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `entity_reads`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `entity_reads` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `memory_entity_id` bigint(20) NOT NULL,
+  `read_on` date NOT NULL,
+  `returned` int(11) NOT NULL DEFAULT 0,
+  `opened` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `index_entity_reads_on_memory_entity_id_and_read_on` (`memory_entity_id`,`read_on`),
+  CONSTRAINT `fk_rails_6586dfff1b` FOREIGN KEY (`memory_entity_id`) REFERENCES `memory_entities` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `entity_type_mappings`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -601,6 +615,7 @@ CREATE TABLE `topic_summaries` (
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
 INSERT INTO `schema_migrations` (version) VALUES
+('20261224120000'),
 ('20261222120000'),
 ('20261221120000'),
 ('20261209120000'),

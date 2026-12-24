@@ -87,6 +87,10 @@ Calls `OperationProgress.prune!`, with `operation_progress_retention_days` (90 d
 
 The runner returns `operation_progresses_pruned`.
 
+### 6. Read count pruning (`prune_entity_reads`, 1.103.0)
+
+Calls `EntityRead.prune!`, which deletes the [daily read counts](operator/telemetry.md#which-entities-agents-read) older than `EntityRead::MAX_AGE_DAYS` (400 days, so a year can be compared with the one before). The runner returns `entity_reads_pruned`.
+
 ## Scheduling and configuration
 
 ### Recurring schedule

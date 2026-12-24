@@ -45,6 +45,11 @@ class EntityPanel
                                  .order(created_at: :desc, id: :desc).limit(RECENT_CHANGES).to_a
   end
 
+  # @return [Integer] how often agents opened the entity by id in the last EntityRead::SHOWN_DAYS days (1.103.0)
+  def opened_count
+    @opened_count ||= EntityRead.opened_count(entity.id)
+  end
+
   # @return [String, nil] the Project root's name for a member
   def project_name
     entity.project&.name

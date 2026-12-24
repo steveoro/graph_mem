@@ -99,8 +99,9 @@ A search error, such as every "Match in" box unchecked, shows in red in the stat
 - **It never changes the active project.** **Show this project** and the project filter only change what the
   view shows. To scope the agent's work to a project, ask the agent to set it.
 - **Its calls count as the agent's calls.** The client sends them over the agent's connection, so they appear in
-  tool telemetry and in that connection's agent activity (`AgentContext`), like any other call. Searches use
-  the embedding provider as the agent's searches do.
+  tool telemetry, in that connection's agent activity (`AgentContext`) and in the entities'
+  [read counts](../operator/telemetry.md#which-entities-agents-read), like any other call. Searches use the
+  embedding provider as the agent's searches do.
 
 ## What the agent sees
 

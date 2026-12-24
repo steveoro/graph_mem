@@ -40,6 +40,19 @@ RSpec.describe "Entity panel", type: :request do
       expect(html.at_css("ui-sidebar, nav.ui-sidebar")).to be_nil # no layout inside a frame request
     end
 
+    it "says how often agents opened the entity, once they have" do
+      get entity_panel_path(widget), headers: frame
+      expect(html.at_css("[data-testid='entity-panel-opened']")).to be_nil
+
+      EntityRead.create!(memory_entity: widget, read_on: 3.days.ago.to_date, returned: 9)
+      get entity_panel_path(widget), headers: frame
+      expect(html.at_css("[data-testid='entity-panel-opened']")).to be_nil
+
+      EntityRead.create!(memory_entity: widget, read_on: Date.current, opened: 12)
+      get entity_panel_path(widget), headers: frame
+      expect(html.at_css("[data-testid='entity-panel-opened']").text.squish).to eq("Opened by agents: 12 times in 90 days")
+    end
+
     it "toggles obsolete observations" do
       get entity_panel_path(widget), headers: frame
       expect(html.at_css("[data-testid='entity-panel-obsolete-toggle']").text).to eq("Show 1 obsolete")

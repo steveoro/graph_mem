@@ -84,4 +84,9 @@ class SearchTool < ApplicationTool
     logger.error "SearchTool unexpected error: #{e.class}: #{e.message}"
     raise McpGraphMemErrors::InternalServerError, "An unexpected error occurred."
   end
+
+  # The page's entities, in whichever mode; the topic lookup lists labels, which have no entity_id.
+  #
+  # @see ApplicationTool#entity_reads
+  def entity_reads(_arguments, result) = { returned: (result[:results] || result[:entities]).pluck(:entity_id) }
 end

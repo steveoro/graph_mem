@@ -16,6 +16,8 @@
       = entity.aliases
   - if entity.description.present?
     %p.entity-panel__description= entity.description
+  - if panel.opened_count.positive?
+    %p.entity-panel__crumb{ data: { testid: "entity-panel-opened" } }= t("entity_panel.opened", count: panel.opened_count, days: EntityRead::SHOWN_DAYS)
   .entity-panel__actions
     = entity_graph_link(entity, name: t("search.results.open_explore"), class: "ui-btn", data: { testid: "entity-panel-explore" })
     - if can_write?

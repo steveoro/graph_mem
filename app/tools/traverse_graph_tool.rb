@@ -82,6 +82,9 @@ class TraverseGraphTool < ApplicationTool
     end
   end
 
+  # @see ApplicationTool#entity_reads
+  def entity_reads(arguments, _result) = { opened: [ arguments[:start_entity_id] ] }
+
   private
 
   def direct_relation_query?(start_entity_id, from_entity_id, to_entity_id)
