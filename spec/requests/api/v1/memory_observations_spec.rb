@@ -461,13 +461,14 @@ RSpec.describe 'API V1 Memory Observations', type: :request do
 
       response(200, 'successful') do
         let!(:high) { memory_entity.memory_observations.create!(content: 'high', confidence: 0.95, source: 'official') }
+        let!(:older) { memory_entity.memory_observations.create!(content: 'older', confidence: 0.5, created_at: 9.days.ago) }
+        let!(:newer) { memory_entity.memory_observations.create!(content: 'newer', confidence: 0.5, created_at: 2.days.ago) }
         let!(:low) { memory_entity.memory_observations.create!(content: 'low', confidence: 0.2, source: 'hearsay') }
 
         run_test! do |response|
           data = JSON.parse(response.body)
           expect(response).to have_http_status(:ok)
-          expect(data['observations'].first['id']).to eq(high.id)
-          expect(data['observations'].last['id']).to eq(low.id)
+          expect(data['observations'].map { |row| row['id'] }).to eq([ high, newer, older, low ].map(&:id))
           expect(data['observations'].first).to have_key('trust_score')
         end
       end

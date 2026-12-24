@@ -196,7 +196,7 @@ RSpec.describe GraphSearch::Page do
   describe "rows" do
     before do
       widget.memory_observations.create!(content: "SynthWidget renders synthetic tiles", perspective: "world")
-      widget.memory_observations.create!(content: "Tiles were cached", perspective: "experience")
+      widget.memory_observations.create!(content: "Tiles were cached", perspective: "experience", created_at: 2.days.ago)
       widget.memory_observations.create!(content: "Old synth tile notes", status: "obsolete", obsoleted_at: Time.current)
       widget.memory_observations.create!(content: "Unrelated text")
       MemoryRelation.create!(from_entity: widget, to_entity: router, relation_type: "depends_on")
@@ -205,7 +205,7 @@ RSpec.describe GraphSearch::Page do
 
     def row_for(result, entity) = result.rows.find { |row| row.id == entity.id }
 
-    it "carries up to two snippets by token overlap, the project name and the relation count" do
+    it "carries up to two snippets by token overlap and then the newest, the project name and the relation count" do
       row = row_for(described_class.call({ "q" => "synth tiles", "mode" => "text" }), widget)
 
       expect(row.snippets.map(&:content)).to eq([ "SynthWidget renders synthetic tiles", "Tiles were cached" ])

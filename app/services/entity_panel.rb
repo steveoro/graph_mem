@@ -50,15 +50,15 @@ class EntityPanel
     entity.project&.name
   end
 
-  # @return [Array<MemoryObservation>] this page, by trust (then confidence, then oldest first)
+  # @return [Array<MemoryObservation>] this page, by trust (then confidence, then newest first)
   def observations
-    @observations ||= observation_scope.includes(:memory_entity, :outdated_by).order(trust_score: :desc, confidence: :desc, id: :asc)
+    @observations ||= observation_scope.includes(:memory_entity, :outdated_by).order(trust_score: :desc, confidence: :desc, created_at: :desc, id: :desc)
                                        .offset((page - 1) * OBSERVATIONS_PER_PAGE).limit(OBSERVATIONS_PER_PAGE + 1).to_a
     @observations.first(OBSERVATIONS_PER_PAGE)
   end
 
   # The page `observation` sits on in this panel's ordering (trust desc, confidence desc with
-  # NULLs last, id asc): one COUNT of the observations ahead of it, compared in SQL so the float
+  # NULLs last, then the newest): one COUNT of the observations ahead of it, compared in SQL so the float
   # columns are never round-tripped through Ruby.
   #
   # @param observation [MemoryObservation] one of this entity's observations, in the panel's scope
@@ -70,7 +70,8 @@ class EntityPanel
       OR (memory_observations.trust_score = target.trust_score AND (
         (target.confidence IS NULL AND memory_observations.confidence IS NOT NULL)
         OR memory_observations.confidence > target.confidence
-        OR (memory_observations.confidence <=> target.confidence AND memory_observations.id < target.id)))
+        OR (memory_observations.confidence <=> target.confidence AND (memory_observations.created_at > target.created_at
+          OR (memory_observations.created_at = target.created_at AND memory_observations.id > target.id)))))
     SQL
     (ahead / OBSERVATIONS_PER_PAGE) + 1
   end

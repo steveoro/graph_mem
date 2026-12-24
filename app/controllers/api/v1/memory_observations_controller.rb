@@ -23,8 +23,7 @@ module Api
         else
           @memory_entity.active_memory_observations
         end
-        observations = observations.sort_by { |obs| -obs.trust_score.to_f }
-        observations = observations.first(params[:limit].to_i) if params[:limit].to_i > 0
+        observations = ObservationRankingService.rank(observations, mode: "trust", limit: params[:limit].presence&.to_i)
 
         render json: {
           entity_id: @memory_entity.id,

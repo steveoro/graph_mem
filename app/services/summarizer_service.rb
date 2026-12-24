@@ -200,7 +200,7 @@ class SummarizerService
         -entry[:entity_relevance],
         -observation.trust_score.to_f,
         -(observation.confidence || 0.0),
-        observation.id
+        *ObservationRecency.order_key(observation)
       ]
     end
 
