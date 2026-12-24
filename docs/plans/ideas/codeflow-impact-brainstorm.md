@@ -6,7 +6,8 @@
 > small follow-up PR should collect for a few months before anyone commits to a slice.
 >
 > Comment on the open questions. A measurement PR, if we want one, stays a separate change.
-> Claude's review of 2026-12-23 is recorded below. It is a position, not a decision.
+> Reviews of 2026-12-23 (Claude) and 2026-12-24 (Devin, then Claude) are recorded below.
+> They are positions, not decisions.
 
 ## Review, 2026-12-23 (Claude)
 
@@ -42,14 +43,67 @@ invoice double-posts" that way.
 
 On measurement, the review would not wait months. Telemetry shows what agents ask of the tools
 they already have. An offline replay of the last 50 to 100 merged PRs can run in days: how many
-changed paths resolve to an entity; how many of those entities hold an active `rule`, `issue`,
-`fix`, or `experience` fact written before the PR; and, on a hand-read sample of 20, how often
-that fact would have helped. The third number is the go / no-go. A proposed bar is at least 5 of
-the 20. Steve has not agreed it. The share of `traverse_graph` calls is already in
+changed paths resolve to an entity; how many of those entities held a `rule`, `issue`, `fix`, or
+`experience` fact at the moment the PR opened; and, on a hand-read sample of 20, how often that
+fact would have helped. The third number is the go / no-go. A proposed bar is at least 5 of the
+20. The 2026-12-24 review tightens both the filter and the control; see that section. Steve has
+not agreed the bar. The share of `traverse_graph` calls is already in
 `tool_invocations` (90 days of `argument_keys` by default) and needs no new PR.
 
 Two corrections to the counters further down are adopted in the text, because they are facts about
 this codebase: novel relation types are free text, and `client_id` is not one agent.
+
+## Review, 2026-12-24 (Devin, then Claude)
+
+Devin commented. Claude answered on the same threads, at Steve's request. Positions, not
+decisions.
+
+**The direction bullet was a leftover.** Slice A still said a useful impact mode is a per-type
+direction table, not `incoming`. That contradicted question 4. The bullet now matches question 4.
+Code dependency is incoming for every type. The per-type table is data dependency only.
+
+**The hand-read bar needs a control.** Devin: register the rubric before reading, split
+feature and fix PRs from docs and dependency PRs, and count irrelevant notes per useful note.
+Claude agrees, with two additions. The control is today's flow, `get_context` plus one `search`
+on the PR title, not notes drawn from random entities. Only notes Slice B shows beyond that
+control count toward 5 of 20. Read the facts as they stood when the PR opened: `created_at`
+before the PR, and `obsoleted_at` null or after it. "Active now, and written before the PR"
+drops a fact that PR retired, which is often the one that mattered. Paths whose entity was
+deleted or merged are counted apart, because those rows are gone.
+
+**A template is not a `Defined at` fact.** Checked here: `RailsCodeMap::Views` stores one View
+entity per folder under `app/views`, named by the folder, and one Layout per file under
+`app/views/layouts`. The folder's fact is `Templates:` plus basenames, capped at 20
+(`MAX_TEMPLATES`). A layout gets `Defined at <path>`. So `app/views/orders/index.html.haml`
+matches neither an entity name nor a `Defined at` fact. The folder fallback belongs in a first
+version. Files sitting directly in `app/views` are skipped by the map.
+
+**Parse the text we already parse.** `GraphifyRescan::PROVENANCE_PATTERN` is
+`/\ADefined at (.+?)(?::L?(\d+))?\z/`, and `SkeletonWriter` reuses it to tell a moved line from
+a new file. Claude would use that pattern for a first version, and add a structured file-to-entity
+table only if the replay shows paths missed because of the text. A complete scan obsoletes the
+`Defined at` fact when the file is gone. Deleted and renamed paths have to match obsolete facts
+too, or the lookup misses the notes on the old file.
+
+**Specs stay out of the miss list.** Devin's path-shape replay (no graph data) found spec files
+were the largest unmatched bucket. Claude counted only subjects the PR did not already touch:
+19 extra subjects in 8 of graph_mem's last 50 merges, and 15 in 4 of goggles_db's 34 merges.
+Those counts are Claude's; they were not re-run here. A first version reports test files as
+their own count and does not call them misses. Projecting `spec/models/order_spec.rb` onto
+`app/models/order.rb` is a later step, and those hits are marked inferred.
+
+**Reference edges, if they are ever built.** Devin: `RailsAstExtractor` does not walk method
+bodies (`DefNode` emits the method and moves on), so this is a new pass. Prism can prove
+`references_constant`, not a runtime call. Store that narrower relation, with provenance, and do
+not name it `calls` or `depends_on`. Use `part_of` as a grouping after the walk, not as a
+traversal edge. Rank before the entity cap (depth, then confidence or type, then role): traversal
+visits edges in relation-id order, so otherwise the oldest edges fill the budget.
+
+**Not adopted.** Devin would record `git rev-parse HEAD`, dirty state, and branch on a worktree
+scan, or null, and return scan status, whether the map completed, the unreadable-file count, and
+the scan operation id. Renames would arrive with `previous_filename`. On stdio, where
+`Mcp-Session-Id` is nil, he would keep a per-boot id in memory so pairing is not HTTP-only.
+Both stay open.
 
 ## Core bet
 
@@ -236,9 +290,10 @@ What it cannot return until the extractor grows edges the map does not store:
 - `OrdersController`, `Billing::ChargeService`, and the views as dependencies of `Order`. The
   default walk already lists them when they share a `part_of` parent, mixed with every other
   sibling. Dropping `part_of` removes the noise and removes them too.
-- "Downstream" as a single direction. `belongs_to` and `has_many` are both stored declarer →
-  target, so the models that depend on `Order` are the incoming `belongs_to` edges and the
-  outgoing `has_many` edges. A useful impact mode is a per-type direction table, not `incoming`.
+- "Downstream" as a single direction. Code dependency is incoming for every type: the declarer
+  is the file that names `Order`, including `Customer has_many :orders`. Data dependency is the
+  per-type table, incoming `belongs_to` plus outgoing `has_many` and `has_one`. Question 4
+  splits the two. A code edit wants the first.
 
 Provenance tags. Finer tags such as `rails_ast`, `routes_rb`, `zeitwerk_path`, and `llm` collide
 with the key the skeleton already owns. `properties.source` is how `SkeletonWriter` recognizes its
@@ -265,9 +320,17 @@ path can exist in two scanned projects. A bare path is ambiguous.
 
 How a path hits an entity today:
 
-- Code entries: the `Defined at <file>:L<line>` fact (`source: "rails_code_map"`), matched on the
-  file prefix. The alias is the Zeitwerk-relative path (`order`), not `app/models/order.rb`.
-- Views, layouts, and `config/routes.rb`: the entity name is the path.
+- Code entries: the `Defined at <file>:L<line>` fact (`source: "rails_code_map"`), matched with
+  `GraphifyRescan::PROVENANCE_PATTERN`, the same pattern `SkeletonWriter` already uses. The alias
+  is the Zeitwerk-relative path (`order`), not `app/models/order.rb`. A deleted or renamed file
+  has to match obsolete facts too: a complete scan obsoletes `Defined at` when the file is gone.
+- Layouts and `config/routes.rb`: the entity name is the path, and a layout also has `Defined at`.
+- A template under `app/views/<folder>/` is not its own entity. `RailsCodeMap::Views` stores the
+  folder, and the `Templates:` fact lists basenames (capped at 20). The first version maps the
+  template onto that folder. Files directly in `app/views` are not entries.
+- A `*_spec.rb` or test file is counted on its own and is not a miss. Projecting it onto the
+  implementation file is a later step, and those hits would be marked inferred. See the
+  2026-12-24 review.
 - A file with no main constant (an initializer, a patch under `lib/`, a second class in a file the
   map skipped) has no entity. Nested constants are not entries; the map keeps the file's main
   constant only (`ZeitwerkPaths`).
@@ -432,13 +495,17 @@ Go / no-go, to agree before the measurement PR so the numbers have a job:
    include kind `rule` on the smaller Slice B, because "never do X in this class" is the note an
    edit needs. Steve has not picked the set.
 6. Depth 3 and `1/depth`: presentation on top of an unweighted BFS, or a real rank that changes
-   which entities are returned under `max_entities`? The current cap is 100 by default.
-7. Slice B against a stale scan: the review says yes, return paths that matched nothing as their
-   own list, with the scan timestamp. Is that timestamp enough, or do agents need the scanned git
-   SHA (we do not store one today)?
+   which entities are returned under `max_entities`? The current cap is 100 by default. The
+   2026-12-24 review adds that traversal visits edges in relation-id order, so a rank has to run
+   before that cap or the oldest edges fill it.
+7. Slice B against a stale scan: return paths that matched nothing as their own list. The
+   2026-12-24 review would also match obsolete `Defined at` facts for deleted and renamed paths.
+   Is the scan timestamp enough, or do agents need `HEAD`, dirty state, and branch (none of
+   which we store today)?
 8. Slice C in graph_mem, or in a linter? The review would drop it (see the review section). If it
    stays, who writes the layer matrix?
-9. What bar does the measurement have to clear? The review proposes an offline replay, and a
-   hand-read bar of at least 5 helpful facts out of 20. That bar is not agreed. The telemetry
-   thresholds further up (share of `traverse_graph`, path-like searches, `part_of` share) are the
-   weaker signal, and they should not be moved after the numbers are in.
+9. What bar does the measurement have to clear? The proposed hand-read bar is at least 5 of 20,
+   and the 2026-12-24 review says only notes beyond `get_context` plus one title `search` count,
+   on facts that were current when the PR opened. That bar is not agreed. The telemetry
+   thresholds further up are the weaker signal, and they should not be moved after the numbers
+   are in.

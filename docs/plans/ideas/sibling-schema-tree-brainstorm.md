@@ -8,7 +8,8 @@
 > An Apache Ossie YAML import is out of this track. So is any probe that connects to a development
 > database. Schema sources are the files a Rails app already commits. An application keeps them in
 > `db/`. An engine often keeps them under `spec/dummy/db/` or `test/dummy/db/`.
-> Claude's review of 2026-12-23 is recorded below. It is a position, not a decision.
+> Reviews of 2026-12-23 (Claude) and 2026-12-24 (Devin, then Claude) are recorded below.
+> They are positions, not decisions.
 
 ## Review, 2026-12-23 (Claude)
 
@@ -27,8 +28,9 @@ The review would build Option C, smaller than this note:
   hold what the file does not say. "44 tables have no model" (Rails and gem tables included) took
   a join of the dump and the models.
 
-Options A and B stay parked. The review would let a size measurement rule out A on its own, and
-would consider B only once a second engine that shares the database is actually scanned.
+Options A and B stay parked. The review would let a size measurement rule out A on its own.
+The 2026-12-24 review withdraws the earlier condition for B: a declared schema owner covers a
+shared database without a Data root.
 
 `DatabaseView` is not a vocabulary entry on day one. All 12 views in that dump already have a
 model, so a `kind: view` fact is enough. Option C needs neither `maps_to` nor `references`.
@@ -53,6 +55,40 @@ Write the noisy checks as one count on the schema summary. Keep a fact per hit f
 cases: optional on `NOT NULL`, and a missing column. The three optional ones are the
 `parent_import_key` associations of `DataImportLap`, `DataImportMeetingRelaySwimmer`, and
 `DataImportRelayLap`. They may be deliberate, so a person still reads them.
+
+## Review, 2026-12-24 (Devin, then Claude)
+
+Devin commented. Claude answered on the same threads, at Steve's request. Positions, not
+decisions. The dump comparison below was rechecked.
+
+**Compare migration versions before any table body.** Strip dump noise (`AUTO_INCREMENT`,
+charset, dump version) before calling two files different. Do not treat a lagged dump as schema
+drift. Checked on the current files: `goggles_db` at `a7b51db` and `goggles_main` on `main` each
+list 502 `schema_migrations` versions, the same set. `goggles_api` on `master` lists 500. The two
+it lacks are `20261027120000` (`add_published_and_name_to_goggle_cups`) and `20261027120100`.
+`goggle_cups` in the API dump has no `published`, `name`, or `published_key`. That is a dump two
+migrations behind, including against the `goggles_db` revision its `Gemfile.lock` pins. If the
+version lists differ, report "this dump is N migrations behind" and skip the body diff. A body
+that differs at equal versions is the drift. None of these three dumps has that.
+
+**The summary belongs to one owning project.** Checked: `goggles_main` `app/models` and
+`goggles_api` `app/models` contain `application_record.rb` and an empty `concerns/` directory.
+The models live in the gem. A per-project "tables without a model" on either host would report
+all 115 tables. The summary is written on the owning project. A host gets one line that points
+at it. Do not infer the owner from `db/migrate`: `goggles_main` has that folder of its own. Make
+the owner a setting on the project. With that setting, the shared-database case does not need a
+Data root.
+
+**Match models the way ActiveRecord does.** Devin: `goggles_db` `app/models` includes POROs
+(`JsonRow`, `TeamStat`, `SwimmerStat`) and abstract classes, and the extractor types the main
+constant by directory before inheritance. STI table names, `table_name_prefix`, associations on
+abstract superclasses, and associations brought in by `include` all apply before a column is
+called unmatched. Those names are Devin's; they were not re-checked here.
+
+**Noisy checks are a delta.** A signature of table, column, association, and check kind lets a
+rescan say first seen, still present, or newly fixed. The summary holds the baseline count.
+Agent-facing facts are the newly introduced and the newly fixed. Otherwise the 105 legacy
+required-on-nullable cases cannot show a regression.
 
 ## Core bet
 
@@ -224,6 +260,11 @@ An engine does not keep that file in `db/`. On `goggles_db` at `a7b51db` the onl
 take a path configured per project. A parser that only opens `db/structure.sql` reports an empty
 schema for that engine.
 
+Two dumps of one database. Compare the `schema_migrations` version lists first. If they differ,
+the fact is "this dump is N migrations behind", and the table bodies are not diffed. `goggle_cups`
+on `goggles_api` is that case (see the 2026-12-24 review), not a drifted table. A body that
+differs at equal versions is the drift.
+
 ## Option B — a sibling `Data` Project
 
 A second `Project` root, for example `SynthApp data`, holding the same `DatabaseSchema` /
@@ -235,11 +276,10 @@ What this buys:
 - The 1,000-entity subtree cap and the Apps context drawing apply per root. A large schema does
   not eat the code project's drawing budget.
 - Member counts, dream-state cost, and `search` with `project_id` split cleanly.
-- A shared database behind several engines is the case `goggles_db` stands in for: one Data
-  project for the database, each engine's `Project` linking `maps_to` the same table entities.
-  Uniqueness is per `project_id`, so one `orders` table entity serves every engine. Two code
-  projects linking to it do not collide. This note does not claim a measured layout of that
-  repository; the prototype below is what would measure it.
+- A shared database behind several engines is the case `goggles_db` stands in for. The
+  2026-12-24 review would not open a Data root for it. The schema summary lives on the project
+  configured as the owner, and each host gets one line that points there. `goggles_main` and
+  `goggles_api` each commit the 115-table dump and almost no models of their own.
 
 What it costs:
 
@@ -260,8 +300,12 @@ No `DatabaseTable` entities. Parse the same files, then:
 
 - Matching a model to a table needs a name the map does not store today: read `self.table_name`
   in the extractor, and otherwise use the Rails default (`Order` → `orders`), including an engine
-  `table_name_prefix`. Follow associations declared on an abstract superclass before calling a
-  column unmatched. Tag anything written with a source the writer can obsolete on rescan.
+  `table_name_prefix` and an STI subclass that uses its parent's table. Follow associations on an
+  abstract superclass, and associations a model picks up through `include`, before calling a
+  column unmatched. A PORO that merely lives in `app/models` is not a table. The summary is
+  written only on the project set as the schema owner. Tag anything written with a source the
+  writer can obsolete on rescan, and key a noisy check by table, column, association, and kind
+  so a rescan can say first seen, still present, or newly fixed.
 - The 2026-12-23 review would not copy column, index, or foreign-key lists onto the model. It
   would put one fact on the model only for a rare mismatch: an optional `belongs_to` on a
   `NOT NULL` column, or a `belongs_to` whose column is absent. Required-on-nullable and a bare
@@ -350,8 +394,9 @@ C (or the table entities in A/B) has something to hold. The script should not be
 4. How high-signal is "missing FK", and how high-signal is "required `belongs_to` on a nullable
    column"? On `goggles_db` both are the common case (144 of 178, and 105 of 117). The review
    would store each as one count on the summary, and store a fact per hit only for optional on
-   `NOT NULL` and for a missing column. A column with no `belongs_to` has to survive the
-   superclass walk first (`AbstractMeeting`). Is that the cut?
+   `NOT NULL` and for a missing column. The 2026-12-24 review would also store the delta
+   (first seen, still present, newly fixed), not only the lifetime count. A column with no
+   `belongs_to` has to survive the superclass walk, and an `include`, first. Is that the cut?
 5. `structure.sql` and `schema.rb` both present and different: is "SQL wins, plus one conflict
    fact" acceptable, or do we refuse to parse until the operator picks a file?
 6. Where does the `"schema"` label go? On the `DatabaseSchema` entity only (descendants inherit
@@ -363,12 +408,11 @@ C (or the table entities in A/B) has something to hold. The script should not be
    reject the second insert.
 8. Should a measurement of `subtree_truncated` and per-project counts be allowed to kill Option A
    on its own? The review says yes. A project already over 1,000 code entities makes A expensive
-   for the Apps drawing even before tables arrive. The same review would not start Option B until
-   a second engine that shares the database is actually scanned. Agree that bar now.
-9. Shared-database engines (`goggles_db`): one Data project for the whole database, with several
-   code projects linking in, or one schema branch per engine and duplicate table entities? Option
-   B is what makes the first of those natural. Option A duplicates the tables into each engine's
-   project and then cannot keep a single FK graph.
+   for the Apps drawing even before tables arrive. Agree that bar now.
+9. Shared-database engines: the 2026-12-24 review would set one project as the schema owner and
+   point hosts at its summary, with no Data root. `goggles_main` having its own `db/migrate`
+   means the owner cannot be inferred. Is a setting on the project enough, or is a Data root
+   still wanted for a database nobody's code owns?
 10. Confirm the non-goals in review: no Apache Ossie YAML import, no connection to a development
     database, no per-column entities. If any of those is actually wanted, this note is the wrong
     design and should be rewritten before a measurement PR.
