@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# A search of the Search page kept under a name (docs/plans/ranking-undo-and-ui-plan.md, item 6): the page's own URL
+# A search of the Search page kept under a name (docs/plans/done/ranking-undo-and-ui-plan.md, item 6): the page's own URL
 # parameters, checked as the page checks them. The operator saves, renames and deletes them; a guest reads the list.
 #
 #   search = SavedSearch.create!(name: "Alpha rules", search: { q: "rule", types: [ "BestPractice" ] })

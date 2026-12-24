@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# How often agents were given an entity, as daily totals (docs/plans/ranking-undo-and-ui-plan.md, item 3; approved with
+# How often agents were given an entity, as daily totals (docs/plans/done/ranking-undo-and-ui-plan.md, item 3; approved with
 # the plan). Not a graph table and never exported: no graph_mem-sql format change (v2's and v3's max_schema move). A row
 # goes with its entity (ON DELETE CASCADE).
 class CreateEntityReads < ActiveRecord::Migration[8.1]

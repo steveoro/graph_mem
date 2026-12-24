@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The newest fact first (1.103.0, docs/plans/ranking-undo-and-ui-plan.md, item 2): the two rules every ranked read
+# The newest fact first (1.103.0, docs/plans/done/ranking-undo-and-ui-plan.md, item 2): the two rules every ranked read
 # of facts shares. Relevance, trust and confidence decide before either.
 #
 # 1. Between two facts that rank the same, the newer comes first (.order_key, the end of a sort key).

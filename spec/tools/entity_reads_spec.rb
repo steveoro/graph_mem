@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# 1.103.0 (docs/plans/ranking-undo-and-ui-plan.md, item 3): what an agent's read adds to EntityRead's daily totals.
+# 1.103.0 (docs/plans/done/ranking-undo-and-ui-plan.md, item 3): what an agent's read adds to EntityRead's daily totals.
 RSpec.describe "Counting what agents read" do
   let!(:project) { MemoryEntity.create!(name: "SynthApp", entity_type: "Project") }
   let!(:service) { fs_member!(project, "SynthService", "Service") }

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.104.0] - 2026-12-24
 
-**Dark mode, saved searches and a command palette** ([plan](docs/plans/ranking-undo-and-ui-plan.md)). The operator pages follow the system's light or dark setting, a search can be kept under a name, and Ctrl+K goes to any page, saved search or entity. This is the last release of that plan. The MCP tools, their schemas and the agent texts are unchanged.
+**Dark mode, saved searches and a command palette** ([plan](docs/plans/done/ranking-undo-and-ui-plan.md)). The operator pages follow the system's light or dark setting, a search can be kept under a name, and Ctrl+K goes to any page, saved search or entity. This is the last release of that plan. The MCP tools, their schemas and the agent texts are unchanged.
 
 **Upgrade.**
 - Rebuild and restart with `bin/up --build`. There is one migration, a new table (`saved_searches`), which the container runs at boot (`db:prepare`).
@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.103.0] - 2026-12-24
 
-**A deleted entity can be undone, the newest fact comes first, and graph_mem counts what agents read** ([plan](docs/plans/ranking-undo-and-ui-plan.md)). Undo now covers the one common change it left out. Wherever facts are ranked, the newer of two that rank the same comes first, and so does the newer of two about the same thing. The entity panel shows how often agents opened an entity; nothing ranks by that. The MCP tools, their schemas and the agent texts are unchanged.
+**A deleted entity can be undone, the newest fact comes first, and graph_mem counts what agents read** ([plan](docs/plans/done/ranking-undo-and-ui-plan.md)). Undo now covers the one common change it left out. Wherever facts are ranked, the newer of two that rank the same comes first, and so does the newer of two about the same thing. The entity panel shows how often agents opened an entity; nothing ranks by that. The MCP tools, their schemas and the agent texts are unchanged.
 
 **Upgrade.**
 - Rebuild and restart with `bin/up --build`. There is one migration, a new table (`entity_reads`), which the container runs at boot (`db:prepare`).
