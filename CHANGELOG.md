@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.103.0] - 2026-12-24
+
+**A deleted entity can be undone, the newest fact comes first, and graph_mem counts what agents read** ([plan](docs/plans/ranking-undo-and-ui-plan.md)). Undo now covers the one common change it left out. Wherever facts are ranked, the newer of two that rank the same comes first, and so does the newer of two about the same thing. The entity panel shows how often agents opened an entity; nothing ranks by that. The MCP tools, their schemas and the agent texts are unchanged.
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. There is one migration, a new table (`entity_reads`), which the container runs at boot (`db:prepare`).
+- Nothing to copy for the agents: in the skill only the version changed.
+- Undo for a deleted entity covers deletes made from this version on.
+- The first daily garbage collection deletes the progress rows that finished more than 90 days ago (failed ones, 180). To keep them, set "Progress rows retention (days)" to 0 before it runs (System › Settings › Telemetry & retention).
+- An SQL export made on this version needs it on the target machine too, so upgrade that one first. Exports made before (v2, v3) still import.
+
 ### Added
 - **Undo for a deleted entity** (`ChangeSetUndo::EntityRestore`, `EntityDeleteSnapshot`), for 30 days, wherever Undo is offered: after a delete from an agent, REST, a review row or the data exchange. The entity comes back with its facts, relations, children, topic labels and "fixed by" links, all with their ids. If its name was taken since, a child was moved, or a relation's other end is gone, nothing changes and the message says why. A project comes back with Cloud off. Deletes from before this release still can't be undone, and neither can one fact deleted for good.
 - **Setting "Progress rows retention (days)"** (`operation_progress_retention_days`, default 90): the daily garbage collection deletes what finished scans, imports, exports and scheduled runs reported, failed ones after twice as long. The last row of each kind and project always stays; 0 keeps them all.
