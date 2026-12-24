@@ -1,7 +1,7 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
 > **Status (2026-12-24):** agreed (answers 1-4 below). P1 (#266), P2 (#269), P3 (#270) and P4 (#271) shipped in
-> 1.103.0; P5 is in review and P6 is next, for 1.104.0. It takes the ranking ideas left under
+> 1.103.0; P5 (#273) is merged and P6 is in review, for 1.104.0. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 
@@ -144,6 +144,16 @@ hold every column of the entity, its facts and its relations, so most of an undo
   opens pages and never changes anything. The "?" help lists it.
 - **Not saved:** the last queries typed.
 
+**As built (2026-12-24):**
+- A search is checked when it is saved, by the code that runs it (`GraphSearch::Page.check`), so the two can't disagree. A
+  project deleted later isn't noticed until the search is opened; the page then names the invalid filter.
+- The palette reads its pages from the sidebar on the page, so a guest is offered only what a guest can open, and there is
+  no second list to keep up to date.
+- Entities come from `GET /search.json`, a second format of the same action, so the guest's search limits cover it. It uses
+  Text mode: no call to the embedding service while someone types.
+- On Home the saved searches are right under the health strip. Renaming and deleting are on the Search page only, as Home
+  changes nothing.
+
 ## Approval items
 
 | Item | What | Where |
@@ -164,7 +174,7 @@ lockdown, the anonymizer or the cloud gate.
 | P2 | Undo for a deleted entity; retention for progress rows (#269) | 1.103.0 |
 | P3 | Newest first (#270) | 1.103.0 |
 | P4 | Recording use (#271) | 1.103.0 |
-| P5 | `graph.css` cleaned, dark mode | 1.104.0 |
+| P5 | `graph.css` cleaned, dark mode (#273) | 1.104.0 |
 | P6 | Saved searches, command palette | 1.104.0 |
 
 P2 comes first because a wrong delete is the only change here that costs data. Each PR starts from a `bundle update`, as

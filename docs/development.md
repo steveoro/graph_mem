@@ -236,7 +236,7 @@ and runs one `rspec` process per part, all at once. It exits 1 when any part fai
 - **Logs:** `tmp/parallel_specs/part_N.log`.
 - **Specs that share files on disk** can now run at the same time. Give each example its own file name
   (`SecureRandom.hex`) or a `Dir.mktmpdir`. A spec that compares what a whole shared folder holds must stay in one
-  part with the others that use the folder: the script keeps the import specs (`tmp/imports`) together (`TOGETHER`).
+  part with the others that use the folder: the script keeps together every file that names `ImportSession` (`tmp/imports`; its `TOGETHER`).
 - **One run at a time:** a second one on the same machine, from any checkout, waits for the first.
 
 ### Membership drift guard

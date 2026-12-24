@@ -38,6 +38,10 @@ en:
           conflict: "conflicts with the operator"
           disabled: "turned off"
           available: "available"
+    searches:
+      title: "Saved searches"
+      empty: "No saved search yet: run a search, then “Save this search”."
+      all: "Open Search"
     counts:
       title: "Graph"
       entities: "Entities"

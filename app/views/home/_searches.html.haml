@@ -1,0 +1,12 @@
+-# The saved searches as links. Saving, renaming and deleting are on the Search page.
+= turbo_frame_tag "home-#{section}" do
+  %section.ui-card.home-card{ "aria-labelledby": "home-searches-title" }
+    %h2#home-searches-title.home-card__title= t("home.searches.title")
+    - if data.empty?
+      %p.home-card__empty= t("home.searches.empty")
+    - else
+      %ul.saved-searches__list
+        - data.each do |item|
+          %li= link_to item.name, search_path(item.params), class: "saved-searches__link", data: { turbo_frame: "_top", testid: "saved-search-link" }
+    .home-card__footer
+      = link_to t("home.searches.all"), search_path, data: { turbo_frame: "_top" }

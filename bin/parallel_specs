@@ -13,8 +13,8 @@
 #   too), reached through DATABASE_URL with config/database.yml's own socket, host and user. graph_mem_test isn't
 #   used, so a plain rspec can run meanwhile.
 # - **Parts:** every *_spec.rb is in exactly one, balanced by the time each file took in this checkout's last
-#   run (tmp/parallel_specs/times.json), by its size when there is none yet. The specs of TOGETHER share a
-#   folder on disk and stay in one part.
+#   run (tmp/parallel_specs/times.json), by its size when there is none yet. The specs that name TOGETHER share
+#   a folder on disk and stay in one part.
 # - **Logs:** tmp/parallel_specs/part_N.log, rspec's whole output, and part_N.json, with each example's time.
 # - **One run at a time** on a machine, whichever checkout starts it: a second one waits.
 #
@@ -42,8 +42,9 @@ class ParallelSpecs
   SLOW = %r{\Aspec/(system|integration|tasks|db)/}
   SLOW_RATE = 0.0013
   RATE = 0.00016
-  # The import specs compare what is in tmp/imports before and after, so no two of them may run at once.
-  TOGETHER = /import/
+  # Import specs compare what is in tmp/imports before and after, so no two files that store an import may run at
+  # once. Each of those names ImportSession, to clean up, whatever the file is called.
+  TOGETHER = "ImportSession"
   # rspec's JSON summary: the counts added up over the parts.
   COUNTS = { "example_count" => "examples", "failure_count" => "failures", "pending_count" => "pending",
              "errors_outside_of_examples_count" => "errors outside of examples" }.freeze
@@ -62,7 +63,7 @@ class ParallelSpecs
   # @return [Array<Array<String>>] the spec files of each part, relative to the root
   def parts
     files = Dir.glob("spec/**/*_spec.rb", base: ROOT).sort
-    together, single = files.partition { |file| file.match?(TOGETHER) }
+    together, single = files.partition { |file| File.read(File.join(ROOT, file)).include?(TOGETHER) }
     groups = ([ together ] + single.map { |file| [ file ] }).reject(&:empty?).sort_by { |group| [ -seconds(group), group.first ] }
     groups.each_with_object(Array.new(@count) { [] }) { |group, parts| parts.min_by { |part| seconds(part) }.concat(group) }
           .map(&:sort).reject(&:empty?)

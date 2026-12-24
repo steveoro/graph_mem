@@ -51,6 +51,14 @@ class GraphSearch
                         :id_query, :id_match, keyword_init: true) do
       def next_page? = rows.size == per_page && page < MAX_PAGE
       def searched? = query.present?
+
+      # The search as the page's URL carries it, blanks and defaults left out, and no page number.
+      # @return [Hash{String => String, Array<String>}] for `search_path`
+      def url_params
+        match = filters[:match] unless filters[:match]&.sort == MATCH_FLAGS.keys.sort
+        { q: query, mode: (mode unless mode == "auto") }
+          .merge(filters, match: match, include_obsolete: ("1" if filters[:include_obsolete])).compact_blank.stringify_keys
+      end
     end
 
     # @param params [Hash, ActionController::Parameters] q, mode, strategy, project_id, types[],
@@ -61,6 +69,14 @@ class GraphSearch
     # @return [Result]
     def self.call(params, per_page: PER_PAGE, id_lookup: false)
       new(params.to_h.with_indifferent_access, per_page, id_lookup: id_lookup).call
+    end
+
+    # Reads and checks the parameters without searching, for a search that is saved (SavedSearch).
+    #
+    # @param params [Hash, ActionController::Parameters] as {.call}; the page number is ignored
+    # @return [Result] with no rows; `error` is the message the page would show, or the one for a blank query
+    def self.check(params)
+      new(params.to_h.with_indifferent_access.except(:page), PER_PAGE).check
     end
 
     # @return [Array<Array(String, Integer)>] Project roots as [name, id], by name
@@ -91,6 +107,12 @@ class GraphSearch
       Result.new(query: @query, mode: @mode, page: @page, per_page: @per_page, rows: rows, filters: @filters,
                  error: error, semantic_available: @semantic_available,
                  id_query: id_query, id_match: id_query && id_row(id_query))
+    end
+
+    # @return [Result] see {.check}
+    def check
+      Result.new(query: @query, mode: @mode, page: 1, per_page: @per_page, rows: [], filters: @filters,
+                 error: validation_error, semantic_available: @semantic_available)
     end
 
     private
@@ -141,6 +163,17 @@ class GraphSearch
       [ [], e.message ]
     end
 
+    # @return [String, nil] what #search would answer as its error; a blank query is one here
+    def validation_error
+      validate_bounds!
+      raise GraphMem::InvalidArgumentsError, "Query term cannot be blank." if @query.blank?
+
+      @mode == "exact" ? exact_filter : GraphSearch.new(**search_arguments).validate!
+      nil
+    rescue GraphMem::InvalidArgumentsError => e
+      e.message
+    end
+
     def validate_bounds!
       raise GraphMem::InvalidArgumentsError, "page must be between 1 and #{MAX_PAGE}." if @page > MAX_PAGE
       return if @query.length <= MAX_QUERY_LENGTH
@@ -156,21 +189,24 @@ class GraphSearch
     end
 
     # @return [Array<Hash>] `{ entity_id:, relevance_score:, matched_fields: }` in rank order
-    def ranked_hits
-      result = GraphSearch.call(
+    def ranked_hits = GraphSearch.call(**search_arguments)[:results]
+
+    def search_arguments
+      {
         query: @query, page: @page, per_page: @per_page,
         project_id: @filters[:project_id], entity_types: @filters[:types].presence, **search_flags,
         perspective: @filters[:perspective], occurred_after: @filters[:occurred_after],
         occurred_before: @filters[:occurred_before], as_of: @filters[:as_of],
         context_scope: nil, ambient_context: false, semantic: @mode != "text", text: @mode != "semantic"
-      )
-      result[:results]
+      }
     end
+
+    # Exact mode reads the project and type filters only.
+    def exact_filter = SearchFilter.build(project_id: @filters[:project_id], entity_types: @filters[:types].presence)
 
     # Name equal to the query, or one whole alias equal to it, within the filter's entities.
     def exact_hits
-      filter = SearchFilter.build(project_id: @filters[:project_id], entity_types: @filters[:types].presence)
-      candidates = filter.entity_scope || MemoryEntity.all
+      candidates = exact_filter.entity_scope || MemoryEntity.all
       named = name_hits(candidates)
       aliased = alias_hits(candidates).reject { |entity| named.any? { |hit| hit.id == entity.id } }
       matches = (named.map { |entity| [ entity, "name" ] } + aliased.map { |entity| [ entity, "aliases" ] })

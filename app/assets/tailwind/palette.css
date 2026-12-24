@@ -1,0 +1,85 @@
+/* The command palette (ui/_palette). Imported by application.css. */
+@layer components {
+  .palette {
+    /* Tailwind's preflight zeroes the margin that centres a modal <dialog>. */
+    margin: 12vh auto auto;
+    width: min(38rem, calc(100vw - 2rem));
+    max-height: 70vh;
+    padding: 0.75rem;
+    border: 1px solid var(--color-ui-border);
+    border-radius: 0.75rem;
+    background: var(--color-ui-surface);
+    color: var(--color-ui-text);
+    box-shadow: 0 8px 24px var(--color-ui-shadow);
+  }
+
+  .palette[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .palette::backdrop {
+    background: var(--color-ui-backdrop);
+  }
+
+  .palette__list {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .palette__heading {
+    padding: 0.5rem 0.625rem 0.25rem;
+    color: var(--color-ui-text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .palette__option {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: var(--radius-ui);
+    color: var(--color-ui-text);
+    text-decoration: none;
+  }
+
+  .palette__option[aria-selected="true"] {
+    background: var(--color-ui-accent-soft);
+    color: var(--color-ui-accent-strong);
+  }
+
+  .palette__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .palette__detail {
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    color: var(--color-ui-text-muted);
+    font-size: 0.8125rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .palette__status {
+    padding: 0 0.625rem;
+    color: var(--color-ui-text-muted);
+    font-size: 0.875rem;
+  }
+
+  .palette__status:empty {
+    display: none;
+  }
+
+  .palette__hint {
+    padding: 0.5rem 0.625rem 0;
+    border-top: 1px solid var(--color-ui-border);
+    color: var(--color-ui-text-muted);
+    font-size: 0.75rem;
+  }
+}

@@ -94,6 +94,7 @@ Rails.application.routes.draw do
   end
 
   get "search", to: "search#results"
+  resources :saved_searches, only: [ :index, :create, :update, :destroy ]
   # UI-3: the read-only entity panel (Search's side frame; operators and guests).
   get "entities/:id/panel", to: "entities#panel", as: :entity_panel
   # UI-4b: Explore (operators and guests).

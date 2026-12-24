@@ -10,9 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Dark mode.** The operator pages follow the system's light or dark setting, and a switch at the bottom of the sidebar (System, Light, Dark) keeps one of them in this browser. Explore's canvas follows too. Each color token holds both values (`light-dark()` in `app/assets/tailwind/application.css`), and a spec holds every text and surface pair to a contrast of 4.5:1. The MCP Apps views keep the host's theme, and Mission Control and the API docs their own. See [the app shell](docs/guides/ui-guide.md#the-app-shell).
 
+- **Saved searches.** **Save this search** on the Search page keeps the query, mode and filters under a name (`SavedSearch`, table `saved_searches`, at most 50), with rename and delete. They are listed there, on Home and in the command palette. A guest can open them and change none.
+- **Command palette** (Ctrl+K, or ⌘K): one field to go to a page of the sidebar, a saved search, or an entity by name, alias or id. It only opens pages. Entities come from the Search page's own endpoint, now also as JSON (`GET /search.json`), with the same limits for a guest.
+
 ### Changed
 - **Explore's nodes have darker fills in the light theme**, so their labels can be read: white on light blue or orange was about 2:1. Projects are still orange, tasks blue and issues red.
 - Placeholders in the fields are darker (3.1:1 before), and progress bars have the app's blue instead of the browser's green.
+- `bundle update`: net-ssh 8.3.1.
 
 ### Removed
 - `app/assets/stylesheets/graph.css`: 58 of its 78 classes were used nowhere. The canvas's menus and tooltip moved to `explore.css`, and their colors are tokens.

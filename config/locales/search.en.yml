@@ -1,4 +1,15 @@
 en:
+  activerecord:
+    errors:
+      models:
+        saved_search:
+          format: "%{message}"
+          attributes:
+            name:
+              length: "a name has 1 to 80 characters."
+              taken: "a saved search has this name already."
+            base:
+              full: "there are %{max} saved searches already, the most there can be. Delete one first."
   search:
     title: "Search"
     subtitle: "Every mode of the agents' search tool. Filters live in the URL, so a search can be shared or bookmarked."
@@ -43,6 +54,24 @@ en:
       as_of: "As of"
       include_obsolete: "Show obsolete observations in snippets"
       clear: "Clear filters"
+    # Saved searches (search/_saved, SavedSearchesController).
+    saved:
+      title: "Saved searches"
+      save: "Save this search"
+      name: "Name of the saved search"
+      submit: "Save"
+      edit: "Rename or delete"
+      rename: "Rename"
+      rename_label: "New name for “%{name}”"
+      delete: "Delete"
+      delete_label: "Delete “%{name}”"
+      delete_confirm: "Delete the saved search “%{name}”?"
+      created: "Search saved as “%{name}”."
+      renamed: "Renamed to “%{name}”."
+      deleted: "“%{name}” deleted."
+      not_saved: "Not saved: %{reason}"
+      not_renamed: "Not renamed: %{reason}"
+      not_found: "That saved search no longer exists."
     results:
       prompt: "Type a query to search the graph."
       empty: "No matching entities."

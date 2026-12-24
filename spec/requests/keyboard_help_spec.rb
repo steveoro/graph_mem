@@ -35,7 +35,7 @@ RSpec.describe "Keyboard help overlay", type: :request do
 
         expect(response).to have_http_status(:ok), path
         expect(titles).to eq(expected), path
-        expect(keys_of("Everywhere")).to eq(%w[? Esc Esc]), path
+        expect(keys_of("Everywhere")).to eq([ "?", "Ctrl+K / ⌘K", "Esc", "Esc" ]), path
       end
     end
 
@@ -59,7 +59,7 @@ RSpec.describe "Keyboard help overlay", type: :request do
     get search_path
 
     expect(titles).to eq(%w[Everywhere Search])
-    expect(keys_of("Everywhere")).to eq(%w[? Esc Esc])
+    expect(keys_of("Everywhere")).to eq([ "?", "Ctrl+K / ⌘K", "Esc", "Esc" ])
   end
 
   it "has no overlay on the login page" do

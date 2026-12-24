@@ -36,6 +36,21 @@ RSpec.describe "Search page", type: :request do
     expect(html.at_css("turbo-frame#entity-panel")).to be_present
   end
 
+  it "answers the command palette with names and links as JSON, the entity an id asks for first" do
+    get search_path(format: :json, mode: "text", match: %w[name aliases]), params: { q: "synth" }
+    expect(response.parsed_body["results"]).to contain_exactly(
+      { "id" => widget.id, "name" => "SynthWidget", "type" => "Component", "project" => "Alpha Service", "path" => explore_path(entity_id: widget.id) },
+      { "id" => router.id, "name" => "Synth Router", "type" => "Service", "project" => nil, "path" => explore_path(entity_id: router.id) }
+    )
+
+    get search_path(format: :json, mode: "text"), params: { q: "##{router.id}" }
+    expect(response.parsed_body["results"].first["name"]).to eq("Synth Router")
+
+    get search_path(format: :json), params: { q: "synth", project_id: 0 }
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body).to eq("error" => "project_id must be the id of a Project entity.")
+  end
+
   it "runs each mode" do
     { "auto" => 2, "text" => 2, "exact" => 0 }.each do |mode, count|
       get search_path, params: { q: "synth", mode: mode }

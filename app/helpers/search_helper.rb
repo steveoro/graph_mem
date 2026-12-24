@@ -28,8 +28,19 @@ module SearchHelper
 
   # @return [String] the search page URL for +filters+ plus +overrides+ (blank values dropped)
   def search_page_path(search, **overrides)
-    filters = search.filters.merge(include_obsolete: (search.filters[:include_obsolete] ? "1" : nil))
-    search_path({ q: search.query, mode: (search.mode unless search.mode == "auto") }.merge(filters, overrides).compact_blank)
+    search_path(search.url_params.merge(overrides.stringify_keys).compact_blank)
+  end
+
+  # Hidden fields that send a search along with another form, as `search[...]` parameters.
+  #
+  # @param search [GraphSearch::Page::Result]
+  # @return [ActiveSupport::SafeBuffer]
+  def search_hidden_fields(search)
+    safe_join(search.url_params.flat_map do |key, value|
+      next hidden_field_tag("search[#{key}]", value, id: nil) unless value.is_a?(Array)
+
+      value.map { |item| hidden_field_tag("search[#{key}][]", item, id: nil) }
+    end)
   end
 
   private

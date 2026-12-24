@@ -71,7 +71,7 @@ RSpec.describe "Keyboard help", type: :system do
       expect(page).to have_css("dd", text: "Keep the first / second side of a contradiction")
     end
     expect(page).to have_no_css("dialog#review-keys-help", visible: :all)
-    expect(page.all("dialog", visible: :all).size).to eq(1)
+    expect(page.all("dialog", visible: :all).map { |dialog| dialog[:id] }).to eq(%w[shortcuts-help palette])
 
     find("body").send_keys(:escape)
     expect(page).to have_no_css("dialog[open]")
