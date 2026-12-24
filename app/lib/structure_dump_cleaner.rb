@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Strips query-log marginalia from db/structure.sql.
+# Strips query-log marginalia and client-version noise from db/structure.sql.
 #
 # MariaDB stores query-log tags inside trigger bodies: development enables
 # config.active_record.query_log_tags_enabled, so triggers created through
@@ -13,12 +13,16 @@ class StructureDumpCleaner
   # replacing with a single space restores the canonical one-line form.
   MARGINALIA = %r{ ?/\*application='[^']*'\*/\s*(?=\*/;;)}.freeze
 
+  # Newer MariaDB clients (seen with 11.8.9) write the terminator on a line of its own. The committed file keeps the
+  # one-line form, which StructureDumpGuard also expects.
+  TERMINATOR_BREAK = %r{\s*\n\*/;;}.freeze
+
   # AUTO_INCREMENT=N is whichever local DB did the dump talking — pure diff
   # noise with no functional effect (schema:load starts tables at 1; prod's
   # db:prepare migrates and never loads the file).
   AUTO_INCREMENT_NOISE = / AUTO_INCREMENT=\d+/.freeze
 
   def self.call(content)
-    content.gsub(MARGINALIA, " ").gsub(AUTO_INCREMENT_NOISE, "")
+    content.gsub(MARGINALIA, " ").gsub(TERMINATOR_BREAK, " */;;").gsub(AUTO_INCREMENT_NOISE, "")
   end
 end
