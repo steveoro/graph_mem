@@ -1,6 +1,7 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-23):** agreed (answers 1-4 below). P1 (#266), P2 (#269) and P3 (#270) are merged; P4 is in review. It takes the ranking ideas left under
+> **Status (2026-12-24):** agreed (answers 1-4 below). P1 (#266), P2 (#269), P3 (#270) and P4 (#271) are merged and ship in
+> 1.103.0; P5 and P6 are next, for 1.104.0. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 
@@ -149,9 +150,9 @@ lockdown, the anonymizer or the cloud gate.
 | PR | Content | Release |
 |---|---|---|
 | P1 | `bundle update`, three small fixes, the `mcp` version in the docs (#266) | with 1.103.0 |
-| P2 | Undo for a deleted entity; retention for progress rows | 1.103.0 |
-| P3 | Newest first | 1.103.0 |
-| P4 | Recording use | 1.103.0 |
+| P2 | Undo for a deleted entity; retention for progress rows (#269) | 1.103.0 |
+| P3 | Newest first (#270) | 1.103.0 |
+| P4 | Recording use (#271) | 1.103.0 |
 | P5 | `graph.css` cleaned, dark mode | 1.104.0 |
 | P6 | Saved searches, command palette | 1.104.0 |
 
