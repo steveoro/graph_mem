@@ -1,5 +1,5 @@
 /* Explore (UI-4b): the toolbar, the canvas (~65%) and the entity panel beside it (~35%).
-   Imported by application.css. The canvas menus and tooltip keep their rules in graph.css. */
+   Imported by application.css. The canvas menus and the tooltip are at the end. */
 @layer components {
   .explore-page {
     display: grid;
@@ -95,7 +95,7 @@
   }
 
   .explore-dialog::backdrop {
-    background: rgb(15 23 42 / 0.45);
+    background: var(--color-ui-backdrop);
   }
 
   .explore-dialog__body {
@@ -218,5 +218,117 @@
 
   .entity-panel__inline-form {
     display: inline-flex;
+  }
+}
+
+/* The canvas's tooltip and menus (graph/tooltip.js, context_menu.js, drag_drop_manager.js): added to
+   <body>, placed in pixels. */
+@layer components {
+  .node-tooltip {
+    position: absolute;
+    z-index: 1000;
+    max-width: 200px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: var(--color-ui-text);
+    color: var(--color-ui-surface);
+    font-size: 12px;
+    pointer-events: none;
+    overflow-wrap: break-word;
+  }
+
+  .contextual-menu,
+  .node-action-menu {
+    position: absolute;
+    z-index: 1001;
+    border: 1px solid var(--color-ui-border);
+    border-radius: var(--radius-ui);
+    background: var(--color-ui-surface);
+    color: var(--color-ui-text);
+    box-shadow: 0 4px 16px var(--color-ui-shadow);
+  }
+
+  .contextual-menu {
+    min-width: 180px;
+    font-size: 12px;
+  }
+
+  .contextual-menu.edge-menu {
+    min-width: 200px;
+  }
+
+  .ctx-divider {
+    margin: 4px 0;
+    border-top: 1px solid var(--color-ui-border);
+  }
+
+  .ctx-header,
+  .ctx-item {
+    padding: 6px 12px;
+  }
+
+  .ctx-header--edge {
+    border-bottom: 1px solid var(--color-ui-border);
+  }
+
+  .ctx-item--clickable {
+    cursor: pointer;
+  }
+
+  .ctx-item--clickable:hover {
+    background: var(--color-ui-surface-muted);
+  }
+
+  .ctx-item--danger {
+    color: var(--color-ui-danger);
+  }
+
+  /* What dropping one node on another offers. */
+  .node-action-menu {
+    z-index: 1002;
+    min-width: 220px;
+    padding: 8px 0;
+    border: 2px solid var(--color-ui-accent);
+    font-size: 13px;
+  }
+
+  .node-action-menu__header {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-ui-border);
+    background: var(--color-ui-surface-muted);
+  }
+
+  .node-action-menu__title {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .node-action-menu__subtitle {
+    color: var(--color-ui-text-muted);
+    font-size: 11px;
+  }
+
+  .node-action-menu__item {
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+
+  .node-action-menu__item:hover {
+    background: var(--color-ui-accent-soft);
+  }
+
+  .node-action-menu__item-name {
+    font-weight: 500;
+  }
+
+  .node-action-menu__item--cancel {
+    margin-top: 4px;
+    border-top: 1px solid var(--color-ui-border);
+    background: var(--color-ui-surface-muted);
+  }
+
+  .node-action-menu__item--cancel .node-action-menu__item-name {
+    font-weight: 400;
   }
 }

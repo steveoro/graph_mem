@@ -56,6 +56,13 @@
           data: { turbo: false }
         %li= ui_nav_link t("system.nav.api_docs"), "/api-docs/index.html", testid: "nav-api-docs", data: { turbo: false }
     .ui-sidebar__footer
+      %fieldset.ui-theme{ data: { controller: "theme", action: "storage@window->theme#sync", testid: "theme-switch" } }
+        %legend.sr-only= t("ui.theme.legend")
+        - %w[system light dark].each do |theme|
+          %label.ui-theme__option
+            = radio_button_tag :theme, theme, theme == "system", id: "theme-#{theme}", class: "ui-theme__radio", autocomplete: "off",
+              data: { theme_target: "option", action: "theme#choose", testid: "theme-#{theme}" }
+            = t("ui.theme.#{theme}")
       %p.ui-sidebar__user= t("ui.nav.signed_in_as", user: session[:user].presence || t("ui.nav.unknown_user"))
       - if guest_signed_in?
         %span.ui-badge{ data: { testid: "nav-guest-badge" } }= t("ui.nav.guest_badge")

@@ -1,7 +1,7 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-24):** agreed (answers 1-4 below). P1 (#266), P2 (#269), P3 (#270) and P4 (#271) are merged and ship in
-> 1.103.0; P5 and P6 are next, for 1.104.0. It takes the ranking ideas left under
+> **Status (2026-12-24):** agreed (answers 1-4 below). P1 (#266), P2 (#269), P3 (#270) and P4 (#271) shipped in
+> 1.103.0; P5 is in review and P6 is next, for 1.104.0. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 
@@ -122,6 +122,17 @@ hold every column of the entity, its facts and its relations, so most of an undo
   no page flashes white.
 - **Explore's canvas** reads the same tokens. The MCP Apps views keep the host's theme, as now.
 - **Checked** with screenshots of every page in both themes, and a contrast of at least 4.5:1 for text on each surface.
+
+**As built:**
+- `graph.css` is gone, not only cleaned: what was left (the canvas's menus and tooltip) moved to `explore.css`. 58 of the
+  78 classes had no use, one more than counted.
+- Each token holds both values, `light-dark(light, dark)`, and `color-scheme` picks one. Following the system needs no
+  script, and native controls and scrollbars follow too. The script in the page's head only sets a chosen theme.
+- Three tokens are new: the text on a filled button (`on-fill`), the shadow and the dialogs' backdrop.
+- **The canvas in the light theme changes too:** its white labels on light blue or orange were about 2:1. Explore takes its
+  fills from the tokens; the MCP Apps view shares the rest of the canvas's styles and keeps its own colors.
+- `spec/assets/theme_tokens_spec.rb` holds each text and surface pair to 4.5:1 in both themes, and allows no raw color
+  outside the tokens.
 
 ## 6. Saved searches and the command palette (P6; answer 4; one migration)
 

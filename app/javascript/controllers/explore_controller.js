@@ -7,7 +7,9 @@ import { GRAPH_STYLES, LAYOUT_OPTIONS } from "graph/cytoscape_config"
 import { Tooltip } from "graph/tooltip"
 import { ContextMenuManager } from "graph/context_menu"
 import { DragDropManager } from "graph/drag_drop_manager"
+import { canvasTheme } from "graph/canvas_theme"
 import { submitTurboForm } from "lib/turbo_form"
+import { onThemeChange } from "lib/theme"
 
 // An ended relation (R2-3) is history: drawn dashed and faded when "Show ended relations" asks for it.
 // Explore's own style; cytoscape_config.js is shared with the MCP Apps view, which has its own.
@@ -80,12 +82,14 @@ export default class extends Controller {
     })
     this.hideMenus = () => this.contextMenu.hide()
     document.addEventListener("click", this.hideMenus)
+    this.stopThemeWatch = onThemeChange(() => this.cy?.style(this.#styles()))
     this.#syncToolbar()
     this.load()
   }
 
   disconnect() {
     document.removeEventListener("click", this.hideMenus)
+    this.stopThemeWatch?.()
     this.tooltip.hide()
     this.contextMenu.hide()
     this.dragDrop?.hideMenu()
@@ -225,13 +229,18 @@ export default class extends Controller {
     this.tooltip.hide()
     this.contextMenu.hide()
     this.cy?.destroy()
-    this.cy = cytoscape({ container: this.canvasTarget, elements: data.elements, style: [...GRAPH_STYLES, ENDED_EDGE_STYLE, ...TOPIC_STYLES], layout: { name: "preset" } })
+    this.cy = cytoscape({ container: this.canvasTarget, elements: data.elements, style: this.#styles(), layout: { name: "preset" } })
     this.#bindEvents()
     this.dragDrop?.initialize(this.cy, this.canvasTarget)
     this.#runLayout(this.cy.elements())
     this.applyFilters()
     this.#applyTopic(data)
     this.#showTruncation(data)
+  }
+
+  // The shared shapes, then the page's colors, then Explore's own marks, which win over both.
+  #styles() {
+    return [...GRAPH_STYLES, ...canvasTheme(), ENDED_EDGE_STYLE, ...TOPIC_STYLES]
   }
 
   // Rings the nodes the server marked with topic_match; with Highlight, dims the others and their edges.
