@@ -60,14 +60,16 @@ RSpec.describe "bin/parallel_specs" do
 
   def listed(out) = out.split(/^part \d+: .*\n/).drop(1).map { |files| files.lines.map(&:strip) }
 
-  it "puts every spec file of this repository in exactly one part, the import specs in the same one" do
+  it "puts every spec file of this repository in exactly one part, those that store an import in the same one" do
     out, status = Bundler.with_unbundled_env { Open3.capture2e("ruby", "#{root}/bin/parallel_specs", "--list", "--parts", "4") }
     parts = listed(out)
 
     expect(status).to be_success
     expect(parts.size).to eq(4)
     expect(parts.flatten).to match_array(Dir.glob("spec/**/*_spec.rb", base: root))
-    expect(parts.count { |files| files.grep(/import/).any? }).to eq(1)
+    storing = parts.flatten.select { |file| File.read(File.join(root, file)).include?("ImportSession") }
+    expect(storing).to include("spec/requests/projects/sql_imports_spec.rb", "spec/requests/projects/exports_spec.rb")
+    expect(parts.count { |files| (files & storing).any? }).to eq(1)
   end
 
   it "runs each part on its own database, adds the counts up, drops the databases and exits 0" do
