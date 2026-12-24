@@ -8,6 +8,12 @@
 %link{rel: "icon", href: "/icon.png", type: "image/png"}
 %link{rel: "icon", href: "/icon.svg", type: "image/svg+xml"}
 %link{rel: "apple-touch-icon", href: "/icon.png"}
+-# The chosen theme (lib/theme.js stores it), set before the first stylesheet so no page paints in the other one.
+= javascript_tag nonce: true do
+  :plain
+    try {
+      const theme = localStorage.getItem("graph_mem.theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch { /* No storage: follow the system. */ }
 = stylesheet_link_tag :app, "data-turbo-track": "reload"
-= stylesheet_link_tag "graph", "data-turbo-track": "reload"
 = javascript_importmap_tags

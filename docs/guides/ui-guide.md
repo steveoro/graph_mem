@@ -64,7 +64,11 @@ The sidebar lists Home, Search and Explore at the top, then three groups (Review
 | System | **Queue** | Mission Control for the Solid Queue jobs (its own layout) |
 | System | **API docs** | Swagger UI for `/api/v1` (its own page) |
 
-The bottom of the sidebar shows who is signed in, and the **Sign out** button.
+The bottom of the sidebar has the **theme** switch, who is signed in, and the **Sign out** button.
+
+**Theme** (1.104.0): **System** follows the light or dark setting of your computer, and **Light** or **Dark** keeps one of them. The choice is kept in this browser (its `localStorage`), not in your account: another browser, or the same one after its site data is cleared, starts with **System** again. Other tabs that are open follow at once, and so does Explore's canvas. The sign-in page has no switch and uses the same theme. Mission Control (**Queue**) and the **API docs** have layouts of their own and don't change.
+
+![Home in the dark theme](../images/ui/home-dark.png)
 
 **Small screens.** Below 1024 px the sidebar becomes a top bar. The ☰ button opens and closes the menu, and Escape closes it.
 
@@ -149,6 +153,7 @@ Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool
 - **Topic** (1.101.0): a topic label in use (aspects and themes, by group) and **Highlight** or **Filter**. Highlight rings every entity that carries the label, solid for its own, dashed when it inherits it from a `part_of` ancestor, dotted when only one of its facts carries it, and fades the rest; Filter keeps only those entities and the ancestors that join them to the view. The status line counts them, and the URL keeps `topic` and `topic_mode`.
 - **Ended relations** (1.97.0) are history: a relation that stopped being true is kept, ended, rather than deleted. The canvas leaves them out; **Show ended relations** reloads the scope with them, drawn dashed and faded (a neighbourhood then also walks through them), and adds `ended=1` to the URL.
 - **At most 2,000 entities** are drawn at a time. A bigger scope says "Showing 2,000 of N entities; pick a project to see the rest." (a neighbourhood says "at least N": it stops counting at the cap).
+- **Colors** (1.104.0): orange nodes are projects, blue ones tasks, red ones issues, and grey ones everything else, in both [themes](#the-app-shell).
 - **Click** a node to open its panel; **double-click** to open its neighbourhood; **hover** for a tooltip.
 - **Show in graph** (1.100.2): wherever the app names a fact or an entity (Review & Fix, Find & supersede, Search, the entity panel, the audit log, the Relation vocabulary, Graph stats, an import report), a small graph icon, or the entity's name, opens Explore centred on the entity and its neighbours. A fact's link (`/explore?observation_id=41`) also opens the entity's panel at that fact, on its page, marked and scrolled into view (an obsolete or superseded fact shows the obsolete ones too); after loading, the URL keeps the entity only. An entity or fact that is gone shows as plain text, never as a link.
 - **Right-click** a node for **Show in panel**, **Open neighbourhood** and **Toggle relations**. The operator also gets **Edit in panel**, **Merge into…** and **Propose deletion** (not for a project root). **Right-click** an edge for its endpoints and type; the operator also gets **Remove relation**.

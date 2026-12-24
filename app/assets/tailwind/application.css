@@ -6,28 +6,50 @@
 @import "./system.css";
 
 /*
- * Design tokens and shell components (UI-1). Every class here starts with `ui-` so nothing
- * collides with the older dashboard.css / graph.css rules. Dark mode and the palette are UI-8.
+ * Design tokens and shell components (UI-1). Every class here starts with `ui-`.
+ *
+ * Each color holds its light and its dark value; the page's `color-scheme` picks one, and native
+ * controls and scrollbars follow it too. It is the system's until the sidebar's switch sets
+ * `data-theme` on <html> (lib/theme.js). A rule reads a token, never a raw color, and
+ * spec/assets/theme_tokens_spec.rb holds each text and surface pair to a contrast of 4.5:1.
  */
 @theme {
-  --color-ui-bg: #f6f7f9;
-  --color-ui-surface: #ffffff;
-  --color-ui-surface-muted: #f1f3f6;
-  --color-ui-border: #dfe3e8;
-  --color-ui-text: #1f2933;
-  --color-ui-text-muted: #5f6b7a;
-  --color-ui-accent: #2563eb;
-  --color-ui-accent-strong: #1d4ed8;
-  --color-ui-accent-soft: #e8efff;
-  --color-ui-ok: #15803d;
-  --color-ui-ok-soft: #e7f6ec;
-  --color-ui-warn: #b45309;
-  --color-ui-warn-soft: #fdf3e2;
-  --color-ui-danger: #b91c1c;
-  --color-ui-danger-soft: #fdecec;
-  --color-ui-focus: #2563eb;
+  --color-ui-bg: light-dark(#f6f7f9, #10151c);
+  --color-ui-surface: light-dark(#ffffff, #18202a);
+  --color-ui-surface-muted: light-dark(#f1f3f6, #232d39);
+  --color-ui-border: light-dark(#dfe3e8, #3a4756);
+  --color-ui-text: light-dark(#1f2933, #e4e9ef);
+  --color-ui-text-muted: light-dark(#5f6b7a, #a4b0be);
+  --color-ui-accent: light-dark(#2563eb, #7fb0ff);
+  --color-ui-accent-strong: light-dark(#1d4ed8, #a9caff);
+  --color-ui-accent-soft: light-dark(#e8efff, #1d3050);
+  --color-ui-ok: light-dark(#147a3a, #62d08c);
+  --color-ui-ok-soft: light-dark(#e7f6ec, #15331f);
+  --color-ui-warn: light-dark(#b45309, #f2b65c);
+  --color-ui-warn-soft: light-dark(#fdf3e2, #3b2b10);
+  --color-ui-danger: light-dark(#b91c1c, #ff9a94);
+  --color-ui-danger-soft: light-dark(#fdecec, #471f20);
+  --color-ui-focus: light-dark(#2563eb, #7fb0ff);
+  /* Text on a filled button, and on a node of Explore's canvas. */
+  --color-ui-on-fill: light-dark(#ffffff, #0d1219);
+  --color-ui-shadow: light-dark(#0f172a24, #00000080);
+  --color-ui-backdrop: light-dark(#0f172a73, #000000a6);
   --radius-ui: 0.5rem;
   --spacing-ui-sidebar: 15rem;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
 }
 
 @layer components {
@@ -46,7 +68,7 @@
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-ui);
     background: var(--color-ui-accent);
-    color: #fff;
+    color: var(--color-ui-on-fill);
   }
 
   .ui-skip-link:focus {
@@ -210,6 +232,50 @@
     width: 100%;
   }
 
+  /* The theme switch: three radio buttons drawn as one segmented control. */
+  .ui-theme {
+    display: flex;
+    margin: 0;
+    padding: 0.125rem;
+    border: 1px solid var(--color-ui-border);
+    border-radius: var(--radius-ui);
+    background: var(--color-ui-surface-muted);
+  }
+
+  .ui-theme__option {
+    position: relative;
+    flex: 1 1 0;
+    padding: 0.25rem 0.375rem;
+    border-radius: calc(var(--radius-ui) - 0.125rem);
+    color: var(--color-ui-text-muted);
+    font-size: 0.8125rem;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .ui-theme__option:hover {
+    color: var(--color-ui-text);
+  }
+
+  .ui-theme__option:has(:checked) {
+    background: var(--color-ui-surface);
+    color: var(--color-ui-text);
+    font-weight: 600;
+    box-shadow: 0 1px 2px var(--color-ui-shadow);
+  }
+
+  .ui-theme__option:has(:focus-visible) {
+    outline: 2px solid var(--color-ui-focus);
+    outline-offset: 1px;
+  }
+
+  .ui-theme__radio {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
   @media (min-width: 1024px) {
     .ui-shell:not(.ui-shell--bare) {
       flex-direction: row;
@@ -272,7 +338,7 @@
     border-left-width: 4px;
     border-radius: var(--radius-ui);
     background: var(--color-ui-surface);
-    box-shadow: 0 8px 24px rgb(15 23 42 / 0.12);
+    box-shadow: 0 8px 24px var(--color-ui-shadow);
     font-size: 0.875rem;
   }
 
@@ -386,7 +452,7 @@
   .ui-btn-primary {
     border-color: var(--color-ui-accent);
     background: var(--color-ui-accent);
-    color: #fff;
+    color: var(--color-ui-on-fill);
   }
 
   .ui-btn-primary:hover {
@@ -396,7 +462,7 @@
   .ui-btn-danger {
     border-color: var(--color-ui-danger);
     background: var(--color-ui-danger);
-    color: #fff;
+    color: var(--color-ui-on-fill);
   }
 
   .ui-input {
@@ -406,6 +472,28 @@
     border-radius: var(--radius-ui);
     background: var(--color-ui-surface);
     color: var(--color-ui-text);
+  }
+
+  .ui-input::placeholder {
+    color: var(--color-ui-text-muted);
+  }
+
+  /* Tailwind's border reset turns off the native progress bar, and with it accent-color: without
+     these it is the browser's fixed green on grey. */
+  progress,
+  progress::-webkit-progress-bar {
+    border-radius: 999px;
+    background: var(--color-ui-border);
+  }
+
+  progress::-webkit-progress-value {
+    border-radius: 999px;
+    background: var(--color-ui-accent);
+  }
+
+  progress::-moz-progress-bar {
+    border-radius: 999px;
+    background: var(--color-ui-accent);
   }
 
   .ui-badge {
@@ -465,7 +553,7 @@
     height: 1rem;
     border-radius: 999px;
     background: var(--color-ui-surface);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    box-shadow: 0 1px 2px var(--color-ui-shadow);
     transition: transform 0.15s;
   }
 
@@ -681,7 +769,7 @@
   }
 
   .shortcuts-dialog::backdrop {
-    background: rgb(15 23 42 / 0.45);
+    background: var(--color-ui-backdrop);
   }
 
   .shortcuts-dialog__title {

@@ -17,6 +17,12 @@ en:
         review: "Review & Fix"
         projects: "Projects & Data"
         system: "System"
+    # The theme switch at the bottom of the sidebar (ui/_sidebar).
+    theme:
+      legend: "Theme"
+      system: "System"
+      light: "Light"
+      dark: "Dark"
     # The "?" keyboard help (layouts/application, ui/_shortcuts). Only keys that exist are listed;
     # a page's section is declared by its view (UiHelper#ui_shortcuts_for).
     shortcuts:
