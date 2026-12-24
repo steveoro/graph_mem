@@ -66,7 +66,7 @@ The sidebar lists Home, Search and Explore at the top, then three groups (Review
 
 The bottom of the sidebar has the **theme** switch, who is signed in, and the **Sign out** button.
 
-**Theme** (1.104.0): **System** follows the light or dark setting of your computer, and **Light** or **Dark** keeps one of them. The choice is kept in this browser (its `localStorage`), not in your account: another browser, or the same one after its site data is cleared, starts with **System** again. Other tabs that are open follow at once, and so does Explore's canvas. The sign-in page has no switch and uses the same theme. Mission Control (**Queue**) and the **API docs** have layouts of their own and don't change.
+**Theme** (1.104.0; needs Chrome or Edge 123, Firefox 120, Safari 17.5 or newer): **System** follows the light or dark setting of your computer, and **Light** or **Dark** keeps one of them. The choice is kept in this browser (its `localStorage`), not in your account: another browser, or the same one after its site data is cleared, starts with **System** again. Other tabs that are open follow at once, and so does Explore's canvas. The sign-in page has no switch and uses the same theme. Mission Control (**Queue**) and the **API docs** have layouts of their own and don't change.
 
 ![Home in the dark theme](../images/ui/home-dark.png)
 

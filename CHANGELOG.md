@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.104.0] - 2026-12-24
+
+**Dark mode, saved searches and a command palette** ([plan](docs/plans/ranking-undo-and-ui-plan.md)). The operator pages follow the system's light or dark setting, a search can be kept under a name, and Ctrl+K goes to any page, saved search or entity. This is the last release of that plan. The MCP tools, their schemas and the agent texts are unchanged.
+
+**Upgrade.**
+- Rebuild and restart with `bin/up --build`. There is one migration, a new table (`saved_searches`), which the container runs at boot (`db:prepare`).
+- Nothing to copy for the agents: in the skill only the version changed.
+- On a computer set to dark, the pages are dark from now on. To keep them light, choose **Light** at the bottom of the sidebar, once per browser.
+- The pages need a browser that knows the CSS function `light-dark()`: Chrome or Edge 123, Firefox 120, Safari 17.5 (spring 2024) or newer.
+- An SQL export made on this version needs it on the target machine too, so upgrade that one first. Exports made before (v2, v3) still import.
+
 ### Added
 - **Dark mode.** The operator pages follow the system's light or dark setting, and a switch at the bottom of the sidebar (System, Light, Dark) keeps one of them in this browser. Explore's canvas follows too. Each color token holds both values (`light-dark()` in `app/assets/tailwind/application.css`), and a spec holds every text and surface pair to a contrast of 4.5:1. The MCP Apps views keep the host's theme, and Mission Control and the API docs their own. See [the app shell](docs/guides/ui-guide.md#the-app-shell).
-
 - **Saved searches.** **Save this search** on the Search page keeps the query, mode and filters under a name (`SavedSearch`, table `saved_searches`, at most 50), with rename and delete. They are listed there, on Home and in the command palette. A guest can open them and change none.
 - **Command palette** (Ctrl+K, or ⌘K): one field to go to a page of the sidebar, a saved search, or an entity by name, alias or id. It only opens pages. Entities come from the Search page's own endpoint, now also as JSON (`GET /search.json`), with the same limits for a guest.
 
