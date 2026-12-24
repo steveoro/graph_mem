@@ -55,4 +55,8 @@ Rails.application.configure do
 
   # Raise error when a before_action's only/except options reference missing actions.
   config.action_controller.raise_on_missing_callback_actions = true
+
+  # Since 8.1.1 rspec-rails honours this (on by default) and runs every example inside the executor, with the query
+  # cache on: a spec would no longer see what another process wrote, nor count a repeated query.
+  config.active_support.executor_around_test_case = false
 end
