@@ -1,7 +1,7 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-24):** agreed (answers 1-4 below). P1 (#266), P2 (#269), P3 (#270) and P4 (#271) shipped in
-> 1.103.0; P5 (#273) is merged and P6 is in review, for 1.104.0. It takes the ranking ideas left under
+> **Status (2026-12-24):** done but for the production check. P1 (#266), P2 (#269), P3 (#270) and P4 (#271) shipped in
+> 1.103.0; P5 (#273) and P6 (#274) ship in 1.104.0. It takes the ranking ideas left under
 > "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
 > [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
 
@@ -175,7 +175,7 @@ lockdown, the anonymizer or the cloud gate.
 | P3 | Newest first (#270) | 1.103.0 |
 | P4 | Recording use (#271) | 1.103.0 |
 | P5 | `graph.css` cleaned, dark mode (#273) | 1.104.0 |
-| P6 | Saved searches, command palette | 1.104.0 |
+| P6 | Saved searches, command palette (#274) | 1.104.0 |
 
 P2 comes first because a wrong delete is the only change here that costs data. Each PR starts from a `bundle update`, as
 the ideas file asks.
