@@ -1,13 +1,14 @@
 # Plan: newest first, undoable entity deletes, and the last UI items
 
-> **Status (2026-12-24):** done but for the production check. P1 (#266), P2 (#269), P3 (#270) and P4 (#271) shipped in
-> 1.103.0; P5 (#273) and P6 (#274) ship in 1.104.0. It takes the ranking ideas left under
-> "R4" in [`dream-state-semantics-plan.md`](dream-state-semantics-plan.md) and the UI and retention items of
-> [`ideas/further_development_ideas.md`](ideas/further_development_ideas.md).
+> **Status (2026-12-24):** done. P1 (#266), P2 (#269), P3 (#270) and P4 (#271) shipped in 1.103.0, P5 (#273) and P6
+> (#274) in 1.104.0; both releases were checked in production the same day. One look is left, about the end of March
+> 2027: what the read counts of item 3 say about relation weights and an unused-entity list. It took the ranking ideas
+> left under "R4" in [`dream-state-semantics-plan.md`](../dream-state-semantics-plan.md) and the UI and retention items
+> of [`ideas/further_development_ideas.md`](../ideas/further_development_ideas.md).
 
 ## Context
 
-Knowledge consolidation is finished ([plan](done/knowledge-consolidation-plan.md)). Three things were left over: ranking
+Knowledge consolidation is finished ([plan](knowledge-consolidation-plan.md)). Three things were left over: ranking
 that knows age and use, a handful of UI items never scheduled, and one gap found on 2026-12-23: deleting an entity is the
 one common change that Undo doesn't cover.
 

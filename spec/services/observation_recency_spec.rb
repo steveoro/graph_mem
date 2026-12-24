@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# 1.103.0: the newest fact first (docs/plans/ranking-undo-and-ui-plan.md, item 2).
+# 1.103.0: the newest fact first (docs/plans/done/ranking-undo-and-ui-plan.md, item 2).
 RSpec.describe ObservationRecency do
   let!(:service) { MemoryEntity.create!(name: "SynthService", entity_type: "Service") }
 

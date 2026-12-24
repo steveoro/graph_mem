@@ -26,7 +26,7 @@ RSpec.describe OperationProgress, type: :model do
     end
   end
 
-  # 1.103.0 (docs/plans/ranking-undo-and-ui-plan.md, item 4)
+  # 1.103.0 (docs/plans/done/ranking-undo-and-ui-plan.md, item 4)
   describe ".prune!" do
     def row(status, age, type: "export", **details)
       described_class.create!(operation_id: SecureRandom.uuid, operation_type: type, status: status, details: details, created_at: age.ago)

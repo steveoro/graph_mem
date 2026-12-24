@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# How often agents were given an entity, as daily totals (1.103.0, docs/plans/ranking-undo-and-ui-plan.md, item 3): one
+# How often agents were given an entity, as daily totals (1.103.0, docs/plans/done/ranking-undo-and-ui-plan.md, item 3): one
 # row per entity and day, with no client, query or text. `returned` counts the `search` calls that listed it, `opened`
 # those that asked for it by id: `get_entities`, `traverse_graph`'s start, `find_shortest_path`'s ends. Written after an
 # MCP tool has its answer (ApplicationTool#entity_reads); the operator's pages and the REST API don't count. Nothing

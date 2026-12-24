@@ -10,8 +10,8 @@
 > [`knowledge-consolidation-plan.md`](done/knowledge-consolidation-plan.md) (2026-12-16, rewritten on 2026-12-17 around
 > topic labels; shipped as 1.101.0, 1.101.1 and 1.102.0): topic labels on facts and entities, inherited down
 > `part_of`, summaries per topic, retrieval by topic and a label lookup, labels on what agents write, labels in
-> exports and pairing by a shared theme. The ranking ideas under "R4" below stay in this plan and
-> come after it. Each PR below gets its own kickoff.
+> exports and pairing by a shared theme. Of the ranking ideas under "R4" below, the newest fact first shipped as 1.103.0
+> ([plan](done/ranking-undo-and-ui-plan.md)); weights and GC candidates wait for its read counts. Each PR below gets its own kickoff.
 >
 > **Versions (2026-11-27):** 1.95.0 went to the first-run setup (#206, #207, its own plan), released
 > while R1b was in review, so R1b and R1c moved to **1.96.0** and R2 to **1.97.0**.
@@ -573,8 +573,9 @@ current rules sit near 25%).
 > candidates) stay here. **2026-12-23:** that plan has shipped (1.101.0 to 1.102.0), so these ideas are what is left
 > of R4.
 >
-> **Their plan** (2026-12-23) is [`ranking-undo-and-ui-plan.md`](ranking-undo-and-ui-plan.md): the newest fact first,
-> and a record of what agents open. Weights and GC candidates wait for that record.
+> **Their plan** (2026-12-23) is [`ranking-undo-and-ui-plan.md`](done/ranking-undo-and-ui-plan.md): the newest fact first,
+> and a record of what agents open, both shipped as 1.103.0. Weights and GC candidates wait for that record: a look at it
+> is due about the end of March 2027.
 
 - Maintain `weight` and `confidence` on relations: set on creation by source (operator, agent,
   policy, discovery), decayed when nothing uses the edge, and raised when sessions did. "Used" is

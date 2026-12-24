@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# 1.103.0: a deleted entity comes back with Undo (docs/plans/ranking-undo-and-ui-plan.md, item 1).
+# 1.103.0: a deleted entity comes back with Undo (docs/plans/done/ranking-undo-and-ui-plan.md, item 1).
 RSpec.describe ChangeSetUndo::EntityRestore do
   let!(:project) { MemoryEntity.create!(name: "Synth Project", entity_type: "Project") }
   let!(:app) { entity("SynthApp", parent: project) }
