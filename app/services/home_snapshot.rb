@@ -8,7 +8,7 @@
 #   HomeSnapshot.section(:health)   # => [{ key: :database, status: :ok, ... }, ...]
 #   HomeSnapshot.section(:digest)   # => { groups: [...], attention_count: 3, ... }
 class HomeSnapshot
-  SECTIONS = %i[health counts digest jobs activity clients].freeze
+  SECTIONS = %i[health searches counts digest jobs activity clients].freeze
   DIGEST_SIZE = 5
   JOBS_SIZE = 5
   ACTIVITY_SIZE = 15
@@ -70,6 +70,9 @@ class HomeSnapshot
   def activity
     ChangeSet.order(created_at: :desc, id: :desc).limit(ACTIVITY_SIZE).to_a
   end
+
+  # @return [Array<SavedSearch>] the operator's saved searches, by name
+  def searches = SavedSearch.listed.to_a
 
   # @return [Hash] AgentContextsSnapshot's summary and its most recent clients
   def clients

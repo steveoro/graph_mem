@@ -7,6 +7,7 @@
 
 .search-page{ data: { controller: "search", action: "keydown@window->search#focus", testid: "search-page" } }
   = render "search/filters", search: @search
+  = render "search/saved", search: @search
 
   .search-layout
     %section.search-results{ "aria-label": t("search.title"), data: { testid: "search-results" } }

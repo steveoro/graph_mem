@@ -20,8 +20,8 @@
     flex: 1 1 auto;
   }
 
-  /* One column on small screens; from 1100 px: health across, then the activity list down the
-     right-hand column beside the counts, the digest, jobs and clients. */
+  /* One column on small screens; from 1100 px: health and the saved searches across, then the
+     activity list down the right-hand column beside the counts, the digest, jobs and clients. */
   .home-grid {
     display: grid;
     gap: 1rem;
@@ -32,6 +32,7 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-template-areas:
         "health health health"
+        "searches searches searches"
         "counts counts activity"
         "digest jobs activity"
         "digest clients activity";
@@ -41,6 +42,7 @@
     .home-widget--health { grid-area: health; }
     .home-widget--counts { grid-area: counts; }
     .home-widget--clients { grid-area: clients; }
+    .home-widget--searches { grid-area: searches; }
     .home-widget--digest { grid-area: digest; }
     .home-widget--jobs { grid-area: jobs; }
     .home-widget--activity { grid-area: activity; }

@@ -1,0 +1,15 @@
+-# The command palette (Ctrl+K, Cmd+K): palette_controller.js fills the list with the sidebar's pages, the saved
+-# searches and, from two characters on, entities by name. It only opens pages. Route helpers go through main_app,
+-# as in the sidebar: the layout also renders inside Mission Control.
+%dialog#palette.palette{ "aria-label": t("ui.palette.title"),
+  data: { controller: "palette", action: "keydown@window->palette#toggle close->palette#closed", testid: "palette",
+    palette_search_url_value: main_app.search_path(format: :json, mode: "text", match: %w[name aliases]),
+    palette_saved_url_value: main_app.saved_searches_path,
+    palette_text_value: t("ui.palette.text").to_json } }
+  %input#palette-input.ui-input.palette__input{ type: "text", role: "combobox", placeholder: t("ui.palette.placeholder"),
+    maxlength: GraphSearch::Page::MAX_QUERY_LENGTH, autocomplete: "off", spellcheck: "false",
+    "aria-label": t("ui.palette.placeholder"), "aria-expanded": "true", "aria-controls": "palette-list", "aria-autocomplete": "list",
+    data: { palette_target: "input", action: "input->palette#filter keydown->palette#key", testid: "palette-input" } }
+  #palette-list.palette__list{ role: "listbox", "aria-label": t("ui.palette.title"), data: { palette_target: "list" } }
+  %p.palette__status{ role: "status", data: { palette_target: "status", testid: "palette-status" } }
+  %p.palette__hint= t("ui.palette.hint")

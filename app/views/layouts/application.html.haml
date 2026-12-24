@@ -14,3 +14,4 @@
           = yield(:page_header) if content_for?(:page_header)
           = yield
     = render "ui/shortcuts"
+    = render "ui/palette" if signed_in?

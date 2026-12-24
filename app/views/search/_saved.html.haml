@@ -1,0 +1,33 @@
+-# The saved searches (SavedSearch), by name, and for the operator a form to save the one on the page and the
+-# rename and delete forms. Nothing at all while there is nothing to show.
+- saved = SavedSearch.listed.to_a
+- saveable = can_write? && search.searched? && !search.error
+- if saved.any? || saveable
+  %section.saved-searches{ "aria-label": t("search.saved.title"), data: { testid: "saved-searches" } }
+    - if saved.any?
+      %h2.saved-searches__title= t("search.saved.title")
+      %ul.saved-searches__list
+        - saved.each do |item|
+          %li= link_to item.name, search_path(item.params), class: "saved-searches__link", data: { testid: "saved-search-link" }
+    - if saveable
+      %details.saved-searches__details
+        %summary{ data: { testid: "save-search" } }= t("search.saved.save")
+        = form_with url: saved_searches_path, class: "saved-searches__form", data: { testid: "save-search-form" } do
+          = search_hidden_fields(search)
+          %label.sr-only{ for: "saved-search-name" }= t("search.saved.name")
+          = text_field_tag :name, search.query.truncate(SavedSearch::NAME_LENGTH), id: "saved-search-name", class: "ui-input",
+            required: true, maxlength: SavedSearch::NAME_LENGTH, autocomplete: "off"
+          = submit_tag t("search.saved.submit"), class: "ui-btn ui-btn-primary", name: nil
+    - if saved.any? && can_write?
+      %details.saved-searches__details
+        %summary{ data: { testid: "saved-searches-edit" } }= t("search.saved.edit")
+        %ul.saved-searches__rows
+          - saved.each do |item|
+            %li.saved-searches__row{ data: { testid: "saved-search-row" } }
+              = form_with url: saved_search_path(item), method: :patch, class: "saved-searches__form" do
+                = text_field_tag :name, item.name, id: "saved-search-name-#{item.id}", class: "ui-input", required: true,
+                  maxlength: SavedSearch::NAME_LENGTH, autocomplete: "off", "aria-label": t("search.saved.rename_label", name: item.name)
+                = submit_tag t("search.saved.rename"), class: "ui-btn", name: nil
+              = button_to t("search.saved.delete"), saved_search_path(item), method: :delete, class: "ui-btn",
+                "aria-label": t("search.saved.delete_label", name: item.name),
+                form: { data: { turbo_confirm: t("search.saved.delete_confirm", name: item.name) } }

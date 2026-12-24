@@ -23,6 +23,18 @@ en:
       system: "System"
       light: "Light"
       dark: "Dark"
+    # The command palette (ui/_palette); `text` is what palette_controller.js shows.
+    palette:
+      title: "Go to"
+      placeholder: "Go to a page, a saved search or an entity"
+      hint: "↑ ↓ to move, Enter to open, Esc to close"
+      text:
+        pages: "Pages"
+        saved: "Saved searches"
+        entities: "Entities"
+        searching: "Searching entities…"
+        empty: "Nothing matches."
+        failed: "Entities couldn't be searched. Try again in a minute."
     # The "?" keyboard help (layouts/application, ui/_shortcuts). Only keys that exist are listed;
     # a page's section is declared by its view (UiHelper#ui_shortcuts_for).
     shortcuts:
@@ -34,6 +46,9 @@ en:
         rows:
           - keys: "?"
             what: "Show this help"
+          - keys: "Ctrl+K / ⌘K"
+            what: "Go to a page, a saved search or an entity"
+            signed_in_only: true
           - keys: "Esc"
             what: "Close this help or any dialog"
           - keys: "Esc"

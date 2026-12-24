@@ -71,6 +71,73 @@
     color: var(--color-ui-accent);
   }
 
+  /* The saved searches (search/_saved, and Home's widget). */
+  .saved-searches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1rem;
+  }
+
+  .saved-searches__title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-ui-text-muted);
+  }
+
+  .saved-searches__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .saved-searches__link {
+    display: inline-block;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--color-ui-border);
+    border-radius: 999px;
+    background: var(--color-ui-surface);
+    color: var(--color-ui-accent);
+    font-size: 0.8125rem;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .saved-searches__link:hover {
+    background: var(--color-ui-accent-soft);
+    color: var(--color-ui-accent-strong);
+  }
+
+  .saved-searches__details summary {
+    color: var(--color-ui-accent);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  /* An open form takes a line of its own. */
+  .saved-searches__details[open] {
+    flex-basis: 100%;
+  }
+
+  .saved-searches__rows {
+    display: grid;
+    gap: 0.5rem;
+    max-width: 40rem;
+  }
+
+  .saved-searches__details[open] > :not(summary) {
+    margin-top: 0.5rem;
+  }
+
+  .saved-searches__row,
+  .saved-searches__form {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 40rem;
+  }
+
   .search-chips {
     display: flex;
     flex-wrap: wrap;

@@ -4,6 +4,7 @@
 @import "./explore.css";
 @import "./projects.css";
 @import "./system.css";
+@import "./palette.css";
 
 /*
  * Design tokens and shell components (UI-1). Every class here starts with `ui-`.

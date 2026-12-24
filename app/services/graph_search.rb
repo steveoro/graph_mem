@@ -62,6 +62,16 @@ class GraphSearch
     @retrieval_options = { semantic: semantic, ambient_context: ambient_context, text: text }.reject { |_key, value| value }
   end
 
+  # Checks a query search's paging, bounds, perspective and filters as #call does, without searching.
+  # @return [void]
+  # @raise [GraphMem::InvalidArgumentsError] with the message #call would give
+  def validate!
+    normalized_paging
+    build_temporal_window
+    validate_perspective!
+    SearchFilter.build(**@filter_arguments, **@selection, **@search_fields, perspective: @perspective)
+  end
+
   # @return [Hash]
   def call
     page, per_page = normalized_paging

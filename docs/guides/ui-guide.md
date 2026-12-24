@@ -83,6 +83,7 @@ Press `?` on any page of the app (signed in or not; the sign-in page excepted) t
 | Where | Key | What it does |
 |---|---|---|
 | Everywhere | `?` | Show this help |
+| Everywhere | `Ctrl+K` / `⌘K` | Go to a page, a saved search or an entity ([command palette](#the-command-palette), 1.104.0) |
 | Everywhere | `Esc` | Close this help or any dialog; closes the navigation menu on a small screen |
 | Home | `/` | Focus the quick search |
 | Search | `/` | Focus the search box |
@@ -90,7 +91,18 @@ Press `?` on any page of the app (signed in or not; the sign-in page excepted) t
 | Explore | `Enter` / `Space`, `Esc` | Pick the item, close the menu |
 | Review | `j` / `k`, `Enter`, `a`, `d`, `s`, `e`, `r`, `x`, `/`, `1` / `2` | As in [Review & Fix](#review--fix) |
 
-Shortcuts don't fire while you type in a field, nor with Ctrl, Alt or Cmd held; `?` is matched on the character, so it works on any keyboard layout. A page without a section of its own lists only **Everywhere**.
+Shortcuts don't fire while you type in a field, nor with Ctrl, Alt or Cmd held (the command palette's is the exception); `?` is matched on the character, so it works on any keyboard layout. A page without a section of its own lists only **Everywhere**.
+
+### The command palette
+
+Press `Ctrl+K` (`⌘K` on a Mac) on any page of the app, also while typing in a field (1.104.0). One field finds:
+- **Pages**: those of your sidebar, by name or by group ("system").
+- **Saved searches**, by name.
+- **Entities**, by name or alias, from two characters on: the first 8 results of a Text search, or the entity whose id you type (`#42`). Each opens in Explore.
+
+`Up` / `Down` move, `Enter` or a click opens, `Esc` or the same keys close it. It only opens pages: nothing in it changes anything, and what you type isn't kept.
+
+![The command palette](../images/ui/command-palette.png)
 
 ## A tour for the operator
 
@@ -105,6 +117,7 @@ embedding service) never holds up the rest, and each links to the page where you
   on or off); jobs (failed count, queue latency); last backup; scan mounts; MCP access mode
   (including System › Access additions); guest access. Green means fine, amber means check
   it, red means a problem, grey is a choice rather than a problem. Each pill also says it in words.
+- **Saved searches** (1.104.0): a link to each [saved search](#search).
 - **Graph:** entities, observations, relations, orphans and embedding coverage.
 - **Review digest:** the top 5 groups needing attention, each with **Open** (the same group on
   Review), and the inbox state with the last policy run. There's no approve or dismiss on Home.
@@ -139,6 +152,7 @@ Search (`/search`, 1.60.0) runs the same search as the agents' MCP `search` tool
   - **More filters**: perspective (world facts or work log), occurred after / before, as of, and whether snippets may show obsolete observations.
   - Agents' active project context never changes this page's order; the Project filter is the way to narrow it.
   - An invalid filter or date shows its message above the results.
+- **Saved searches** (1.104.0): **Save this search** keeps the search on the page, its mode and filters included, under a name of its own. The saved ones are links above the results, on Home and in the [command palette](#the-command-palette). **Rename or delete** changes them. There can be 50. A saved search is the page's own address, so it always finds what is in the graph now; if its project was deleted since, the page says that the filter is invalid.
 - **Results**, 20 a page with Previous / Next: name, type, the project it belongs to (or "global"), score and the fields that matched, relation count, and up to two observation snippets with the query's words highlighted (the description when no observation matches), each with its **show in graph** icon (1.100.2, see Explore). **Open in Explore** opens the entity's neighbourhood.
 - **The entity panel**: click a name and its details open beside the list: aliases, description, how often agents opened it in the last 90 days (counted from 1.103.0 on; no line until they do), observations by trust, the newest first between equals (10 at a time, with **Show obsolete**), and relations both ways grouped by type. Relations open their own panel. The operator also gets **Open in Review**, which searches Review & Fix for the entity, and the same edits as in Explore (below).
 - **An id** (the query is one number, with an optional leading `#`): on page 1, in any mode, that entity is shown above the results as **Entity #42** and its panel opens beside the list. The ordinary search still runs for the same text, so a number that also appears in a name or a fact (a port, a version) finds those too, and page 2 on are the ordinary pages. The type, project and perspective filters don't apply to the id. When no entity has that id, a line says **No entity #42** above the results. Guests get the same; Home's quick search does too, since it submits here.
@@ -289,7 +303,7 @@ The guest account lets someone else browse the graph without being able to chang
 
 ### What a guest sees
 
-The guest gets **Search** and **Explore**, a **Read-only guest** badge, and **Sign out**. After sign-in a guest always lands on Search. On Search the guest gets the same results, panels and **Show as graph** as the operator, without **Open in Review**.
+The guest gets **Search** and **Explore**, a **Read-only guest** badge, and **Sign out**. After sign-in a guest always lands on Search. On Search the guest gets the same results, panels and **Show as graph** as the operator, without **Open in Review**. The saved searches are there as links, and only the operator can save, rename or delete one. The [command palette](#the-command-palette) offers a guest these two pages, the saved searches and entities.
 
 ![Guest shell](../images/ui/guest-search.png)
 
@@ -302,7 +316,7 @@ Every other page answers with **Operator only** (HTTP 403), including Review, Pr
 ![The 403 page a guest sees](../images/ui/guest-forbidden.png)
 
 **Guest limits:**
-- **Search rate:** up to 60 searches a minute per IP, page and API combined, and 300 a minute across all guests. After that, a "Too many searches" page or a `429` with `Retry-After`. The 300 is shared: one busy guest can use it up for every guest until the minute passes. Opening a result's panel or "Show as graph" doesn't count.
+- **Search rate:** up to 60 searches a minute per IP, page, command palette and API combined, and 300 a minute across all guests. After that, a "Too many searches" page or a `429` with `Retry-After`. The 300 is shared: one busy guest can use it up for every guest until the minute passes. Opening a result's panel or "Show as graph" doesn't count.
 - **API:** only the read endpoints that Search and Explore use. Every other `/api/v1` endpoint returns `403`. The list is in [mcp_access_control.md](../mcp_access_control.md#http-api-apiv1).
 - **No MCP:** `/mcp*` ignores browser sessions, so a guest cookie never grants MCP access.
 - **No project scoping:** a guest can read all graph content.
