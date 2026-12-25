@@ -1,8 +1,9 @@
 # Plan: changed-paths notes and a Rails schema summary
 
 > **Status (2026-12-25):** agreed, then narrowed the same day. Decisions 1, 3, and 6 stand. Decision 2 is
-> `paths` on `search`. The G1 noise ceiling is at most 4 irrelevant notes per useful one. Track 2 (P3–P5) is
-> parked: the schema audit is accepted as G2 failing. Decisions 4 and 5 go with it. Grounded on `main` at
+> `paths` on `search`. G1 scores two columns, "held" and "named", each at least 5 of 20 and at most 4 irrelevant
+> notes per useful one, as of the branch's base commit. Track 2 (P3–P5) is parked: the schema audit is accepted
+> as G2 failing. Decisions 4 and 5 go with it. Grounded on `main` at
 > `1.104.0` (`b221134e`), after [`ranking-undo-and-ui-plan.md`](done/ranking-undo-and-ui-plan.md) shipped
 > `EntityRead` (#271), newest-first ranking (#270), undoable entity deletes (#269), dark mode (#273), and saved
 > searches / command palette (#274). This file replaces the two parked brainstorms this pull request opened with.
@@ -163,30 +164,36 @@ file exists, otherwise `schema.rb`. There is no `Data` Project. `DatabaseSchema`
 | Slice | Content | Gate / dependency |
 |---|---|---|
 | **P1** | On scan completion, persist `code_map_complete`, `code_map_unreadable_files`, and `git_head` (`git rev-parse HEAD`) on `OperationProgress`. Read-only PR-replay script. | None. No MCP change and no migration. Runs **G1**. |
-| **P2** | Changed-paths lookup on `search` (`paths`): `Defined at`, obsolete facts, view-folder fallback, test-file bucket, scan provenance, `entity_reads`. `get_entities` is unchanged. | **G1:** offline replay of 50–100 merged PRs. A stratified hand-read of 20 clears **at least 5 of 20**, at **at most 4** irrelevant notes per useful one (decision 1). |
+| **P2** | Changed-paths lookup on `search` (`paths`): `Defined at`, obsolete facts, view-folder fallback, test-file bucket, scan provenance, `entity_reads`. `get_entities` is unchanged. | **G1:** offline replay of 50–100 merged PRs. Each column, "held" and "named", clears **at least 5 of 20** at **at most 4** irrelevant notes per useful one (decision 1). |
 
 ### G1 replay protocol (run in P1)
 
-Production is not a place to run this. `MemoryObservation.active.where(source: "rails_code_map").count` was **0**
-there on 2026-12-25, and no project scan has been run there. The relation-discovery plan recorded "Project scans
-ever run: 0" on 2026-12-02, and 509 entities on 2026-12-04; the ranking plan recorded 497 on 2026-12-23. G1 runs on
-a scanned copy, the way the relation-discovery kickoff did, and remeasures `tree_walk` on that copy before anyone
-treats the scan as cheap.
+A production scan has to earn its place. None has been run: `MemoryObservation.active.where(source: "rails_code_map").count`
+was **0** on 2026-12-25. The reason is noise. A scan that adds file-location entities works against the goal, which is
+more meaningful knowledge, from traversal, from scans, or from both. The relation-discovery plan recorded "Project scans
+ever run: 0" on 2026-12-02, and 509 entities on 2026-12-04; the ranking plan recorded 497 on 2026-12-23. The "held"
+column runs on a scanned copy, the way the relation-discovery kickoff did, and remeasures `tree_walk` on that copy
+before anyone treats the scan as cheap. The "named" column does not need a scan.
 
-1. Take the last 50–100 merged PRs on a public repository (this repository and/or `goggles_db`) whose copy has been scanned.
+1. Take the last 50–100 merged PRs on a public repository (this repository and/or `goggles_db`).
 2. Split **feature/fix** PRs from **docs/dependency** PRs.
-3. Resolve changed paths with P2's rules: view-folder fallback, obsolete `Defined at` for deletes and renames, test
-   files counted apart, and entities deleted or merged since counted apart.
-4. Keep the **notes** as they stood when the PR opened: `created_at` before `pr_opened_at`, and `obsoleted_at` null
-   or after `pr_opened_at`. Do not apply that cutoff to `Defined at` rows. The resolution uses the copy's scan.
-5. The control is `get_context` plus one `search` on the PR title.
-6. Hand-read a stratified sample of 20 PRs. A hit is a `rule`, `issue`, `fix`, or `experience` note that the path
-   lookup showed, the control did not, and that would have helped the PR. Also record irrelevant notes shown per
-   useful note.
-7. **Go bar (decision 1):** at least 5 of the 20 PRs have one extra useful note, and the whole sample shows at most
-   4 irrelevant notes per useful one. That ceiling is fixed before anyone reads a note. It is not raised or lowered
-   after the sample is read. The sample of 20 is drawn from PRs that touch at least one existing code file or view
-   folder. The write-up reports the share of merged PRs that don't.
+3. Resolve changed paths with P2's rules, twice. **Held:** the entity the path defines, via `Defined at`, the
+   view-folder fallback, obsolete `Defined at` for deletes and renames, test files counted apart, and entities
+   deleted or merged since counted apart. **Named:** an active note whose text names that file's constant or path.
+   A one-word constant is not a match (`Order` matches prose). A namespaced or multi-word constant is
+   (`SearchFilter`, `GraphSearch`). Score the two columns apart. Do not add a named hit to the held count.
+4. Keep the **notes** as they stood at the branch's base commit: `created_at` before that time, and `obsoleted_at`
+   null or after it. Do not use `pr_opened_at`. Do not apply that cutoff to `Defined at` rows. The held resolution
+   uses the copy's scan.
+5. The control is `get_context` plus one `search` on the PR title. The same control serves both columns.
+6. Hand-read a stratified sample of 20 PRs. A hit is a `rule`, `issue`, `fix`, or `experience` note that the column
+   showed, the control did not, and that would have helped the PR. Record irrelevant notes shown per useful note,
+   per column.
+7. **Go bar (decision 1):** each column, on its own, has at least 5 of the 20 PRs with one extra useful note, and
+   shows at most 4 irrelevant notes per useful one over the whole sample. The ceiling is fixed before anyone reads
+   a note. It is not raised or lowered after the sample is read. The sample of 20 is drawn from PRs that touch at
+   least one existing code file or view folder. The write-up reports the share of merged PRs that don't. One column
+   passing does not pass the other.
 
 `git_head` on the scan (decision 3) is the hex id of `HEAD` at scan time. The replay prints it next to each PR's
 base commit. It does not, by itself, turn a miss into "different commit": the worktree may have been dirty, and
@@ -209,9 +216,10 @@ Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
 ## Agreed decisions (2026-12-25)
 
 1. **Scope and the G1 bar.** Slice C (layer checks) is dropped. Slice A (the impact walk) and Schema Options A and B
-   stay parked. Track 2 (P3–P5) is parked with them. G1 passes when at least 5 of 20 hand-read PRs show a useful note
-   beyond `get_context` plus one `search` on the PR title, and the whole sample shows at most 4 irrelevant notes per
-   useful one, using the point-in-time fact filter above.
+   stay parked. Track 2 (P3–P5) is parked with them. G1 scores "held" and "named" apart. Each passes when at least 5
+   of 20 hand-read PRs show a useful note beyond `get_context` plus one `search` on the PR title, and that column
+   shows at most 4 irrelevant notes per useful one. Notes are taken as of the branch's base commit. A one-word
+   constant is not a named match.
 2. **Track 1 MCP surface (P2).** `paths` is an optional argument of `search`. `project_id` is required when `paths`
    is present. There is no `get_path_notes` tool, and `get_entities` is unchanged. Profile counts stay 12 / 9 / 22.
 3. **Git provenance on scans (P1).** A completed scan stores `git rev-parse HEAD` (the hex id only) beside
@@ -224,18 +232,15 @@ Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
 6. **Publishing.** This plan lives on PR #268, rebased onto `main` at `1.104.0` (`b221134e`). The two brainstorm
    files are removed. [`further_development_ideas.md`](ideas/further_development_ideas.md) points here.
 
-## Still open (2026-12-25)
+## Not decided (2026-12-25)
 
-These are not in the slices above.
+These do not change P1 or P2.
 
-- **Notes that name a class, scored apart from notes held on the entity.** The relation-discovery plan's top types
-  on 2026-12-02 were Task 95, Issue 82, PossibleSolution 72, and 13 File plus 12 CodeItem. A fact that mentions
-  `SearchFilter` may sit on an Issue. That lookup is not P2. Production has no code map (the count above is 0), so a
-  held-notes G1 needs a scanned copy before it returns anything. If the named-notes column is tried, it is a separate
-  column in the G1 sample, and a one-word constant is not a match.
-- **G1 cutoff at the branch's base commit, not at PR open.** Decision 1 stays `pr_opened_at`. Of the last 50 merged
-  PRs, 13 touch no existing code file or view folder. The sample of 20 is drawn from PRs that touch at least one, and
-  the write-up reports the share that don't. That sampling rule does not change the cutoff.
+- Whether "named" is measured before "held", and whether a "named" pass with a "held" column that adds nothing means
+  P2 ships without a scan. P1's scan fields stay in this train either way.
+- Whether the replay also counts how many distinct classes the project's notes name. On the relation-discovery copy a
+  full scan added 520 entities and 563 facts, mostly file locations the source already gives. That count is not a
+  gate.
 
 ---
 
