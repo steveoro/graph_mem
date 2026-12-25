@@ -4,10 +4,9 @@ Open and unscheduled. Planned work lives in the plans next to this file.
 
 ## Parked idea tracks
 
-Low priority, for review and debate. Each note asks for a small measurement pass before any feature work.
+Low priority, for review and debate.
 
-- Structural blast radius after an edit or a changed file list: [`codeflow-impact-brainstorm.md`](codeflow-impact-brainstorm.md).
-- A schema tree beside the Rails code map (what `db/structure.sql` or `db/schema.rb` enforces, beside what the models declare): [`sibling-schema-tree-brainstorm.md`](sibling-schema-tree-brainstorm.md).
+- Changed-paths gotcha lookup and a Rails schema summary (converged from the PR #268 brainstorms, gated by offline checks in P1): [`changed-paths-and-schema-summary-plan.md`](../changed-paths-and-schema-summary-plan.md).
 
 ## Core engine principles
 1. Keep always Ruby MCP SDK up-to-date as often as possible as top priority (this idea should always stay here as a reminder rule).
