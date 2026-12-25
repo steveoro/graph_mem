@@ -97,10 +97,16 @@ order with a voided invoice double-posts" that way. That note is what graph_mem 
 
 - **Input:** `project_id` (must resolve to a `Project` root) and `paths` — either relative path strings or objects
   `{ path, status?, previous_filename? }` so a deleted or renamed file carries its prior path.
+- **Path normalization.** `Defined at` is relative to the scan root. A diff is relative to the git root. Those match
+  only when the scan root is the git root. `ScanRootPolicy` can accept a parent folder or a subfolder, and
+  `ProjectScanJob.enqueue` already stores `project_root` on the operation. P2 strips that prefix from `Defined at`
+  and from the input paths, and puts a path that does not fall under the scan root in `out_of_scope`, not in
+  `unmatched_paths`.
 - **Path → entity resolution (v1, no new table):**
   1. **Code entries:** match `Defined at <file>[:L<line>]` facts (`source: "rails_code_map"`) with
      `GraphifyRescan::PROVENANCE_PATTERN`. For a deleted or renamed path, and for `previous_filename`, also read
-     **obsolete** `Defined at` facts, so notes on a removed or moved file survive a complete rescan.
+     **obsolete** `Defined at` facts, so notes on a removed or moved file survive a complete rescan. The time filter
+     in G1 applies to the notes, not to these rows: a `Defined at` fact is dated when the scan wrote it.
   2. **Layouts and routes:** match `app/views/layouts/...` and `config/routes.rb` by entity name and `Defined at`.
   3. **View templates:** map `app/views/<folder>/<template>` onto the folder `View` entity `app/views/<folder>`
      (`RailsCodeMap::Views`). Files directly under `app/views/` are skipped by the map and reported as such.
@@ -109,21 +115,31 @@ order with a voided invoice double-posts" that way. That note is what graph_mem 
      those hits are marked `inferred: true`.
   - A structured file-to-entity table is not built in v1. Add one only if the P1 replay shows paths missed because
     `Defined at` was parsed as text.
-- **Notes returned:** active observations on the matched entities, limited to perspective `experience` plus kinds
-  `rule`, `issue`, and `fix` (`KnowledgeConsolidation::KINDS`; `KnowledgeConsolidation::Kinds` reads an `experience`
-  fact as `work_log`). Newest first, per `1.103.0`.
-- **Scan provenance in the response:** the latest completed scan's `created_at`, `operation_id`, `code_map_complete`,
-  `code_map_unreadable_files`, and `git_head` (all persisted in P1; `git_head` is null when that scan stored none).
+- **Notes returned:** active observations on the matched entities. The set is perspective `experience`, or a fact
+  whose kind is `rule`, `issue`, or `fix`. `KnowledgeConsolidation::Kinds` reads an `experience` fact as `work_log`.
+  `knowledge_consolidation_enabled` defaults off, and without a stored label a world-perspective rule or issue has
+  no kind, so a default install returns experience facts and stated fix links. G1 says which of those it measured.
+  Newest first, per `1.103.0`. P2 caps notes per path and notes in one response, and returns how many were left out.
+  The two caps are chosen in the P2 pull request, before that code merges.
+- **Scan provenance in the response:** the latest completed scan's `finished_at` (when the snapshot completed;
+  `created_at` is when the row was queued), `operation_id`, `code_map_complete`, `code_map_unreadable_files`, and
+  `git_head`. `git_head` is freshness metadata. It does not reclassify a miss as "scanned a different commit": the
+  input carries no revision, and a dirty worktree is not recorded (decision 3).
   - When `code_map_complete` is true, unmatched paths are returned in `unmatched_paths`.
   - When `code_map_complete` is false, or unknown on a scan from before P1, unmatched paths are
     `coverage: "incomplete"` rather than hard misses.
-- **Read tracking:** extend `GetEntitiesTool#entity_reads` so a call that passed `paths` reports the matched entity
-  ids as `opened`. Do not call `EntityRead.record` from the tool body. `ApplicationTool#record_entity_reads` already
-  does that after the answer, and a second call would count the same ids twice.
-- **MCP surface (decision 2):** an optional `paths` argument on `get_entities`, together with `project_id`. When
-  `paths` is present the tool returns this payload and does not require `entity_ids`. When `paths` is absent,
-  `get_entities` behaves as it does today. No new tool. The profile counts stay 12 / 9 / 22
-  (`docs/mcp_tools.md`). `tools/list` snapshots change only because the `get_entities` schema gains `paths`.
+- **Read tracking:** extend `GetEntitiesTool#entity_reads` so a `paths` call reports the matched ids as `returned`,
+  not `opened`. `opened` is an entity the caller asked for by id (`app/models/entity_read.rb`). A path list did not.
+  Do not call `EntityRead.record` from the tool body. `ApplicationTool#record_entity_reads` already does, and a
+  second call would count the ids twice.
+- **MCP surface (decision 2):** `paths` stays on `get_entities`. No new tool, and no move onto `search`. Today
+  `get_entities` requires `entity_ids` and has no `project_id` (`app/tools/get_entities_tool.rb`). The combinations:
+  - `paths` absent: `entity_ids` required, as today. `project_id` is rejected.
+  - `paths` present: `project_id` required, `entity_ids` absent. Both together, or neither id nor path, is
+    `GraphMem::InvalidArgumentsError`.
+  - `project_id` is the Project root to resolve. It does not change the caller's `AgentContext`.
+  Profile counts stay 12 / 9 / 22 (`docs/mcp_tools.md`). The `tools/list` snapshot changes the schema: `entity_ids`
+  is no longer unconditionally required, and `paths` and `project_id` are added.
 
 ---
 
@@ -148,9 +164,11 @@ model/schema contradictions, and rescan deltas on the noisy legacy checks.
     with the newer schema timestamp (decision 5). The other file is not merged in.
   - Canonicalize before any body comparison: strip dump noise (`AUTO_INCREMENT`, charset and collation defaults, dump
     header versions) and keep columns, nullability, defaults, indexes, and foreign keys.
-  - **Compare `schema_migrations` version sets first**, across projects that share an owner. If the sets differ,
-    report one fact ("this dump is N migrations behind the schema owner") and do not diff table bodies. Diff table
-    bodies only when the version sets are equal.
+  - **Compare `schema_migrations` version sets first**, across projects that share an owner, and only when both
+    winning dumps are `structure.sql`. `schema.rb` stores the latest version, not the set. If either side is
+    `schema.rb`, compare latest timestamps only, and do not skip a body diff on the claim that the sets differ.
+    When both sets are known and they differ, report one fact ("this dump is N migrations behind the schema owner")
+    and do not diff table bodies. Diff table bodies only when both sets are known and equal.
 - **Schema timestamp, when both dumps exist in one directory (decision 5):**
   1. **Migration timestamp.** From `structure.sql`, the greatest 14-digit version in the `schema_migrations` insert
      (`YYYYMMDDHHMMSS`). From `schema.rb`, the `version:` argument of `ActiveRecord::Schema.define` or
@@ -167,30 +185,44 @@ model/schema contradictions, and rescan deltas on the noisy legacy checks.
      discrepancy fact.
   6. **Equal timestamps and equal canonical bodies.** No discrepancy fact.
 - **ActiveRecord-faithful model ↔ table matching (P3):**
-  - In `RailsAstExtractor`, Rails projects only: read `self.table_name`, `self.abstract_class = true`, an engine
-    `table_name_prefix`, and `optional:` on `belongs_to`.
-  - A file under `app/models/` is a model only when its superclass chain reaches `ApplicationRecord` or
-    `ActiveRecord::Base`, within `Roles::MAX_CHAIN`. A PORO in that directory is not a table.
+  - In `RailsAstExtractor`, Rails projects only: read `self.table_name`, `self.abstract_class = true`,
+    `primary_abstract_class` (this repository's `ApplicationRecord` uses it), `optional:` on `belongs_to`, and an
+    explicit `foreign_key:`.
+  - `table_name_prefix` is usually `def self.table_name_prefix` on the engine module. `Prism::DefNode` does not walk
+    method bodies, so a class-body DSL read misses it. P3 reads that one method, and no other method body.
+  - A file under `app/models/` is a model for this match only when its superclass chain reaches `ApplicationRecord`
+    or `ActiveRecord::Base`, within `Roles::MAX_CHAIN`. A PORO is not given a table. This does not retype the stored
+    entity. `ProjectScanner::SkeletonWriter#retype?` replaces a stored `Class` or `Module` only, so a PORO already
+    stored as `Model` stays `Model`.
   - An STI subclass uses its parent's table.
   - Walk `belongs_to` on abstract superclasses and on modules brought in by `include` before calling an `*_id` column
-    unmatched. Polymorphic `belongs_to` stays excluded.
+    unmatched. The column is `foreign_key:` when that option is set, otherwise the Rails default. Polymorphic
+    `belongs_to` stays excluded.
 - **Schema owner (P5, decision 4).** A setting `schema_owner` on the Project root, stored as a nullable
   `schema_owner_project_id` (another Project root's id). No `Data` Project.
   - **Null (the default):** this project owns the dump the search finds. The `DatabaseSchema` summary is written here.
     An engine that owns the schema leaves the setting null.
-  - **Another Project root's id:** this project is a host. Write one fact that points at the owner's `DatabaseSchema`
-    summary, plus a migration-lag fact when this project's dump is behind. Do not write a second summary.
+  - **Another Project root's id:** this project is a host. The id must be a Project root, not this project, and not a
+    project that points on. A cycle, a self-id, or a missing owner is a validation error and the scan writes nothing
+    for schema. Write one fact that points at the owner's `DatabaseSchema` summary, plus a migration-lag fact when
+    this project's dump is behind. Do not write a second summary. If the owner has no summary yet, the host scan
+    writes the pointer with `owner_summary: "absent"` and does not invent the lag. The next scan of either side
+    recomputes the lag from the two stored version sets.
   - Never infer the owner from `db/migrate/`. `goggles_main` has that directory and does not own the models.
-  - Optional `schema_path` replaces the directory search for that one project.
+  - Optional `schema_path` is a file or a directory, relative to the scan root. A file is that dump. A directory
+    replaces the search directory for that project. An absolute path is rejected.
   - The summary, written only on the owner, holds: the file that won, table count, view count, migration version
     count and latest timestamp, tables without a model, and the baseline counts for the noisy checks (`*_id` without
     a foreign key; required `belongs_to` on a nullable column). A view that has a model gets a `kind: view` fact.
     A view with no model stays in the summary.
 - **Rare mismatches and noisy-check deltas (P5):**
   - **Per-model fact, rare:** optional `belongs_to` on a `NOT NULL` column, or `belongs_to` whose column is absent.
-  - **Noisy checks are a delta.** Each finding has a signature `(table, column, association, check_kind)`. A rescan
-    classifies it `first_seen`, `still_present`, or `newly_fixed`. The summary holds the baseline counts. The facts
-    an agent sees are the newly introduced and the newly fixed.
+  - **Noisy checks are a delta.** Each finding has a signature `(table, column, association, check_kind)`. The full
+    signature set is stored on the `DatabaseSchema` entity (`source: "rails_schema"`), not only in `OperationProgress`,
+    which is pruned. The first scan writes that set and the baseline counts, and it does not emit `first_seen`. A
+    later scan classifies each signature `still_present` or, if it disappeared, `newly_fixed`, and a signature that
+    was not in the stored set is `first_seen`. Agent-facing `first_seen` and `newly_fixed` facts are obsoleted on the
+    following scan. The summary keeps the baseline counts.
 - **Writer isolation:** tag schema facts `source: "rails_schema"`, distinct from `"rails_code_map"` and from the
   `project_scan:` prefix, so `ProjectScanner::SkeletonWriter` does not diff or retire them. A SQL parse error does
   not mark the Ruby code map incomplete.
@@ -209,12 +241,18 @@ model/schema contradictions, and rescan deltas on the noisy legacy checks.
 
 ### G1 replay protocol (run in P1)
 
-1. Take the last 50–100 merged PRs on a scanned public repository (this repository and/or `goggles_db`).
+Production is not a place to run this. The relation-discovery plan recorded "Project scans ever run: 0" on
+2026-12-02, and 509 entities on 2026-12-04; the ranking plan recorded 497 on 2026-12-23. A code map of this
+repository is hundreds of entities. G1 runs on a scanned copy, the way the relation-discovery kickoff did, and
+remeasures `tree_walk` on that copy before anyone treats the scan as cheap. Confirm with
+`MemoryObservation.active.where(source: "rails_code_map").count` before using a graph that might already have one.
+
+1. Take the last 50–100 merged PRs on a public repository (this repository and/or `goggles_db`) whose copy has been scanned.
 2. Split **feature/fix** PRs from **docs/dependency** PRs.
 3. Resolve changed paths with P2's rules: view-folder fallback, obsolete `Defined at` for deletes and renames, test
    files counted apart, and entities deleted or merged since counted apart.
-4. Keep facts as they stood when the PR opened: `created_at` before `pr_opened_at`, and `obsoleted_at` null or after
-   `pr_opened_at`.
+4. Keep the **notes** as they stood when the PR opened: `created_at` before `pr_opened_at`, and `obsoleted_at` null
+   or after `pr_opened_at`. Do not apply that cutoff to `Defined at` rows. The resolution uses the copy's scan.
 5. The control is `get_context` plus one `search` on the PR title.
 6. Hand-read a stratified sample of 20 PRs. A hit is a `rule`, `issue`, `fix`, or `experience` note that the path
    lookup showed, the control did not, and that would have helped the PR. Also record irrelevant notes shown per
@@ -222,8 +260,9 @@ model/schema contradictions, and rescan deltas on the noisy legacy checks.
 7. **Go bar (decision 1):** at least 5 of the 20 PRs have one extra useful note, at an acceptable noise ratio. The
    ratio is recorded in the P1 write-up before P2 starts. It is not raised or lowered after the sample is read.
 
-`git_head` on the scan (decision 3) is the hex id of `HEAD` at scan time. The replay uses it, when it is present, to
-tell a path miss from a scan of a different commit. A null `git_head` does not fail the replay.
+`git_head` on the scan (decision 3) is the hex id of `HEAD` at scan time. The replay prints it next to each PR's
+base commit. It does not, by itself, turn a miss into "different commit": the worktree may have been dirty, and
+decision 3 does not store that. A null `git_head` does not fail the replay.
 
 ---
 
@@ -232,7 +271,7 @@ tell a path miss from a scan of a different commit. A null `git_head` does not f
 | Item | What | Slice |
 |---|---|---|
 | A1 | `OperationProgress` details store `code_map_complete`, `code_map_unreadable_files`, and `git_head` (40 hex characters, or null) | P1 |
-| A2 | Optional `paths` on `get_entities`. Tool counts stay 12 / 9 / 22. The `tools/list` snapshot for `get_entities` changes | P2 |
+| A2 | Optional `paths` on `get_entities`, mutually exclusive with `entity_ids`, and `project_id` required with `paths`. Tool counts stay 12 / 9 / 22. The `tools/list` snapshot changes that schema | P2 |
 | A3 | Nullable `schema_owner_project_id` and optional `schema_path` on Project roots. Null means this project owns its dump | P5 |
 | A4 | Observations with `source: "rails_schema"`, and one `DatabaseSchema` entity on each owning Project, written during the scan | P5 |
 
@@ -259,6 +298,32 @@ Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
 6. **Publishing.** This plan lives on PR #268, rebased onto `main` at `1.104.0` (`b221134e`). The two brainstorm
    files are removed. [`further_development_ideas.md`](ideas/further_development_ideas.md) points here.
 
+## Proposed on 2026-12-25, not adopted
+
+These reopen signed decisions. They are not in the slices above.
+
+- **`paths` on `search` instead of `get_entities`.** `search` already has optional `query`, `project_id`, `kinds`,
+  and `perspective`, and it records `returned`. Decision 2 stays: `paths` is on `get_entities`, with the combinations
+  in Track 1.
+- **Configured `schema_format` instead of the timestamp winner.** This repository sets
+  `config.active_record.schema_format = :sql` in `config/application.rb`. Where that is `:sql` and `structure.sql` is
+  also the newer file, decision 5 picks the same file. Decision 5 stays the timestamp rule. Rails 8.1 can set
+  `schema_format` per database in `database.yml`; a later change would have to follow the primary database.
+- **Stop P3–P5.** A review audit reported 0 rare mismatches in this repository and 3 optional-on-`NOT NULL`
+  associations in `goggles_db` (the `parent_import_key` cases, possibly deliberate), 0 missing columns, and one
+  missing-foreign-key change across 24 dump commits. It also reported `goggles_api` still two migrations behind at
+  `8ad76cf`. Those counts were not re-run here. P3–P5 stay in the train until that audit is accepted as G2 failing.
+- **Notes that name a class, scored apart from notes held on the entity.** The relation-discovery plan's top types
+  on 2026-12-02 were Task 95, Issue 82, PossibleSolution 72, and 13 File plus 12 CodeItem. A fact that mentions
+  `SearchFilter` may sit on an Issue. That lookup is not P2. If it is tried, it is a separate column in the G1
+  sample, and a one-word constant is not a match.
+- **G1 cutoff at the branch's base commit, not at PR open.** Decision 1 stays `pr_opened_at`. Of the last 50 merged
+  PRs, the review counted 13 that touch no existing code file or view folder. The sample of 20 is drawn from PRs
+  that touch at least one, and the write-up reports the share that don't. That sampling rule does not change the bar.
+- **A noise ceiling of 4 irrelevant notes per useful note, and a G2 bar of 5 mismatches the owner would fix.** The
+  ceiling has to be chosen before anyone reads a note. The number 4 is not agreed. Decision 1 stays at least 5 of 20.
+  G2 stays "a signal worth keeping" until a number is signed.
+
 ---
 
 ## Checks
@@ -271,19 +336,24 @@ Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
   read-only and are not part of CI.
 - **P2:** exact `Defined at`, a line that only moved, obsolete `Defined at` for a delete and a rename with
   `previous_filename`, a view template resolving to its folder, a layout match, test files absent from
-  `unmatched_paths`, an incomplete map reported as `coverage: "incomplete"`, and `GetEntitiesTool#entity_reads`
-  returning the matched ids as `opened` with no second `EntityRead.record` call.
-- **P3:** synthetic Rails fixtures for `self.table_name`, an engine `table_name_prefix`, STI, `belongs_to` on an
-  abstract superclass, `belongs_to` brought in by `include`, `optional: true` and `optional: false`, a polymorphic
-  association skipped, and a PORO under `app/models/` that is not matched to a table.
+  `unmatched_paths`, a path outside the scan root in `out_of_scope`, an incomplete map reported as
+  `coverage: "incomplete"`, `entity_ids` together with `paths` rejected, and `GetEntitiesTool#entity_reads`
+  returning the matched ids as `returned` with no second `EntityRead.record` call. The response names `finished_at`.
+- **P3:** synthetic Rails fixtures for `self.table_name`, `primary_abstract_class`, `def self.table_name_prefix`,
+  an explicit `foreign_key:`, STI, `belongs_to` on an abstract superclass, `belongs_to` brought in by `include`,
+  `optional: true` and `optional: false`, a polymorphic association skipped, and a PORO under `app/models/` that is
+  not matched to a table and is not retyped when it was already stored as `Model`.
 - **P4:** fixtures for MariaDB/MySQL and PostgreSQL `structure.sql`, and for `schema.rb`. Canonicalization strips
-  `AUTO_INCREMENT` and charset and keeps a real column difference. A version-set lag skips the body diff. Search
-  order is `schema_path`, then `db/`, `spec/dummy/db/`, `test/dummy/db/`. Dual-dump cases: a newer migration
-  timestamp wins; a file with no version loses to a file that has one; with no versions, the newer git committer time
-  wins; equal timestamps and different bodies keep `structure.sql`; equal bodies write no discrepancy fact.
+  `AUTO_INCREMENT` and charset and keeps a real column difference. A version-set lag skips the body diff only when
+  both dumps are SQL. A `schema.rb` side compares latest timestamps only. Search order is `schema_path`, then `db/`,
+  `spec/dummy/db/`, `test/dummy/db/`. Dual-dump cases: a newer migration timestamp wins; a file with no version loses
+  to a file that has one; with no versions, the newer git committer time wins; equal timestamps and different bodies
+  keep `structure.sql`; equal bodies write no discrepancy fact.
 - **P5:** `ProjectScanner::SkeletonWriter` does not touch `source: "rails_schema"`. A SQL parse failure does not
-  retire code-map facts. A host writes a pointer and a lag fact, not a second summary. Rare mismatch facts and the
-  delta transitions (`first_seen`, `still_present`, `newly_fixed`) are covered.
+  retire code-map facts. A host writes a pointer and, once both version sets exist, a lag fact, not a second summary.
+  A self-id, a cycle, and an absolute `schema_path` are rejected. The first scan writes the signature set and no
+  `first_seen`. The next scan covers `still_present`, `newly_fixed`, and `first_seen`, and obsoletes the previous
+  agent-facing delta facts.
 
 ---
 
