@@ -6,7 +6,7 @@ Open and unscheduled. Planned work lives in the plans next to this file.
 
 Low priority, for review and debate.
 
-- Changed-paths gotcha lookup (the Rails schema summary in the same plan is parked; the lookup waits on the P1 offline check): [`changed-paths-and-schema-summary-plan.md`](../changed-paths-and-schema-summary-plan.md).
+- Changed-paths gotcha lookup (the Rails schema summary in the same plan is parked; G1 was run on 2026-12-26 and closing the lookup is not decided): [`changed-paths-and-schema-summary-plan.md`](../changed-paths-and-schema-summary-plan.md).
 
 ## Core engine principles
 1. Keep always Ruby MCP SDK up-to-date as often as possible as top priority (this idea should always stay here as a reminder rule).

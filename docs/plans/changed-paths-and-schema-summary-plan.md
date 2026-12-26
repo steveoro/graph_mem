@@ -1,14 +1,14 @@
 # Plan: changed-paths notes and a Rails schema summary
 
-> **Status (2026-12-25):** agreed, then narrowed the same day. Decisions 1, 3, and 6 stand. Decision 2 is
-> `paths` on `search`. G1 scores two columns, "held" and "named", each at least 5 of 20 and at most 4 irrelevant
-> notes per useful one, as of the branch's base commit. Track 2 (P3–P5) is parked: the schema audit is accepted
-> as G2 failing. Decisions 4 and 5 go with it. Grounded on `main` at
+> **Status (2026-12-26):** G1 has been run. "Held" is 0 of 20. "Named" is 6 of 20 against a search's first 5
+> results and 2 of 20 against its first page. The 4-irrelevant ceiling was not paired before the notes were read,
+> so it is not applied after the fact. P1 and P2 stay in the train until that is decided. Decisions 1, 3, and 6
+> stand. Decision 2 is `paths` on `search`. Track 2 (P3–P5) is parked. Grounded on `main` at
 > `1.104.0` (`b221134e`), after [`ranking-undo-and-ui-plan.md`](done/ranking-undo-and-ui-plan.md) shipped
 > `EntityRead` (#271), newest-first ranking (#270), undoable entity deletes (#269), dark mode (#273), and saved
 > searches / command palette (#274). This file replaces the two parked brainstorms this pull request opened with.
 >
-> Nothing is scheduled until the P1 offline check passes.
+> P1 and P2 are not scheduled. Closing them is a separate decision, below.
 
 ## Context
 
@@ -199,6 +199,40 @@ before anyone treats the scan as cheap. The "named" column does not need a scan.
 base commit. It does not, by itself, turn a miss into "different commit": the worktree may have been dirty, and
 decision 3 does not store that. A null `git_head` does not fail the replay.
 
+### G1 result (2026-12-26)
+
+Run on a scratch copy of production at `1.104.0`. Two judges, each in a fresh session, scored notes without being
+told which lookup had found them. They disagreed on 28 of 115 notes. One project, 20 PRs. The 7 notes that a title
+search did not already show have not been read by Steve.
+
+| | held | named | bar |
+|---|---|---|---|
+| PRs with a useful note the title search's first 5 results did not hold | 0 of 20 | 6 of 20 | 5 of 20 |
+| The same, against that search's first 20 results | 0 of 20 | 2 of 20 | not in the bar |
+| Notes shown | 0 | 115 | |
+| Useful to both judges / irrelevant | 0 / 0 | 22 / 93 | |
+
+"Held" fails the count bar. No note sat on a changed file's own entity in any of the 20 PRs. A scan adds entities
+and does not move notes, so it would not have changed that column.
+
+"Named" meets 5 of 20 against the first 5 results and misses it against the first page. Of its 22 useful notes, the
+title search already held 15 in its first 5 results and 20 on its first page. The plan's control is one title
+search. It does not say whether the first 5 or the first page is the comparison, so the count bar is not settled
+for this column.
+
+The noise ceiling is not settled either. The plan says at most 4 irrelevant notes per useful one and does not say
+which notes are in the ratio. Three readings of the same 115 notes:
+
+| Reading | Ratio | At most 4 |
+|---|---|---|
+| Every note shown: 93 irrelevant / 22 useful | 4.2 | fails, by one note |
+| Only notes the title search did not find: 26 / 7 | 3.7 | passes |
+| All irrelevant notes over only the extra useful ones: 93 / 7 | 13.3 | fails |
+
+A reading is not chosen after the notes have been read.
+
+Of 537 Ruby files, 90 (17%) are named by at least one active note. That count is not a gate.
+
 ---
 
 ## Approval items
@@ -232,15 +266,14 @@ Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
 6. **Publishing.** This plan lives on PR #268, rebased onto `main` at `1.104.0` (`b221134e`). The two brainstorm
    files are removed. [`further_development_ideas.md`](ideas/further_development_ideas.md) points here.
 
-## Not decided (2026-12-25)
+## Not decided (2026-12-26)
 
-These do not change P1 or P2.
+The G1 numbers are recorded above. These would change the train, and they are not adopted:
 
-- Whether "named" is measured before "held", and whether a "named" pass with a "held" column that adds nothing means
-  P2 ships without a scan. P1's scan fields stay in this train either way.
-- Whether the replay also counts how many distinct classes the project's notes name. On the relation-discovery copy a
-  full scan added 520 entities and 563 facts, mostly file locations the source already gives. That count is not a
-  gate.
+- Close Track 1, so P2 is not built.
+- Drop P1's scan fields (`code_map_complete`, `code_map_unreadable_files`, `git_head`). They exist to serve P2.
+- Record that a full scan did not earn its place for this use. The test says nothing about scans for other uses, or
+  about notes an agent might save on a class entity if that entity existed.
 
 ---
 
