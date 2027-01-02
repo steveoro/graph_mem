@@ -1,14 +1,11 @@
 # Plan: changed-paths notes and a Rails schema summary
 
-> **Status (2026-12-26):** G1 has been run. "Held" is 0 of 20. "Named" is 6 of 20 against a search's first 5
-> results and 2 of 20 against its first page. The 4-irrelevant ceiling was not paired before the notes were read,
-> so it is not applied after the fact. P1 and P2 stay in the train until that is decided. Decisions 1, 3, and 6
-> stand. Decision 2 is `paths` on `search`. Track 2 (P3–P5) is parked. Grounded on `main` at
-> `1.104.0` (`b221134e`), after [`ranking-undo-and-ui-plan.md`](done/ranking-undo-and-ui-plan.md) shipped
-> `EntityRead` (#271), newest-first ranking (#270), undoable entity deletes (#269), dark mode (#273), and saved
-> searches / command palette (#274). This file replaces the two parked brainstorms this pull request opened with.
->
-> P1 and P2 are not scheduled. Closing them is a separate decision, below.
+> **Status (2026-12-26): done.** Nothing in this plan is built. G1 closed Track 1, and Track 2 was already parked.
+> "Held" is 0 of 20. "Named" is 6 of 20 against a search's first 5 results and 2 of 20 against its first page.
+> 114 of the 115 named notes sit on two hub entities. A ranking replay of the same notes found no candidate.
+> Grounded on `main` at `1.104.0` (`b221134e`), after [`ranking-undo-and-ui-plan.md`](ranking-undo-and-ui-plan.md)
+> shipped `EntityRead` (#271), newest-first ranking (#270), undoable entity deletes (#269), dark mode (#273), and
+> saved searches / command palette (#274). This file replaces the two parked brainstorms PR #268 opened with.
 
 ## Context
 
@@ -21,17 +18,15 @@ Two low-priority ideas were debated on PR #268 (2026-12-23 and 2026-12-24):
 
 Two review rounds narrowed both tracks:
 
-- **What survived:** a small **changed-paths → notes** lookup (formerly Slice B) that needs neither a graph walk nor
-  new edges.
+- **What was tried:** a small **changed-paths → notes** lookup (formerly Slice B). G1 closed it. P1's scan fields
+  went with it, because they only served that lookup.
 - **What was dropped or parked:** Rails layer-direction checks (Slice C) are dropped. Reference-edge impact walks
   (Slice A), full schema trees (Options A and B), and the schema summary (Option C, slices P3–P5) stay parked.
-  Months-of-telemetry PRs are replaced by the P1 offline check.
-- **Why this train:** the surviving cut is P1 plus P2. P2 waits on G1.
 
 ## Baseline on `main` (`1.104.0`, verified)
 
 Production counts already measured on 2026-12-23
-([`ranking-undo-and-ui-plan.md`](done/ranking-undo-and-ui-plan.md)):
+([`ranking-undo-and-ui-plan.md`](ranking-undo-and-ui-plan.md)):
 
 | What | Count |
 |---|---|
@@ -159,12 +154,14 @@ file exists, otherwise `schema.rb`. There is no `Data` Project. `DatabaseSchema`
 
 ---
 
-## PR train and gates
+## Closed (2026-12-26)
 
-| Slice | Content | Gate / dependency |
-|---|---|---|
-| **P1** | On scan completion, persist `code_map_complete`, `code_map_unreadable_files`, and `git_head` (`git rev-parse HEAD`) on `OperationProgress`. Read-only PR-replay script. | None. No MCP change and no migration. Runs **G1**. |
-| **P2** | Changed-paths lookup on `search` (`paths`): `Defined at`, obsolete facts, view-folder fallback, test-file bucket, scan provenance, `entity_reads`. `get_entities` is unchanged. | **G1:** offline replay of 50–100 merged PRs. Each column, "held" and "named", clears **at least 5 of 20** at **at most 4** irrelevant notes per useful one (decision 1). |
+No slice is left. P2 (`paths` on `search`) is not built. P1's scan fields (`code_map_complete`,
+`code_map_unreadable_files`, `git_head`) are not built. They only served P2. A full scan did not earn its place
+for this use. The test says nothing about scans for other uses, or about notes an agent might save on a class
+entity if that entity existed.
+
+The protocol below is the one G1 ran. It is not a backlog.
 
 ### G1 replay protocol (run in P1)
 
@@ -233,16 +230,40 @@ A reading is not chosen after the notes have been read.
 
 Of 537 Ruby files, 90 (17%) are named by at least one active note. That count is not a gate.
 
+### Where the notes sit
+
+114 of the 115 named notes are on two hub entities. A title search ranks those hubs high for almost any query, which
+is why naming the changed classes in the query changed nothing.
+
+| Entity | Useful | Irrelevant | Different notes |
+|---|---|---|---|
+| The project's Conventions entity | 20 | 72 | 29 |
+| The Project entity | 2 | 20 | 7 |
+| One other entity | 0 | 1 | 1 |
+
+"Named" was a filter over the Conventions list: 20 of its 92 picks there were useful. Agents are already told to
+open that entity at the start of a task, and since `1.102.0` they can load it by topic.
+
+### Ranking replay
+
+The same 22 useful and 93 irrelevant notes, on the same 20 PRs, plus 58 name searches. Today's ranking reproduces
+G1: 15 useful notes in the first 5, 20 in the first 20, 67 irrelevant judged notes in the first 5, name-search MRR
+0.968. A candidate needed at least 3 more useful notes in the first 5, to be better in at least 2 PRs, and to leave
+name searches at most 0.02 worse.
+
+No row is a candidate. Weighting the meaning of facts by two puts 19 useful notes in the first 5 and is better in
+3 PRs, and name searches fall to 0.934 (0.034 worse) with 84 irrelevant judged notes in the first 5. Removing the
+type priority drops the useful notes in the first 5 from 15 to 6. The judged notes all name a changed class, so the
+replay favours queries that include those names, and it cannot see useful notes G1 never showed.
+
+No ranking change, and no scan, for this purpose. Whether agents pick the right part of a long rule list in real
+use is not a feature. Real use of topic retrieval is only a few days old as of this run.
+
 ---
 
 ## Approval items
 
-| Item | What | Slice |
-|---|---|---|
-| A1 | `OperationProgress` details store `code_map_complete`, `code_map_unreadable_files`, and `git_head` (40 hex characters, or null) | P1 |
-| A2 | Optional `paths` on `search`. `project_id` is required when `paths` is present and stays optional otherwise. `get_entities` is unchanged. Tool counts stay 12 / 9 / 22. The `tools/list` snapshot changes the `search` schema | P2 |
-
-No new gem. `prism` is already in the bundle. SQL parsing reads the committed file and does not connect to a database.
+None. A1 (the scan fields) and A2 (`paths` on `search`) are dropped with P1 and P2. Tool counts stay 12 / 9 / 22.
 Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
 
 ---
@@ -254,43 +275,20 @@ Nothing touches the MCP lockdown, the anonymizer, or the cloud gate.
    of 20 hand-read PRs show a useful note beyond `get_context` plus one `search` on the PR title, and that column
    shows at most 4 irrelevant notes per useful one. Notes are taken as of the branch's base commit. A one-word
    constant is not a named match.
-2. **Track 1 MCP surface (P2).** `paths` is an optional argument of `search`. `project_id` is required when `paths`
-   is present. There is no `get_path_notes` tool, and `get_entities` is unchanged. Profile counts stay 12 / 9 / 22.
-3. **Git provenance on scans (P1).** A completed scan stores `git rev-parse HEAD` (the hex id only) beside
-   `code_map_complete` and `code_map_unreadable_files`. Dirty state and branch name are not stored. When the scan
-   root is not a git checkout, or the command fails, `git_head` is null.
+2. **Track 1 MCP surface (P2).** Dropped after G1. `paths` is not added to `search`. There is no `get_path_notes`
+   tool. Profile counts stay 12 / 9 / 22.
+3. **Git provenance on scans (P1).** Dropped with P2. `code_map_complete`, `code_map_unreadable_files`, and
+   `git_head` are not stored.
 4. **Schema ownership.** Parked with Track 2. There is no `Data` Project and no `schema_owner` setting in this train.
 5. **Dual-dump conflict.** Parked with Track 2. If that work is reopened, the winner is
    `config.active_record.schema_format` (the primary database when `database.yml` sets it per database), not the
    newer migration timestamp.
 6. **Publishing.** This plan lives on PR #268, rebased onto `main` at `1.104.0` (`b221134e`). The two brainstorm
-   files are removed. [`further_development_ideas.md`](ideas/further_development_ideas.md) points here.
+   files are removed. The ideas list no longer points here: nothing is left to build.
 
-## Not decided (2026-12-26)
+## Decision (2026-12-26)
 
-The G1 numbers are recorded above. These would change the train, and they are not adopted:
-
-- Close Track 1, so P2 is not built.
-- Drop P1's scan fields (`code_map_complete`, `code_map_unreadable_files`, `git_head`). They exist to serve P2.
-- Record that a full scan did not earn its place for this use. The test says nothing about scans for other uses, or
-  about notes an agent might save on a class entity if that entity existed.
-
----
-
-## Checks
-
-- Every slice: `bundle update` at PR start (per [`further_development_ideas.md`](ideas/further_development_ideas.md)),
-  synthetic-data specs that fail on the old code, the full RSpec suite, RuboCop, Brakeman, and MCP `tools/list`
-  snapshots where a tool schema changes.
-- **P1:** `OperationProgress` stores `code_map_complete`, `code_map_unreadable_files`, and `git_head` on a complete
-  scan and on a capped scan; `git_head` is null when the root is not a git checkout. The replay script is read-only
-  and is not part of CI.
-- **P2:** exact `Defined at`, a line that only moved, obsolete `Defined at` for a delete and a rename with
-  `previous_filename`, a view template resolving to its folder, a layout match, test files absent from
-  `unmatched_paths`, a path outside the scan root in `out_of_scope`, an incomplete map reported as
-  `coverage: "incomplete"`, `paths` without `project_id` rejected, `get_entities` unchanged, and
-  `SearchTool#entity_reads` returning the matched ids as `returned` with no second `EntityRead.record` call. The
-  response names `finished_at`.
+Track 1 is closed. P2 is not built. P1's scan fields are not built. No slice of this plan remains.
 
 ---
 
@@ -298,6 +296,9 @@ The G1 numbers are recorded above. These would change the train, and they are no
 
 | Idea | Disposition | Why |
 |---|---|---|
+| **P2 — `paths` on `search`** | **Dropped** | G1. Held: 0 of 20. Named: 6 of 20 against the first 5 search results, 2 of 20 against the first page, 22 useful and 93 irrelevant of 115 notes. 114 of those notes sit on the Conventions entity and the Project entity. |
+| **P1 — scan fields** | **Dropped** | `code_map_complete`, `code_map_unreadable_files`, and `git_head` only served P2. A scan adds entities and does not move notes, so it would not have changed the held column. |
+| **A ranking change** | **Not adopted** | No replay row met the bar (3 more useful notes in the first 5, better in 2 PRs, name searches at most 0.02 worse). Not part of this plan. |
 | **Slice C — Rails layer-direction checks** | **Dropped** | A model referencing a controller had 0 hits in `goggles_db` and in this repository. Model → service (13 hits here) is ordinary Rails. A layer rule belongs in a linter on the live source, not in a review queue. |
 | **Slice A — impact walk and `references_constant` edges** | **Parked** | Today's edges reach 0 non-model dependents across 93 models in `goggles_db` and 28 here. Constant references at depth 3 reached 169 of 473 files here. Production `traverse_graph` was 2 calls in 60 days. If it is ever built: depth 1 by default and 2 at most, a count per role before the list, the relation named `references_constant` (not `calls` or `depends_on`), `part_of` as grouping after the walk, a rank before the entity cap, and code dependency (incoming, every type) kept separate from data dependency (incoming `belongs_to` plus outgoing `has_many` / `has_one`). |
 | **Schema Option A — a `DatabaseTable` tree under the code Project** | **Parked** | A hundred table entities per project land in the 1,000-entity subtree and in the Apps drawing, and they grow dream-state `tree_walk`. A table named like a model collides on the case-insensitive unique name. Option C can grow into A later. The reverse is a migration. |
